@@ -48,7 +48,7 @@ with games (game, fn, title) as (values
   ('letterlists', 'letter_lists_leaderboard', 'Letter Lists'), ('gemhunt', 'gem_hunt_leaderboard', 'Gem Hunt'), ('mindmatch', 'mind_match_leaderboard', 'Mind Match'),
   ('tiletycoon', 'tiletycoon_leaderboard', 'Tile Tycoon'), ('drawguess', 'draw_guess_leaderboard', 'Draw & Guess'),
   ('twotruths', 'two_truths_leaderboard', 'Two Truths'), ('islandbuilders', 'island_builders_leaderboard', 'Island Builders'),
-  ('bingo', 'bingo_leaderboard', 'Bingo')),
+  ('bingo', 'bingo_leaderboard', 'Bingo'), ('mindmeter', 'mind_meter_leaderboard', 'Mind Meter')),
 common (field, min, name, ico, need, tier, sort) as (values
   ('wins', 1, 'First Win', '🏆', 'Win a game of %s', 1, 1),
   ('wins', 5, 'High Five', '🖐️', 'Win 5 games of %s', 1, 2),
@@ -79,6 +79,10 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('familygame', 'votes', 25, 'Crowd Pleaser', '👍', 'Get 25 votes for your answers', 1, 20),
   ('familygame', 'votes', 100, 'Fan Favorite', '🌟', 'Get 100 votes for your answers', 3, 21),
   ('familygame', 'best', 5, 'Best Answer', '👑', 'Have the best answer 5 times', 2, 22),
+  ('mindmeter', 'bullseyes', 5, 'Bullseye!', '🎯', 'Hit 5 bullseyes', 1, 20),
+  ('mindmeter', 'bullseyes', 25, 'Sharpshooter', '🏹', 'Hit 25 bullseyes', 3, 21),
+  ('mindmeter', 'cluePoints', 25, 'Clue Crafter', '💡', 'Get 25 points from your clues', 1, 22),
+  ('mindmeter', 'cluePoints', 100, 'Clue Wizard', '🧙', 'Get 100 points from your clues', 3, 23),
   ('letterlists', 'answers', 100, 'Word Finder', '📝', 'Write 100 good answers', 1, 20),
   ('letterlists', 'answers', 500, 'Walking Dictionary', '📚', 'Write 500 good answers', 3, 21),
   ('letterlists', 'unique', 25, 'Original Thinker', '✨', 'Write 25 answers nobody else had', 1, 22),
@@ -223,7 +227,7 @@ begin
     ('letterlists', 'letter_lists_game_players'), ('gemhunt', 'gem_hunt_game_players'), ('mindmatch', 'mind_match_game_players'),
     ('tiletycoon', 'tiletycoon_game_players'), ('drawguess', 'draw_guess_game_players'),
     ('twotruths', 'two_truths_game_players'), ('islandbuilders', 'island_builders_game_players'),
-    ('bingo', 'bingo_game_players'),
+    ('bingo', 'bingo_game_players'), ('mindmeter', 'mind_meter_game_players'),
     ('dogdoku', 'dogdoku_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
   loop
     if to_regclass('public.' || t.tbl) is null then continue; end if;
