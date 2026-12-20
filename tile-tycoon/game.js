@@ -1044,7 +1044,7 @@ function lobbyHTML() {
     <p>Others open <b>James Games → Tile Tycoon → 🌐 Online</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button>${media}</div>
     <div style="margin:14px 0">${rows}${screens}</div>
-    ${timeEstimate('tile-tycoon', lengthGuess(L.length, L.filter((x) => !x.ai).length, NET.opts.turnTime || 0))}
+    ${timeEstimate('tile-tycoon', lengthGuess(Math.max(2, L.length), L.filter((x) => !x.ai).length, NET.opts.turnTime || 0))}
     ${turnTimeHTML(host)}
     ${host ? `<div class="row" style="margin-top:0;align-items:center">${shareTip()}${showToggle(NET.opts.show, 'onlineShow')}</div>
       <div class="row" style="margin-top:0;align-items:center">${tip('📺 Board screen', OPT_HELP.board)}<button class="btn ${hostPlays ? 'gray' : ''} small" data-a="hostPlays">${hostPlays ? '📺 Make this device the board' : '🙂 I want to play too'}</button></div>

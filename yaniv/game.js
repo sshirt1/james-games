@@ -1036,7 +1036,7 @@ function lobbyHTML() {
     <p>Others open <b>James Games → Yaniv → 🌐 Play online</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${rows}</div>${media}
-    ${timeEstimate('yaniv', lengthGuess(NET.opts, L.length, NET.turnTime))}
+    ${timeEstimate('yaniv', lengthGuess(NET.opts, Math.max(2, L.length), NET.turnTime))}
     ${turnTimeHTML(host)}
     ${L.length < MAX_PLAYERS ? `<p class="soft">Room for ${MAX_PLAYERS - L.length} more.</p>` : '<p class="soft">The room is full.</p>'}
     ${host ? `<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">You need at least 2 people.</p>' : ''}`
