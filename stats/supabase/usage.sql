@@ -57,6 +57,8 @@ begin
   if p_device !~ '^[a-z0-9]{8,32}$' or p_kind not in ('open', 'start', 'join') or p_game !~ '^[a-z0-9-]{1,32}$' then
     return;   -- quietly ignore anything odd
   end if;
+  -- a device clock set to UTC is a test browser on a server (iPads, phones and home computers use a real place)
+  if p_tz ~* '^(utc|gmt|etc/|universal|zulu)' then return; end if;
   if p_kind = 'open' then g := null; end if;
   if g is not null then
     -- one start or join per device for each game
@@ -128,6 +130,49 @@ language sql stable set search_path = public as $$
 $$;
 revoke all on function public.jg_usage_period(timestamptz) from public, anon, authenticated;
 
+-- The Usage page's charts from p_from on (all time when null), in the viewer's time zone p_tz:
+--   series: one bar per hour (p_hourly, for "today") or per day, with people (devices) and plays (starts + joins);
+--   seriesGames: plays per bar and game, so the page can split them into card, board and kids games;
+--   hours / weekdays: plays by hour of the day and by day of the week (1 = Monday);
+--   places: people by device time zone. UTC / Etc zones are left out: no real iPad or phone is set to those
+--   (they come from test browsers on servers), and devices from before time zones were recorded aren't listed.
+create or replace function public.jg_usage_charts(p_from timestamptz, p_tz text, p_hourly boolean)
+returns jsonb
+language plpgsql stable set search_path = public as $$
+declare
+  first_at timestamptz := coalesce(p_from, (select min(at) from jg_usage), now());
+  step interval := case when p_hourly then interval '1 hour' else interval '1 day' end;
+  fmt text := case when p_hourly then 'YYYY-MM-DD"T"HH24' else 'YYYY-MM-DD' end;
+  res jsonb;
+begin
+  select jsonb_build_object(
+    'hourly', p_hourly,
+    'series', (select jsonb_agg(jsonb_build_object(
+        'b', to_char(b, fmt),
+        'people', (select count(distinct device) from jg_usage where at >= (b at time zone p_tz) and at < ((b + step) at time zone p_tz)),
+        'plays', (select count(*) from jg_usage where kind in ('start', 'join') and at >= (b at time zone p_tz) and at < ((b + step) at time zone p_tz)))
+        order by b)
+      from generate_series(date_trunc(case when p_hourly then 'hour' else 'day' end, first_at at time zone p_tz),
+                           date_trunc(case when p_hourly then 'hour' else 'day' end, now() at time zone p_tz), step) b),
+    'seriesGames', coalesce((select jsonb_agg(jsonb_build_object('b', bb, 'game', game, 'starts', s, 'joins', j) order by bb, game) from (
+        select to_char(at at time zone p_tz, fmt) as bb, game,
+               count(*) filter (where kind = 'start') as s, count(*) filter (where kind = 'join') as j
+        from jg_usage where kind in ('start', 'join') and at >= first_at group by 1, 2) x), '[]'::jsonb),
+    'hours', (select jsonb_agg(coalesce(c, 0) order by h) from generate_series(0, 23) h
+              left join (select extract(hour from at at time zone p_tz)::int as hr, count(*) as c from jg_usage
+                         where kind in ('start', 'join') and at >= first_at group by 1) x on x.hr = h),
+    'weekdays', (select jsonb_agg(coalesce(c, 0) order by d) from generate_series(1, 7) d
+              left join (select extract(isodow from at at time zone p_tz)::int as dw, count(*) as c from jg_usage
+                         where kind in ('start', 'join') and at >= first_at group by 1) x on x.dw = d),
+    'places', coalesce((select jsonb_agg(jsonb_build_object('tz', z, 'people', n) order by n desc, z) from (
+        select u.tz as z, count(distinct u.device) as n from jg_usage u
+        where u.at >= first_at and u.tz is not null and u.tz !~* '^(utc|gmt|etc/|universal|zulu)'
+        group by u.tz order by 2 desc limit 25) x), '[]'::jsonb)
+  ) into res;
+  return res;
+end $$;
+revoke all on function public.jg_usage_charts(timestamptz, text, boolean) from public, anon, authenticated;
+
 -- Everything the Usage page shows, for owners only. p_tz is the viewer's time zone, so "today" is their today.
 -- The % changes compare with the same point in the period before (today so far with yesterday up to this time).
 create or replace function public.jg_usage_summary(p_tz text default 'UTC')
@@ -162,20 +207,14 @@ begin
     'periods', jsonb_build_object(
       'today', jg_usage_period(today),
       'week', jg_usage_period(today - interval '6 days'),
+      'month', jg_usage_period(today - interval '29 days'),
       'all', jg_usage_period(null)),
-    -- when people play, over the last 30 days: games started or joined by hour of the day and by day of the week (1 = Monday)
-    'hours', (select jsonb_agg(coalesce(c, 0) order by h) from generate_series(0, 23) h
-              left join (select extract(hour from at at time zone vtz)::int as hr, count(*) as c from jg_usage
-                         where kind in ('start', 'join') and at >= today - interval '29 days' group by 1) x on x.hr = h),
-    'weekdays', (select jsonb_agg(coalesce(c, 0) order by d) from generate_series(1, 7) d
-              left join (select extract(isodow from at at time zone vtz)::int as dw, count(*) as c from jg_usage
-                         where kind in ('start', 'join') and at >= today - interval '29 days' group by 1) x on x.dw = d),
-    -- where people are, from each device's time zone setting (last 30 days)
-    'places', coalesce((select jsonb_agg(jsonb_build_object('tz', tz2, 'people', n) order by n desc, tz2) from (
-        select u.tz as tz2, count(distinct u.device) as n from jg_usage u
-        where u.at >= today - interval '29 days' and u.tz is not null group by u.tz order by 2 desc limit 20) x), '[]'::jsonb),
-    'placesUnknown', (select count(distinct device) from jg_usage u where at >= today - interval '29 days'
-        and not exists (select 1 from jg_usage v where v.device = u.device and v.tz is not null and v.at >= today - interval '29 days')),
+    -- the charts lower down, for the same four periods (today goes hour by hour, the others day by day)
+    'charts', jsonb_build_object(
+      'today', jg_usage_charts(today, vtz, true),
+      'week', jg_usage_charts(today - interval '6 days', vtz, false),
+      'month', jg_usage_charts(today - interval '29 days', vtz, false),
+      'all', jg_usage_charts(null, vtz, false)),
     -- kept for older copies of the Usage page
     'games', coalesce((select jsonb_agg(g order by (g ->> 'startsWeek')::int desc, (g ->> 'opensWeek')::int desc, g ->> 'game') from (
       select jsonb_build_object(
