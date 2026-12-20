@@ -116,3 +116,6 @@ grant execute on function public.jg_pause_list(text) to authenticated;
 grant execute on function public.jg_pause_resume(uuid, text) to authenticated;
 grant execute on function public.jg_pause_release(uuid, jsonb, text) to authenticated;
 grant execute on function public.jg_pause_done(uuid) to authenticated;
+
+-- The notification sender (supabase/functions/jg-push) reads and updates paused games with the service role key.
+grant select, update on public.jg_paused_games to service_role;

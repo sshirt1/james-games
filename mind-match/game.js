@@ -1,7 +1,7 @@
 // Mind Match screens, controls, online play and stats. The rules live in engine.js (window.MindMatchEngine),
 // the picture bank in cards.js (window.MM_CARDS).
 // Online only: the host's browser runs the game and everyone else connects to it over PeerJS (like Casino
-// and Yaniv). Sign-in uses the same family accounts as Pinochle.
+// and Yaniv). Sign-in uses the same accounts as Pinochle.
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId } from './net.js';
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
@@ -12,7 +12,7 @@ import { HostTools } from '../pinochle/js/hosttools.js';
 import { usageGame } from '../pinochle/js/usage.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
-import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 const NAME_TAG = gameNameTag('🧠 Mind Match');   // shown at the top of what ☰ opens and of the waiting room
 const E = window.MindMatchEngine;
@@ -199,7 +199,7 @@ function pauseAction(seat, ok, leave = false) {
   if (S.phase === 'over') return 'The game is over.';
   if (S.pause?.agreed && !S.pause.failed) return null;
   if (leave) { if (seat !== NET.seat) { kick(seat); if (S.pause?.by === seat) S.pause = null; pump(); } return null; }
-  if (ok && !S.pause && !canPause()) return 'To finish later, the host needs to sign in with a family account.';
+  if (ok && !S.pause && !canPause()) return 'To finish later, the host needs to sign in with an account.';
   if (S.pause?.failed) S.pause = null;
   const r = pauseVote(S, seat, ok, pauseVoters());
   if (r === 'no') { const at = S.pause?.at; setTimeout(() => { if (S?.pause?.no != null && S.pause.at === at) { S.pause = null; pump(); } }, 20000); }
@@ -237,7 +237,7 @@ function closePaused() {
 // Open a paused game from the home page's ⏸️ list (?resume=<id>): this device becomes the host.
 async function resumeFromList(id) {
   await verify().catch(() => {});
-  if (!account.user) { ui = 'online'; NET.msg = 'Sign in with your family account to finish a paused game.'; render(); return; }
+  if (!account.user) { ui = 'online'; NET.msg = 'Sign in with your account to finish a paused game.'; render(); return; }
   NET.busy = true; NET.msg = 'Opening your paused game…'; ui = 'online'; render();
   const code = randomCode();
   let row;
@@ -348,7 +348,7 @@ function hostOnJoin(conn, msg) {
     L[i] = lobbySeat({ name, token, userId, peerId: conn.peer, team: L[i].team });
     return { seat: i };
   }
-  // the same device, or (after ⏸️ finish later) the same family account on any device
+  // the same device, or (after ⏸️ finish later) the same account on any device
   let k = S.players.findIndex((p, j) => j !== HS() && token && p.token === token);
   if (k < 0 && userId) k = S.players.findIndex((p, j) => j !== HS() && p.kind !== 'bot' && p.userId === userId);
   if (k >= 0 && token) S.players[k].token = token;
@@ -667,7 +667,7 @@ function ding() {
   } catch (e) { /* no sound */ }
 }
 
-/* ───────── stats (family accounts in Supabase) ───────── */
+/* ───────── stats (accounts in Supabase) ───────── */
 let lastReport = '';
 function maybeReport() {
   if (S?.mode === 'duo') { if (recordDuo()) render(); return; } // practice as a pair: not a win or a loss
@@ -687,14 +687,14 @@ function maybeReport() {
   sendReport(g);
 }
 async function rpc(fn, args) {
-  if (!sb) throw new Error('Stats need the family games account system, which didn’t load. Check your internet.');
+  if (!sb) throw new Error('Stats need the James Games account system, which didn’t load. Check your internet.');
   const { data, error } = await sb.rpc(fn, args);
   if (error) throw error;
   return data;
 }
 function statsError(e) {
   const m = e?.message || String(e);
-  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run mind-match/supabase/mind_match.sql in the family Supabase project.)';
+  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run mind-match/supabase/mind_match.sql in the Supabase project.)';
   if (/failed to fetch|network|load failed/i.test(m)) return 'Could not reach the stats server. Check your internet.';
   return m;
 }
@@ -1000,6 +1000,7 @@ function revealHTML() {
   else h += `<h3>${final ? '🏆 Final scores' : '⭐ Scores'}</h3>` + rank.map((i) => `<div class="rank ${final && pl[i] === 1 ? 'win' : ''}"><span>${placeTxt(pl[i])} ${S.mode === 'teams' ? `${TEAM_NAMES[i]} team <small>(${esc(sideMembers(i))})</small>` : esc(sideName(i))}</span><b>${S.scores[i]}</b></div>`).join('');
   if (final) {
     if (S.mode !== 'duo') h += reportNote();
+    h += friendButton(S.players);   // 👥 ask the other players to be friends
     h += isHost() ? '<div class="row"><button class="btn go" data-a="lobbyAgain">🔄 Play again</button><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>'
       : '<p class="soft">⏳ The host can start another game.</p><div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>';
   } else {
@@ -1035,7 +1036,7 @@ function accountHTML() {
   if (!account.enabled) return '';
   if (account.user) return `<div class="acct"><button class="avbtn" data-a="avatar" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button> Playing as <b>${esc(account.user.name)}</b> <button class="btn gray small" data-a="avatar">🎨 Avatar</button> <button class="btn gray small" data-a="signOut">Sign out</button></div>`;
   if (!form.showSignIn) return `<div class="acct"><button class="btn small" data-a="showSignIn">🔑 Sign in to keep your stats</button><div class="soft" style="font-size:14px;margin-top:4px">Same name and PIN as Pinochle.</div></div>`;
-  return `<div class="acct"><p style="margin:0 0 6px">🔑 Sign in with your family games account (the same one as Pinochle)</p>
+  return `<div class="acct"><p style="margin:0 0 6px">🔑 Sign in with your James Games account (the same one in every game)</p>
     <div class="prow"><input data-f="signName" value="${esc(form.signName)}" maxlength="20" placeholder="Name"><input data-f="pin" type="password" inputmode="numeric" value="${esc(form.pin)}" placeholder="PIN"></div>
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="row" style="margin-top:6px"><button class="btn gray small" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn gray small" data-a="signIn" data-v="1">New account</button></div></div>`;
@@ -1096,7 +1097,7 @@ function lobbyHTML() {
     ${host && c.mode === 'teams' && L.length >= 4 ? '<div class="row" style="margin-top:0"><button class="btn gray small" data-a="mixTeams">🔀 Mix up teams</button></div>' : ''}
     ${tp ? `<p class="note">${esc(tp)}${L.length === 2 ? ' Or play 🤝 Duo or 🙋 Everyone.' : L.length % 2 || L.length < 4 ? ' Or play 🙋 Everyone mode.' : ''}</p>` : ''}
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
-    ${lobbyHelpButton()}
+    ${lobbyHelpButton()}${inviteButton(NET.code)}
     ${settings}
     ${duo && L.length === 2 ? `<p class="note">🏆 ${rec ? `Your best with these rules: ${rec.score}. Beat it!` : 'No best score yet with these rules. Set one!'}</p>` : ''}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${can ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}

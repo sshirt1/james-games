@@ -10,7 +10,7 @@ import { Media } from '../pinochle/js/media.js';
 // Host tools: a turn time limit and the 👥 players panel (shared by the online games).
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 import { usageStart } from '../pinochle/js/usage.js';
-import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
@@ -586,7 +586,7 @@ const MODALS = {
     const full = L.seats.every((p) => p.kind !== 'open');
     if (host) h += `<div class="row"><button class="btn go" data-a="go" ${full ? '' : 'disabled'}>▶️ Start</button><button class="btn gray" data-a="leave">🚪 Close room</button></div>${full ? '' : '<p class="soft">Fill every seat with a person or a 🤖 computer.</p>'}`;
     else h += `<p>⏳ Waiting for the host to start…</p><div class="row"><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
-    h += lobbyHelpButton();
+    h += lobbyHelpButton() + inviteButton(NET.code);
     return h;
   },
   over() {
@@ -599,6 +599,7 @@ const MODALS = {
     else if (v.why === 'stuck') why = v.mode === 'team' ? 'Nobody could move any more.' : 'The other side had nothing left that could move.';
     else if (v.why === 'resign') why = 'The other side gave up.';
     let h = `<div class="banner">${v.winner === -1 ? '🤝' : won ? '🏆' : '😮'} ${esc(overText(v))}</div><p>${why}</p><p class="soft">All the hidden pieces are showing now.</p>` + reportNote();
+    h += friendButton(v.seats);   // 👥 ask the other players to be friends
     if (G.role === 'client') h += `<p>⏳ The host can start a new game.</p><div class="row"><button class="btn" data-a="close">👀 Look at the board</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
     else h += `<div class="row"><button class="btn go" data-a="again">🔁 Play again</button><button class="btn" data-a="close">👀 Look at the board</button><button class="btn gray" data-a="${G.role === 'host' ? 'leave' : 'menu'}">☰ Menu</button></div>`;
     return h;
@@ -982,7 +983,7 @@ function pauseAction(seat, ok, leave) {
   if (G.st.phase === 'over') return 'The game is over.';
   if (G.pause?.agreed && !G.pause.failed) return null;
   if (leave) { if (seat !== G.me) { kick(seat); if (G.pause?.by === seat) G.pause = null; changed(); } return null; }
-  if (ok && !G.pause && !canPause()) return 'To finish later, the host needs to sign in with a family account.';
+  if (ok && !G.pause && !canPause()) return 'To finish later, the host needs to sign in with an account.';
   if (G.pause?.failed) G.pause = null;
   const r = pauseVote(G, seat, ok, pauseVoters());
   if (r === 'no') { const g = G; setTimeout(() => { if (G === g && G.pause?.no != null) { G.pause = null; changed(); } }, 20000); }
@@ -1033,7 +1034,7 @@ function pauseModal() {
 async function resumeFromList(id) {
   opts.vs = 'online'; ui = 'menu';
   await verify().catch(() => {});
-  if (!account.user) { NET.msg = 'Sign in with your family account to finish a paused game.'; render(); return; }
+  if (!account.user) { NET.msg = 'Sign in with your account to finish a paused game.'; render(); return; }
   NET.busy = true; NET.msg = 'Opening your paused game…'; render();
   const code = randomCode();
   let row;
@@ -1076,12 +1077,12 @@ function checkAllBack() {
   if (!G.st.seats.some(awayPerson) || G.st.phase === 'over') { donePaused(G.resumeId); delete G.resumeId; delete G.goNow; }
 }
 
-// ------------------------------------------------------------------ family accounts and stats
+// ------------------------------------------------------------------ accounts and stats
 function accountHTML() {
   if (!account.enabled) return '';
   if (account.user) return `<div class="acct"><button class="avbtn" data-a="avatar" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button> Playing as <b>${esc(account.user.name)}</b> · 📊 games count in your stats <button class="btn gray small" data-a="avatar">🎨 Avatar</button> <button class="btn gray small" data-a="signOut">Sign out</button></div>`;
   if (!form.showSignIn) return `<div class="acct"><button class="btn small" data-a="showSignIn">🔑 Sign in to keep your stats</button><div class="soft" style="font-size:14px;margin-top:4px">Same name and PIN as Pinochle.</div></div>`;
-  return `<div class="acct"><p style="margin:0 0 6px">🔑 Sign in with your family games account (the same one as Pinochle)</p>
+  return `<div class="acct"><p style="margin:0 0 6px">🔑 Sign in with your James Games account (the same one in every game)</p>
     <div class="prow"><input class="txt" data-f="signName" value="${esc(form.signName)}" maxlength="20" placeholder="Name"><input class="txt" data-f="pin" type="password" inputmode="numeric" value="${esc(form.pin)}" placeholder="PIN"></div>
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="row" style="margin-top:6px"><button class="btn gray small" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn gray small" data-a="signIn" data-v="1">New account</button></div></div>`;
@@ -1108,14 +1109,14 @@ function maybeReport(v) {
   sendReport(g);
 }
 async function rpc(fn, args) {
-  if (!sb) throw new Error('Stats need the family games account system, which didn’t load. Check your internet.');
+  if (!sb) throw new Error('Stats need the James Games account system, which didn’t load. Check your internet.');
   const { data, error } = await sb.rpc(fn, args);
   if (error) throw error;
   return data;
 }
 function statsError(e) {
   const m = e?.message || String(e);
-  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run capture-the-flag/supabase/capture_the_flag.sql in the family Supabase project.)';
+  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run capture-the-flag/supabase/capture_the_flag.sql in the Supabase project.)';
   if (/failed to fetch|network|load failed/i.test(m)) return 'Could not reach the stats server. Check your internet.';
   return m;
 }

@@ -48,7 +48,7 @@ create table if not exists public.pinochle_rounds (
   primary key (game_id, round_no)
 );
 
--- Everyone can read stats; nobody writes the tables directly (only through the functions below).
+-- Everyone can read game stats; nobody writes the tables directly (only through the functions below).
 alter table public.pinochle_players enable row level security;
 alter table public.pinochle_games enable row level security;
 alter table public.pinochle_game_players enable row level security;
@@ -57,7 +57,9 @@ drop policy if exists pinochle_read on public.pinochle_players;
 drop policy if exists pinochle_read on public.pinochle_games;
 drop policy if exists pinochle_read on public.pinochle_game_players;
 drop policy if exists pinochle_read on public.pinochle_rounds;
-create policy pinochle_read on public.pinochle_players for select using (true);
+-- Accounts aren't listed to everyone: you can read your own row; games get others' names and avatars through
+-- jg_people() (stats/supabase/friends.sql), and the stats functions below.
+create policy pinochle_read on public.pinochle_players for select using (id = auth.uid());
 create policy pinochle_read on public.pinochle_games for select using (true);
 create policy pinochle_read on public.pinochle_game_players for select using (true);
 create policy pinochle_read on public.pinochle_rounds for select using (true);

@@ -2,7 +2,7 @@
 // Online only: 2–4 people, each on their own device. The host's browser runs the game and the others connect
 // to it over PeerJS (like Yaniv). Everybody sees everything (all cards are face up), everybody can talk in the
 // chat or with mic and camera, but only the player whose turn it is moves the pieces.
-// Signing in with a family account (the same as Pinochle) is optional: it keeps stats. Guests just type a name.
+// Signing in with an account (the same as Pinochle) is optional: it keeps stats. Guests just type a name.
 import * as GP from './engine.js';
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId } from './net.js';
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
@@ -12,7 +12,7 @@ import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../p
 import { usageGame } from '../pinochle/js/usage.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
-import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 const GAME_LABEL = '🦠 Germ Patrol';
 
@@ -180,7 +180,7 @@ function pauseAction(seat, ok, leave = false) {
   if (over()) return 'The game is over.';
   if (S.pause?.agreed && !S.pause.failed) return null;
   if (leave) { if (seat !== NET.seat) { kick(seat); if (S.pause?.by === seat) S.pause = null; pump(); } return null; }
-  if (ok && !S.pause && !canPause()) return 'To finish later, the host needs to sign in with a family account.';
+  if (ok && !S.pause && !canPause()) return 'To finish later, the host needs to sign in with an account.';
   if (S.pause?.failed) S.pause = null;
   const r = pauseVote(S, seat, ok, pauseVoters());
   if (r === 'no') setTimeout(() => { if (S?.pause?.no != null) { S.pause = null; pump(); } }, 20000);
@@ -218,7 +218,7 @@ function closePaused() {
 // Open a paused game from the home page's ⏸️ list (?resume=<id>): this device becomes the host.
 async function resumeFromList(id) {
   await verify().catch(() => {});
-  if (!account.user) { ui = 'online'; NET.msg = 'Sign in with your family account to finish a paused game.'; render(); return; }
+  if (!account.user) { ui = 'online'; NET.msg = 'Sign in with your account to finish a paused game.'; render(); return; }
   NET.busy = true; NET.msg = 'Opening your paused game…'; ui = 'online'; render();
   const code = randomCode();
   let row;
@@ -311,7 +311,7 @@ function hostOnJoin(conn, msg) {
     sysChat(`👋 ${name} joined.`);
     return { seat: i };
   }
-  // the same device, or (after ⏸️ finish later) the same family account on any device
+  // the same device, or (after ⏸️ finish later) the same account on any device
   let k = S.players.findIndex((p) => token && p.token === token && !p.host);
   if (k < 0) k = S.players.findIndex((p) => userId && p.userId === userId && !p.host);
   if (k < 0) return { error: 'This game has already started. Ask the host to start a new one.' };
@@ -650,14 +650,14 @@ function maybeReport() {
   sendReport(g);
 }
 async function rpc(fn, args) {
-  if (!sb) throw new Error('Stats need the family games account system, which didn’t load. Check your internet.');
+  if (!sb) throw new Error('Stats need the James Games account system, which didn’t load. Check your internet.');
   const { data, error } = await sb.rpc(fn, args);
   if (error) throw error;
   return data;
 }
 function statsError(e) {
   const m = e?.message || String(e);
-  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run germ-patrol/supabase/germ_patrol.sql in the family Supabase project.)';
+  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run germ-patrol/supabase/germ_patrol.sql in the Supabase project.)';
   if (/failed to fetch|network|load failed/i.test(m)) return 'Could not reach the stats server. Check your internet.';
   return m;
 }
@@ -934,7 +934,7 @@ function renderLobby() {
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="shareRoom">📤 Share link</button></div>
     ${media}
     <p class="soft">${L.length} of 4 people here. ${L.length < 2 ? 'You need at least 2.' : ''}</p>
-    ${lobbyHelpButton()}
+    ${lobbyHelpButton()}${inviteButton(NET.code)}
     ${turnTimeHTML(host)}
     ${host ? `<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>`
       : '<p class="soft">⏳ Waiting for the host to start…</p><div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>'}`;
@@ -1070,7 +1070,7 @@ function endHTML() {
   return `<div class="banner">${won ? '🎉 The Germ Patrol saved the world!' : '😱 The germs won this time'}</div>
     <p>${esc(reason)} ${won ? '' : `You found ${S.cured.filter(Boolean).length} of 4 cures. Try again!`}</p>
     <table class="res"><tr><th>Player</th><th>💊 Cures</th><th>🧽 Cleaned</th><th>🏥 Labs</th><th>🤝 Gave</th></tr>${rows}</table>
-    ${reportNote()}${btns}`;
+    ${reportNote()}${friendButton(S.players)}${btns}`;
 }
 function menuHTML() {
   return `<div class="menu"><h2 class="title">🦠 Germ Patrol</h2><p class="soft">A team game: stop the germs and find 4 cures, together!</p>
@@ -1099,7 +1099,7 @@ function accountHTML() {
   if (!account.enabled) return '';
   if (account.user) return `<div class="acct"><button class="avbtn" data-a="avatar" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button> Signed in as <b>${esc(account.user.name)}</b> <button class="btn gray small" data-a="avatar">🎨 Avatar</button> <button class="btn gray small" data-a="signOut">Sign out</button></div>`;
   if (!form.showSignIn) return `<div class="acct"><button class="btn small" data-a="showSignIn">🔑 Sign in to keep your stats</button><div class="soft" style="font-size:14px;margin-top:4px">Optional. Same name and PIN as Pinochle. Guests can play too!</div></div>`;
-  return `<div class="acct"><p style="margin:0 0 6px">🔑 Sign in with your family games account (the same one as Pinochle)</p>
+  return `<div class="acct"><p style="margin:0 0 6px">🔑 Sign in with your James Games account (the same one in every game)</p>
     <div class="prow"><input data-f="signName" value="${esc(form.signName)}" maxlength="20" placeholder="Name"><input data-f="pin" type="password" inputmode="numeric" value="${esc(form.pin)}" placeholder="PIN"></div>
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="row" style="margin-top:6px"><button class="btn gray small" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn gray small" data-a="signIn" data-v="1">New account</button></div></div>`;

@@ -152,12 +152,17 @@ language sql stable security definer set search_path = public as $$
   select count(*)::int from jg_async_games where status = 'active' and turn = auth.uid() and not (auth.uid() = any (hidden));
 $$;
 
--- Family accounts to play with: [{ id, name, avatar }], everyone but you.
+-- People to start a game with: your friends (stats/supabase/friends.sql), [{ id, name }] by name.
+-- (Before friends.sql has been run, nobody: accounts aren't listed to everyone.)
 create or replace function public.jg_async_people()
 returns jsonb
-language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name) order by lower(name)), '[]'::jsonb)
-  from pinochle_players where id is distinct from auth.uid();
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if to_regclass('public.jg_friends') is null then return '[]'::jsonb; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) order by lower(p.name)), '[]'::jsonb)
+    from jg_friends f join pinochle_players p on p.id = case when f.a = auth.uid() then f.b else f.a end
+    where f.status = 'friends' and (f.a = auth.uid() or f.b = auth.uid()));
+end;
 $$;
 
 -- ---------------------------------------------------------------- push notifications
@@ -237,3 +242,10 @@ grant execute on function public.jg_async_people() to authenticated;
 grant execute on function public.jg_push_subscribe(jsonb, text) to authenticated;
 grant execute on function public.jg_push_unsubscribe(text) to authenticated;
 grant execute on function public.jg_push_check(text) to authenticated;
+
+-- The notification sender (supabase/functions/jg-push) reads and updates these with the service role key. This project
+-- doesn't give the service role table rights by default, so give them here.
+grant select on public.pinochle_players to service_role;
+grant select, update on public.jg_async_games to service_role;
+grant select, insert, update, delete on public.jg_push_subs to service_role;
+grant select, insert on public.jg_push_keys to service_role;

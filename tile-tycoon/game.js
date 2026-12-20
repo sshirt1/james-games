@@ -1,6 +1,6 @@
 // Tile Tycoon screen, controls and online play. The rules live in engine.js (window.TT).
 // Offline: you against computer players. Online: the host's browser runs the game and the
-// others connect to it over PeerJS (like Pinochle). Sign-in uses the same family accounts
+// others connect to it over PeerJS (like Pinochle). Sign-in uses the same accounts
 // as Pinochle. Any device can also join as the "board screen" (for a TV or a spare iPad).
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId } from './net.js';
 import { Media } from './media.js';
@@ -12,7 +12,7 @@ import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../p
 import { usageGame } from '../pinochle/js/usage.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
-import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 const KEY = 'tileTycoon.v1', ONLINE_KEY = 'tileTycoon.online.v1', SETUP_KEY = 'tileTycoon.solo';
 const DONE_KEY = 'tileTycoon.reported', PENDING_KEY = 'tileTycoon.pendingReports';
@@ -140,7 +140,7 @@ const tierTxt = (c) => ['$', '$$', '$$$'][CHAINS[c].tier];
 // Who plays which seat?
 const computerPlays = (k) => !!(S.players[k].ai || S.players[k].away);
 const pIcon = (p) => (p.ai ? '🤖' : p.away ? '💤' : '🙂');
-// The player's avatar from their family account, or the emoji above.
+// The player's avatar from their account, or the emoji above.
 const pAvatar = (p) => (p.ai || p.away ? pIcon(p) : avatarHTML(p.userId, pIcon(p)));
 // The seat this device plays (offline: the one person; online: our seat; board screen: none).
 function mySeat() {
@@ -220,7 +220,7 @@ function pauseAction(seat, ok, leave = false) {
   if (S.phase === 'over') return 'The game is over.';
   if (S.pause?.agreed && !S.pause.failed) return null;
   if (leave) { if (seat !== NET.seat) { kick(seat); if (S.pause?.by === seat) S.pause = null; pump(); } return null; }
-  if (ok && !S.pause && !canPause()) return 'To finish later, the host needs to sign in with a family account.';
+  if (ok && !S.pause && !canPause()) return 'To finish later, the host needs to sign in with an account.';
   if (S.pause?.failed) S.pause = null;
   const r = pauseVote(S, seat, ok, pauseVoters());
   if (r === 'no') setTimeout(() => { if (S?.pause?.no != null) { S.pause = null; pump(); } }, 20000);
@@ -258,7 +258,7 @@ function closePaused() {
 // Open a paused game from the home page's ⏸️ list (?resume=<id>): this device becomes the host.
 async function resumeFromList(id) {
   await verify().catch(() => {});
-  if (!account.user) { ui = 'online'; NET.msg = 'Sign in with your family account to finish a paused game.'; render(); return; }
+  if (!account.user) { ui = 'online'; NET.msg = 'Sign in with your account to finish a paused game.'; render(); return; }
   NET.busy = true; NET.msg = 'Opening your paused game…'; ui = 'online'; render();
   const code = randomCode();
   let row;
@@ -358,7 +358,7 @@ function hostOnJoin(conn, msg) {
     return { seat: i };
   }
   let k = S.players.findIndex((p) => token && p.token === token && p.remote);
-  // after ⏸️ finish later: the same family account on any device gets its own seat back
+  // after ⏸️ finish later: the same account on any device gets its own seat back
   if (k < 0) k = S.players.findIndex((p) => userId && p.userId === userId && p.remote);
   if (k < 0) {
     k = S.players.findIndex((p) => p.ai);
@@ -631,7 +631,7 @@ function turnDing() {
   }
 }
 
-/* ───────── stats (family accounts in Supabase) ───────── */
+/* ───────── stats (accounts in Supabase) ───────── */
 // When a game ends, a signed-in player's device sends the result once. If it can't
 // (offline, or stats not set up yet), it keeps it and tries again later.
 let lastReport = '';
@@ -651,14 +651,14 @@ function maybeReport() {
   sendReport(g);
 }
 async function rpc(fn, args) {
-  if (!sb) throw new Error('Stats need the family games account system, which didn’t load. Check your internet.');
+  if (!sb) throw new Error('Stats need the James Games account system, which didn’t load. Check your internet.');
   const { data, error } = await sb.rpc(fn, args);
   if (error) throw error;
   return data;
 }
 function statsError(e) {
   const m = e?.message || String(e);
-  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run tile-tycoon/supabase/tiletycoon.sql in the family Supabase project.)';
+  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run tile-tycoon/supabase/tiletycoon.sql in the Supabase project.)';
   if (/failed to fetch|network|load failed/i.test(m)) return 'Could not reach the stats server. Check your internet.';
   return m;
 }
@@ -953,12 +953,13 @@ function overHTML() {
   const ranked = S.players.map((p, k) => ({ p, k })).sort((a, b) => b.p.cash - a.p.cash);
   const top = ranked[0].p.cash;
   const bon = S.final.chains.map((c) => c.bonuses.map((b) => `${CHAINS[c.ch].emoji} ${esc(S.players[b.k].name)} +${money(b.amt)}`).join(' · ')).filter(Boolean).join('<br>');
+  const friendsBtn = friendButton(S.players);   // 👥 ask the other players to be friends
   const again = NET.mode === 'client' ? `<p class="soft">⏳ The host can start another game.</p><div class="row"><button class="btn gray" data-a="close">👀 See board</button><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>`
     : `<div class="row"><button class="btn gray" data-a="close">👀 See board</button><button class="btn go" ${NET.mode === 'host' ? 'data-a="lobbyAgain"' : 'data-a="go" data-v="offline"'}>🔄 Play again</button>${NET.mode === 'host' ? '<button class="btn gray" data-a="askLeave">🚪 Leave</button>' : '<button class="btn gray" data-a="go" data-v="menu">☰ Menu</button>'}</div>`;
   return `<h2>🏆 ${ranked.filter((r) => r.p.cash === top).map((r) => esc(r.p.name)).join(' & ')} win${ranked[1] && ranked[1].p.cash === top ? '' : 's'}!</h2>
     <p class="soft">${esc(S.final.why)} Final bonuses were paid and all shares were sold.</p>
     ${ranked.map((r, i) => `<div class="rank ${r.p.cash === top ? 'win' : ''}"><span>${['🥇', '🥈', '🥉'][i] || '🎖️'} ${pAvatar(r.p)} ${esc(r.p.name)}</span><b>${money(r.p.cash)}</b></div>`).join('')}
-    ${bon ? `<p style="font-size:14px" class="soft">Final bonuses:<br>${bon}</p>` : ''}${reportNote()}${again}`;
+    ${bon ? `<p style="font-size:14px" class="soft">Final bonuses:<br>${bon}</p>` : ''}${reportNote()}${friendsBtn}${again}`;
 }
 
 const shareTip = () => tip('🔢 Share counts', OPT_HELP.show);
@@ -1005,7 +1006,7 @@ function accountHTML() {
   if (!account.enabled) return '';
   if (account.user) return `<div class="acct"><button class="avbtn" data-a="avatar" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button> Signed in as <b>${esc(account.user.name)}</b> <button class="btn gray small" data-a="avatar">🎨 Avatar</button> <button class="btn gray small" data-a="signOut">Sign out</button></div>`;
   if (!form.showSignIn) return `<div class="acct"><button class="btn small" data-a="showSignIn">🔑 Sign in to keep your stats</button><div class="soft" style="font-size:14px;margin-top:4px">Same name and PIN as Pinochle.</div></div>`;
-  return `<div class="acct"><p style="margin:0 0 6px">🔑 Sign in with your family games account (the same one as Pinochle)</p>
+  return `<div class="acct"><p style="margin:0 0 6px">🔑 Sign in with your James Games account (the same one in every game)</p>
     <div class="prow"><input data-f="signName" value="${esc(form.signName)}" maxlength="20" placeholder="Name"><input data-f="pin" type="password" inputmode="numeric" value="${esc(form.pin)}" placeholder="PIN"></div>
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="row" style="margin-top:6px"><button class="btn gray small" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn gray small" data-a="signIn" data-v="1">New account</button></div></div>`;
@@ -1031,7 +1032,7 @@ function lobbyHTML() {
         { label: '⏱️ Time for each turn', value: turnLabel(), text: OPT_HELP.turnTime },
         { label: '🔢 Share counts', value: NET.opts.show ? '👀 Shown' : '🙈 Secret', text: OPT_HELP.show },
       ])}<p class="soft">⏳ Waiting for the host to start…</p>`}
-    ${lobbyHelpButton()}
+    ${lobbyHelpButton()}${inviteButton(NET.code)}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;
 }
 

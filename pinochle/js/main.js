@@ -11,7 +11,7 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from './avatar.
 import { usageGame } from './usage.js';
 // Host tools: a turn time limit and the 👥 players panel (shared with the other online games).
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from './hosttools.js';
-import { tip, settingsList, lobbyHelpButton } from './lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from './lobbyhelp.js';
 import './gamename.js'; // styles for the small game-name tag in the ☰ menu and the waiting room
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from './pause.js';
@@ -187,7 +187,7 @@ function hostOnJoin(conn, msg) {
   const name = String(msg.name || 'Player').slice(0, 16);
   const userId = typeof msg.userId === 'string' && /^[0-9a-f-]{36}$/i.test(msg.userId) ? msg.userId : null;
   let seat = g.seatOfToken(msg.token);
-  // Coming back on another device (or to a resumed ⏸️ game): the same family account, or the same guest name.
+  // Coming back on another device (or to a resumed ⏸️ game): the same account, or the same guest name.
   if (seat < 0 && g.s.phase !== 'lobby' && !msg.watch) seat = g.s.seats.findIndex((x) => x.type === 'human' && !x.connected && (userId ? x.userId === userId : !x.userId && x.name === name));
   const free = g.s.phase === 'lobby'
     ? [g.s.seats.findIndex((x) => x.type === 'open'), g.s.seats.findIndex((x) => x.type === 'bot')].find((i) => i >= 0)
@@ -628,7 +628,7 @@ function renderLobby(v) {
     el.innerHTML = body;
   });
   const help = $('#lobbyHelp');
-  if (help && !help.innerHTML) help.innerHTML = lobbyHelpButton();
+  if (help && !help.innerHTML) help.innerHTML = lobbyHelpButton() + inviteButton(app.code);
   renderTurnTime(v);
   const full = v.seats.every((x) => x.type !== 'open');
   $('#startGame').disabled = !full;
@@ -980,6 +980,7 @@ function gameOverHTML(v) {
     }
     html += `<div class="actions">${statsBtn}${host ? '<button class="btn primary" data-newgame>New match</button>' : '<span class="muted">Waiting for the host to start a new match…</span>'}</div>`;
   }
+  html += friendButton(v.seats);   // 👥 ask the other players to be friends
   if (account.enabled && !account.user) html += '<p class="muted">Sign in from the home screen to have your games recorded.</p>';
   return html;
 }
@@ -1168,7 +1169,7 @@ function pauseAction(seat, ok, leave) {
   if (!pausable(g.s.phase)) return 'There is no game to pause right now.';
   if (app.pause?.agreed && !app.pause.failed) return null;
   if (leave) { if (seat !== app.seat) { kick(seat); if (app.pause?.by === seat) app.pause = null; hostChanged(); } return null; }
-  if (ok && !app.pause && !canPause()) return 'To finish later, the host needs to sign in with a family account.';
+  if (ok && !app.pause && !canPause()) return 'To finish later, the host needs to sign in with an account.';
   if (app.pause?.failed) app.pause = null;
   const r = pauseVote(app, seat, ok, pauseVoters());
   if (r === 'no') { const at = app.pause?.at; setTimeout(() => { if (app.pause?.no != null && app.pause.at === at) { app.pause = null; hostChanged(); } }, 20000); }
@@ -1245,7 +1246,7 @@ function renderPause() {
 async function resumeFromList(id) {
   const say = (t) => { $('#homeMsg').textContent = t; };
   await verify().catch(() => {});
-  if (!account.user) { say('Sign in with your family account to finish a paused game.'); return; }
+  if (!account.user) { say('Sign in with your account to finish a paused game.'); return; }
   say('Opening your paused game…');
   const code = randomCode();
   let row;

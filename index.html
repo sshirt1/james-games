@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="James Games">
 <meta name="theme-color" content="#1b2a4a">
 <title>James Games</title>
-<meta name="claude:search" content="James Games is a home page for a family collection of small touch games made for kids on iPad, with a big tile for each game: Word Garden (a take-your-time crossword tile word game: make words with letter tiles in a garden, against the computer or with family online, each player moving whenever they can), Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right and bottom of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private inbox (stats/feedback.html); a game can open it pre-set with a link to ../#feedback=<folder>. Guests see a 🔑 Make your free account box near the top (and a button at the bottom) that makes a family account with a name and a PIN in a pop-up, without going into a game, and signs that device in for every game; Not now hides it for a week, and signed-in players see a hello instead. Signed-in family players see a 🔔 Your move list at the top with the take-your-time games (like Word Garden) waiting for them to play, and can turn on notifications for when it's their move. A 🏆 Leaderboard button at the top of the page, above the sections, opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in three sections, in this order: Board Games, Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
+<meta name="claude:search" content="James Games is a home page for a collection of small touch games made for kids on iPad, with a big tile for each game: Word Garden (a take-your-time crossword tile word game: make words with letter tiles in a garden, against the computer or with family online, each player moving whenever they can), Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right and bottom of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private inbox (stats/feedback.html); a game can open it pre-set with a link to ../#feedback=<folder>. Guests see a 🔑 Make your free account box near the top (and a button at the bottom) that makes an account with a name and a PIN in a pop-up, without going into a game, and signs that device in for every game; Not now hides it for a week, and signed-in players see a hello instead. Signed-in family players see a 🔔 Your move list at the top with the take-your-time games (like Word Garden) waiting for them to play, and can turn on notifications for when it's their move. A 🏆 Leaderboard button at the top of the page, above the sections, opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in three sections, in this order: Board Games, Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-512.png">
@@ -128,6 +128,13 @@ section.turns{background:rgba(64,192,87,.18);outline:3px solid rgba(105,219,124,
 .acct button:active{transform:translateY(3px)}
 .acct.in{background:rgba(255,255,255,.1);color:#fff;box-shadow:none;padding:10px 20px;justify-content:center;font-size:19px}
 .acctfoot{margin:0 auto 14px}
+.acct.in .frbtn{min-height:52px;font-size:18px;background:#fff;color:#1b2a4a;position:relative}
+.frbadge{position:absolute;top:-8px;right:-8px;min-width:26px;height:26px;border-radius:13px;background:#e03131;color:#fff;font-size:15px;display:grid;place-items:center;padding:0 6px}
+.frbadge[hidden]{display:none}
+/* 📨 invites from friends */
+.titem.invite .w{color:inherit;text-decoration:none}
+.titem.invite .go{text-decoration:none}
+.invx{min-width:48px;min-height:48px;border:0;border-radius:14px;background:#eef1f7;font-size:20px;cursor:pointer;color:#1b2a4a}
 .acform .row{display:flex;gap:10px;align-items:center}
 .acform .row input{flex:1}
 .acform .eye{min-width:64px;min-height:56px;border:0;border-radius:16px;background:#eef1f7;font-size:24px;cursor:pointer}
@@ -142,6 +149,7 @@ section.turns{background:rgba(64,192,87,.18);outline:3px solid rgba(105,219,124,
 <p class="sub">Pick a game!</p>
 <div class="acct" id="acct" hidden></div>
 <button class="fbbtn fbtop" data-feedback aria-label="Feedback: report a problem or send an idea">💬<span class="t"> Feedback</span></button>
+<section class="turns" id="invites" hidden></section>
 <section class="turns" id="inprog" hidden></section>
 <section class="turns" id="turns" hidden></section>
 <main id="games"></main>
@@ -168,15 +176,15 @@ section.turns{background:rgba(64,192,87,.18);outline:3px solid rgba(105,219,124,
 //    Use `emoji` for the little badge, or `icon` for an image instead.
 //    `section` puts the game in one of the SECTIONS below: 'card', 'board' or 'kids'.
 const SECTIONS = [
-  { id: 'board', title: '🎲 Board Games', sub: 'Strategy board games to play against the computer or with family.' },
-  { id: 'card',  title: '🃏 Card Games',  sub: 'Card games to play against the computer or with family.' },
+  { id: 'board', title: '🎲 Board Games', sub: 'Strategy board games to play against the computer or with friends.' },
+  { id: 'card',  title: '🃏 Card Games',  sub: 'Card games to play against the computer or with friends.' },
   { id: 'kids',  title: '🧸 Kids Games',  sub: 'Quick, fun games to tap and play.' },
 ];
 const GAMES = [
   { folder: 'word-shake', section: 'board', name: 'Word Shake', emoji: '🔠', color: '#7048e8',
     blurb: 'Swipe letters to find words. Only words nobody else finds score!' },
   { folder: 'word-garden', section: 'board', name: 'Word Garden', emoji: '🌻', color: '#2f9e44',
-    blurb: 'Make words with your letter tiles! Play the computer or family.' },
+    blurb: 'Make words with your letter tiles! Play the computer or friends.' },
   { folder: 'doodle-telephone', section: 'board', name: 'Doodle Telephone', emoji: '📞', color: '#16697a',
     blurb: 'Draw it, guess it, pass it on. Watch your word change!' },
   { folder: 'letter-dash', section: 'board', name: 'Letter Dash', emoji: '🔤', color: '#ff5c8a',
@@ -216,7 +224,7 @@ const GAMES = [
   { folder: 'yaniv',       section: 'card',  name: 'Yaniv',        emoji: '🃏', color: '#e8590c',
     blurb: 'Get your cards super low, then shout YANIV!' },
   { folder: 'pinochle',    section: 'card',  name: 'Pinochle',     icon: 'pinochle/img/logo-180.png', color: '#1f7a4d',
-    blurb: 'Play Clabyosh with the family or the computer!' },
+    blurb: 'Play Clabyosh with friends or the computer!' },
   { folder: 'tile-tycoon', section: 'board', name: 'Tile Tycoon',  emoji: '🏢', color: '#4c6ef5',
     blurb: 'Build companies, buy shares, and get rich in mergers!' },
   { folder: 'dominoes',    section: 'kids',  name: 'Domino Rally', icon: 'dominoes/icon-512.png', color: '#ff7a59',
@@ -399,7 +407,8 @@ function acBoxRender() {
   document.getElementById('acctFoot').hidden = !!u?.name;
   if (u?.name) {
     acBox.className = 'acct in'; acBox.hidden = false;
-    acBox.innerHTML = `<span>👋 Hi, <b>${acEsc(u.name)}</b>! Your wins and 🏅 medals are saved in every game.</span>`;
+    acBox.innerHTML = `<span>👋 Hi, <b>${acEsc(u.name)}</b>! Your wins and 🏅 medals are saved in every game.</span>
+      <button class="frbtn" data-friends>👥 Friends<span class="frbadge" id="frBadge" hidden></span></button>`;
     return;
   }
   let later = 0; try { later = +localStorage.getItem(AC_LATER) || 0; } catch (e) { /* */ }
@@ -464,6 +473,14 @@ async function acSubmit(e) {
     fail(/fetch|network|load|script/i.test(x?.message || x?.type || '') ? 'Couldn’t reach the account server. Check the internet and try again.' : (x?.message || 'Something went wrong. Try again.'));
   }
 }
+// 👥 Friends: add friends, answer requests (pinochle/js/friends.js). Opened from the account box, an invite, or #friends.
+async function openFriendsPanel() {
+  try { await acLoad(); const m = await import('./pinochle/js/friends.js'); m.openFriends(); } catch (e) { /* offline */ }
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-friends]')) { e.preventDefault(); openFriendsPanel(); } });
+function friendsFromHash() { if (location.hash === '#friends' && acUser()) { history.replaceState(null, '', location.pathname + location.search); openFriendsPanel(); } }
+addEventListener('hashchange', friendsFromHash);
+setTimeout(friendsFromHash, 0);
 function acOpen(mode) { acMode = mode; acForm(); if (!acEl.open) acEl.showModal(); setTimeout(() => document.getElementById('acName')?.focus(), 50); }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-acct]'); if (!b) return;
@@ -595,6 +612,44 @@ async function startTurns() {
   push = await A.notifications.status().catch(() => 'off');
   await draw();
   A.watchGames(draw);
+  startInvites(account, esc).catch(() => {});
+}
+// 📨 Invites to live games from friends, and 🙋 friend requests (pinochle/js/friends.js, stats/supabase/friends.sql)
+async function startInvites(account, esc) {
+  const F = await import('./pinochle/js/friends.js');
+  const box = document.getElementById('invites');
+  const ago = (t) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+  async function draw() {
+    let inv = [], asks = [];
+    const [a, b] = await Promise.allSettled([F.myInvites(), F.friendsList()]);
+    if (a.status === 'fulfilled') inv = a.value || [];
+    if (b.status === 'fulfilled') asks = b.value.incoming || [];
+    const badge = document.getElementById('frBadge');
+    if (badge) { badge.hidden = !asks.length; badge.textContent = asks.length; }
+    if (!inv.length && !asks.length) { box.hidden = true; box.innerHTML = ''; return; }
+    const rows = inv.map((i) => {
+      const label = i.label || i.game, emoji = label.split(' ')[0], name = label.split(' ').slice(1).join(' ') || label;
+      return `<div class="titem invite"><span class="e">${esc(emoji)}</span><a class="w" href="${esc(i.game)}/?join=${encodeURIComponent(i.code)}" data-inv="${esc(i.id)}"><b>${esc(name)}</b>
+        <span>📨 ${esc(i.fromName)} invited you · ${ago(i.at)}</span></a>
+        <a class="go" href="${esc(i.game)}/?join=${encodeURIComponent(i.code)}" data-inv="${esc(i.id)}">▶️ Join</a><button class="invx" data-invx="${esc(i.id)}" aria-label="No thanks">✖</button></div>`;
+    }).join('');
+    const askRow = asks.length ? `<button class="titem" data-friends style="width:100%;border:0;font:inherit;cursor:pointer;text-align:left"><span class="e">🙋</span>
+      <span class="w"><b>${asks.length === 1 ? `${esc(asks[0].name)} wants to be your friend` : `${asks.length} people want to be your friend`}</b><span>Tap to say yes or no.</span></span>
+      <span class="go">👥 Answer</span></button>` : '';
+    box.innerHTML = `<div class="sechead"><div><h2 class="sec">${inv.length ? '📨 You’re invited!' : '👥 Friend requests'}</h2>
+      <p class="secsub">${inv.length ? 'Friends want you to join their game. Tap Join to play!' : 'Friends can invite each other to play.'}</p></div></div>
+      <div class="tlist">${rows}${askRow}</div>`;
+    box.hidden = false;
+  }
+  box.addEventListener('click', (e) => {
+    const x = e.target.closest('[data-invx]');
+    if (x) { e.preventDefault(); F.dismissInvite(x.dataset.invx).catch(() => {}).then(draw); return; }
+    const j = e.target.closest('[data-inv]');
+    if (j) F.dismissInvite(j.dataset.inv).catch(() => {});   // it's used: it leaves the list
+  });
+  await draw();
+  setInterval(() => { if (document.visibilityState === 'visible') draw().catch(() => {}); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') draw().catch(() => {}); });
 }
 </script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->

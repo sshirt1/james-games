@@ -1,10 +1,11 @@
 // Word Garden: the screens. The rules are in engine.js (window.WordGarden).
-// Sign-in and avatars use Pinochle's shared code, so one family account works in every game.
+// Sign-in and avatars use Pinochle's shared code, so one account works in every game.
 // Online games use the shared take-your-time games code (../pinochle/js/async.js): each move is saved in Supabase,
 // and the other players move whenever they can.
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
+import { friendButton } from '../pinochle/js/lobbyhelp.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
-import { listGames, getGame, createGame, makeMove, familyPeople, hideGame, watchGames, notifications, setBadge } from '../pinochle/js/async.js';
+import { listGames, getGame, createGame, makeMove, friendPeople, hideGame, watchGames, notifications, setBadge } from '../pinochle/js/async.js';
 import { usageStart } from '../pinochle/js/usage.js';
 
 const W = window.WordGarden;
@@ -138,16 +139,16 @@ function menuHTML() {
   return `<div class="hero"><div class="big">🌻</div><p>Grow words in the garden! Make words with your letter tiles.</p></div>
     <div class="card"><h2>🤖 Play the computer</h2>${resume}
       <button class="btn big" data-a="soloSetup">🌱 New game</button></div>
-    <div class="card"><h2>👨‍👩‍👧 Play family online</h2>${onlineHTML()}</div>
+    <div class="card"><h2>👥 Play friends online</h2>${onlineHTML()}</div>
     <div class="card">${accountHTML()}</div>
     <div class="row"><a class="btn gray" href="../">🏠 All games</a><button class="btn gray" data-a="help">❓ How to play</button>
       <a class="btn gray" href="../stats/">🏆 Leaderboard</a></div>`;
 }
 
 function onlineHTML() {
-  if (!account.enabled) return '<p class="soft">Family accounts aren’t available right now.</p>';
-  if (!account.user) return '<p class="soft" style="margin:0">Sign in below to play family members online. You make your move, and they make theirs whenever they can.</p>';
-  let h = '<button class="btn big blue" data-a="newOnline">➕ New game with family</button>';
+  if (!account.enabled) return '<p class="soft">Accounts aren’t available right now.</p>';
+  if (!account.user) return '<p class="soft" style="margin:0">Sign in below to play your friends online. You make your move, and they make theirs whenever they can.</p>';
+  let h = '<button class="btn big blue" data-a="newOnline">➕ New game with friends</button>';
   if (online.error) h += `<p class="note">${esc(online.error)}</p>`;
   else if (!online.games) h += '<p class="soft">Loading your games…</p>';
   else if (!online.games.length) h += '<p class="soft">No games yet. Start one and pick who to play!</p>';
@@ -175,11 +176,11 @@ function pushHTML() {
   return '<div style="margin-top:12px"><button class="btn small" data-a="pushOn">🔔 Tell me when it’s my move</button></div>';
 }
 function accountHTML() {
-  if (!account.enabled) return '<p class="soft" style="margin:0">Family accounts aren’t available right now. You can still play the computer!</p>';
+  if (!account.enabled) return '<p class="soft" style="margin:0">Accounts aren’t available right now. You can still play the computer!</p>';
   if (account.user) return `<div class="acct"><button class="avbtn" data-a="avatar" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button>
     <span style="flex:1">Playing as <b>${esc(account.user.name)}</b></span><button class="btn small gray" data-a="avatar">🎨 Avatar</button><button class="btn small gray" data-a="signOut">Sign out</button></div>`;
-  if (!form.showSignIn) return `<div class="acct"><span style="flex:1">🔑 Sign in to play family online and save your stats.</span><button class="btn small blue" data-a="showSignIn">Sign in</button></div>`;
-  return `<p style="margin:0 0 8px;font-weight:800">🔑 Sign in with your family games account</p>
+  if (!form.showSignIn) return `<div class="acct"><span style="flex:1">🔑 Sign in to play friends online and save your stats.</span><button class="btn small blue" data-a="showSignIn">Sign in</button></div>`;
+  return `<p style="margin:0 0 8px;font-weight:800">🔑 Sign in with your James Games account</p>
     <input data-f="signName" placeholder="Name" value="${esc(form.signName)}" autocomplete="off" style="margin-bottom:8px">
     <input data-f="pin" type="password" inputmode="numeric" placeholder="PIN" value="${esc(form.pin)}">
     ${form.msg ? `<p class="msg">${esc(form.msg)}</p>` : ''}
@@ -205,10 +206,11 @@ function soloHTML() {
 
 function newOnlineHTML() {
   const ppl = online.people;
-  const list = !ppl ? '<p class="soft">Loading family players…</p>' : !ppl.length ? '<p class="soft">Nobody else has a family account yet.</p>'
+  const list = !ppl ? '<p class="soft">Loading your friends…</p>' : !ppl.length ? '<p class="soft">No friends yet. Add friends, then start a game with them!</p><button class="btn blue" data-a="friends">👥 Add friends</button>'
     : `<div class="people">${ppl.map((p) => `<button class="person${online.pick.includes(p.id) ? ' on' : ''}" data-a="pick" data-v="${p.id}"><span class="pf">${avatarHTML(p.id, initial(p.name), '100%')}</span>${esc(p.name)}</button>`).join('')}</div>`;
-  return `<div class="card"><h2>👨‍👩‍👧 New game with family</h2>
-    <label class="lbl">Who do you want to play? (pick 1 to 3)</label>${list}
+  return `<div class="card"><h2>👥 New game with friends</h2>
+    <label class="lbl">Who do you want to play? (pick 1 to 3 of your friends)</label>${list}
+    ${ppl && ppl.length ? '<button class="btn gray" data-a="friends" style="margin-top:8px">👥 Add more friends</button>' : ''}
     <label class="lbl">Garden size</label>${boardChoices()}
     ${wordChoices()}
     <p class="soft" style="font-size:16px">You go first. Then everyone takes their turn whenever they can, and the game waits for them.</p>
@@ -323,7 +325,7 @@ async function openSolo(state) {
 }
 async function openOnline(id) {
   stopWatching();
-  if (!account.user) { toast('Sign in first to play family games.'); screen = 'menu'; render(); return; }
+  if (!account.user) { toast('Sign in first to play online.'); screen = 'menu'; render(); return; }
   toast('Opening the game…', 1200);
   let row;
   try { row = await getGame(id); } catch (e) { toast('😕 ' + e.message); screen = 'menu'; render(); return; }
@@ -599,6 +601,7 @@ function showOver() {
     <div class="final">${order.map((k) => `<div class="${s.over.winners.includes(k) ? 'win' : ''}"><span class="pf" style="width:40px;height:40px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:#fff">${playerFace(s.players[k], k)}</span>
       <span><b>${esc(nameOf(k))}</b><br><small>${stats[k].best ? `Best: ${esc(stats[k].best.w)} (${stats[k].best.pts})` : 'No words'}${stats[k].bingos ? ` · 🌈 ${stats[k].bingos}` : ''}</small></span>
       <span class="pts">${s.scores[k]}</span></div>`).join('')}</div>
+    ${G.mode === 'online' ? friendButton(G.row.players) : ''}
     <div class="row"><button class="btn gray" data-ov="board">🔍 See the garden</button>${G.mode === 'online' ? '<button class="btn gray" data-ov="hide">🗑️ Remove</button>' : ''}<button class="btn green" data-ov="again">🔁 Play again</button></div>`, (v) => {
     if (v === 'again') again();
     else if (v === 'hide') { hideGame(G.row.id).catch(() => {}); toMenu(); }
@@ -682,7 +685,7 @@ async function toNew() {
   stopWatching();
   screen = 'new'; G = null; online.error = '';
   render();
-  try { online.people = await familyPeople(); wantAvatars(online.people.map((p) => p.id)); } catch (e) { online.people = []; online.error = e.message; }
+  try { online.people = await friendPeople(); wantAvatars(online.people.map((p) => p.id)); } catch (e) { online.people = []; online.error = e.message; }
   online.pick = online.pick.filter((id) => online.people.some((p) => p.id === id));
   if (screen === 'new') render();
 }
@@ -700,6 +703,8 @@ async function act(a, v, el) {
     case 'resume': { const s = load(SOLO_KEY, null); if (s) openSolo(s); return; }
     case 'startSolo': startSolo(); return;
     case 'newOnline': toNew(); return;
+    // 👥 Friends (pinochle/js/friends.js); the list of people to pick comes back with any new friends after it closes
+    case 'friends': import('../pinochle/js/friends.js').then((m) => m.openFriends(() => { if (screen === 'new') toNew(); })).catch(() => {}); return;
     case 'startOnline': startOnline(); return;
     case 'open': openOnline(v); return;
     case 'set': setup[el.dataset.k] = el.dataset.k === 'bots' ? +v : v; render(); return;

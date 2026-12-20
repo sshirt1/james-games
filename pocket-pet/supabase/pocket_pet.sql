@@ -375,25 +375,36 @@ begin
   return pocket_pet_reply(p, res);
 end $$;
 
--- ---------------------------------------------------------------- the family's pets
--- Everyone's pet as it is right now, for the 👨‍👩‍👧 Family page (and whether I already sent each one ❤️ today).
+-- ---------------------------------------------------------------- friends' pets
+-- My pet and my friends' pets as they are right now, for the 👥 Friends' pets page (and whether I already sent each one ❤️ today).
 create or replace function public.pocket_pet_family(p_tz text default 'UTC')
 returns jsonb
-language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(x order by (x ->> 'care_days')::int desc, x ->> 'name'), '[]'::jsonb)
-  from (
-    select jsonb_build_object(
-      'owner', s.owner, 'owner_name', pl.name, 'name', s.name, 'look', s.look, 'hat', s.hat, 'extra', s.extra, 'room', s.room,
-      'paused_at', s.paused_at,
-      'food', s.food, 'fun', s.fun, 'clean', s.clean, 'energy', s.energy, 'sleeping', s.sleeping, 'sick', s.sick,
-      'hatched_at', s.hatched_at, 'updated_at', s.updated_at, 'care_days', s.care_days, 'streak', s.streak,
-      'best_streak', s.best_streak, 'hearts_got', s.hearts_got, 'created_at', s.created_at,
-      'sent_today', exists (select 1 from pocket_pet_hearts h where h.from_id = auth.uid() and h.to_id = s.owner
-                             and h.day = (now() at time zone pocket_pet_tz(p_tz))::date)) as x
-    from pocket_pet_pets p
-    cross join lateral pocket_pet_settle(p, now()) s
-    join pinochle_players pl on pl.id = p.owner
-  ) q;
+language plpgsql stable security definer set search_path = public as $$
+declare
+  res jsonb;
+begin
+  -- Only your own pet and your 👥 friends' pets (jg_friends, stats/supabase/friends.sql): accounts aren't listed to everyone.
+  execute format($q$
+    select coalesce(jsonb_agg(x order by (x ->> 'care_days')::int desc, x ->> 'name'), '[]'::jsonb)
+    from (
+      select jsonb_build_object(
+        'owner', s.owner, 'owner_name', pl.name, 'name', s.name, 'look', s.look, 'hat', s.hat, 'extra', s.extra, 'room', s.room,
+        'paused_at', s.paused_at,
+        'food', s.food, 'fun', s.fun, 'clean', s.clean, 'energy', s.energy, 'sleeping', s.sleeping, 'sick', s.sick,
+        'hatched_at', s.hatched_at, 'updated_at', s.updated_at, 'care_days', s.care_days, 'streak', s.streak,
+        'best_streak', s.best_streak, 'hearts_got', s.hearts_got, 'created_at', s.created_at,
+        'sent_today', exists (select 1 from pocket_pet_hearts h where h.from_id = $1 and h.to_id = s.owner
+                               and h.day = (now() at time zone pocket_pet_tz($2))::date)) as x
+      from pocket_pet_pets p
+      cross join lateral pocket_pet_settle(p, now()) s
+      join pinochle_players pl on pl.id = p.owner
+      where p.owner = $1 %s
+    ) q$q$,
+    case when to_regclass('public.jg_friends') is null then ''
+      else 'or exists (select 1 from jg_friends f where f.status = ''friends'' and ((f.a = $1 and f.b = p.owner) or (f.a = p.owner and f.b = $1)))' end)
+  into res using auth.uid(), p_tz;
+  return res;
+end;
 $$;
 
 -- Send someone's pet ❤️ (once a day each). It cheers the pet up a little.

@@ -1,5 +1,5 @@
 // Pocket Pet: your own pet that lives on the family server. Visit once a day to look after it.
-// Sign-in and avatars use Pinochle's shared code, so one family account works in every game.
+// Sign-in and avatars use Pinochle's shared code, so one account works in every game.
 // The pet itself is kept in Supabase (supabase/pocket_pet.sql); pet.js has the rules (the same sums the server does).
 // Add ?demo to the address to try it without an account (saved only on this device, with buttons to skip time).
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
@@ -96,7 +96,7 @@ async function load() {
   S.screen = 'loading'; render();
   try {
     if (!DEMO) {
-      if (!account.enabled) { S.error = 'The family accounts didn’t load. Check your internet and try again.'; S.screen = 'setup'; render(); return; }
+      if (!account.enabled) { S.error = 'The accounts didn’t load. Check your internet and try again.'; S.screen = 'setup'; render(); return; }
       await verify();
       if (!account.user) { S.screen = 'signin'; render(); return; }
     }
@@ -319,7 +319,7 @@ function signinHTML() {
     <h2>🐣 Pocket Pet</h2>
     <div class="hero">${hero}</div>
     <p><b>Your very own pet!</b> Hatch it, feed it, play with it and watch it grow. Visit once a day.</p>
-    <h3>🔑 Sign in with your family games account</h3>
+    <h3>🔑 Sign in with your James Games account</h3>
     <p class="soft" style="font-size:16px">The same name and PIN as Pinochle. Your pet lives on your account, so it’s there on any iPad.</p>
     <div class="field"><input id="fName" value="${esc(S.form.name)}" maxlength="20" placeholder="Name" autocomplete="username"></div>
     <div class="field"><input id="fPin" type="password" inputmode="numeric" value="${esc(S.form.pin)}" placeholder="PIN" autocomplete="current-password"></div>
@@ -418,7 +418,7 @@ function menuSheet() {
       <a class="btn gray" href="../">🏠 All games</a>
       ${hasPet && p.hatched_at ? '<button class="btn gray" data-a="book">📖 Pet book</button>' : ''}
       ${hasPet ? '<button class="btn gray" data-a="restyle">🎨 Change look</button>' : ''}
-      ${(DEMO || account.user) ? '<button class="btn gray" data-a="family">👨‍👩‍👧 Family pets</button>' : ''}
+      ${(DEMO || account.user) ? '<button class="btn gray" data-a="family">👥 Friends’ pets</button>' : ''}
       ${!DEMO && account.user ? '<button class="btn gray" data-a="avatar">🧑 My avatar</button>' : ''}
       <button class="btn gray" data-a="help">❓ How it works</button>
       <button class="btn gray" data-a="sound">${S.sound ? '🔊 Sound on' : '🔇 Sound off'}</button>
@@ -442,7 +442,7 @@ function bookSheet() {
       <div class="stat"><b>📅 ${p.care_days}</b><span>days looked after</span></div>
       <div class="stat"><b>🔥 ${p.streak}</b><span>streak now</span></div>
       <div class="stat"><b>🏆 ${p.best_streak}</b><span>best streak</span></div>
-      <div class="stat"><b>❤️ ${p.hearts_got}</b><span>love from family</span></div>
+      <div class="stat"><b>❤️ ${p.hearts_got}</b><span>love from friends</span></div>
       <div class="stat"><b>🪙 ${p.coins}</b><span>coins</span></div>
       <div class="stat"><b>💊 ${p.sick_count}</b><span>tummy aches</span></div>
     </div>
@@ -459,7 +459,7 @@ function helpSheet() {
     <li>🌱 <b>It grows up</b> on days you look after it: Kid after 3 days, Big kid after 7, Grown-up after 14.</li>
     <li>🔥 <b>Streak:</b> days in a row you visited. Paused days don’t count against it.</li>
     <li>🎁 <b>A present every day.</b> 🫧 Games win coins too. Spend them on 🍪 treats, 🎩 hats, 👓 extras and 🏖️ rooms. There are over 100 things to collect!</li>
-    <li>👨‍👩‍👧 <b>Family pets:</b> visit everyone’s pets and send ❤️ once a day.</li>
+    <li>👥 <b>Friends’ pets:</b> visit your friends’ pets and send ❤️ once a day. Add friends with 👥 Friends on the home page.</li>
   </ul></div><div class="row"><button class="btn" data-a="close">Got it!</button></div>`);
 }
 function restyleSheet() {
@@ -472,10 +472,10 @@ function drawRestyle() {
     <div class="row"><button class="btn gray" data-a="close">Cancel</button><button class="btn go" data-a="saveLook">✅ Save</button></div>`);
 }
 async function familySheet() {
-  openSheet('family', '<h2>👨‍👩‍👧 Family pets</h2><p class="soft">Looking for pets…</p>');
+  openSheet('family', '<h2>👥 Friends’ pets</h2><p class="soft">Looking for pets…</p>');
   try {
     S.family = await api.family();
-  } catch (e) { if (sheetOpen === 'family') openSheet('family', `<h2>👨‍👩‍👧 Family pets</h2><p class="msg">${esc(friendly(e))}</p><div class="row"><button class="btn" data-a="close">Close</button></div>`); return; }
+  } catch (e) { if (sheetOpen === 'family') openSheet('family', `<h2>👥 Friends’ pets</h2><p class="msg">${esc(friendly(e))}</p><div class="row"><button class="btn" data-a="close">Close</button></div>`); return; }
   if (sheetOpen !== 'family') return;
   wantAvatars(S.family.map((f) => f.owner));
   drawFamily();
@@ -490,8 +490,8 @@ function drawFamily() {
       <span class="mini">${st.id === 'egg' ? eggSVG(p.look) : petSVG({ look: p.look, stage: st.id, mood: m === 'sad' ? 'okay' : m, hat: p.hat, extra: p.extra })}</span>
       <span class="who"><b>${esc(p.name)} ${face}</b><span>${avatarHTML(f.owner, '🙂', '26px')} ${esc(f.owner_name)}${mine ? ' (you)' : ''}</span><span>${st.name}${p.hatched_at ? ` · 🔥 ${p.streak} · ❤️ ${p.hearts_got}` : ''}</span></span>
       <span class="go">${mine ? '🏠' : f.sent_today ? '💖' : '➡️'}</span></button>`;
-  }).join('') || '<p class="soft">No pets yet. Tell your family to make one!</p>';
-  openSheet('family', `<h2>👨‍👩‍👧 Family pets</h2><p class="soft" style="font-size:16px">Tap a pet to visit and send it ❤️ (once a day each).</p>${rows}<div class="row"><button class="btn" data-a="close">Close</button></div>`);
+  }).join('') || '<p class="soft">No friends’ pets yet. Add friends with 👥 Friends on the home page, then visit their pets here!</p>';
+  openSheet('family', `<h2>👥 Friends’ pets</h2><p class="soft" style="font-size:16px">Tap a pet to visit and send it ❤️ (once a day each).</p>${rows}<div class="row"><button class="btn" data-a="close">Close</button></div>`);
 }
 
 function showGrew(stageId) {
@@ -513,7 +513,7 @@ function checkHearts() {
   setTimeout(() => {
     if (sheetOpen) return;
     sfx.love();
-    openSheet('hearts', `<h2>💌 Love from your family!</h2>
+    openSheet('hearts', `<h2>💌 Love from your friends!</h2>
       ${fresh.map((h) => `<p style="font-size:22px">${avatarHTML(h.from, '🙂', '36px')} <b>${esc(h.name)}</b> sent ${esc(S.pet.name)} ❤️</p>`).join('')}
       <div class="row"><button class="btn go" data-a="close">Aww! 💖</button></div>`);
   }, 700);

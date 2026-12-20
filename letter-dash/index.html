@@ -232,7 +232,7 @@ video.cam.mirror{transform:scaleX(-1)}
     </div>
 
     <div class="panel" id="acctPanel" hidden>
-      <h2>🔑 Family account</h2>
+      <h2>🔑 Account</h2>
       <div id="acctBox"></div>
     </div>
 
@@ -943,6 +943,7 @@ function phaseCard() {
     const oops = last ? `<button class="soft" data-act="notout">🙋 Oops, ${esc(last.name)} said one in time</button>` : '';
     if (G.phase === 'over') {
       showCard(`<div class="em">🏆</div><h2>${nm(G.winner)} ${G.online && G.winner === NET.seat ? 'win' : 'wins'}!</h2><p>${p.e} got ${G.opts.target} ⭐ first.</p><p style="font-size:17px">${table()}</p>${statNote()}
+        ${A?.friendButton ? A.friendButton(G.players) : ''}
         ${ctl ? `<div class="btns"><button class="big" data-act="again">🔁 Play again</button><button class="soft" data-act="menu">${G.online ? '🌐 Back to the room' : '☰ Menu'}</button>${oops}</div>` : waitFor('start a new game')}`, 'phase');
     } else {
       showCard(`<div class="em">⭐</div><h2>${nm(G.winner)} ${G.online && G.winner === NET.seat ? 'win' : 'wins'} round ${G.round}!</h2><p>${G.letterCount} letters this round.</p><p style="font-size:17px">${table()}</p>
@@ -1118,7 +1119,7 @@ function renderRoom() {
     <div class="center" style="margin:14px 0">
       ${host ? `<button class="big" data-r="start" ${L.length < 2 ? 'disabled' : ''}>▶ Start!</button>${L.length < 2 ? '<p class="small">You need at least 2 people. Share the code!</p>' : ''}`
         : '<p>⏳ Waiting for the host to start…</p>'}
-      ${A.lobbyHelpButton('help', '', 'Say it, tap it, pass it on')}
+      ${A.lobbyHelpButton('help', '', 'Say it, tap it, pass it on')}${A.inviteButton ? A.inviteButton(NET.code) : ''}
       <div class="mrow"><button data-r="leave">🚪 Leave</button></div>
     </div>`;
   renderMedia(); renderHostTools();
@@ -1228,7 +1229,7 @@ function hostOnJoin(conn, msg) {
     L[i] = { name, token, userId, peerId: conn.peer, host: false, cam: false, mic: false, e: L[i].e || freeFace(L) };
     return { seat: i };
   }
-  // the same device (or the same family account) coming back
+  // the same device (or the same account) coming back
   let k = G.players.findIndex((p) => token && p.token === token && !p.host);
   if (k < 0) k = G.players.findIndex((p) => userId && p.userId === userId && !p.host && p.away);
   if (k < 0) return { error: 'This game has already started. Ask the host to go back to the room, then join.' };
@@ -1562,7 +1563,7 @@ function renderHostTools() {
   tools.refresh();
 }
 
-// ── family accounts and stats (shared with the other games: pinochle/js/account.js) ──
+// ── accounts and stats (shared with the other games: pinochle/js/account.js) ──
 // The module script at the bottom fills in A; until then (or if it can't load) the game works without stats.
 let A = { account: { user: null, enabled: false }, avatarHTML: (id, f) => f, wantAvatars() {}, openAvatarBuilder: async () => false };
 const KEY_PENDING = 'letterDash.v1.pending';
@@ -1592,7 +1593,7 @@ function renderAcct() {
       <div class="row"><button data-acct="in">🔑 Sign in</button><button data-acct="new">✨ New account</button><button data-acct="cancel">Cancel</button></div>
       ${form.msg ? `<div class="msg">${esc(form.msg)}</div>` : ''}</div>`;
   } else {
-    $('acctBox').innerHTML = `<div class="acct"><div class="grow">Sign in to keep stats and win 🏅 medals. Same account as the other family games.</div>
+    $('acctBox').innerHTML = `<div class="acct"><div class="grow">Sign in to keep stats and win 🏅 medals. Same account as the other games.</div>
       <button data-acct="open" style="padding:0 16px">🔑 Sign in</button><button data-acct="stats" style="padding:0 14px">📊 Stats</button></div>`;
   }
 }
@@ -1681,13 +1682,13 @@ async function flushReports() {
 }
 function statsError(e) {
   const m = e?.message || String(e);
-  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run letter-dash/supabase/letter_dash.sql in the family Supabase project.)';
+  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run letter-dash/supabase/letter_dash.sql in the Supabase project.)';
   if (/failed to fetch|network|load failed/i.test(m)) return 'Could not reach the stats. Check the internet.';
   return m;
 }
 async function showStats() {
   showCard('<div class="em">📊</div><h2>Letter Dash stats</h2><p>⏳ Loading…</p>');
-  if (!A.sb) { showCard('<div class="em">📊</div><h2>Stats</h2><p>Family accounts didn’t load. Check the internet.</p><div class="btns"><button class="big" data-act="close">👍 OK</button></div>'); return; }
+  if (!A.sb) { showCard('<div class="em">📊</div><h2>Stats</h2><p>Accounts didn’t load. Check the internet.</p><div class="btns"><button class="big" data-act="close">👍 OK</button></div>'); return; }
   await flushReports();
   let lb;
   try { const { data, error } = await A.sb.rpc('letter_dash_leaderboard'); if (error) throw error; lb = data || []; }
@@ -1739,17 +1740,17 @@ if (window.LD_ACCT) accountReady(); else addEventListener('ld-account', accountR
 renderSound(); renderSetup();
 </script>
 <script type="module">
-// Family accounts, avatars and the Supabase client shared with the other games.
+// Accounts, avatars and the Supabase client shared with the other games.
 import { account, signIn, signOut, verify, supabaseClient } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 // online play: rooms (net.js), camera and mic, the host's 👥 panel and the waiting room's ❓ help
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId } from './net.js';
 import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
-import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { usageGame } from '../pinochle/js/usage.js';
 window.LD_ACCT = { account, signIn, signOut, verify, sb: supabaseClient, avatarHTML, wantAvatars, onAvatars, openAvatarBuilder,
-  NetHost, NetClient, createPeer, randomCode, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, usageGame };
+  NetHost, NetClient, createPeer, randomCode, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, inviteButton, friendButton, usageGame };
 window.dispatchEvent(new Event('ld-account'));
 </script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->

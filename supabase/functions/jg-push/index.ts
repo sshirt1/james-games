@@ -12,6 +12,10 @@
 //   Sends to the player whose move it is now, or to everyone else when the game is over, once per move.
 // POST { action: 'resume', paused: id } → { sent }        (a paused live game was just re-opened, signed in)
 //   Tells the other players that the host is ready and they can join (stats/supabase/paused_games.sql).
+// POST { action: 'invite', ids: [id] }  → { sent }        (invites to a live game you just made, signed in)
+//   "Ann invited you to play Yaniv!", opening the room (stats/supabase/friends.sql). Each invite once.
+// POST { action: 'friend', to: id }     → { sent }        (you just asked someone to be friends, signed in)
+//   "Ann wants to be your friend". Each request once.
 
 const SITE = (globalThis.Deno?.env.get('SITE_URL')) || 'https://sshirt1.github.io/james-games/';
 const CORS = {
@@ -158,6 +162,45 @@ async function notifyResume(id, me) {
   return { sent };
 }
 
+// 📨 Invites to a live game (jg_invite in stats/supabase/friends.sql): only the sender's own, new invites, each once.
+async function notifyInvites(ids, me) {
+  ids = (Array.isArray(ids) ? ids : []).filter((x) => /^[0-9a-f-]{36}$/.test(String(x))).slice(0, 20);
+  if (!ids.length) return { sent: 0 };
+  const since = new Date(Date.now() - 5 * 60000).toISOString();
+  const claimed = await db(`jg_invites?id=in.(${ids.join(',')})&from_id=eq.${me}&pushed_at=is.null&created_at=gt.${encodeURIComponent(since)}&select=id,to_id,game,label,code`, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ pushed_at: new Date().toISOString() }) });
+  if (!claimed?.length) return { sent: 0 };
+  const [from] = await db(`pinochle_players?id=eq.${me}&select=name`);
+  let sent = 0;
+  for (const i of claimed) {
+    const name = (i.label || '').split(' ').slice(1).join(' ') || i.label || 'a game';
+    sent += await sendTo([i.to_id], {
+      title: `📨 ${from?.name || 'A friend'} invited you!`,
+      body: `Come play ${name}. Tap to join the game.`,
+      url: `${i.game}/?join=${encodeURIComponent(i.code)}`,
+      tag: 'i' + i.id,
+    }, 'i' + i.id.replace(/-/g, '').slice(0, 31));
+  }
+  return { sent };
+}
+
+// 👥 A friend request: tell the person who was asked, once.
+async function notifyFriend(to, me) {
+  if (!/^[0-9a-f-]{36}$/.test(String(to))) return { sent: 0 };
+  const since = new Date(Date.now() - 5 * 60000).toISOString();
+  const claimed = await db(`jg_friends?a=eq.${me}&b=eq.${to}&status=eq.asked&notified_at=is.null&created_at=gt.${encodeURIComponent(since)}&select=a`, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ notified_at: new Date().toISOString() }) });
+  if (!claimed?.length) return { sent: 0 };
+  const [from] = await db(`pinochle_players?id=eq.${me}&select=name`);
+  const sent = await sendTo([to], {
+    title: '👥 New friend request',
+    body: `${from?.name || 'Someone'} wants to be your friend on James Games. Tap to say yes or no.`,
+    url: './#friends',
+    tag: 'f' + me,
+  }, 'f' + me.replace(/-/g, '').slice(0, 31));
+  return { sent };
+}
+
 async function notify(gameId, me) {
   if (!/^[0-9a-f-]{36}$/.test(String(gameId))) return { sent: 0 };
   const [g] = await db(`jg_async_games?id=eq.${gameId}&select=id,game,label,players,turn,status,version,summary,pushed,winners`);
@@ -212,6 +255,11 @@ export async function handle(req) {
       const me = await signedInUser(req);
       if (!me) return json({ error: 'Not signed in.' }, 401);
       return json(await notifyResume(body.paused, me));
+    }
+    if (body.action === 'invite' || body.action === 'friend') {
+      const me = await signedInUser(req);
+      if (!me) return json({ error: 'Not signed in.' }, 401);
+      return json(body.action === 'invite' ? await notifyInvites(body.ids, me) : await notifyFriend(body.to, me));
     }
     return json({ error: 'Unknown action.' }, 400);
   } catch (e) {
