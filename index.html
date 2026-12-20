@@ -142,11 +142,25 @@ section.turns{background:rgba(64,192,87,.18);outline:3px solid rgba(105,219,124,
 .acperks{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:0 0 6px}
 .acperks div{background:#f6f8fc;border-radius:16px;padding:10px;text-align:center;font-weight:700;font-size:16px}
 .acperks div span{display:block;font-size:30px}
+/* 🔍 Find a game (search.js): while searching, only the results show */
+.srch{position:relative;max-width:640px;margin:-14px auto 26px}
+.srch input{width:100%;min-height:64px;padding:0 64px 0 58px;border:0;border-radius:32px;background:#fff;color:#1b2a4a;font:inherit;font-size:22px;font-weight:700;
+  -webkit-user-select:text;user-select:text;-webkit-appearance:none;appearance:none;box-shadow:0 6px 0 rgba(0,0,0,.25)}
+.srch input::placeholder{color:#8a94ad}
+.srch input::-webkit-search-cancel-button{display:none}
+.srch input:focus{outline:4px solid #ffd43b}
+.srchi{position:absolute;left:20px;top:50%;transform:translateY(-50%);font-size:26px;pointer-events:none}
+.srchx{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:52px;height:52px;border:0;border-radius:50%;background:#eef1f7;font-size:20px;cursor:pointer}
+.srchx[hidden]{display:none}
+body.searching #acct,body.searching .turns,body.searching #games{display:none!important}
 </style>
 </head>
 <body>
 <h1><span>🎮</span> James Games <span style="animation-delay:.6s">🎉</span></h1>
 <p class="sub">Pick a game!</p>
+<div class="srch" role="search"><span class="srchi" aria-hidden="true">🔍</span><input id="q" type="search" placeholder="Find a game…" aria-label="Find a game" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button id="qx" class="srchx" aria-label="Clear the search" hidden>✖️</button></div>
+<section id="results" hidden></section>
+<script src="search.js" defer></script>
 <div class="acct" id="acct" hidden></div>
 <button class="fbbtn fbtop" data-feedback aria-label="Feedback: report a problem or send an idea">💬<span class="t"> Feedback</span></button>
 <section class="turns" id="invites" hidden></section>
