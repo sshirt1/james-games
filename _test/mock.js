@@ -81,3 +81,9 @@
   };
   window.supabase = { createClient: () => client };
 }());
+// show errors on the page (test only)
+(function () {
+  const show = (t) => { const d = document.createElement('pre'); d.style.cssText = 'position:fixed;left:0;bottom:0;z-index:99999;background:#fee;color:#900;font-size:12px;max-height:40vh;overflow:auto;margin:0;white-space:pre-wrap;width:100%'; d.textContent = t; (document.body || document.documentElement).append(d); };
+  addEventListener('error', (e) => show('ERR ' + e.message + ' ' + (e.filename || '') + ':' + e.lineno));
+  addEventListener('unhandledrejection', (e) => show('REJ ' + (e.reason?.stack || e.reason)));
+}());
