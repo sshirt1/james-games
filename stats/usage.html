@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#1b2a4a">
 <meta name="robots" content="noindex">
 <title>Usage · James Games</title>
-<meta name="claude:search" content="Usage is the James Games site owner's private page (stats/usage.html): how many people (devices) visited today, in the last 7 and 30 days and all time, how many were signed in, a day-by-day chart of people over the last 30 days, a 'Games played by day' chart that stacks card, board and kids games (tap a kind to see it alone) with today / 7-day / 30-day totals for each kind, and a table per game of page opens, games started and online joins. It only shows numbers to accounts listed as owners (stats/supabase/usage.sql, jg_make_owner); counts come from pinochle/js/usage.js, which every page loads, and use a made-up device number, never names.">
+<meta name="claude:search" content="Usage is the James Games site owner's private page (stats/usage.html). People: devices today, last 7 days, last 30 days and all time, each with the % change against the same point in the period before (green up, red down), devices signed in over the last 7 days, and the total number of family accounts with how many are new. Games, for Today, Last 7 days or All time: games played, online games, people who played, started or joined a game, people per online game, how many people were in each game, and a table per game. Last 30 days: people each day and games played by day split into card, board and kids games. When people play: games by time of day and day of the week. Where people are: devices by time zone setting. Only accounts listed as owners see numbers (stats/supabase/usage.sql, jg_make_owner); counts come from pinochle/js/usage.js on every page and use a made-up device number, never names or addresses.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -69,6 +69,22 @@ table.small{box-shadow:none;border-radius:0;margin-top:12px}
 table.small th,table.small td{font-size:16px;padding:8px 6px}
 table.small tr.tot td{font-weight:800}
 footer{text-align:center;opacity:.6;font-size:14px;margin-top:30px}
+/* % change under a number: arrow plus words, green up, red down */
+.tile .chg{margin-top:6px;font-size:16px;font-weight:800;color:var(--soft)}
+.tile .chg.up{color:#2b8a3e}
+.tile .chg.down{color:#c92a2a}
+.tile .vs{font-size:13px;color:var(--soft)}
+h2 + .types{margin-top:-4px}
+.types button[data-period]{min-height:52px;font-size:18px;padding:0 18px;background:rgba(255,255,255,.9)}
+.types button[data-period].on{background:#ffd43b;border-color:#ffd43b}
+/* people per game: one horizontal bar per size */
+.hbars{display:grid;gap:8px}
+.hb{display:grid;grid-template-columns:96px 1fr 44px;align-items:center;gap:10px;font-size:16px}
+.hb .hl{color:var(--soft);font-weight:700}
+.hb .ht{height:22px;border-radius:0 4px 4px 0;background:#eef1f7}
+.hb .ht i{display:block;height:100%;background:var(--bar);border-radius:0 4px 4px 0}
+.hb b{text-align:right}
+.soft{color:var(--soft);font-weight:600}
 @media (max-width:640px){
   header{gap:8px} header h1{font-size:28px}
   .btn{min-width:52px;min-height:52px;padding:0 10px} .btn .big{font-size:24px}
@@ -119,7 +135,7 @@ const TYPES = [
   { id: 'kids', emoji: '🧸', label: 'Kids', color: '#00b894' },
   { id: 'other', emoji: '❔', label: 'Other', color: '#8a94a8' },
 ];
-let lastData = null, showType = 'all';
+let lastData = null, showType = 'all', period = 'week';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n = (v) => Number(v) || 0;
@@ -154,29 +170,99 @@ function bars(days, key, label) {
     <div class="axis"><span>${esc(dayLabel(days[0].day))}</span><span>${esc(dayLabel(days[Math.floor(days.length / 2)].day))}</span><span>Today</span></div>`;
 }
 
+// "▲ 25%" in green, "▼ 10%" in red, against the same point in the period before.
+function change(cur, prev, vs) {
+  cur = n(cur); prev = n(prev);
+  let t, cls = '';
+  if (!cur && !prev) t = '– no change';
+  else if (!prev) { t = '▲ new'; cls = 'up'; }
+  else {
+    const pc = Math.round(((cur - prev) / prev) * 100);
+    if (pc > 0) { t = `▲ ${pc}%`; cls = 'up'; } else if (pc < 0) { t = `▼ ${-pc}%`; cls = 'down'; } else t = '= same';
+  }
+  return `<div class="chg ${cls}">${t}</div><div class="vs">${vs} (${prev})</div>`;
+}
+const tile = (big, lab, extra = '') => `<div class="tile"><div class="big">${big}</div><div class="lab">${lab}</div>${extra}</div>`;
+
+// A plain bar chart: items [{ value, tip }], with labels under it. Each bar shows its tip on hover or tap.
+function simpleBars(items, axis) {
+  const max = Math.max(1, ...items.map((x) => n(x.value)));
+  const cols = items.map((x, i) => `<div class="col" data-i="${i}" data-tip="${esc(x.tip)}" aria-label="${esc(x.tip)}"><i style="height:${(100 * n(x.value)) / max}%"></i></div>`).join('');
+  return `<div class="chart" role="img">${cols}<span class="max">${max}</span><div class="tip" hidden></div></div>
+    <div class="axis">${axis.map((a) => `<span>${esc(a)}</span>`).join('')}</div>`;
+}
+
+const PERIODS = [['today', 'Today'], ['week', 'Last 7 days'], ['all', 'All time']];
+const hourName = (h) => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' });
+const DOW = [1, 2, 3, 4, 5, 6, 7].map((d) => new Date(2024, 0, d).toLocaleDateString(undefined, { weekday: 'short' }));   // Jan 1 2024 was a Monday
+const placeName = (z) => { const parts = String(z).split('/'); const city = parts.pop().replace(/_/g, ' '); return parts.length ? `${city} <span class="soft">(${esc(parts.join(' / ').replace(/_/g, ' '))})</span>` : esc(city); };
+
 function render(d) {
   lastData = d;
-  const p = d.people || {}, days = d.days || [], games = d.games || [];
-  const tile = (big, lab) => `<div class="tile"><div class="big">${big}</div><div class="lab">${lab}</div></div>`;
+  const p = d.people || {}, days = d.days || [], a = d.accounts || {};
   const since = d.since ? new Date(d.since).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : null;
   if (!since) { $('out').innerHTML = '<div class="msg">✅ Counting is on. Nothing has been counted yet: open a game or two, then tap 🔄.</div>'; return; }
-  const cell = (v) => `<td class="${n(v) ? '' : 'z'}">${n(v)}</td>`;
-  const rows = games.map((g) => `<tr><td><span class="g">${nameOf(g.game)}</span></td>${cell(g.peopleWeek)}${cell(g.opensWeek)}${cell(g.startsWeek)}${cell(g.joinsWeek)}${cell(g.startsAll)}${cell(g.joinsAll)}</tr>`).join('');
+  if (!d.periods) { $('out').innerHTML = '<div class="msg">🛠️ The Usage page needs its database update (stats/supabase/usage.sql) before it can show these numbers.</div>'; return; }
+  const pr = d.periods[period] || {};
+  const cell = (v, txt) => `<td class="${n(v) ? '' : 'z'}">${txt ?? n(v)}</td>`;
+  const rows = (pr.rows || []).map((g) => `<tr><td><span class="g">${nameOf(g.game)}</span></td>${cell(g.people)}${cell(g.games)}${cell(g.online)}${cell(g.joiners)}${cell(g.avgPeople, g.avgPeople == null ? '–' : g.avgPeople)}</tr>`).join('');
+  const sizes = pr.sizes || [0, 0, 0, 0, 0], sizeMax = Math.max(1, ...sizes);
+  const sizeLabels = ['1 person', '2 people', '3 people', '4 people', '5 or more'];
+  const seg = `<div class="types" role="group" aria-label="Time period">${PERIODS.map(([id, lab]) => `<button data-period="${id}" class="${period === id ? 'on' : ''}" aria-pressed="${period === id}">${lab}</button>`).join('')}</div>`;
+  const hours = d.hours || [], wd = d.weekdays || [];
+  const places = d.places || [];
   $('out').innerHTML = `
     <h2>🙂 People</h2>
-    <div class="tiles">${tile(n(p.today), 'today')}${tile(n(p.week), 'last 7 days')}${tile(n(p.month), 'last 30 days')}${tile(n(p.all), 'since ' + esc(since))}${tile(n(p.signedWeek), 'signed in, last 7 days')}</div>
+    <div class="tiles">
+      ${tile(n(p.today), 'today', change(p.today, p.todayPrev, 'vs this time yesterday'))}
+      ${tile(n(p.week), 'last 7 days', change(p.week, p.weekPrev, 'vs the 7 days before'))}
+      ${tile(n(p.month), 'last 30 days', change(p.month, p.monthPrev, 'vs the 30 days before'))}
+      ${tile(n(p.all), 'all time', `<div class="vs">since ${esc(since)}</div>`)}
+      ${tile(n(p.signedWeek), 'signed in, last 7 days', change(p.signedWeek, p.signedWeekPrev, 'vs the 7 days before') + `<div class="vs">of ${n(p.week)} people this week</div>`)}
+      ${tile(n(a.total), 'accounts in all', `<div class="chg ${n(a.newWeek) ? 'up' : ''}">${n(a.newWeek) ? '▲' : ''} ${n(a.newWeek)} new this week</div><div class="vs">${n(a.newMonth)} new in 30 days</div>`)}
+    </div>
+
+    <h2>🎲 Games</h2>
+    ${seg}
+    <div class="tiles">
+      ${tile(n(pr.games), 'games played')}
+      ${tile(n(pr.online), 'online games', '<div class="vs">2 or more devices together</div>')}
+      ${tile(n(pr.people), 'people played')}
+      ${tile(n(pr.hosts), 'started a game', '<div class="vs">on their own or as the host</div>')}
+      ${tile(n(pr.joiners), 'joined a game', `<div class="vs">${n(pr.joins)} joins in all</div>`)}
+      ${tile(pr.avgOnline == null ? '–' : pr.avgOnline, 'people per online game')}
+    </div>
+    <div class="charts" style="margin-top:16px">
+      <div class="card"><h3>How many people in each game</h3><p class="sub">Devices playing the same game together. 1 = on their own, against the computer or passing one iPad.</p>
+        <div class="hbars">${sizes.map((c, i) => `<div class="hb"><span class="hl">${sizeLabels[i]}</span><span class="ht"><i style="width:${(100 * n(c)) / sizeMax}%"></i></span><b>${n(c)}</b></div>`).join('')}</div>
+        <p class="sub" style="margin-top:8px">Counted since this was added in December 2026, and only for games that keep a game number (Dogdoku, Charge Rush, Letter Dash, Franchise Frenzy, Capture the Flag and Word Garden don’t).</p></div>
+    </div>
+    <div class="tablewrap" style="margin-top:16px"><table>
+      <thead><tr><th>Game</th><th>People</th><th>Games</th><th>Online<br>games</th><th>People<br>who joined</th><th>People<br>per game</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="6" class="z">No games played yet.</td></tr>'}</tbody></table></div>
+    <p class="note" style="margin-top:12px">People = different devices that played. Games = each game once, however many joined it. Online games = games 2 or more devices played together. People who joined = devices that joined someone else’s game.</p>
+
     <h2>📅 Last 30 days</h2>
     <div class="charts">
       <div class="card"><h3>People each day</h3><p class="sub">Different devices that opened the site</p>${bars(days, 'people', 'people')}</div>
-      ${typeDays(d) ? '' : `<div class="card"><h3>Games played each day</h3><p class="sub">Games started, plus people joining online games</p>${bars(days, 'starts', 'games')}
-        <p class="sub" style="margin-top:8px">🛠️ To split this into card, board and kids games, run <b>stats/supabase/usage.sql</b> in Supabase again.</p></div>`}
-      ${typeDays(d) ? byTypeCard(d) : ''}
+      ${typeDays(d) ? byTypeCard(d) : `<div class="card"><h3>Games played each day</h3><p class="sub">Games started, plus people joining online games</p>${bars(days, 'starts', 'games')}</div>`}
     </div>
-    <h2>🎲 By game</h2>
+
+    <h2>🕐 When people play</h2>
+    <div class="charts">
+      <div class="card"><h3>By time of day</h3><p class="sub">Games started or joined in the last 30 days, in your time zone</p>
+        ${simpleBars(hours.map((v, h) => ({ value: v, tip: `${hourName(h)}: ${n(v)} games` })), [hourName(0), hourName(6), hourName(12), hourName(18), hourName(23)])}</div>
+      <div class="card"><h3>By day of the week</h3><p class="sub">Games started or joined in the last 30 days</p>
+        ${simpleBars(wd.map((v, i) => ({ value: v, tip: `${DOW[i]}: ${n(v)} games` })), DOW)}</div>
+    </div>
+
+    <h2>🌎 Where people are</h2>
     <div class="tablewrap"><table>
-      <thead><tr><th>Game</th><th>People<br>7 days</th><th>Opened<br>7 days</th><th>Games started<br>7 days</th><th>Joined online<br>7 days</th><th>Games started<br>all time</th><th>Joined online<br>all time</th></tr></thead>
-      <tbody>${rows}</tbody></table></div>
-    <p class="note" style="margin-top:12px">“Games started” counts each game once, on the device that ran it (offline, or the host). “Joined online” counts the other people in online games. Opened = the game’s page was opened (once per device every 30 minutes).</p>`;
+      <thead><tr><th>Time zone</th><th>People, last 30 days</th></tr></thead>
+      <tbody>${places.map((x) => `<tr><td><span class="g">${placeName(x.tz)}</span></td>${cell(x.people)}</tr>`).join('')
+        || '<tr><td colspan="2" class="z">Nothing yet.</td></tr>'}
+        ${n(d.placesUnknown) ? `<tr><td class="z">Not known yet</td>${cell(d.placesUnknown)}</tr>` : ''}</tbody></table></div>
+    <p class="note" style="margin-top:12px">From each device’s time zone setting, so it shows the area, not the exact place. No addresses are recorded. Counted since this was added in December 2026.</p>`;
 }
 
 // Games played per day for each kind (card / board / kids / other), from the per-game day counts.
@@ -218,10 +304,11 @@ function byTypeCard(d) {
     <tbody>${rows}<tr class="tot">${'<td>All games</td>' + [1, 7, 30].map((k) => cell(all(k))).join('')}</tr></tbody></table></div></div>`;
 }
 
-// pick a kind (or All): redraw just that chart
+// pick a kind (or All) for the games-by-day chart, or a period for the Games section, and redraw
 $('out').addEventListener('click', (e) => {
   const b = e.target.closest('.types button'); if (!b || !lastData) return;
-  showType = b.dataset.type;
+  if (b.dataset.type) showType = b.dataset.type;
+  if (b.dataset.period) period = b.dataset.period;
   render(lastData);
 });
 

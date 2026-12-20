@@ -6,7 +6,9 @@
 // window.jgUsage.start() instead.
 //
 // What is sent: a made-up device number kept only in this browser, the game's folder name,
-// 'open' / 'start' / 'join', and whether someone is signed in. No names, nothing typed in the games.
+// 'open' / 'start' / 'join', whether someone is signed in, the device's time zone setting (like
+// America/Chicago, for "where people are") and, for usageGame, a scrambled number made from the game's id,
+// so the host and everyone who joined one online game can be counted together. No names, nothing typed in the games.
 // Nothing is sent when testing on localhost (add ?usageTest to the address to send anyway).
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
@@ -34,22 +36,34 @@ function gameName() {
 
 function signedIn() { try { return !!JSON.parse(localStorage.getItem('pinochle.account') || 'null'); } catch (e) { return false; } }
 
-function send(kind, game = gameName()) {
+function timeZone() {
+  try { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(z || '') && z.length <= 40 ? z : null; }
+  catch (e) { return null; }
+}
+
+// A short scrambled number for a game id (the same on every device in that game), so it can't be read back.
+function gameNumber(id) {
+  let a = 0x811c9dc5, b = 0x9e3779b1;
+  for (const ch of String(id)) { const c = ch.codePointAt(0); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822519) >>> 0; }
+  return a.toString(36) + b.toString(36);
+}
+
+function send(kind, game = gameName(), gid = null) {
   if (off || !SUPABASE_URL || !SUPABASE_KEY) return;
   const d = device(); if (!d) return;
   fetch(`${SUPABASE_URL}/rest/v1/rpc/jg_log`, {
     method: 'POST', keepalive: true,
     headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ p_device: d, p_kind: kind, p_game: game, p_signed: signedIn() }),
+    body: JSON.stringify({ p_device: d, p_kind: kind, p_game: game, p_signed: signedIn(), p_gid: gid, p_tz: timeZone() }),
   }).catch(() => { /* offline or stats not set up: never bother the player */ });
 }
 
 let lastStart = 0;
 // A game started on this device. kind: 'start' (offline, or hosting) or 'join' (an online game someone else hosts).
-export function usageStart(kind = 'start') {
+export function usageStart(kind = 'start', gid = null) {
   if (Date.now() - lastStart < 5000) return; // one tap can fire more than one start
   lastStart = Date.now();
-  send(kind === 'join' ? 'join' : 'start');
+  send(kind === 'join' ? 'join' : 'start', gameName(), gid);
 }
 
 // Simplest hook for a game whose state has an id that is new for each game (most games: S.id),
@@ -65,7 +79,7 @@ export function usageGame(id, kind = 'start') {
   seen = [...seen, id].slice(-100);
   try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) { /* */ }
   lastStart = 0;
-  usageStart(kind);
+  usageStart(kind, gameNumber(id));
 }
 
 window.jgUsage = { start: () => usageStart('start'), join: () => usageStart('join') };
