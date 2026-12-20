@@ -48,6 +48,13 @@ Every page loads [`pinochle/js/usage.js`](pinochle/js/usage.js), which counts pa
 
 To switch it on, run [`stats/supabase/usage.sql`](stats/supabase/usage.sql) once in the Supabase SQL Editor, then `select jg_make_owner('James');` (your Leaderboard name). Only the dashboard can make owners; the website can't.
 
+## Feedback (bug reports and ideas)
+The home page has a **💬 Feedback** button (top right, and a yellow one at the bottom). Anyone can use it, signed in or not: pick **🐞 Something is broken**, **💡 I have an idea** or **💬 Something else**, pick the game (or the whole site), type a message, add a name if they like, and send. Bug reports also send the screen size and browser, to help with fixing. An unsent message stays saved on the device. A game can open the box with its own game already picked by linking to `../#feedback=<folder>`.
+
+Everything goes to the owner's private **💬 Feedback** inbox (`stats/feedback.html`; the button is at the bottom of the Leaderboard next to 📈 Usage, with a red count of new items). There you can filter by kind and game, mark each item 🆕 New, 🔧 Doing or ✅ Done, write yourself a note, delete it, or tap **📋 Copy for fixing** to copy it as a ready-made request to paste into Claude Code. No email address or domain is needed.
+
+To switch it on, run [`stats/supabase/feedback.sql`](stats/supabase/feedback.sql) once in the Supabase SQL Editor (after `usage.sql`, which sets up owners). Each device can send up to 10 messages a day.
+
 ## Adding a new game
 See [`CLAUDE.md`](CLAUDE.md). In short: make a new folder with an `index.html` and a `thumb.jpg`, add a 🏠 link back to `../`, and add one entry to the `GAMES` list in the root `index.html`.
 
