@@ -15,6 +15,8 @@ import { usageGame } from '../pinochle/js/usage.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, TURN_TIME_TEXT } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
+// 👀 Watch mode: people who join only to watch (no seat, no turn, nobody's cards).
+import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 const KEY = 'yaniv.v1', ONLINE_KEY = 'yaniv.online.v1', SETUP_KEY = 'yaniv.setup';
 const DONE_KEY = 'yaniv.reported', PENDING_KEY = 'yaniv.pendingReports';
 const NAME_KEY = 'yaniv.name', TOKEN_KEY = 'yaniv.token';
@@ -281,6 +283,7 @@ async function hostGame(resume) {
     leaveOnline(true);
     Object.assign(NET, { mode: 'host', code, peer, msg: '', lost: false });
     NET.net = new NetHost(peer, code, { onJoin: hostOnJoin, onJoined: () => pump(), onMessage: hostOnMessage, onLeave: hostOnLeave });
+    NET.watch = new WatchHost(NET.net, { view: watchView, seatFree: () => !S && !!NET.lobby && NET.lobby.length < MAX_PLAYERS, onChange: pump });
     setupMedia(peer);
     if (resume) {
       S = resume; NET.lobby = null; NET.seat = S.online.hostSeat ?? 0;
@@ -386,14 +389,21 @@ function viewFor(seat) {
   return v;
 }
 function lobbyView() { return NET.lobby.map(({ name, host, peerId, userId, cam, mic }) => ({ name, host, peerId, userId, cam, mic })); }
+// 👀 What a watcher gets: the table with every hand face down (seat -1 is nobody's).
+function watchView() {
+  if (S) return { t: 'state', seat: -1, S: viewFor(-1), code: NET.code };
+  if (NET.lobby) return { t: 'lobby', seat: -1, lobby: lobbyView(), opts: NET.opts, turnTime: NET.turnTime, code: NET.code };
+  return null;
+}
 function broadcast() {
   if (NET.mode !== 'host' || !NET.net) return;
   if (S) NET.net.broadcast((seat) => ({ t: 'state', seat, S: viewFor(seat), code: NET.code }));
   else if (NET.lobby) { const l = lobbyView(); NET.net.broadcast((seat) => ({ t: 'lobby', seat, lobby: l, opts: NET.opts, turnTime: NET.turnTime, code: NET.code })); }
+  NET.watch?.send();
 }
 
 /* ───────── online: joining someone's game ───────── */
-async function joinGame(code) {
+async function joinGame(code, watch = false) {
   code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!myName()) { NET.msg = 'Type your name first.'; render(); return; }
   if (!/^[A-Z0-9]{5}$/.test(code)) { NET.msg = 'The room code has 5 letters and numbers.'; render(); return; }
@@ -402,15 +412,17 @@ async function joinGame(code) {
   try {
     peer = await createPeer();
     const client = new NetClient(peer, code, {
-      name: myName(), token: myToken, userId: account.user?.id || null,
+      name: myName(), token: myToken, userId: account.user?.id || null, watch,
       onMessage: clientOnMessage,
       onClose: () => { if (NET.mode === 'client' && NET.net === client) { NET.lost = true; retries = 0; autoReconnect(); render(); } },
     });
+    // 👀 the watcher list, and the host giving a watcher a seat (they join again as a player)
+    watchClient(client, { onChange: render, onSeat: () => joinGame(code) });
     await client.connect();
     leaveOnline(true);
-    Object.assign(NET, { mode: 'client', code, peer, net: client, msg: '', lost: false, seat: 0 });
+    Object.assign(NET, { mode: 'client', code, peer, net: client, msg: '', lost: false, seat: watch ? -1 : 0, watching: watch });
     setupMedia(peer);
-    setURL({ join: code });
+    setURL(watch ? { watch: code } : { join: code });
     ui = null; sel = [];
   } catch (e) {
     try { peer?.destroy(); } catch (x) { /* */ }
@@ -424,7 +436,7 @@ function autoReconnect() {
   retryTimer = setTimeout(async () => {
     if (!NET.lost) return;
     retries++;
-    await joinGame(NET.code);
+    await joinGame(NET.code, NET.watching);
     if (NET.lost) autoReconnect(); else retries = 0;
   }, 4000);
 }
@@ -462,7 +474,7 @@ function leaveOnline(quiet) {
   try { NET.net?.close(); } catch (e) { /* */ }
   try { NET.peer?.destroy(); } catch (e) { /* */ }
   const was = NET.mode;
-  Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false });
+  Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false, watch: null, watching: quiet ? NET.watching : false });
   turnUntil = 0; turnClock.reset();
   if (quiet) return;
   if (was === 'host') {
@@ -509,7 +521,7 @@ function toggleMedia(kind) {
 const vids = new Map(); // seat -> <video>
 function renderMedia() {
   const m = NET.media, people = online() && m ? mediaPeople() : [];
-  if (m) m.setTargets(people.map((x) => x.peerId).filter(Boolean));
+  if (m) m.setTargets([...people.map((x) => x.peerId).filter(Boolean), ...watchPeers()]);
   const me = S ? mySeat() : NET.seat;
   for (const x of people) {
     const mine = x.k === me;
@@ -541,6 +553,7 @@ function renderMedia() {
   $('camBtn').textContent = m?.cam ? '📷' : '🚫';
   $('micBtn').classList.toggle('on', !!m?.mic);
   $('camBtn').classList.toggle('on', !!m?.cam);
+  watchMedia(m);
 }
 const mediaTags = (x) => (x?.mic ? ' 🎤' : '') + (x?.cam ? ' 📷' : '');
 
@@ -768,7 +781,7 @@ function sizeCards() {
   document.documentElement.style.setProperty('--cw', cw + 'px');
 }
 
-function render() { renderMain(); renderMedia(); renderHostTools(); usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); } // the usageGame call counts this game once for the 📈 Usage page
+function render() { renderMain(); renderMedia(); renderHostTools(); if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); } // the usageGame call counts this game once for the 📈 Usage page
 function renderMain() {
   renderHeader();
   if (!S) {
@@ -778,7 +791,9 @@ function renderMain() {
   }
   sizeCards();
   checkShout();
-  const me = mySeat(), P = S.players[me], playing = S.phase === 'play';
+  const me = mySeat(), playing = S.phase === 'play';
+  // 👀 a watcher sees the table from player 1's side, with player 1's cards face down too
+  const W = watching(), P = S.players[W ? 0 : me];
   const throwKey = S.round + ':' + (S.lastMove?.n || 0);
   const isNew = throwKey !== lastThrowKey, isNewMove = isNew && !!S.lastMove; lastThrowKey = throwKey;
   wantAvatars(S.players.map((p) => p.userId));
@@ -814,7 +829,8 @@ function renderMain() {
       ${mine && L.length > 1 ? '<div class="lab" style="font-size:13px">You can take the first or last card</div>' : ''}</div>`;
   // my hand
   const hintCards = hintMove && hintMove.t === 'play' ? hintMove.cards : [];
-  $('hand').innerHTML = P.out ? '<p style="font-size:22px;font-weight:800">👋 You’re out this game. Watch the others finish!</p>'
+  $('hand').innerHTML = W ? (P.out ? `<p style="font-size:22px;font-weight:800">👋 ${esc(P.name)} is out.</p>` : P.hand.map(() => '<div class="back"></div>').join(''))
+    : P.out ? '<p style="font-size:22px;font-weight:800">👋 You’re out this game. Watch the others finish!</p>'
     : P.hand.map((c) => cardHTML(c, `${sel.includes(c) ? 'sel' : ''} ${hintCards.includes(c) && !sel.includes(c) ? 'hint' : ''}`, `data-a="card" data-v="${c}"`)).join('');
   // message
   let msg = '';
@@ -836,7 +852,10 @@ function renderMain() {
   // buttons
   const t = YV.total(P.hand), low = t <= S.opts.limit;
   const awayCur = playing && NET.mode === 'host' && S.players[S.cur].away && !S.players[S.cur].ai;
-  $('bar').innerHTML = P.out ? '' : `
+  $('bar').innerHTML = W ? `
+    <div class="mebox ${playing && S.cur === 0 ? 'cur' : ''}"><span class="meav" data-vid="0">${pAv(P, 0)}</span><span>${esc(P.name)}${P.away ? ' <span class="away">away</span>' : ''}${online() ? mediaTags(P) : ''}</span><span class="sc">${P.score} pts</span></div>
+    <div class="total"><small>👀</small>Watching</div>`
+    : P.out ? '' : `
     <div class="mebox ${playing && S.cur === me ? 'cur' : ''}"><span class="meav" data-vid="${me}">${pAv(P, me)}</span><span>${esc(P.name)}${online() ? mediaTags(P) : ''}</span><span class="sc">${P.score} pts</span></div>
     <div class="total ${low ? 'low' : ''}"><small>MY HAND</small>${t} pts</div>
     ${sel.length ? `<button class="btn gray small" data-a="clearSel">↩️ Undo</button>` : ''}
@@ -865,7 +884,7 @@ function renderHeader() {
 function renderModal() {
   let h = '', wide = false;
   if (ui === 'paused') h = pauseHTML({ saved: true, guests: pausedGuests }, null, () => '', esc);
-  else if (S?.pause && online() && !(S.pause.no != null && pauseNoSeen === S.pause.at)) h = pauseHTML(S.pause, mySeat(), (k) => S.players[k]?.name || '', esc, { leave: 'bot', host: NET.mode === 'host' });
+  else if (S?.pause && online() && (!watching() || S.pause.saved) && !(S.pause.no != null && pauseNoSeen === S.pause.at)) h = pauseHTML(S.pause, mySeat(), (k) => S.players[k]?.name || '', esc, { leave: 'bot', host: NET.mode === 'host' });
   else if (S && holding()) h = waitHTML(S.players.filter((p) => (!p.ai || p.sub)).map((p) => ({ name: p.name, back: !p.away })), NET.code, NET.mode === 'host', esc);
   else if (NET.lost && online()) {
     h = `<h2>📡 Lost the connection</h2><p>Trying to get back into room <b>${esc(NET.code)}</b>…</p>
@@ -878,7 +897,7 @@ function renderModal() {
   else if (ui === 'scores') { h = scoresHTML(); wide = true; }
   else if (ui === 'moves' && S) { h = movesHTML(); wide = true; }
   else if (ui === 'confirmNew') h = `<h2>Start a new game?</h2><p>Your game in progress will be lost.</p><div class="row"><button class="btn gray" data-a="go" data-v="offline">↩️ No</button><button class="btn go" data-a="startNow">✅ Yes, new game</button></div>`;
-  else if (ui === 'confirmLeave') h = `${gameNameTag('🃏 Yaniv')}<h2>Leave the online game?</h2><p>${NET.mode === 'host' ? 'You are the host: the game ends for everyone.' : 'You can come back with the same room code.'}</p>${S && S.phase !== 'over' ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn go" data-a="leave">🚪 Leave</button></div>`;
+  else if (ui === 'confirmLeave') h = `${gameNameTag('🃏 Yaniv')}<h2>Leave the online game?</h2><p>${NET.mode === 'host' ? 'You are the host: the game ends for everyone.' : 'You can come back with the same room code.'}</p>${S && S.phase !== 'over' && !watching() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' && !watching() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn go" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'confirmYaniv') h = `<h2>📣 Call Yaniv?</h2><p>Your hand is <b>${YV.total(S.players[mySeat()].hand)}</b> points. If someone has the same or less, it’s an <b>Assaf</b> and you get +${S.opts.assaf}!</p><div class="row"><button class="btn gray" data-a="close">↩️ Not yet</button><button class="btn go" data-a="yanivNow">📣 YANIV!</button></div>`;
   else if (NET.lobby && !S) h = lobbyHTML();
   else if (S && (S.phase === 'roundEnd' || S.phase === 'over') && Date.now() >= shoutUntil) { h = resultHTML(); wide = true; }
@@ -918,7 +937,7 @@ function resultHTML() {
     btns = NET.mode === 'client' ? '<p class="soft">⏳ The host can start another game.</p><div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>'
       : NET.mode === 'host' ? '<div class="row"><button class="btn gray" data-a="askLeave">🚪 End</button><button class="btn go" data-a="lobbyAgain">🔁 Play again</button></div>'
         : '<div class="row"><button class="btn gray" data-a="go" data-v="menu">☰ Menu</button><button class="btn go" data-a="again">🔁 Play again</button></div>';
-    btns = friendButton(S.players) + btns;   // 👥 ask the other players to be friends
+    if (!watching()) btns = friendButton(S.players) + btns;   // 👥 ask the other players to be friends
   } else btns = canNext() ? '<div class="row"><button class="btn go" data-a="next">▶️ Next round</button></div>' : '<p class="soft">⏳ Waiting for the host to start the next round…</p>';
   return `<div class="banner">${banner}</div>
     <table class="res"><tr><th>Player</th><th>Cards</th><th>Added</th><th>Score</th></tr>${rows}</table>
@@ -994,7 +1013,8 @@ function onlineHTML() {
     <div class="row"><button class="btn go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button></div>
     <p style="margin-top:18px">…or join someone’s room:</p>
     <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
-      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button></div>
+      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>
+    <p class="soft" style="font-size:15px">👀 Watch: see the game without playing.</p>
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="row"><button class="btn gray" data-a="go" data-v="menu">↩️ Back</button></div></div>`;
 }
@@ -1016,10 +1036,11 @@ function lobbyHTML() {
     <p>Others open <b>James Games → Yaniv → 🌐 Play online</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${rows}</div>${media}
+    ${watchLobbyHTML()}
     ${turnTimeHTML(host)}
     ${L.length < MAX_PLAYERS ? `<p class="soft">Room for ${MAX_PLAYERS - L.length} more.</p>` : '<p class="soft">The room is full.</p>'}
     ${host ? `<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">You need at least 2 people.</p>' : ''}`
-      : '<p class="soft">⏳ Waiting for the host to start…</p><div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>'}
+      : `<p class="soft">⏳ Waiting for the host to start…</p><div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`}
     ${lobbyHelpButton()}${inviteButton(NET.code)}
     ${rulesHTML(NET.opts, host, 'onlineOpt')}</div>`;
 }
@@ -1145,7 +1166,8 @@ async function act(a, v) {
     // online
     case 'host': rememberName(); hostGame(); return;
     case 'join': rememberName(); joinGame(form.code); return;
-    case 'reconnect': { retries = 0; clearTimeout(retryTimer); joinGame(NET.code || new URLSearchParams(location.search).get('join')); return; }
+    case 'watch': rememberName(); joinGame(form.code, true); return;
+    case 'reconnect': { const q0 = new URLSearchParams(location.search); retries = 0; clearTimeout(retryTimer); joinGame(NET.code || q0.get('join') || q0.get('watch'), NET.watching || (!NET.code && !!q0.get('watch'))); return; }
     case 'askLeave': ui = 'confirmLeave'; render(); return;
     case 'pauseAsk': case 'pauseYes': ui = null; doAction({ t: 'pause', ok: true }); render(); return;
     case 'pauseNo':
@@ -1215,6 +1237,9 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
 } else if (q.get('join')) {
   ui = 'online'; form.code = q.get('join').toUpperCase();
   if (myName()) joinGame(form.code); else { NET.msg = 'Type your name, then tap Join.'; render(); }
+} else if (q.get('watch')) { // 👀 a watch link
+  ui = 'online'; form.code = q.get('watch').toUpperCase();
+  if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else {
   if (saved && saved.v === 1 && saved.phase !== 'over') {
     S = saved;
