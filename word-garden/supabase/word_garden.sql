@@ -138,7 +138,7 @@ $$;
 create or replace function public.word_garden_stats(p uuid)
 returns jsonb
 language sql stable security definer set search_path = public as $$
-  select case when not exists (select 1 from pinochle_players where id = p) or jg_hidden_from_me(p) then null else jsonb_build_object(
+  select case when not exists (select 1 from pinochle_players where id = p) or not jg_can_see(p) then null else jsonb_build_object(
     'user', (select jsonb_build_object('id', id, 'name', name) from pinochle_players where id = p),
     'summary', word_garden_summary(p),
     'recent', coalesce((
@@ -154,21 +154,32 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- [{ id, name, games, wins, winPct, bestScore, bestWord, bingos, words, ... }]
-create or replace function public.word_garden_leaderboard()
+-- Every player (for medals and the public 🌟 trophies, jg_trophies() in stats/supabase/medals.sql). Not callable from the site.
+create or replace function public.word_garden_leaderboard_all()
 returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(x order by (x ->> 'wins')::int desc, coalesce((x ->> 'winPct')::numeric, 0) desc), '[]'::jsonb)
   from (
     select jsonb_build_object('id', pl.id, 'name', pl.name) || word_garden_summary(pl.id) as x
     from pinochle_players pl
-    where (not pl.hidden or pl.id = auth.uid()) and (exists (select 1 from word_garden_game_players gp where gp.player_id = pl.id))
+    where (exists (select 1 from word_garden_game_players gp where gp.player_id = pl.id))
   ) s;
 $$;
+
+-- The standings people see: only you and your 👥 friends (jg_can_see in pinochle/supabase/pinochle.sql).
+create or replace function public.word_garden_leaderboard()
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x order by n), '[]'::jsonb)
+  from jsonb_array_elements(word_garden_leaderboard_all()) with ordinality as t(x, n)
+  where jg_can_see((x ->> 'id')::uuid);
+$$;
+revoke all on function public.word_garden_leaderboard_all() from public, anon, authenticated;
 
 revoke all on function public.word_garden_save(text, text, jsonb, uuid[], uuid, timestamptz) from public, anon, authenticated;
 revoke all on function public.word_garden_async_done() from public, anon, authenticated;
 revoke all on function public.word_garden_report_game(jsonb) from public, anon;
 grant execute on function public.word_garden_report_game(jsonb) to authenticated;
-grant execute on function public.word_garden_summary(uuid) to anon, authenticated;
+revoke all on function public.word_garden_summary(uuid) from public, anon, authenticated;  -- only used by the stats functions
 grant execute on function public.word_garden_stats(uuid) to anon, authenticated;
 grant execute on function public.word_garden_leaderboard() to anon, authenticated;

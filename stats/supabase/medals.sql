@@ -225,8 +225,13 @@ begin
     if cur is distinct from d.fn then
       cur := d.fn; r := null;
       begin
-        execute format('select x from jsonb_array_elements(public.%I()) x where x ->> ''id'' = $1 limit 1', d.fn) into r using p::text;
-      exception when others then r := null; -- that game's SQL isn't set up yet
+        -- the game's every-player list (<fn>_all), so medals don't depend on who saved the game or who's friends
+        execute format('select x from jsonb_array_elements(public.%I()) x where x ->> ''id'' = $1 limit 1', d.fn || '_all') into r using p::text;
+      exception when others then
+        begin
+          execute format('select x from jsonb_array_elements(public.%I()) x where x ->> ''id'' = $1 limit 1', d.fn) into r using p::text;
+        exception when others then r := null; -- that game's SQL isn't set up yet
+        end;
       end;
     end if;
     if r is null or jsonb_typeof(r -> d.field) <> 'number' then continue; end if;
@@ -300,9 +305,59 @@ create or replace function public.jg_medal_counts()
 returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_object_agg(player_id, n), '{}'::jsonb)
-  from (select m.player_id, count(*) as n from jg_medals m join pinochle_players pl on pl.id = m.player_id
-        where not pl.hidden or pl.id = auth.uid() group by m.player_id) s;
+  from (select m.player_id, count(*) as n from jg_medals m where jg_can_see(m.player_id) group by m.player_id) s;
 $$;
+
+-- 🌟 The Leaderboard's public trophies: for every game, the top number in each column of its leaderboard and who has it,
+-- worked out over every player (hidden players left out), so only the leaders' names leave the database.
+-- The standings themselves (*_leaderboard()) show only you and your friends.
+-- { "<game>_leaderboard": { "<field>": { "best": n, "who": [{ "id", "name" }] } }, "all": { "games", "wins", "pct", "medals" } }
+create or replace function public.jg_trophies()
+returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  f record;
+  rows jsonb;
+  outj jsonb := '{}'::jsonb;
+  everyone jsonb := '[]'::jsonb;
+  me uuid := auth.uid();
+begin
+  for f in select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and p.proname like '%\_leaderboard\_all' and p.pronargs = 0 order by 1 loop
+    begin
+      execute format('select public.%I()', f.proname) into rows;
+    exception when others then continue;
+    end;
+    select coalesce(jsonb_agg(x), '[]'::jsonb) into rows from jsonb_array_elements(coalesce(rows, '[]'::jsonb)) x
+      join pinochle_players pl on pl.id = (x ->> 'id')::uuid where not pl.hidden or pl.id = me;
+    everyone := everyone || rows;
+    outj := outj || jsonb_build_object(left(f.proname, -4), coalesce((
+      select jsonb_object_agg(m.k, jsonb_build_object('best', m.best, 'who',
+        (select jsonb_agg(jsonb_build_object('id', x ->> 'id', 'name', x ->> 'name')) from jsonb_array_elements(rows) x
+          where jsonb_typeof(x -> m.k) = 'number' and (x ->> m.k)::numeric = m.best)))
+      from (select k, max((x ->> k)::numeric) as best from jsonb_array_elements(rows) x, jsonb_object_keys(x) k
+            where jsonb_typeof(x -> k) = 'number' group by k) m
+      where m.best > 0), '{}'::jsonb));
+  end loop;
+  -- across all games: most games, most wins, best win rate (5+ games), most medals
+  outj := outj || jsonb_build_object('all', (
+    with per as (
+      select x ->> 'id' as id, max(x ->> 'name') as name,
+        sum(coalesce((x ->> 'games')::numeric, 0)) as games, sum(coalesce((x ->> 'wins')::numeric, 0)) as wins
+      from jsonb_array_elements(everyone) x where jsonb_typeof(x -> 'games') = 'number' group by 1),
+    vals as (
+      select id, name, 'games' as k, games as v from per
+      union all select id, name, 'wins', wins from per
+      union all select id, name, 'pct', round(100.0 * wins / games) from per where games >= 5
+      union all select m.player_id::text, pl.name, 'medals', count(*) from jg_medals m join pinochle_players pl on pl.id = m.player_id
+        where not pl.hidden or pl.id = me group by m.player_id, pl.name),
+    best as (select k, max(v) as b from vals group by k)
+    select coalesce(jsonb_object_agg(best.k, jsonb_build_object('best', best.b, 'who',
+      (select jsonb_agg(jsonb_build_object('id', v.id, 'name', v.name)) from vals v where v.k = best.k and v.v = best.b))), '{}'::jsonb)
+    from best where best.b > 0));
+  return outj;
+end $$;
+grant execute on function public.jg_trophies() to anon, authenticated;
 
 -- The signed-in player: catch up on any medals a trigger missed, then list them.
 create or replace function public.jg_my_medals()

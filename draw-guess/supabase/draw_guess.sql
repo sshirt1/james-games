@@ -125,7 +125,7 @@ $$;
 create or replace function public.draw_guess_stats(p uuid)
 returns jsonb
 language sql stable security definer set search_path = public as $$
-  select case when not exists (select 1 from pinochle_players where id = p) or jg_hidden_from_me(p) then null else jsonb_build_object(
+  select case when not exists (select 1 from pinochle_players where id = p) or not jg_can_see(p) then null else jsonb_build_object(
     'user', (select jsonb_build_object('id', id, 'name', name) from pinochle_players where id = p),
     'summary', draw_guess_summary(p),
     'recent', coalesce((
@@ -140,16 +140,27 @@ language sql stable security definer set search_path = public as $$
   ) end;
 $$;
 
-create or replace function public.draw_guess_leaderboard()
+-- Every player (for medals and the public 🌟 trophies, jg_trophies() in stats/supabase/medals.sql). Not callable from the site.
+create or replace function public.draw_guess_leaderboard_all()
 returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(x order by (x ->> 'wins')::int desc, coalesce((x ->> 'winPct')::numeric, 0) desc), '[]'::jsonb)
   from (
     select jsonb_build_object('id', pl.id, 'name', pl.name) || draw_guess_summary(pl.id) as x
     from pinochle_players pl
-    where (not pl.hidden or pl.id = auth.uid()) and (exists (select 1 from draw_guess_game_players gp where gp.player_id = pl.id))
+    where (exists (select 1 from draw_guess_game_players gp where gp.player_id = pl.id))
   ) s;
 $$;
+
+-- The standings people see: only you and your 👥 friends (jg_can_see in pinochle/supabase/pinochle.sql).
+create or replace function public.draw_guess_leaderboard()
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x order by n), '[]'::jsonb)
+  from jsonb_array_elements(draw_guess_leaderboard_all()) with ordinality as t(x, n)
+  where jg_can_see((x ->> 'id')::uuid);
+$$;
+revoke all on function public.draw_guess_leaderboard_all() from public, anon, authenticated;
 
 revoke all on function public.draw_guess_report_game(jsonb) from public, anon;
 grant execute on function public.draw_guess_report_game(jsonb) to authenticated;
