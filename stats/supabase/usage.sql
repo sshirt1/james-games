@@ -107,7 +107,15 @@ begin
         'people', (select count(distinct device) from jg_usage where at >= (d at time zone tz) and at < ((d + interval '1 day') at time zone tz)),
         'starts', (select count(*) from jg_usage where kind in ('start', 'join') and at >= (d at time zone tz) and at < ((d + interval '1 day') at time zone tz)))
         order by d)
-      from generate_series((today at time zone tz) - interval '29 days', (today at time zone tz), interval '1 day') d)
+      from generate_series((today at time zone tz) - interval '29 days', (today at time zone tz), interval '1 day') d),
+    -- games played per day and game over the last 30 days, so the page can split them into
+    -- card, board and kids games (the page knows which game is which)
+    'dayGames', coalesce((select jsonb_agg(jsonb_build_object('day', dd, 'game', game, 'starts', s, 'joins', j) order by dd, game) from (
+      select to_char(at at time zone tz, 'YYYY-MM-DD') as dd, game,
+             count(*) filter (where kind = 'start') as s, count(*) filter (where kind = 'join') as j
+      from jg_usage
+      where kind in ('start', 'join') and at >= today - interval '29 days'
+      group by 1, 2) x), '[]'::jsonb)
   ) into res;
   return res;
 end $$;
