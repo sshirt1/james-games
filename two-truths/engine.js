@@ -1,6 +1,8 @@
 // Two Truths and a Lie rules (no screen code; also runs in Node for the tests).
 //
 // 1. Writing: every player secretly writes 3 sentences about themselves (2 true, 1 lie) and marks the lie.
+//    The host can pick more rounds ("times around"): then everyone writes that many sets of 3 at the start,
+//    and the game goes around once per set, so it lasts longer without stopping to write again.
 // 2. Rounds: three sentences are shown and everyone who didn't write them taps the one they think is the lie.
 //    - Classic: each round is one player's 3 sentences. That player sits out.
 //    - Mixed Up: each round is one player's lie and two OTHER players' truths, with who wrote each one shown.
@@ -27,21 +29,34 @@
   const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
 
   // ---------------------------------------------------------------- setup
-  function newPlayer(p) {
-    return { ...p, name: String(p.name || 'Player'), score: 0, set: null, out: false, stats: { right: 0, guessed: 0, fooled: 0 } };
+  const MAX_SETS = 4;
+  const okSets = (n) => Math.max(1, Math.min(MAX_SETS, Math.floor(Number(n)) || 1));
+  // sets: one slot per round around the table; each is null until written, then { items: [3 sentences], lie }.
+  function newPlayer(p, n = 1) {
+    return { ...p, name: String(p.name || 'Player'), score: 0, sets: Array(n).fill(null), out: false, stats: { right: 0, guessed: 0, fooled: 0 } };
   }
+  // A game saved by an older version (one set each) keeps working.
+  function upgrade(S) {
+    if (!S.sets) S.sets = 1;
+    for (const p of S.players) if (!Array.isArray(p.sets)) { p.sets = [p.set || null]; delete p.set; }
+    return S;
+  }
+  const filled = (p) => p.sets.filter(Boolean);
+  const allWritten = (p) => p.sets.every(Boolean);
 
-  // opts: { players: [{name, ...}], mode: 'classic'|'mixed', timers: {write, guess, next} (seconds, 0 = no limit) }
+  // opts: { players: [{name, ...}], mode: 'classic'|'mixed', sets: 1-4 (times around),
+  //         timers: {write, guess, next} (seconds, 0 = no limit) }
   function newGame(opts) {
     if (!opts.players || opts.players.length < 2) throw new Error('You need at least 2 players.');
     const mode = opts.mode === 'mixed' ? 'mixed' : 'classic';
+    const n = okSets(opts.sets);
     return {
-      v: 1, id: newId(), startedAt: Date.now(),
+      v: 1, id: newId(), startedAt: Date.now(), sets: n,
       mode, chose: mode,                // mode is what is being played; chose is what the host picked
       timers: { write: 0, guess: 0, next: 0, ...(opts.timers || {}) },
-      players: opts.players.map(newPlayer),
+      players: opts.players.map((p) => newPlayer(p, n)),
       phase: 'write',                   // 'write' | 'guess' | 'reveal' | 'over'
-      rounds: [],                       // [{owner (classic) or null, items: [{text, author, lie}] x3}]
+      rounds: [],                       // [{owner (a classic round) or null (mixed), lap, items: [{text, author, lie}] x3}]
       round: -1,                        // index into rounds
       guesses: {},                      // seat -> item index (this round)
       last: null,                       // the last round's answer and points
@@ -53,11 +68,11 @@
 
   const seats = (S) => S.players.map((_, k) => k);
   const active = (S) => seats(S).filter((k) => !S.players[k].out);
-  const writers = (S) => active(S).filter((k) => S.players[k].set);
+  const writers = (S) => active(S).filter((k) => filled(S.players[k]).length);
 
   // Someone joins after the start. They can write if it's still writing time; otherwise they just guess.
   function addPlayer(S, p) {
-    S.players.push(newPlayer(p));
+    S.players.push(newPlayer(p, S.sets || 1));
     return S.players.length - 1;
   }
 
@@ -70,21 +85,27 @@
     if (![0, 1, 2].includes(lie)) return 'Tap 🤥 next to the one that is the lie.';
     return null;
   }
-  function submitSet(S, seat, items, lie) {
+  // idx: which set (0 = the first). Without it, the first one not written yet.
+  function submitSet(S, seat, items, lie, idx) {
     if (S.phase !== 'write') return 'Writing time is over.';
     const p = S.players[seat];
     if (!p || p.out) return 'You are not in this game.';
+    const i = idx == null ? p.sets.findIndex((x) => !x) : Number(idx);
+    if (!(i >= 0 && i < p.sets.length)) return 'You have written all your sets.';
     lie = Number(lie);
     const err = checkSet(items, lie);
     if (err) return err;
-    p.set = { items: items.map(clean), lie };
+    const t = items.map(clean).map((x) => x.toLowerCase());
+    if (p.sets.some((x, j) => x && j !== i && x.items.some((y) => t.includes(y.toLowerCase())))) return 'You already used one of these in another set.';
+    p.sets[i] = { items: items.map(clean), lie };
     return null;
   }
-  // "Change": take your sentences back to edit them.
-  function unsubmit(S, seat) {
+  // "Change": take a set back to edit it.
+  function unsubmit(S, seat, idx = 0) {
     if (S.phase !== 'write') return 'Writing time is over.';
-    if (!S.players[seat]) return 'You are not in this game.';
-    S.players[seat].set = null;
+    const p = S.players[seat];
+    if (!p || !(idx >= 0 && idx < p.sets.length)) return 'You are not in this game.';
+    p.sets[idx] = null;
     return null;
   }
 
@@ -97,9 +118,10 @@
     return null;
   }
 
-  function classicRounds(S, r) {
-    return shuffle(writers(S), r).map((k) => {
-      const set = S.players[k].set;
+  // setOf: seat -> that player's set for this lap.
+  function classicRounds(ks, setOf, r) {
+    return shuffle(ks.slice(), r).map((k) => {
+      const set = setOf(k);
       return { owner: k, items: shuffle([0, 1, 2], r).map((i) => ({ text: set.items[i], author: k, lie: i === set.lie })) };
     });
   }
@@ -108,16 +130,16 @@
   // a[0..n-1] and two different random steps d1, d2: round j gets a[j]'s lie and truths from a[j+d1] and
   // a[j+d2] (wrapping around). So every writer gives their lie to one round and a truth to two others:
   // every sentence is used exactly once, and the 3 sentences in a round always come from 3 different people.
-  function mixedRounds(S, r) {
-    const a = shuffle(writers(S), r), n = a.length;
+  function mixedRounds(ks, setOf, r) {
+    const a = shuffle(ks.slice(), r), n = a.length;
     const steps = shuffle(Array.from({ length: n - 1 }, (_, i) => i + 1), r);
     const [d1, d2] = steps;
     const truths = new Map(a.map((k) => {
-      const set = S.players[k].set;
+      const set = setOf(k);
       return [k, shuffle([0, 1, 2].filter((i) => i !== set.lie).map((i) => set.items[i]), r)];
     }));
     const rounds = a.map((k, j) => {
-      const set = S.players[k].set;
+      const set = setOf(k);
       const t1 = a[(j + d1) % n], t2 = a[(j + d2) % n];
       const items = [
         { text: set.items[set.lie], author: k, lie: true },
@@ -137,7 +159,20 @@
     S.fellBack = S.chose === 'mixed' && m === 'classic';
     S.mode = m;
     const r = rng(seed ?? randomSeed());
-    S.rounds = m === 'mixed' ? mixedRounds(S, r) : classicRounds(S, r);
+    // One lap per set: lap L uses each writer's L-th finished set (someone who finished fewer sets sits out the
+    // later laps as a writer). A Mixed Up lap with fewer than 3 writers is played Classic.
+    S.rounds = [];
+    const laps = Math.max(...writers(S).map((k) => filled(S.players[k]).length));
+    for (let L = 0; L < laps; L++) {
+      const ks = writers(S).filter((k) => filled(S.players[k]).length > L);
+      const setOf = (k) => filled(S.players[k])[L];
+      const lap = (m === 'mixed' && ks.length >= 3 ? mixedRounds(ks, setOf, r) : classicRounds(ks, setOf, r)).map((R) => ({ ...R, lap: L }));
+      // Nobody goes twice in a row where one lap ends and the next begins.
+      const prev = S.rounds[S.rounds.length - 1];
+      if (prev && lap.length > 1 && prev.owner != null && lap[0].owner === prev.owner) [lap[0], lap[1]] = [lap[1], lap[0]];
+      S.rounds.push(...lap);
+    }
+    S.laps = laps;
     S.round = 0;
     S.phase = 'guess';
     S.guesses = {};
@@ -168,7 +203,7 @@
 
   // Seats that the game is waiting on, leaving out those in skip (players who are away).
   function waitingFor(S, skip = []) {
-    if (S.phase === 'write') return active(S).filter((k) => !S.players[k].set && !skip.includes(k));
+    if (S.phase === 'write') return active(S).filter((k) => !allWritten(S.players[k]) && !skip.includes(k));
     if (S.phase === 'guess') return guessers(S).filter((k) => !(k in S.guesses) && !skip.includes(k));
     return [];
   }
@@ -190,13 +225,13 @@
       p.stats.guessed += 1;
       if (g === lie) { add(k, 1); p.stats.right += 1; continue; }
       add(liar, 1); S.players[liar].stats.fooled += 1;
-      if (S.mode === 'mixed') {
+      if (R.owner == null) {   // a Mixed Up round: the truth's writer fooled them too
         const ta = R.items[g].author;
         add(ta, 1); S.players[ta].stats.fooled += 1;
       }
     }
     for (const [k, n] of Object.entries(gains)) S.players[k].score += n;
-    S.last = { round: S.round, owner: R.owner, items: R.items.map((x) => ({ ...x })), lie, picks, gains };
+    S.last = { round: S.round, owner: R.owner, lap: R.lap || 0, items: R.items.map((x) => ({ ...x })), lie, picks, gains };
     S.guesses = {};
     S.phase = 'reveal';
     if (S.round >= S.rounds.length - 1) finish(S);
@@ -228,7 +263,7 @@
     if (!p || p.out) return 'They are not in the game.';
     p.out = true;
     delete S.guesses[seat];
-    if (S.phase === 'write') p.set = null;
+    if (S.phase === 'write') p.sets = p.sets.map(() => null);
     else if (S.mode === 'classic' && (S.phase === 'guess' || S.phase === 'reveal')) {
       const from = S.phase === 'guess' ? S.round : S.round + 1;
       const wasCurrent = S.phase === 'guess' && S.rounds[S.round]?.owner === seat;
@@ -256,7 +291,7 @@
   }
 
   const api = {
-    MAX_LEN, rng, shuffle, clean, newGame, addPlayer, active, writers, checkSet, submitSet, unsubmit, playMode,
+    MAX_LEN, MAX_SETS, okSets, upgrade, filled, allWritten, rng, shuffle, clean, newGame, addPlayer, active, writers, checkSet, submitSet, unsubmit, playMode,
     startPlay, current, sittingOut, guessers, guess, waitingFor, reveal, nextRound, removePlayer, bringBack, places,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

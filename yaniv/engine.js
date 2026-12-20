@@ -108,7 +108,7 @@
         stats: { rounds: 0, yanivs: 0, assafs: 0, assafed: 0, halved: 0 },
       })),
       round: 0, phase: 'play', cur: 0, turns: 0,
-      deck: [], pile: [], last: [], lastMove: null, known: [],
+      deck: [], pile: [], last: [], lastMove: null, moves: [], known: [],
       result: null, history: [], log: [], winner: null,
     };
     dealRound(S, Math.floor(Math.random() * players.length));
@@ -123,7 +123,7 @@
     S.last = [S.deck.shift()];
     S.known = S.players.map(() => []);
     S.cur = S.players[starter].out ? nextSeat(S, starter) : starter;
-    S.turns = 0; S.lastMove = null; S.result = null; S.phase = 'play';
+    S.turns = 0; S.lastMove = null; S.moves = []; S.result = null; S.phase = 'play';
     log(S, `Round ${S.round}: ${S.players[S.cur].name} goes first.`);
   }
 
@@ -198,7 +198,11 @@
     S.pile.push(...old.filter((x) => x !== took));
     if (took != null) P.hand = sortHand(P.hand.concat([took]));
     S.last = c.order;
-    S.lastMove = { seat: k, threw: c.order, kind: c.kind, took: fromPile ? took : 'deck', n: S.turns + 1 };
+    // from: whose throw the taken card came from (null = the first card of the round)
+    const from = S.lastMove ? S.lastMove.seat : null;
+    S.lastMove = { seat: k, threw: c.order, kind: c.kind, took: fromPile ? took : 'deck', from: fromPile ? from : null, n: S.turns + 1 };
+    if (!S.moves) S.moves = [];
+    S.moves.push(S.lastMove);
     log(S, `${P.name} threw ${c.order.map(name).join(' ')}${fromPile ? ` and took ${name(took)}` : ' and took from the deck'}.`);
     S.turns++;
     S.cur = nextSeat(S, k);
@@ -264,13 +268,50 @@
     const u = unseen(S, k);
     return u.length ? total(u) / u.length : 6;
   }
-  // How many points does opponent j probably have? (Hard uses the cards it saw them pick up.)
-  function guessHand(S, k, j, level) {
-    const P = S.players[j], n = P.hand.length;
-    if (level !== 'hard') return n * 4;
-    const kn = S.known[j]; // cards it saw them pick up and not throw again
-    const kv = total(kn), rest = Math.max(0, n - kn.length);
-    return kv + rest * Math.min(4, deckGuess(S, k, level) * 0.6);
+  // Should seat k call Yaniv now? Imagine a few hundred ways the other hands could look and
+  // compare the risk (getting caught: hand + penalty) with the risk of waiting (someone
+  // lower calls first and we add our hand anyway).
+  //   Hard: uses the cards it saw others pick up, and remembers every thrown card.
+  //   Medium: remembers nothing, so it guesses from the whole deck and plays a bit safer.
+  function yanivOdds(S, k, level, samples) {
+    const others = alive(S).filter((j) => j !== k);
+    const me = S.players[k].hand, t = total(me);
+    const pool = level === 'hard' ? unseen(S, k) : fullDeck(S.opts.jokers).filter((c) => !me.includes(c));
+    // People keep their low cards, so a hidden card is more likely to be low.
+    const weight = pool.map((c) => Math.pow(11 - val(c), 1.6));
+    let caught = 0, beaten = 0;
+    for (let s = 0; s < samples; s++) {
+      const used = new Set();
+      let low = Infinity;
+      for (const j of others) {
+        const known = level === 'hard' ? S.known[j] : [];
+        let sum = total(known);
+        for (let i = known.length; i < S.players[j].hand.length; i++) {
+          let r = Math.random() * weight.reduce((a, w, x) => a + (used.has(x) ? 0 : w), 0), x = 0;
+          for (; x < pool.length; x++) { if (used.has(x)) continue; r -= weight[x]; if (r <= 0) break; }
+          if (x >= pool.length) x = pool.findIndex((_, y) => !used.has(y));
+          if (x < 0) break;
+          used.add(x); sum += val(pool[x]);
+        }
+        low = Math.min(low, sum);
+      }
+      if (low <= t) caught++;
+      if (low < t && low <= S.opts.limit) beaten++;
+    }
+    return { caught: caught / samples, beaten: beaten / samples, t };
+  }
+  let WAIT_K = 2, LAP_K = 0.2, MEDIUM_BOLD = 2.5;
+  function shouldCall(S, k, level) {
+    const o = yanivOdds(S, k, level, level === 'hard' ? 400 : 150);
+    if (o.t <= 1 || o.caught === 0) return true;
+    const risk = o.caught * (o.t + S.opts.assaf);
+    // Waiting: someone lower can call on us over the next few turns, and the longer the
+    // round goes, the lower everyone's hands get.
+    const laps = Math.max(0, S.turns / alive(S).length - 1);
+    // Medium is braver than it should be, so you can catch it with an Assaf.
+    const bold = level === 'hard' ? 1 : MEDIUM_BOLD;
+    const wait = (o.beaten * o.t * (WAIT_K + LAP_K * laps) + 1) * bold;
+    return risk <= wait;
   }
   // Lower is better: the points in the hand, minus a bonus for sets and runs that let you
   // throw more than your best single card next turn.
@@ -285,12 +326,7 @@
     const t = total(hand);
     if (canYaniv(S, k)) {
       if (level === 'easy') return { t: 'yaniv' };
-      const others = alive(S).filter((j) => j !== k);
-      const risk = Math.min(...others.map((j) => guessHand(S, k, j, level)));
-      // Waiting gets riskier too, so the longer the round goes the braver it gets.
-      const laps = Math.max(0, Math.floor((S.turns - others.length - 1) / (others.length + 1)));
-      const margin = (level === 'hard' ? 1 : 0) - laps * 1.5;
-      if (t <= 1 || risk > t + margin) return { t: 'yaniv' };
+      if (shouldCall(S, k, level)) return { t: 'yaniv' };
     }
     const throws = legalThrows(hand);
     const takes = takeOptions(S);
@@ -334,6 +370,8 @@
     SUITS, RANKS, DEFAULTS, CHOICES, isJoker, rank, suit, val, total, red, name, sortHand,
     classify, legalThrows, newGame, dealRound, apply, takeOptions, canYaniv, everyonePlayed, alive, nextSeat,
     chooseMove, hint,
+    // for tuning the computer players in tests
+    _tune: (w, l, m) => { WAIT_K = w; LAP_K = l; if (m) MEDIUM_BOLD = m; },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = YV;
   else root.YV = YV;

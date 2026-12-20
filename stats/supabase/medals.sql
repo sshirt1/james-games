@@ -45,10 +45,12 @@ with games (game, fn, title) as (values
   ('casino', 'casino_leaderboard', 'Casino'), ('chinesepatience', 'chinese_patience_leaderboard', 'Chinese Patience'),
   ('pinochle', 'pinochle_leaderboard', 'Pinochle'), ('yaniv', 'yaniv_leaderboard', 'Yaniv'),
   ('ctf', 'capture_the_flag_leaderboard', 'Capture the Flag'), ('familygame', 'family_game_leaderboard', 'the Family Game'),
-  ('letterlists', 'letter_lists_leaderboard', 'Letter Lists'), ('mindmatch', 'mind_match_leaderboard', 'Mind Match'),
+  ('letterlists', 'letter_lists_leaderboard', 'Letter Lists'), ('gemhunt', 'gem_hunt_leaderboard', 'Gem Hunt'), ('mindmatch', 'mind_match_leaderboard', 'Mind Match'),
   ('tiletycoon', 'tiletycoon_leaderboard', 'Tile Tycoon'), ('drawguess', 'draw_guess_leaderboard', 'Draw & Guess'),
   ('twotruths', 'two_truths_leaderboard', 'Two Truths'), ('islandbuilders', 'island_builders_leaderboard', 'Island Builders'),
-  ('bingo', 'bingo_leaderboard', 'Bingo')),
+  ('bingo', 'bingo_leaderboard', 'Bingo'), ('mindmeter', 'mind_meter_leaderboard', 'Mind Meter'),
+  ('germpatrol', 'germ_patrol_leaderboard', 'Germ Patrol'), ('letterdash', 'letter_dash_leaderboard', 'Letter Dash'),
+  ('doodletelephone', 'doodle_telephone_leaderboard', 'Doodle Telephone')),
 common (field, min, name, ico, need, tier, sort) as (values
   ('wins', 1, 'First Win', '🏆', 'Win a game of %s', 1, 1),
   ('wins', 5, 'High Five', '🖐️', 'Win 5 games of %s', 1, 2),
@@ -59,6 +61,14 @@ common (field, min, name, ico, need, tier, sort) as (values
   ('games', 50, 'Super Fan', '📣', 'Play 50 games of %s', 2, 11),
   ('games', 100, 'Hall of Fame', '🏛️', 'Play 100 games of %s', 3, 12)),
 special (game, field, min, name, ico, need, tier, sort) as (values
+  -- Letter Dash (letter-dash/supabase/letter_dash.sql): letters tapped, rounds won, best solo score
+  ('letterdash', 'letters', 100, 'Letter Tapper', '🔤', 'Tap 100 letters in Letter Dash', 1, 20),
+  ('letterdash', 'letters', 500, 'Word Racer', '⚡', 'Tap 500 letters in Letter Dash', 2, 21),
+  ('letterdash', 'letters', 2000, 'Alphabet Ace', '🅰️', 'Tap 2,000 letters in Letter Dash', 3, 22),
+  ('letterdash', 'rounds', 10, 'Last One Standing', '⭐', 'Win 10 rounds of Letter Dash', 1, 23),
+  ('letterdash', 'rounds', 50, 'Round Ruler', '🌟', 'Win 50 rounds of Letter Dash', 3, 24),
+  ('letterdash', 'bestSolo', 20, 'Full Wheel', '🎡', 'Use every letter on the wheel playing alone', 2, 25),
+  ('letterdash', 'bestSolo', 40, 'Double Dash', '🚀', 'Get 40 letters in one solo game', 4, 26),
   ('casino', 'spades', 25, 'Spade Collector', '♠️', 'Take 25 spades', 1, 20),
   ('casino', 'spades', 100, 'Spade Master', '♠️', 'Take 100 spades', 3, 21),
   ('casino', 'builds', 10, 'Builder', '🧱', 'Make 10 builds', 1, 22),
@@ -79,10 +89,19 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('familygame', 'votes', 25, 'Crowd Pleaser', '👍', 'Get 25 votes for your answers', 1, 20),
   ('familygame', 'votes', 100, 'Fan Favorite', '🌟', 'Get 100 votes for your answers', 3, 21),
   ('familygame', 'best', 5, 'Best Answer', '👑', 'Have the best answer 5 times', 2, 22),
+  ('mindmeter', 'bullseyes', 5, 'Bullseye!', '🎯', 'Hit 5 bullseyes', 1, 20),
+  ('mindmeter', 'bullseyes', 25, 'Sharpshooter', '🏹', 'Hit 25 bullseyes', 3, 21),
+  ('mindmeter', 'cluePoints', 25, 'Clue Crafter', '💡', 'Get 25 points from your clues', 1, 22),
+  ('mindmeter', 'cluePoints', 100, 'Clue Wizard', '🧙', 'Get 100 points from your clues', 3, 23),
   ('letterlists', 'answers', 100, 'Word Finder', '📝', 'Write 100 good answers', 1, 20),
   ('letterlists', 'answers', 500, 'Walking Dictionary', '📚', 'Write 500 good answers', 3, 21),
   ('letterlists', 'unique', 25, 'Original Thinker', '✨', 'Write 25 answers nobody else had', 1, 22),
   ('letterlists', 'unique', 100, 'One of a Kind', '🦄', 'Write 100 answers nobody else had', 3, 23),
+  ('gemhunt', 'gems', 10, 'Gem Finder', '💎', 'Find 10 gems (or better)', 1, 20),
+  ('gemhunt', 'gems', 100, 'Jeweler', '💍', 'Find 100 gems (or better)', 3, 21),
+  ('gemhunt', 'treasures', 1, 'Treasure!', '👑', 'Find a treasure', 1, 22),
+  ('gemhunt', 'treasures', 25, 'Treasure Hunter', '🏴‍☠️', 'Find 25 treasures', 3, 23),
+  ('gemhunt', 'bestScore', 40, 'Rare Mind', '🧠', 'Score 40 or more in one game', 2, 24),
   ('mindmatch', 'matches', 50, 'Mind Reader', '🧠', 'Match 50 pictures', 1, 20),
   ('mindmatch', 'matches', 250, 'Telepath', '🔮', 'Match 250 pictures', 3, 21),
   ('mindmatch', 'perfect', 1, 'Perfect Match', '💯', 'Have a perfect round', 2, 22),
@@ -106,6 +125,17 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('bingo', 'bingos', 50, 'Bingo Legend', '🌟', 'Get 50 bingos (any place)', 3, 21),
   ('bingo', 'blackouts', 1, 'Blackout!', '⬛', 'Win a place in a Blackout round', 2, 22),
   ('bingo', 'blackouts', 10, 'Lights Out', '🌑', 'Win a place in 10 Blackout rounds', 3, 23),
+  ('germpatrol', 'cures', 5, 'Cure Finder', '💊', 'Find 5 cures', 1, 20),
+  ('germpatrol', 'cures', 25, 'Super Scientist', '🧪', 'Find 25 cures', 3, 21),
+  ('germpatrol', 'cleaned', 100, 'Germ Buster', '🧽', 'Clean 100 germs', 1, 22),
+  ('germpatrol', 'cleaned', 500, 'Clean Machine', '🫧', 'Clean 500 germs', 3, 23),
+  ('germpatrol', 'hardWins', 1, 'Hard Mode Hero', '🦸', 'Win Germ Patrol on Hard', 3, 24),
+  ('doodletelephone', 'favs', 10, 'Fan Art', '🖼️', 'Get 10 favorite-drawing votes', 1, 20),
+  ('doodletelephone', 'favs', 50, 'Gallery Star', '🌟', 'Get 50 favorite-drawing votes', 3, 21),
+  ('doodletelephone', 'drawGot', 25, 'Clear Doodler', '✏️', 'Have 25 drawings guessed right', 1, 22),
+  ('doodletelephone', 'homes', 1, 'Back Home', '🏠', 'Have your chain come back home', 1, 23),
+  ('doodletelephone', 'homes', 10, 'Homing Pigeon', '🕊️', 'Have 10 of your chains come back home', 3, 24),
+  ('doodletelephone', 'perfect', 1, 'Perfect Chain', '🌈', 'Be in a perfect chain', 2, 25),
   -- Dogdoku (the Dog Path)
   ('dogdoku', 'bestStreak', 3, 'Good Pup', '🔥', 'Win 3 levels in a row', 1, 1),
   ('dogdoku', 'bestStreak', 5, 'Fetch Fan', '🔥', 'Win 5 levels in a row', 1, 2),
@@ -134,11 +164,28 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('dogdoku', 'wins', 200, 'Top of the Tail', '🏅', 'Beat 200 levels', 4, 25),
   ('dogdoku', 'wins', 300, 'Dogdoku Master', '🏅', 'Beat 300 levels', 4, 26),
   ('dogdoku', 'breeds', 12, 'Dog Friend', '🐕', 'Meet 12 different breeds', 2, 27),
-  ('dogdoku', 'breeds', 24, 'Dog Whisperer', '🐕', 'Meet 24 different breeds', 4, 28)),
+  ('dogdoku', 'breeds', 24, 'Dog Whisperer', '🐕', 'Meet 24 different breeds', 4, 28),
+  -- Franchise Frenzy (franchise-frenzy/supabase/franchise_frenzy.sql): level reached, athletes, events
+  ('franchisefrenzy', 'level', 5, 'Rookie Owner', '🧢', 'Reach level 5 in Franchise Frenzy', 1, 1),
+  ('franchisefrenzy', 'level', 10, 'Team Builder', '🏟️', 'Reach level 10 in Franchise Frenzy', 1, 2),
+  ('franchisefrenzy', 'level', 20, 'League Boss', '🏆', 'Reach level 20 in Franchise Frenzy', 2, 3),
+  ('franchisefrenzy', 'level', 30, 'Sports Mogul', '💼', 'Reach level 30 in Franchise Frenzy', 2, 4),
+  ('franchisefrenzy', 'level', 40, 'World Champion', '🌍', 'Reach level 40 in Franchise Frenzy', 3, 5),
+  ('franchisefrenzy', 'level', 60, 'Dynasty', '🐉', 'Reach level 60 in Franchise Frenzy', 3, 6),
+  ('franchisefrenzy', 'level', 100, 'Living Legend', '👑', 'Reach level 100 in Franchise Frenzy', 4, 7),
+  ('franchisefrenzy', 'athletes', 10, 'Scout', '🔭', 'Collect 10 star athletes', 1, 8),
+  ('franchisefrenzy', 'athletes', 25, 'Talent Hunter', '🧑‍🤝‍🧑', 'Collect 25 star athletes', 2, 9),
+  ('franchisefrenzy', 'athletes', 45, 'Full Roster', '📋', 'Collect 45 star athletes', 3, 10),
+  ('franchisefrenzy', 'athletes', 50, 'Star Collector', '⭐', 'Collect 50 star athletes', 3, 11),
+  ('franchisefrenzy', 'athletes', 75, 'All-Star Roster', '🏅', 'Collect 75 star athletes', 4, 12),
+  ('franchisefrenzy', 'athletes', 95, 'Every Star', '🌟', 'Collect all 95 star athletes: Hall of Famers and event stars too', 4, 13),
+  ('franchisefrenzy', 'events', 1, 'Event Rookie', '🎉', 'Win a prize in a Franchise Frenzy event', 1, 14),
+  ('franchisefrenzy', 'events', 10, 'Event Regular', '🎪', 'Win prizes in 10 events', 2, 15),
+  ('franchisefrenzy', 'events', 30, 'Event Legend', '🎆', 'Win prizes in 30 events', 3, 16)),
 all_defs as (
   select g.game, g.fn, c.field, c.min, c.name, c.ico, format(c.need, g.title) as need, c.tier, c.sort from games g cross join common c
   union all
-  select s.game, coalesce(g.fn, 'dogdoku_leaderboard'), s.field, s.min, s.name, s.ico, s.need, s.tier, s.sort
+  select s.game, coalesce(g.fn, case s.game when 'franchisefrenzy' then 'franchise_frenzy_leaderboard' else 'dogdoku_leaderboard' end), s.field, s.min, s.name, s.ico, s.need, s.tier, s.sort
   from special s left join games g on g.game = s.game)
 insert into public.jg_medal_defs (id, game, fn, field, min, name, ico, need, tier, sort)
 select game || '.' || field || '.' || min, game, fn, field, min, name, ico, need, tier, sort from all_defs
@@ -198,11 +245,13 @@ begin
     ('casino', 'casino_game_players'), ('chinesepatience', 'chinese_patience_game_players'),
     ('pinochle', 'pinochle_game_players'), ('yaniv', 'yaniv_game_players'),
     ('ctf', 'capture_the_flag_game_players'), ('familygame', 'family_game_game_players'),
-    ('letterlists', 'letter_lists_game_players'), ('mindmatch', 'mind_match_game_players'),
+    ('letterlists', 'letter_lists_game_players'), ('gemhunt', 'gem_hunt_game_players'), ('mindmatch', 'mind_match_game_players'),
     ('tiletycoon', 'tiletycoon_game_players'), ('drawguess', 'draw_guess_game_players'),
     ('twotruths', 'two_truths_game_players'), ('islandbuilders', 'island_builders_game_players'),
-    ('bingo', 'bingo_game_players'),
-    ('dogdoku', 'dogdoku_progress')) as x (game, tbl)
+    ('bingo', 'bingo_game_players'), ('mindmeter', 'mind_meter_game_players'),
+    ('germpatrol', 'germ_patrol_game_players'), ('letterdash', 'letter_dash_game_players'), ('letterdash', 'letter_dash_solo'),
+    ('doodletelephone', 'doodle_telephone_game_players'),
+    ('dogdoku', 'dogdoku_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
   loop
     if to_regclass('public.' || t.tbl) is null then continue; end if;
     execute format('drop trigger if exists jg_medals on public.%I', t.tbl);

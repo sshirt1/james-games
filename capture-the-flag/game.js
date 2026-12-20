@@ -9,6 +9,8 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 // Host tools: a turn time limit and the 👥 players panel (shared by the online games).
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
+import { usageStart } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 
 const C = window.CTF;
 const KEY = 'captureFlag.v1', NAME_KEY = 'captureFlag.name', OPTS_KEY = 'captureFlag.opts';
@@ -68,6 +70,7 @@ function newGame(seats, mode, size, extra = {}) {
   G = Object.assign({ role: 'local', st: s, me: 0, local: [0], draft: {}, sel: null, pick: null, timers: [0, 0], shown: new Set() }, extra);
   for (const seat of G.local) G.draft[seat] = draftFrom(C.smartLayout(s.size));
   ui = null;
+  usageStart(); // for the 📈 Usage page
   changed();
 }
 
@@ -503,6 +506,15 @@ function renderModal() {
 
 // A seat's face: the account's cartoon avatar, a robot for computers, or a smiley.
 const seatAv = (p, s) => avatarHTML(p.kind === 'bot' ? null : p.userId, p.kind === 'bot' ? '🤖' : p.kind === 'open' ? '🪑' : ['🙂', '😎', '🤠', '🥳'][s % 4], '100%');
+// What each setting means, for the pop-up when someone taps it (on the main screen and in the waiting room).
+const OPT_HELP = {
+  players: '👤 1 vs 1: two players, one board.\n👥 Team Battle: four players on two boards, in two teams. Pieces you knock out go to your partner. The first team to hold all four flags wins.',
+  vs: '🤖 Computer: play against the computer on this device.\n🌐 Online: everyone plays on their own device. One person hosts a game and the others join with the code.',
+  size: '🏰 Classic 10×10: the big board, with 40 pieces each.\n⚡ Quick 8×8: a smaller board with 24 pieces each, so the game is shorter.',
+  found: '👀 Stay shown: once a battle shows a piece, it stays face-up for everyone. Great for younger players!\n🧠 Memory: after a battle, pieces turn secret again, so you have to remember them.',
+  level: 'How well the 🤖 computer players play. 🟢 Easy makes more mistakes. 🔴 Smart thinks harder.',
+  turnTime: 'How long each player gets for a move. When the time runs out, the computer makes that one move for them, so nobody is left waiting. Hiding your army at the start gets 3 times as long. “∞ None” means there is no time limit.',
+};
 const chip = (key, val, label, cur) => `<button class="chip${cur === val ? ' on' : ''}" data-k="${key}" data-v="${val}">${label}</button>`;
 
 const MODALS = {
@@ -512,12 +524,12 @@ const MODALS = {
     let h = `<h2 style="font-size:36px">🚩 Capture the Flag</h2><p class="soft">Hide your army, find the enemy flag!</p>` + accountHTML();
     if (G && G.role !== 'local' && view() && view().phase !== 'over') h += `<button class="big green" data-a="close">▶️ Back to the game</button>`;
     else if (sv) h += `<button class="big green" data-a="resume">▶️ Keep playing<small>${sv.st.mode === 'team' ? 'Team Battle' : 'vs Computer'}</small></button>`;
-    h += `<div class="opt"><span class="ol">Players</span>${chip('players', 2, '👤 1 vs 1', opts.players)}${chip('players', 4, '👥 Team Battle (4)', opts.players)}</div>`;
-    h += `<div class="opt"><span class="ol">Play with</span>${chip('vs', 'bot', '🤖 Computer', opts.vs)}${chip('vs', 'online', '🌐 Online', opts.vs)}</div>`;
-    h += `<div class="opt"><span class="ol">Board</span>${chip('size', 'classic', '🏰 Classic 10×10', opts.size)}${chip('size', 'quick', '⚡ Quick 8×8', opts.size)}</div>`;
-    h += `<div class="opt"><span class="ol">Found pieces</span>${chip('found', 'show', '👀 Stay shown', opts.found)}${chip('found', 'hide', '🧠 Memory', opts.found)}</div>`;
+    h += `<div class="opt"><span class="ol">${tip('Players', OPT_HELP.players)}</span>${chip('players', 2, '👤 1 vs 1', opts.players)}${chip('players', 4, '👥 Team Battle (4)', opts.players)}</div>`;
+    h += `<div class="opt"><span class="ol">${tip('Play with', OPT_HELP.vs)}</span>${chip('vs', 'bot', '🤖 Computer', opts.vs)}${chip('vs', 'online', '🌐 Online', opts.vs)}</div>`;
+    h += `<div class="opt"><span class="ol">${tip('Board', OPT_HELP.size)}</span>${chip('size', 'classic', '🏰 Classic 10×10', opts.size)}${chip('size', 'quick', '⚡ Quick 8×8', opts.size)}</div>`;
+    h += `<div class="opt"><span class="ol">${tip('Found pieces', OPT_HELP.found)}</span>${chip('found', 'show', '👀 Stay shown', opts.found)}${chip('found', 'hide', '🧠 Memory', opts.found)}</div>`;
     h += `<p class="tip" style="text-align:left;margin-top:0">${opts.found === 'hide' ? '🧠 Memory: after a battle, pieces turn secret again. Can you remember them?' : '👀 Stay shown: once a battle shows a piece, it stays face-up with a 👁 for everyone. Great for younger players!'}</p>`;
-    h += `<div class="opt"><span class="ol">Computer</span>${chip('level', 'easy', '🟢 Easy', opts.level)}${chip('level', 'smart', '🔴 Smart', opts.level)}</div>`;
+    h += `<div class="opt"><span class="ol">${tip('Computer', OPT_HELP.level)}</span>${chip('level', 'easy', '🟢 Easy', opts.level)}${chip('level', 'smart', '🔴 Smart', opts.level)}</div>`;
     if (opts.size === 'quick') h += `<details class="armybox" open><summary>⚡ 8×8 uses a smaller army (⬇️ = fewer)</summary>${armyTable('q')}</details>`;
     else h += `<details class="armybox"><summary>🏰 10×10 army: 40 pieces each (compare with 8×8)</summary>${armyTable('c')}</details>`;
     if (team) h += `<p class="tip" style="text-align:left">👥 Team Battle: two boards, two teams. What you knock out goes to your partner to drop on their board. Hold all 4 flags to win!${opts.vs === 'bot' ? ' You and a 🤖 partner vs two 🤖.' : ''}</p>`;
@@ -554,12 +566,19 @@ const MODALS = {
     };
     if (L.mode === 'team') h += `<p class="tip">Partners play on different boards: Red team = seats 1 &amp; 4, Blue team = seats 2 &amp; 3.</p>`;
     h += '<div class="seats">' + L.seats.map((_, s) => seatBox(s)).join('') + '</div>';
-    h += `<p class="soft">${L.size === 'quick' ? '⚡ Quick 8×8' : '🏰 Classic 10×10'} · computer: ${L.level === 'easy' ? '🟢 Easy' : '🔴 Smart'} · ${L.memory ? '🧠 Memory' : '👀 Found pieces stay shown'}</p>`;
+    h += settingsList([
+      { label: '🎮 Players', value: L.mode === 'team' ? '👥 Team Battle' : '👤 1 vs 1', text: OPT_HELP.players },
+      { label: '🗺️ Board', value: L.size === 'quick' ? '⚡ Quick 8×8' : '🏰 Classic 10×10', text: OPT_HELP.size },
+      { label: '🔍 Found pieces', value: L.memory ? '🧠 Memory' : '👀 Stay shown', text: OPT_HELP.found },
+      { label: '🤖 Computer', value: L.level === 'easy' ? '🟢 Easy' : '🔴 Smart', text: OPT_HELP.level },
+      host ? null : { label: '⏱️ Each turn', value: turnLabel(), text: OPT_HELP.turnTime },
+    ], host ? '⚙️ Game settings' : undefined);
     h += turnTimeHTML(host);
     if (NET.media) h += `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>`;
     const full = L.seats.every((p) => p.kind !== 'open');
     if (host) h += `<div class="row"><button class="btn go" data-a="go" ${full ? '' : 'disabled'}>▶️ Start</button><button class="btn gray" data-a="leave">🚪 Close room</button></div>${full ? '' : '<p class="soft">Fill every seat with a person or a 🤖 computer.</p>'}`;
     else h += `<p>⏳ Waiting for the host to start…</p><div class="row"><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
+    h += lobbyHelpButton();
     return h;
   },
   over() {
@@ -762,10 +781,11 @@ function renderHostTools() {
   const b = C.boardOf(v, G.me), B = v.boards[b], who = C.seatAt(b, B.turn);
   tools.clock(clockEnds.boards[b], who === G.me ? 'Your turn' : nameOf(v, who));
 }
+const turnLabel = () => (TURN_TIMES.find((o) => o[0] === (NET.lobby?.turnTime ?? TURN_DEFAULT)) || [, '?'])[1];
 function turnTimeHTML(host) {
   const cur = NET.lobby?.turnTime ?? TURN_DEFAULT;
-  if (!host) return `<p class="soft">⏱️ Time for each turn: ${(TURN_TIMES.find((o) => o[0] === cur) || [, '?'])[1]}</p>`;
-  return `<div class="opt"><span class="ol">⏱️ Each turn</span>${TURN_TIMES.map(([v, t]) => `<button class="chip${cur === v ? ' on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
+  if (!host) return '';
+  return `<div class="opt"><span class="ol">${tip('⏱️ Each turn', OPT_HELP.turnTime)}</span>${TURN_TIMES.map(([v, t]) => `<button class="chip${cur === v ? ' on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
     <p class="soft" style="font-size:14px">When time runs out, the computer makes that move. 👥 lets you take out someone who’s stuck.</p>`;
 }
 
@@ -857,6 +877,7 @@ function hostStart() {
   clearTimers();
   const s = C.newMatch({ mode: L.mode, size: L.size, memory: !!L.memory, seats: L.seats.map((p) => ({ name: p.name, kind: p.kind, level: L.level, userId: p.userId || null, peerId: p.peerId || null, cam: !!p.cam, mic: !!p.mic })) });
   for (const c of [setupClock, ...boardClocks]) c.reset();
+  usageStart();
   G = { role: 'host', turnTime: L.turnTime || 0, st: s, me: NET.mySeat, local: [NET.mySeat], draft: { [NET.mySeat]: draftFrom(C.smartLayout(s.size)) }, sel: null, pick: null, timers: [0, 0], shown: new Set() };
   ui = null;
   changed();
@@ -890,16 +911,18 @@ async function joinGame() {
 function clientOnMessage(msg) {
   if (msg.t === 'error') { if (msg.fatal) { NET.msg = msg.error; endOnline(); } else toast(msg.error); return; }
   if (msg.t === 'welcome') { NET.mySeat = msg.seat; return; }
-  if (msg.t === 'lobby') { NET.mySeat = msg.seat; NET.lobby = msg.lobby; if (G) { G = null; } ui = 'lobby'; render(); return; }
+  if (msg.t === 'lobby') { NET.mySeat = msg.seat; NET.lobby = msg.lobby; if (G) { G = null; } if (ui === 'help') uiBack = 'lobby'; else ui = 'lobby'; render(); return; }
   if (msg.t === 'state') {
     NET.mySeat = msg.seat;
     { const c = msg.clocks || {}, at = (ms) => (ms ? Date.now() + ms : 0); clockEnds = { setup: at(c.setup), boards: (c.boards || [0, 0]).map(at) }; }
     if (!G || G.role !== 'client' || G.view.boards.length !== msg.v.boards.length) {
+      usageStart('join');
       G = { role: 'client', view: msg.v, me: msg.seat, local: [msg.seat], draft: { [msg.seat]: draftFrom(C.smartLayout(msg.v.size)) }, sel: null, pick: null, timers: [0, 0], shown: new Set() };
       if (msg.v.phase === 'play') markShown();
       if (ui === 'lobby') ui = null;
+      if (uiBack === 'lobby') uiBack = null;   // the game started while they read How to play: Got it goes to the game
     } else {
-      if (G.view.phase === 'over' && msg.v.phase !== 'over') { G.overSeen = false; lastReport = ''; G.draft[msg.seat] = draftFrom(C.smartLayout(msg.v.size)); }
+      if (G.view.phase === 'over' && msg.v.phase !== 'over') { usageStart('join'); G.overSeen = false; lastReport = ''; G.draft[msg.seat] = draftFrom(C.smartLayout(msg.v.size)); }
       G.view = msg.v; G.me = msg.seat;
     }
     if (ui === 'lobby') ui = null;

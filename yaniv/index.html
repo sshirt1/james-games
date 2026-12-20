@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f4d2e">
 <title>Yaniv</title>
-<meta name="claude:search" content="Yaniv is a card game on a green felt table for 2 to 4 players on iPad or the web: play against up to 3 computer players (Easy, Medium or Hard), or online with room codes, where everyone uses their own device (no computers). Online games and stats can use the family accounts shared with Pinochle and Tile Tycoon. On your turn you throw one card, a set (two or more of the same number) or a run (three or more in a row of one suit, with Jokers filling gaps), then take the top card of the deck or the first or last card of the previous player's throw. Cards are worth their number, J, Q and K are worth 10, Aces 1 and Jokers 0. Once everyone has played, call Yaniv when your hand adds up to the call limit or less. If someone has the same or fewer points, that's an Assaf: they score 0 and the caller gets a penalty. Everyone else adds up their hand. Go over the game limit and you're out; landing exactly on 50, 100, 150 or 200 cuts your score in half. Setup options: call limit, Assaf penalty, cards dealt, Jokers, game limit and halving. Kid help: the hand total is always shown, the Yaniv button glows when you can call it, a hint button suggests a move, and there's an illustrated how-to-play guide. Autosaves. Online players can turn on a microphone and camera (video shows where their avatar is), and signed-in players show their family-account cartoon avatar, which they can change with the 🎨 Avatar button.">
+<meta name="claude:search" content="Yaniv is a card game on a green felt table for 2 to 4 players on iPad or the web: play against up to 3 computer players (Easy, Medium or Hard), or online with room codes, where everyone uses their own device (no computers). Online games and stats can use the family accounts shared with Pinochle and Tile Tycoon. On your turn you throw one card, a set (two or more of the same number) or a run (three or more in a row of one suit, with Jokers filling gaps), then take the top card of the deck or the first or last card of the previous player's throw. Cards are worth their number, J, Q and K are worth 10, Aces 1 and Jokers 0. Once everyone has played, call Yaniv when your hand adds up to the call limit or less. If someone has the same or fewer points, that's an Assaf: they score 0 and the caller gets a penalty. Everyone else adds up their hand. Go over the game limit and you're out; landing exactly on 50, 100, 150 or 200 cuts your score in half. Setup options: call limit, Assaf penalty, cards dealt, Jokers, game limit and halving. Kid help: the hand total is always shown, the Yaniv button glows when you can call it, a hint button suggests a move, and there's an illustrated how-to-play guide. Autosaves. Online players can turn on a microphone and camera (video shows where their avatar is), and signed-in players show their family-account cartoon avatar, which they can change with the 🎨 Avatar button. The online waiting room has a ❓ How to play button, and players can tap each of the host's rules (and the turn time) to see what it means.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -51,7 +51,20 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
 .backs{display:flex;justify-content:center;margin-top:4px;height:46px}
 .back{width:32px;height:46px;border-radius:5px;background:repeating-linear-gradient(45deg,#c92a2a 0 5px,#e03131 5px 10px);border:2px solid #fff;margin-left:-16px;box-shadow:0 2px 4px rgba(0,0,0,.3)}
 .back:first-child{margin-left:0}
-.did{font-size:14px;color:var(--muted);min-height:18px;max-width:220px}
+.did{font-size:14px;color:var(--muted);min-height:18px;max-width:240px;display:flex;flex-direction:column;gap:3px;margin-top:4px;align-items:center}
+.mv{display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:center}
+.minis{display:inline-flex;gap:2px;vertical-align:middle}
+.tk{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center}
+.tk .card.mini,.mv .card.mini{--cw:30px}
+.tk.yours{background:var(--gold);color:#14532d;border-radius:10px;padding:2px 8px;font-weight:800}
+.opp.just{animation:just 1.2s ease-out}
+@keyframes just{0%{background:rgba(255,212,59,.55)}100%{background:rgba(0,0,0,.22)}}
+.lab.took{font-size:15px;color:#fff;display:flex;align-items:center;gap:4px;justify-content:center;flex-wrap:wrap;min-height:46px}
+.lab.took .card.mini{--cw:30px}
+.mvlist{display:flex;flex-direction:column;gap:6px;text-align:left}
+.mvrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(255,255,255,.07);border-radius:12px;padding:6px 10px}
+.mvrow.yours{box-shadow:inset 0 0 0 3px var(--gold)}
+.mvrow .who{font-weight:800;min-width:110px}
 #mid{grid-area:mid;min-width:0;display:flex;align-items:center;justify-content:center;gap:40px;min-height:0}
 .pilebox{display:flex;flex-direction:column;align-items:center;gap:6px}
 .pilebox .lab{font-size:15px;color:var(--muted);font-weight:700;text-align:center}
@@ -181,7 +194,7 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
 .stable .tbl{font-size:13px;color:var(--muted)}
 @media (max-width:900px){
   #roomTag{display:none}
-  header h1{font-size:18px}
+  header h1{display:none}
   #status{font-size:13px;white-space:normal;line-height:1.15}
   header{gap:6px;padding:6px 8px}
   .icon{width:46px;height:46px;font-size:22px}
@@ -196,10 +209,32 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
   .opp .nm{font-size:15px}
   .backs{height:34px}.back{width:24px;height:34px;margin-left:-14px}
   .did{font-size:12px}
+  .tk .card.mini,.mv .card.mini{--cw:24px}
+  #status .long{display:none}
+  #status{font-size:16px}
+  .opp .mvthrew{display:none}
+  .opp .did{margin-top:2px}
+  .tk.yours{padding:1px 5px}
+  .opp .sc{font-size:14px}
+  .lab.took{font-size:13px;min-height:36px}
+  body{overflow:auto}
+  #app{height:auto;min-height:100dvh}
+  #table{grid-template-rows:auto auto auto}
+  #mid{--cw:58px;padding:6px 0}
+  #msg{font-size:16px;min-height:20px}
+  #me{gap:6px}
+  .backs{height:28px}.back{width:20px;height:28px;margin-left:-12px;border-width:1.5px}
   #mid{gap:20px}
   .btn{min-height:54px;font-size:18px;padding:0 14px}
   #yanivBtn{min-width:120px;font-size:20px}
   .opt .ol{min-width:100%}
+}
+@media (max-width:560px){
+  /* a phone can have up to 8 top-bar buttons online: let the status text drop to its own line */
+  header{flex-wrap:wrap;row-gap:4px}
+  header{gap:4px;padding:6px}
+  header .icon,header .ht-btn{width:44px;min-width:44px;height:44px;font-size:20px;padding:0}
+  #status{order:20;flex-basis:100%;text-align:center}
 }
 </style>
 </head>
@@ -210,6 +245,8 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
     <h1>🃏 Yaniv</h1>
     <div id="status"></div>
     <span id="roomTag"></span>
+    <button class="icon" id="speedBtn" aria-label="Speed">🐢</button>
+    <button class="icon" id="movesBtn" aria-label="Moves this round">📜</button>
     <button class="icon" id="micBtn" aria-label="Microphone" style="display:none">🔇</button>
     <button class="icon" id="camBtn" aria-label="Camera" style="display:none">🚫</button>
     <button class="icon" id="scoreBtn" aria-label="Scores">📋</button>
@@ -237,5 +274,7 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
 <script src="../pinochle/vendor/supabase.js"></script>
 <script src="./engine.js"></script>
 <script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
 </body>
 </html>

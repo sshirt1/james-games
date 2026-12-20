@@ -8,8 +8,10 @@ import { Media } from './media.js';
 import { coach, mulberry32, TUTORIAL_SEED, TUTORIAL_DEALER } from './tutorial.js';
 import { account, signIn, signOut, verify, reportGame, renderStats } from './account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from './avatar.js';
+import { usageGame } from './usage.js';
 // Host tools: a turn time limit and the 👥 players panel (shared with the other online games).
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from './hosttools.js';
+import { tip, settingsList, lobbyHelpButton } from './lobbyhelp.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -332,14 +334,16 @@ function renderHostTools() {
   else if (['meld', 'roundEnd'].includes(v.phase) && !v.ready.includes(app.seat)) tools.clock(clockEnds.ready, v.phase === 'meld' ? 'Play cards in' : 'Next hand in');
   else tools.clock(0);
 }
+// What the turn time limit means, for the pop-up when someone taps it in the waiting room.
+const TURN_TIME_HELP = 'How long each player gets for a turn. When the time runs out, the computer makes that one move for them (a bid, picking trump or playing a card). On the meld and score screens, everyone still looking is moved on. So nobody is left waiting. “∞ None” means there is no time limit.';
 function renderTurnTime(v) {
   const el = $('#turnTimeRow'); if (!el) return;
   const cur = v.settings.turnTime ?? 0;
   const label = (TURN_TIMES.find((o) => o[0] === cur) || [, '?'])[1];
   el.innerHTML = app.mode === 'host'
-    ? `<span class="muted">⏱️ Time for each turn:</span>${TURN_TIMES.map(([t, l]) => `<button class="btn small ${cur === t ? 'primary' : ''}" data-turntime="${t}">${l}</button>`).join('')}<button class="btn small" data-people>👥 Players</button>
+    ? `<span class="muted">${tip('⏱️ Time for each turn:', TURN_TIME_HELP, '⏱️ Time for each turn')}</span>${TURN_TIMES.map(([t, l]) => `<button class="btn small ${cur === t ? 'primary' : ''}" data-turntime="${t}">${l}</button>`).join('')}<button class="btn small" data-people>👥 Players</button>
        <span class="muted" style="flex-basis:100%">When time runs out, the computer plays that turn. 👥 lets you take out someone who's stuck.</span>`
-    : `<span class="muted">⏱️ Time for each turn: ${label}</span>`;
+    : settingsList([{ label: '⏱️ Time for each turn', value: label, text: TURN_TIME_HELP }], '');
 }
 
 function addChat(entry) {
@@ -360,6 +364,7 @@ function hostChanged() {
     app.net.broadcast((seat) => ({ t: 'state', seat, view: g.view(seat), roster: app.roster, watchers, code: app.code, clocks }));
   }
   app.view = g.view(app.seat);
+  usageGame(app.view?.gameId, 'start'); // counts each game once for the 📈 Usage page
   render();
 }
 
@@ -394,6 +399,7 @@ function clientOnMessage(msg) {
       app.seat = msg.seat; break;
     case 'state':
       app.seat = msg.seat; app.view = msg.view; app.roster = msg.roster; app.watchers = msg.watchers || []; app.code = msg.code;
+      usageGame(app.view?.gameId, 'join');
       { const c = msg.clocks || {}, at = (ms) => (ms ? Date.now() + ms : 0); clockEnds = { move: at(c.move), ready: at(c.ready) }; }
       render();
       break;
@@ -582,6 +588,8 @@ function renderLobby(v) {
     }
     el.innerHTML = body;
   });
+  const help = $('#lobbyHelp');
+  if (help && !help.innerHTML) help.innerHTML = lobbyHelpButton();
   renderTurnTime(v);
   const full = v.seats.every((x) => x.type !== 'open');
   $('#startGame').disabled = !full;
@@ -1021,6 +1029,7 @@ function initEvents() {
       if (okTurnTime(t)) { app.host.s.settings.turnTime = t; store.set('turnTime', t); hostChanged(); }
     }
     if (b.hasAttribute('data-people')) tools.open();
+    if (b.dataset.a === 'help') $('#rulesDlg').showModal(); // the waiting room's ❓ How to play button
   });
   $('#fillBots').onclick = () => app.host.fillBots();
   $('#startGame').onclick = () => { const r = app.host.start(); if (!r.ok) showLobbyMsg(r.error); };

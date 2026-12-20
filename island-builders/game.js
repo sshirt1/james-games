@@ -8,6 +8,8 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
+import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 const { RES, RES_EMOJI, COST, CARDS } = IB;
 const KEY = 'islandBuilders.v1', ONLINE_KEY = 'islandBuilders.online.v1', SETUP_KEY = 'islandBuilders.setup';
 const NAME_KEY = 'islandBuilders.name', TOKEN_KEY = 'islandBuilders.token';
@@ -1043,15 +1045,27 @@ function mapPic(key) {
   const G = IB.geo({ cells }), b = G.box, poly = (hx) => { const pts = []; for (let i = 0; i < 6; i++) { const a = (Math.PI / 180) * (60 * i - 90); pts.push((hx.x + Math.cos(a) * 0.96).toFixed(2) + ',' + (hx.y + Math.sin(a) * 0.96).toFixed(2)); } return pts.join(' '); };
   return `<svg class="mp" viewBox="${b.x0} ${b.y0} ${b.x1 - b.x0} ${b.y1 - b.y0}" aria-hidden="true">${G.hexes.map((hx, i) => `<polygon points="${poly(hx)}" fill="${['#2f9e44', '#d9822b', '#f2c94c', '#8ce99a', '#868e96'][i % 5]}"/>`).join('')}</svg>`;
 }
+// What each choice means, for the pop-up when someone taps it (in the waiting room and when setting up).
+const OPT_HELP = {
+  map: 'Which island you build on this game. Each one has a different shape. On islands with sea between them, roads can’t cross the water, so pick your first houses well!',
+  wild: 'Fair: the red 6 and 8 tiles (the numbers rolled most) are kept apart, so nobody gets all the best spots.\nWild: the numbers go anywhere, so red 6s and 8s can sit side by side.',
+  target: 'How many ⭐ points you need to win. Houses are worth 1 ⭐ and castles 2 ⭐. 8 is a quick game, 12 is a long one.',
+  friendly: 'On: the raccoon can’t be put next to anyone with 2 ⭐ or less, and they can’t be robbed, so new builders get a fair start.\nOff: the raccoon can go anywhere.',
+  turnTime: 'How long each player gets for a turn. When the time runs out, the computer finishes that turn for them, so nobody is left waiting. “∞ None” means there is no time limit.',
+};
 function optionsHTML(o, editable, a) {
   const m = IB.MAPS[o.map] || IB.MAPS.classic;
-  if (!editable) return `<p class="soft" style="font-size:15px">${m.emoji} ${m.name} island${o.wild ? ' · 🎰 Wild numbers' : ''} · ⭐ First to ${o.target} · 🦝 Friendly raccoon ${o.friendly ? 'on' : 'off'}</p>`;
-  return `<div class="opt"><span class="ol">🗺️ Island</span><div class="maps">${IB.MAP_KEYS.map((k) => `<button class="mapc${o.map === k ? ' on' : ''}" data-a="${a}" data-v="map:${k}" aria-label="${IB.MAPS[k].name}">${mapPic(k)}<span>${IB.MAPS[k].name}</span></button>`).join('')}</div>
+  if (!editable) return settingsList([
+    { label: '🗺️ Island', value: `${m.emoji} ${esc(m.name)}`, text: `${OPT_HELP.map}\n${m.emoji} ${m.name}: ${m.text}` },
+    { label: '🔢 Numbers', value: o.wild ? '🎰 Wild' : 'Fair', text: OPT_HELP.wild },
+    { label: '⭐ Points to win', value: `${o.target}`, text: OPT_HELP.target },
+    { label: '🦝 Friendly raccoon', value: o.friendly ? 'On' : 'Off', text: OPT_HELP.friendly }]);
+  return `<div class="opt"><span class="ol">${tip('🗺️ Island', OPT_HELP.map)}</span><div class="maps">${IB.MAP_KEYS.map((k) => `<button class="mapc${o.map === k ? ' on' : ''}" data-a="${a}" data-v="map:${k}" aria-label="${IB.MAPS[k].name}">${mapPic(k)}<span>${IB.MAPS[k].name}</span></button>`).join('')}</div>
       <span class="soft" style="font-size:15px;width:100%">${m.emoji} ${m.text}</span></div>
-    <div class="opt"><span class="ol">🔢 Numbers</span><button class="chip${o.wild ? '' : ' on'}" data-a="${a}" data-v="wild:0">Fair</button><button class="chip${o.wild ? ' on' : ''}" data-a="${a}" data-v="wild:1">🎰 Wild</button>
+    <div class="opt"><span class="ol">${tip('🔢 Numbers', OPT_HELP.wild)}</span><button class="chip${o.wild ? '' : ' on'}" data-a="${a}" data-v="wild:0">Fair</button><button class="chip${o.wild ? ' on' : ''}" data-a="${a}" data-v="wild:1">🎰 Wild</button>
       <span class="soft" style="font-size:15px">Wild: the red 6s and 8s can sit side by side.</span></div>
-    <div class="opt"><span class="ol">⭐ Points to win</span>${[8, 10, 12].map((n) => `<button class="chip${o.target === n ? ' on' : ''}" data-a="${a}" data-v="target:${n}">${n}${n === 8 ? ' (quick)' : ''}</button>`).join('')}</div>
-    <div class="opt"><span class="ol">🦝 Friendly raccoon</span><button class="chip${o.friendly ? ' on' : ''}" data-a="${a}" data-v="friendly:1">On</button><button class="chip${o.friendly ? '' : ' on'}" data-a="${a}" data-v="friendly:0">Off</button>
+    <div class="opt"><span class="ol">${tip('⭐ Points to win', OPT_HELP.target)}</span>${[8, 10, 12].map((n) => `<button class="chip${o.target === n ? ' on' : ''}" data-a="${a}" data-v="target:${n}">${n}${n === 8 ? ' (quick)' : ''}</button>`).join('')}</div>
+    <div class="opt"><span class="ol">${tip('🦝 Friendly raccoon', OPT_HELP.friendly)}</span><button class="chip${o.friendly ? ' on' : ''}" data-a="${a}" data-v="friendly:1">On</button><button class="chip${o.friendly ? '' : ' on'}" data-a="${a}" data-v="friendly:0">Off</button>
       <span class="soft" style="font-size:15px">On: the raccoon leaves players with 2 ⭐ or less alone.</span></div>`;
 }
 function accountHTML() {
@@ -1076,8 +1090,8 @@ function onlineHTML() {
 }
 function turnTimeHTML(host) {
   const label = (TURN_TIMES.find((o) => o[0] === NET.turnTime) || [, '?'])[1];
-  if (!host) return `<p class="soft" style="font-size:15px">⏱️ Time for each turn: ${label}</p>`;
-  return `<div class="opt"><span class="ol">⏱️ Time for each turn</span>${TURN_TIMES.map(([v, t]) => `<button class="chip${NET.turnTime === v ? ' on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
+  if (!host) return settingsList([{ label: '⏱️ Time for each turn', value: label, text: OPT_HELP.turnTime }], '');
+  return `<div class="opt"><span class="ol">${tip('⏱️ Time for each turn', OPT_HELP.turnTime)}</span>${TURN_TIMES.map(([v, t]) => `<button class="chip${NET.turnTime === v ? ' on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
     <p class="soft" style="font-size:14px">When time runs out, the computer finishes that turn. 👥 lets you take out someone who’s stuck.</p>`;
 }
 function lobbyHTML() {
@@ -1093,6 +1107,7 @@ function lobbyHTML() {
     <div style="margin:12px 0;text-align:left">${rows}</div>
     ${host && L.length < MAX ? '<div class="row"><button class="btn small" data-a="botAdd">➕ Add a computer</button></div>' : ''}
     ${media}
+    ${lobbyHelpButton()}
     ${optionsHTML(NET.opts, host, 'onlineOpt')}
     ${turnTimeHTML(host)}
     ${L.length < MAX ? `<p class="soft">Room for ${MAX - L.length} more.</p>` : '<p class="soft">The room is full.</p>'}
@@ -1153,7 +1168,7 @@ function tradeHTML() {
 }
 function helpHTML() {
   return `<div class="help"><h2 style="text-align:center">❓ How to play</h2>
-  <p>🏝️ Build on the island. Every <b>house</b> is worth 1 ⭐ and every <b>castle</b> is worth 2 ⭐. The first to <b>${S ? S.target : 10} ⭐</b> wins!</p>
+  <p>🏝️ Build on the island. Every <b>house</b> is worth 1 ⭐ and every <b>castle</b> is worth 2 ⭐. The first to <b>${S ? S.target : NET.lobby ? NET.opts.target : 10} ⭐</b> wins!</p>
   <p>🗺️ Pick a different island for each game: Classic, Lagoon, Big, Long, Twins, Many, 🎲 a brand-new Random shape, or 🔀 Shuffle for a surprise. On islands with sea between them, roads can’t cross the water, so pick your first houses well!</p>
   <h3>1. Start</h3><p>Everyone puts down 2 houses, each with a road. Your second house gives you your first cards.</p>
   <h3>2. Roll 🎲</h3><p>Each tile has a number. When the dice show that number, every house touching the tile gets its card (castles get 2).</p>
@@ -1324,6 +1339,7 @@ function layout() {
   $('main').classList.toggle('port', port);
 }
 function render() {
+  usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   layout();
   const k = currentModal();
   modalShown = !!k;

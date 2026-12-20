@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#123a5e">
 <title>Two Truths and a Lie</title>
-<meta name="claude:search" content="Two Truths and a Lie is an online party game for kids and families, 2 to 16 players, on iPad or the web, each person on their own device with a room code (with microphone and camera). At the start everyone secretly writes 3 sentences about themselves, 2 true and 1 a lie, and marks which one is the lie (with idea starters to help and a read-aloud button). Classic mode: each round shows one player's 3 sentences and everyone else taps the one they think is the lie. Mixed Up mode: each round mixes one player's lie with two other players' truths, with each writer's name shown, so you compare people to find the lie; every sentence is still used once. Scoring: 1 point for finding the lie, and 1 point to the writer for each person they fooled (in Mixed Up a truth picked as the lie also scores for its writer). Points add up over the whole game and the most points wins. Host tools so nobody gets stuck: time limits for writing, guessing and moving to the next round, skip-waiting buttons, add more time, and removing or bringing back a player. Late joiners can jump in and guess. Family accounts (name and PIN, shared with Pinochle) keep stats and show cartoon avatars.">
+<meta name="claude:search" content="Two Truths and a Lie is an online party game for kids and families, 2 to 16 players, on iPad or the web, each person on their own device with a room code (with microphone and camera). At the start everyone secretly writes 3 sentences about themselves, 2 true and 1 a lie, and marks which one is the lie (with idea starters to help and a read-aloud button). Classic mode: each round shows one player's 3 sentences and everyone else taps the one they think is the lie. Mixed Up mode: each round mixes one player's lie with two other players' truths, with each writer's name shown, so you compare people to find the lie; every sentence is still used once. Rounds: the host picks 1 to 4 rounds; everyone writes that many sets of 2 truths and a lie at the start (each set is shown together in Classic), and the game goes around that many times without stopping. Scoring: 1 point for finding the lie, and 1 point to the writer for each person they fooled (in Mixed Up a truth picked as the lie also scores for its writer). Points add up over the whole game and the most points wins. Host tools so nobody gets stuck: time limits for writing, guessing and moving to the next round, skip-waiting buttons, add more time, and removing or bringing back a player. The waiting room has a How to play button, and players can tap the host’s settings to see what each one means. Late joiners can jump in and guess. Family accounts (name and PIN, shared with Pinochle) keep stats and show cartoon avatars.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -59,6 +59,12 @@ header h1{margin:0;font-size:24px;white-space:nowrap}
 .ideas{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}
 .chip{min-height:44px;padding:0 12px;background:rgba(255,255,255,.14);font-size:15px;font-weight:700}
 .mine{background:rgba(0,0,0,.2);border-radius:16px;padding:8px 12px;margin:10px auto;max-width:640px}
+/* Several rounds: a tab for each set you write */
+.settabs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:0 0 10px}
+.settab{min-height:52px;padding:0 16px;border-radius:14px;font-weight:800;font-size:18px;background:rgba(255,255,255,.12);color:#fff;border:3px solid transparent}
+.settab.done{background:rgba(64,192,87,.25)}
+.settab.on{border-color:#ffd43b;background:rgba(255,212,59,.2)}
+.sethead{display:flex;align-items:center;justify-content:center;gap:10px;margin:14px 0 0}
 .mine div{padding:6px 4px;font-size:18px;text-align:left}
 /* statements */
 .stmts{display:flex;flex-direction:column;gap:12px;margin:12px 0}
@@ -198,5 +204,7 @@ table.stable td,table.stable th{padding:4px;border-bottom:1px solid rgba(255,255
 <script src="../pinochle/vendor/supabase.js"></script>
 <script src="./engine.js"></script>
 <script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
 </body>
 </html>

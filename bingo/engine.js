@@ -33,26 +33,68 @@ function shuffled(list, rand) {
 export const FREE = -1;
 export const themeById = (id) => THEMES.find((t) => t.id === id) || null;
 
-// A custom theme (typed in by the host) is checked and tidied before use. Returns { theme } or { error }.
+// A custom theme (typed in by the host, or read from a spreadsheet) is checked and tidied before use.
+// Returns { theme, notes } or { error }. `notes` says what was changed (repeats, shortened text…).
+// An item can start with an emoji ("🍕 Pizza"): the emoji is shown above the text on the card.
+const EMOJI_LEAD = /^((?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2})(?:\uFE0F|\u20E3|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*)\s*/u;
+export const MAX_ITEMS = 60, MAX_TEXT = 60, MAX_HEAD = 30;
+export function splitEmoji(text) {
+  const t = String(text ?? '').trim(), m = t.match(EMOJI_LEAD);
+  return m && m[0].length < t.length ? { emoji: m[1], text: t.slice(m[0].length).trim() } : { emoji: '', text: t };
+}
 export function cleanCustom(raw) {
   const cols = Array.isArray(raw?.cols) ? raw.cols.slice(0, 5) : [];
   if (cols.length !== 5) return { error: 'A theme needs 5 columns.' };
   const COLORS = ['#1c7ed6', '#e03131', '#2f9e44', '#f08c00', '#7048e8'];
-  const out = [];
+  const out = [], notes = [];
   for (let c = 0; c < 5; c++) {
-    const name = String(cols[c].name || '').trim().slice(0, 16) || `Column ${c + 1}`;
-    const seen = new Set();
-    const items = [];
+    const rawName = String(cols[c].name || '').trim();
+    const name = rawName.slice(0, MAX_HEAD) || `Column ${c + 1}`;
+    if (rawName.length > MAX_HEAD) notes.push(`The name “${rawName}” was shortened to “${name}”.`);
+    const seen = new Set(), items = [];
+    let repeats = 0, long = 0, over = 0;
     for (const line of (Array.isArray(cols[c].items) ? cols[c].items : [])) {
-      const t = String(line).replace(/\|/g, '/').trim().slice(0, 40);
-      if (t && !seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); items.push(t); }
-      if (items.length >= 60) break;
+      const { emoji, text } = splitEmoji(String(line).replace(/\|/g, '/'));
+      if (!text) continue;
+      if (text.length > MAX_TEXT) long++;
+      const t = text.slice(0, MAX_TEXT);
+      if (seen.has(t.toLowerCase())) { repeats++; continue; }
+      if (items.length >= MAX_ITEMS) { over++; continue; }
+      seen.add(t.toLowerCase());
+      items.push(emoji ? `${t}|${emoji}` : t);
     }
     if (items.length < 5) return { error: `“${name}” needs at least 5 items (it has ${items.length}).` };
+    if (repeats) notes.push(`“${name}”: ${repeats} repeat${repeats > 1 ? 's' : ''} left out.`);
+    if (long) notes.push(`“${name}”: ${long} long item${long > 1 ? 's' : ''} shortened to ${MAX_TEXT} letters.`);
+    if (over) notes.push(`“${name}”: only the first ${MAX_ITEMS} items are used (${over} left out).`);
     out.push({ name, emoji: String(cols[c].emoji || '').trim().slice(0, 8) || ['🔵', '🔴', '🟢', '🟠', '🟣'][c], color: COLORS[c], items });
   }
-  return { theme: { id: 'custom', name: String(raw.name || '').trim().slice(0, 30) || 'My theme', emoji: '✏️', custom: true, cols: out } };
+  return { theme: { id: 'custom', name: String(raw.name || '').trim().slice(0, 30) || 'My theme', emoji: '✏️', custom: true, cols: out }, notes };
 }
+
+// A board from a spreadsheet: row 1 has the 5 column names (A to E), and each column's items go down
+// underneath. Returns { theme, notes } , { error } or { empty: true } for an empty sheet.
+export function customFromRows(name, rows) {
+  const cell = (r, c) => String(rows[r]?.[c] ?? '').trim();
+  if (!rows.some((r) => (r || []).some((x) => String(x ?? '').trim()))) return { empty: true };
+  const head = [0, 1, 2, 3, 4].map((c) => cell(0, c));
+  const found = head.filter(Boolean).length;
+  if (found < 5) {
+    const missing = head.map((h, c) => (h ? '' : 'ABCDE'[c])).filter(Boolean).join(', ');
+    return { error: `Row 1 needs 5 column names, in cells A1 to E1. Missing: ${missing}.` };
+  }
+  const extra = (rows[0] || []).slice(5).filter((x) => String(x ?? '').trim()).length;
+  const cols = head.map((h, c) => {
+    const { emoji, text } = splitEmoji(h);
+    return { name: text, emoji, items: rows.slice(1).map((r) => String(r?.[c] ?? '')) };
+  });
+  const res = cleanCustom({ name, cols });
+  if (res.error) return res;
+  if (extra) res.notes.unshift(`Only columns A to E are used: ${extra} more column${extra > 1 ? 's were' : ' was'} left out.`);
+  return res;
+}
+// The items of a saved custom theme, as the host would type them ("🍕 Pizza").
+export const itemLine = (s) => { const [t, e] = String(s).split('|'); return e ? `${e} ${t}` : t; };
 
 const parsed = new WeakMap();
 function cols(theme) {

@@ -8,9 +8,12 @@
 import { Room, randomCode } from './net.js';
 import * as E from './engine.js';
 import { THEMES } from './themes.js';
+import { readSheets, templateXlsx } from './sheets.js';
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { Media } from '../pinochle/js/media.js';
+import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 
 const q = new URLSearchParams(location.search);
 // Supabase's free plan allows 200 connections at once; leave a few for the host, a backup and big screens.
@@ -54,7 +57,7 @@ const form = { name: localStorage.getItem(K.name) || '', code: (q.get('room') ||
 const NET = { role: 'off', code: '', room: null, msg: '', busy: false, status: 'ok', media: null, peer: null };
 let S = null;                              // the whole game, on the host only
 const R = { st: null, ro: null, stAt: 0 }; // what every device knows (the host's too)
-let ui = null;                             // a window on top: 'menu' | 'people' | 'check' | 'calls' | 'help' | 'stats' | 'report' | 'custom' | 'reports' | 'leave' | 'endRound' | 'finish' | 'kick'
+let ui = null;                             // a window on top: 'menu' | 'people' | 'check' | 'calls' | 'help' | 'stats' | 'report' | 'custom' | 'imported' | 'preview' | 'reports' | 'leave' | 'endRound' | 'finish' | 'kick'
 let uiArg = null;
 let bigScreen = false;                     // the host shows the big caller board instead of their cards
 let sound = localStorage.getItem(K.sound) !== '0';
@@ -677,6 +680,8 @@ function render() {
   renderBar();
   renderModal();
   renderMedia();
+  // counts each round once for the 📈 Usage page (every device sees the round's seed)
+  if (rd()?.seed) usageGame('bingo-' + rd().seed, isHost() ? 'start' : 'join');
 }
 
 function renderTop() {
@@ -778,6 +783,7 @@ function menuHTML() {
       <button class="big" data-a="open" data-v="help">❓ How to play<small>And tips for hosts</small></button>
       <button class="big" data-a="open" data-v="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
       <button class="big" data-a="open" data-v="reports">📄 Past reports<small>Winners of games you hosted</small></button>
+      <button class="big" data-a="open" data-v="custom">✏️ My boards<small>Make your own, or upload an Excel file</small></button>
     </div>
     <div class="row"><span class="soft">Look:</span>${seg(LOOKS, localStorage.getItem(K.look) || 'fun', 'look')}</div>
     <div class="row"><a class="btn gray" href="../">🏠 All games</a></div></div>`;
@@ -802,6 +808,23 @@ const patInfo = (id) => (id === 'mystery' ? E.MYSTERY : E.patternById(id));
 // The mystery pattern is a secret until someone wins with it.
 const shownPat = (r) => (r.pat === 'mystery' && (R.st?.w || []).length ? E.realPattern(r.pat, r.seed) : r.pat);
 
+// What each host setting means, for the pop-up when someone taps it in the waiting room.
+const CFG_HELP = {
+  theme: 'What the squares on everyone’s cards show, like numbers, animals or sports teams. The host calls things from this theme one at a time.',
+  pool: 'This theme has lots of choices in each column. “15 per column” uses just 15 of them, so the game is quicker. “All of them” uses every one, so the game takes longer.',
+  pattern: 'The shape you have to fill on your card to win, like a line or the four corners. With “Mystery pattern”, the shape is a secret until someone wins.',
+  winners: 'How many people can win each round. 1 means the round ends at the first bingo. 3 means 1st, 2nd and 3rd place. “Keep going” means the round goes on until the host ends it.',
+  claim: `🙋 Players call it: when you get the pattern, tap 🎉 BINGO! fast. Tapping it when you don’t have bingo means you sit out ${PEN_CALLS} calls.\n🤖 Automatic: the game spots every bingo for you.`,
+  hint: 'If you have a bingo but haven’t tapped BINGO, the game gives you a hint after this many more calls: it says to look closely at your card. “Off” means no hint.',
+  marks: '✋ Tap squares: you tap each square yourself when it’s called.\n🤖 Auto-mark: squares get marked for you.\n🤷 Each player picks: everyone chooses for themselves.',
+  auto: 'How the calls come. “I tap” means the host taps for each new call. A number of seconds means a new call comes by itself that often.',
+  free: 'When this is On, the square in the middle of every card is free, so it already counts as marked. When it’s Off, you need it called like the rest.',
+  cards: 'How many bingo cards each player gets. More cards means more chances to win, but more to watch! The host can give some people more, or 0 to just watch.',
+  media: `Whether players can turn on their mic and camera to see and hear each other. It only works in rooms of up to ${MEDIA_MAX} players.`,
+  look: '🎈 Fun: bright colors.\n💼 Clean: plain and simple, good for work or school.',
+  myMarks: '🤖 Auto-mark: your squares get marked for you.\n✋ I’ll tap: you tap each square yourself when it’s called.',
+};
+
 function lobbyHTML() {
   const host = isHost(), c = cfg(), L = roster(), th = lobbyTheme(), me = meP();
   const share = `<div class="row"><button class="btn gray small" data-a="share">📤 Share link</button>${host ? '<button class="btn gray small" data-a="open" data-v="people">👥 Players &amp; cards</button>' : ''}</div>`;
@@ -816,11 +839,26 @@ function lobbyHTML() {
       <p>${me ? `✅ You’re in! You’ll get <b>${me.c === 0 ? 'no cards (just watching)' : plural(me.c, 'card')}</b>.` : '⏳ Joining…'}</p>
       <p>${th.emoji} <b>${esc(th.name)}</b> · ${patternMini(c.pattern)} <b>${esc(patInfo(c.pattern).name)}</b></p>
       <p class="soft">${esc(patInfo(c.pattern).desc)}</p>
-      ${c.marks === 'choose' ? `<div class="row"><span>Marking:</span>${seg([['auto', '🤖 Auto-mark'], ['tap', '✋ I’ll tap']], markMode(), 'myMarks')}</div>` : ''}
+      ${c.marks === 'choose' ? `<div class="row"><span>${tip('Marking:', CFG_HELP.myMarks, 'Marking')}</span>${seg([['auto', '🤖 Auto-mark'], ['tap', '✋ I’ll tap']], markMode(), 'myMarks')}</div>` : ''}
       <p class="soft">⏳ Waiting for the host to start…</p>
+      ${lobbyHelpButton('open', 'help')}
+      ${settingsList([
+        { label: '🎨 Theme', value: `${th.emoji} ${esc(th.name)}`, text: CFG_HELP.theme },
+        th.cols.some((col) => col.items.length > 15) && { label: '🎯 Teams per column', value: labelOf(POOLS, c.pool), text: CFG_HELP.pool },
+        { label: '🏁 Pattern to win', value: esc(patInfo(c.pattern).name), text: CFG_HELP.pattern },
+        { label: '🏆 Winners per round', value: labelOf(WINNERS, c.winners), text: CFG_HELP.winners },
+        { label: '🎉 Who calls BINGO?', value: labelOf(CLAIMS, c.claim), text: CFG_HELP.claim },
+        c.claim === 'tap' && { label: '👀 Hint for a missed bingo', value: labelOf(HINTS, c.hint), text: CFG_HELP.hint },
+        { label: '✋ Marking squares', value: labelOf(MARKS, c.marks), text: CFG_HELP.marks },
+        { label: '⏱️ Next call', value: labelOf(CALL_TIMES, c.auto), text: CFG_HELP.auto },
+        { label: '⭐ Free middle square', value: c.free ? 'On' : 'Off', text: CFG_HELP.free },
+        { label: '🎫 Cards each', value: String(c.cards), text: CFG_HELP.cards },
+        { label: '🎤 Mic &amp; camera', value: c.media ? 'On' : 'Off', text: CFG_HELP.media },
+        { label: '🎈 Look', value: labelOf(LOOKS, c.look), text: CFG_HELP.look },
+      ])}
       <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div></div>`;
   }
-  return head + `<div class="panel">${settingsHTML(false)}
+  return head + `<div class="panel">${lobbyHelpButton('open', 'help')}${settingsHTML(false)}
     <div class="row"><button class="btn go big1" data-a="start">▶️ Start!</button></div>
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Close the room</button></div></div>`;
 }
@@ -831,26 +869,28 @@ function settingsHTML(between) {
   const themeBtn = (t, v, cur) => `<button class="tbtn ${cur ? 'on' : ''}" data-a="theme" data-v="${esc(v)}"><span class="te">${t.emoji}</span><span>${esc(t.name)}</span></button>`;
   const big = (c.theme === 'custom' ? S.custom : E.themeById(c.theme))?.cols.some((col) => col.items.length > 15);
   return `<h3>${between ? '⚙️ Next round' : '⚙️ Set up the game'}</h3>
-    <h4>🎨 Theme</h4>
+    <h4>${tip('🎨 Theme', CFG_HELP.theme)}</h4>
     <div class="tgrid">${THEMES.map((t) => themeBtn(t, t.id, c.theme === t.id)).join('')}
       ${customs.map((x) => themeBtn({ emoji: '✏️', name: x.theme.name }, 'custom:' + x.id, c.theme === 'custom' && S.custom?.localId === x.id)).join('')}
-      <button class="tbtn" data-a="open" data-v="custom"><span class="te">➕</span><span>Make your own</span></button></div>
-    <p class="soft small">${esc(lobbyTheme().blurb || lobbyTheme().cols.map((x) => x.name).join(' · '))}</p>
-    ${big ? `<div class="step"><span>🎯 Teams per column</span>${seg(POOLS, c.pool, 'cfg:pool')}</div><p class="soft small">“All of them” makes the game longer.</p>` : ''}
-    <h4>🏁 Pattern to win</h4>
+      <button class="tbtn" data-a="open" data-v="custom"><span class="te">➕</span><span>Make your own</span></button>
+      <button class="tbtn" data-a="upload"><span class="te">📂</span><span>Upload Excel</span></button></div>
+    ${c.theme === 'custom' && S.custom ? `<div class="imp ok"><b>✏️ ${esc(S.custom.name)}</b>${boardSummaryHTML(S.custom)}<div class="row"><button class="btn small gray" data-a="open" data-v="preview">👀 Sample card</button><button class="btn small gray" data-a="editBoard" data-v="${esc(S.custom.localId || '')}">✏️ Edit</button></div></div>`
+      : `<p class="soft small">${esc(lobbyTheme().blurb || lobbyTheme().cols.map((x) => x.name).join(' · '))}</p>`}
+    ${big ? `<div class="step"><span>${tip('🎯 Teams per column', CFG_HELP.pool)}</span>${seg(POOLS, c.pool, 'cfg:pool')}</div><p class="soft small">“All of them” makes the game longer.</p>` : ''}
+    <h4>${tip('🏁 Pattern to win', CFG_HELP.pattern)}</h4>
     <div class="pgrid">${[...E.PATTERNS, E.MYSTERY].map((p) => `<button class="pbtn ${c.pattern === p.id ? 'on' : ''}" data-a="cfg:pattern" data-v="${p.id}">${patternMini(p.id)}<span>${p.name}</span></button>`).join('')}</div>
     <p class="soft small">${esc(patInfo(c.pattern).desc)}</p>
-    <div class="step"><span>🏆 Winners per round</span>${seg(WINNERS, c.winners, 'cfg:winners')}</div>
-    <div class="step"><span>🎉 Who calls BINGO?</span>${seg(CLAIMS, c.claim, 'cfg:claim')}</div>
-    ${c.claim === 'tap' ? `<div class="step"><span>👀 Hint for a missed bingo</span>${seg(HINTS, c.hint, 'cfg:hint')}</div>` : ''}
-    <div class="step"><span>✋ Marking squares</span>${seg(MARKS, c.marks, 'cfg:marks')}</div>
-    <div class="step"><span>⏱️ Next call</span>${seg(CALL_TIMES, c.auto, 'cfg:auto')}</div>
-    <div class="step"><span>⭐ Free middle square</span>${seg([[true, 'On'], [false, 'Off']], c.free, 'cfg:free')}</div>
-    <div class="step"><span>🎫 Cards each</span><span class="stepper"><button class="btn small gray" data-a="allCards" data-v="-1">−</button><b>${c.cards}</b><button class="btn small gray" data-a="allCards" data-v="1">+</button></span></div>
+    <div class="step"><span>${tip('🏆 Winners per round', CFG_HELP.winners)}</span>${seg(WINNERS, c.winners, 'cfg:winners')}</div>
+    <div class="step"><span>${tip('🎉 Who calls BINGO?', CFG_HELP.claim)}</span>${seg(CLAIMS, c.claim, 'cfg:claim')}</div>
+    ${c.claim === 'tap' ? `<div class="step"><span>${tip('👀 Hint for a missed bingo', CFG_HELP.hint)}</span>${seg(HINTS, c.hint, 'cfg:hint')}</div>` : ''}
+    <div class="step"><span>${tip('✋ Marking squares', CFG_HELP.marks)}</span>${seg(MARKS, c.marks, 'cfg:marks')}</div>
+    <div class="step"><span>${tip('⏱️ Next call', CFG_HELP.auto)}</span>${seg(CALL_TIMES, c.auto, 'cfg:auto')}</div>
+    <div class="step"><span>${tip('⭐ Free middle square', CFG_HELP.free)}</span>${seg([[true, 'On'], [false, 'Off']], c.free, 'cfg:free')}</div>
+    <div class="step"><span>${tip('🎫 Cards each', CFG_HELP.cards)}</span><span class="stepper"><button class="btn small gray" data-a="allCards" data-v="-1">−</button><b>${c.cards}</b><button class="btn small gray" data-a="allCards" data-v="1">+</button></span></div>
     <p class="soft small">Give some people more (or 0 to just watch) in 👥 Players.</p>
-    <div class="step"><span>🎤 Mic &amp; camera</span>${seg([[true, 'On'], [false, 'Off']], c.media, 'cfg:media')}</div>
+    <div class="step"><span>${tip('🎤 Mic &amp; camera', CFG_HELP.media)}</span>${seg([[true, 'On'], [false, 'Off']], c.media, 'cfg:media')}</div>
     <p class="soft small">${active().length > MEDIA_MAX ? `Off automatically with more than ${MEDIA_MAX} players: use Teams or Zoom for a big group.` : `Only in rooms of up to ${MEDIA_MAX} players.`}</p>
-    <div class="step"><span>🎈 Look</span>${seg(LOOKS, c.look, 'cfg:look')}</div>`;
+    <div class="step"><span>${tip('🎈 Look', CFG_HELP.look)}</span>${seg(LOOKS, c.look, 'cfg:look')}</div>`;
 }
 
 function callBoxHTML(big) {
@@ -899,7 +939,7 @@ function playHTML() {
   const host = isHost(), r = rd(), me = meP();
   const cards = NET.role === 'screen' ? [] : myCards();
   const showBoard = NET.role === 'screen' || (host && bigScreen) || !cards.length;
-  let h = '';
+  let h = '', cardsH = '';
   if (host) h += hostControlsHTML();
   h += callBoxHTML(NET.role === 'screen' || (host && bigScreen));
   h += winnersHTML(winnersNow());
@@ -908,9 +948,11 @@ function playHTML() {
     if (cards.length) {
       const mode = markMode();
       if (cfg().marks === 'choose') h += `<div class="row small">${seg([['auto', '🤖 Auto-mark'], ['tap', '✋ I’ll tap']], mode, 'myMarks')}</div>`;
-      h += `<div class="cards n${Math.min(cards.length, 4)}">${cards.map((cells, k) => cardHTML(cells, k, mode)).join('')}</div>`;
+      cardsH = `<div class="cards n${Math.min(cards.length, 4)}">${cards.map((cells, k) => cardHTML(cells, k, mode)).join('')}</div>`;
     }
   }
+  // One card on a wide screen: the call on the left and a big card on the right.
+  h = cardsH && cards.length === 1 && !showBoard ? `<div class="playgrid"><div class="side">${h}</div>${cardsH}</div>` : h + cardsH;
   if (!host && me && !me.c && NET.role === 'player') h += '<p class="soft center">👀 You’re watching this round (no cards).</p>';
   return h;
 }
@@ -928,10 +970,7 @@ function cardHTML(cells, k, mode) {
     if (ref === E.FREE) return `<div class="cell free marked"><span class="ce">⭐</span><span class="ct">FREE</span></div>`;
     const it = E.item(th, ref), isMarked = marked.has(ref);
     const cls = ['cell', isMarked ? 'marked' : '', ref === lastRef && mode === 'auto' ? 'fresh' : '', (st.away === 0 || won) && st.mask & (1 << i) ? 'win' : '', showNeed && st.mask & (1 << i) && !isMarked ? 'need' : ''].join(' ');
-    const len = Math.max(...it.t.split(' ').map((w) => w.length)) + (it.t.length > 16 ? 3 : 0);
-    const inner = th.numbers ? `<span class="cn">${esc(it.t)}</span>`
-      : th.emojiOnly ? `<span class="ce big">${it.e}</span>`
-      : `${it.e ? `<span class="ce">${it.e}</span>` : ''}<span class="ct ${len > 9 ? 'xs' : len > 6 ? 's' : ''}">${esc(it.t)}</span>${it.s && !th.facts ? `<span class="cs">${esc(it.s)}</span>` : ''}`;
+    const inner = cellInner(th, it);
     return mode === 'tap' ? `<button class="${cls}" data-a="mark" data-v="${k}:${i}">${inner}</button>` : `<div class="${cls}">${inner}</div>`;
   };
   const head = th.cols.map((c) => `<div class="ch" style="--c:${c.color}">${th.numbers ? esc(c.name) : `<span>${esc(c.emoji)}</span><small>${esc(c.name)}</small>`}</div>`).join('');
@@ -987,11 +1026,11 @@ function renderModal() {
   // Don't redraw a window while someone is typing in it.
   const typing = box.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
   if (typing && modalKey === ui) return;
-  if (['custom', 'stats'].includes(ui) && modalKey === ui) return;
+  if (['custom', 'stats', 'imported', 'preview'].includes(ui) && modalKey === ui) return;
   modalKey = ui;
   box.classList.remove('hidden');
   const html = { menu: menuModal, people: peopleModal, check: checkModal, calls: callsModal, help: helpModal, report: reportModal, reports: reportsModal,
-    custom: customModal, stats: () => '<h2>📊 Stats</h2><div id="statsBox"><p class="soft">Loading…</p></div><div class="row"><button class="btn" data-a="close">👍 OK</button></div>',
+    custom: customModal, imported: importedModal, preview: previewModal, stats: () => '<h2>📊 Stats</h2><div id="statsBox"><p class="soft">Loading…</p></div><div class="row"><button class="btn" data-a="close">👍 OK</button></div>',
     leave: () => confirmHTML(isHost() ? 'Close the room? Everyone’s game will stop (the report is saved on this device).' : 'Leave this game?', 'leave', isHost() ? '🚪 Close it' : '🚪 Leave'),
     endRound: () => confirmHTML('End this round now?', 'endRound', '🏁 End round'),
     finish: () => confirmHTML('Finish the game? You’ll see the final winners and the report.', 'finish', '🏁 Finish'),
@@ -1149,24 +1188,35 @@ function reportsModal() {
     <div class="row"><button class="btn" data-a="close">👍 OK</button></div>`;
 }
 
-/* ───────── make your own theme ───────── */
+/* ───────── make your own theme (typed in, or from an Excel / CSV file) ───────── */
+const MAX_BOARDS = 40;
 let draft = null;
+const savedBoards = () => loadJSON(K.custom) || [];
+const draftFrom = (theme, id) => ({ id: id || null, name: theme?.name || '',
+  cols: [0, 1, 2, 3, 4].map((c) => ({ name: theme?.cols[c].name || '', emoji: theme?.cols[c].emoji || '', items: (theme?.cols[c].items || []).map(E.itemLine).join('\n') })) });
+const countNote = (n) => `${n} ${n >= 15 ? '✅' : n >= 5 ? '(15+ is best)' : '(need 5+)'}`;
 function customModal() {
-  if (!draft) {
-    const cur = isHost() && S.custom ? S.custom : null;
-    draft = { id: cur?.localId || null, name: cur?.name || '', cols: [0, 1, 2, 3, 4].map((c) => ({ name: cur?.cols[c].name || '', emoji: cur?.cols[c].emoji || '', items: (cur?.cols[c].items || []).join('\n') })) };
-  }
-  const customs = loadJSON(K.custom) || [];
-  return `<h2>✏️ Make your own theme</h2>
-    <p class="soft small">5 categories (the columns), with at least 5 things each, and 15 or more for a good game. One per line. Tip: paste a list from a spreadsheet.</p>
+  if (!draft) draft = isHost() && S.custom ? draftFrom(S.custom, S.custom.localId) : draftFrom(null);
+  const boards = savedBoards();
+  return `<h2>✏️ Make your own board</h2>
+    <div class="drop" id="drop">
+      <p><b>📂 From a spreadsheet:</b> row 1 has the 5 column names (A to E), and each column’s items go underneath, 15 or more each. Every sheet becomes its own board.</p>
+      <div class="row"><button class="btn go" data-a="upload">📂 Upload Excel or CSV</button><button class="btn gray" data-a="template">⬇️ Template (.xlsx)</button></div>
+      <p class="soft small center">…or drag the file onto this window.</p>
+    </div>
+    <h3>⌨️ Or type it here ${draft.id ? '<span class="tag">editing a saved board</span>' : ''}</h3>
+    <p class="soft small">One item per line. Start an item with an emoji to show it on the card (like “🍕 Pizza”).</p>
     <div class="prow"><span class="lab">Name</span><input data-d="name" value="${esc(draft.name)}" maxlength="30" placeholder="Like: Our team"></div>
     <div class="cedit">${draft.cols.map((c, i) => {
-      const count = c.items.split('\n').filter((s) => s.trim()).length;
-      return `<div class="ccol"><div class="prow"><input data-d="e${i}" value="${esc(c.emoji)}" maxlength="4" placeholder="🙂" class="emo"><input data-d="n${i}" value="${esc(c.name)}" maxlength="16" placeholder="Column ${i + 1}"></div>
-      <textarea data-d="i${i}" rows="8" placeholder="One per line">${esc(c.items)}</textarea><div class="soft small" id="cnt${i}">${count} ${count >= 15 ? '✅' : count >= 5 ? '(15+ is best)' : '(need 5+)'}</div></div>`;
+      const count = c.items.split('\n').filter((x) => x.trim()).length;
+      return `<div class="ccol"><div class="prow"><input data-d="e${i}" value="${esc(c.emoji)}" maxlength="4" placeholder="🙂" class="emo"><input data-d="n${i}" value="${esc(c.name)}" maxlength="${E.MAX_HEAD}" placeholder="Name ${i + 1}"></div>
+      <textarea data-d="i${i}" rows="9" placeholder="One per line">${esc(c.items)}</textarea><div class="soft small" id="cnt${i}">${countNote(count)}</div></div>`;
     }).join('')}</div>
-    ${customs.length ? `<p class="soft small">Saved: ${customs.map((x) => `<button class="btn small gray" data-a="delCustom" data-v="${esc(x.id)}">🗑️ ${esc(x.theme.name)}</button>`).join(' ')}</p>` : ''}
-    <div class="row"><button class="btn gray" data-a="closeCustom">Cancel</button><button class="btn go" data-a="saveCustom">💾 Save &amp; use</button></div>`;
+    <div class="row"><button class="btn gray small" data-a="newBoard">➕ Start a blank board</button><button class="btn gray small" data-a="draftSample">👀 Sample card</button></div>
+    <div id="draftSample"></div>
+    ${boards.length ? `<h3>💾 Saved boards (${boards.length})</h3>${boards.map((x) => `<div class="prow2"><span class="nm"><b>${esc(x.theme.name)}</b> <span class="soft small">${x.theme.cols.map((c) => `${esc(c.name)} ${c.items.length}`).join(' · ')}</span></span>
+      <button class="btn small gray" data-a="previewBoard" data-v="${esc(x.id)}">👀</button><button class="btn small gray" data-a="editBoard" data-v="${esc(x.id)}">✏️</button><button class="btn small gray" data-a="delCustom" data-v="${esc(x.id)}" aria-label="Delete">🗑️</button></div>`).join('')}` : ''}
+    <div class="row"><button class="btn gray" data-a="closeCustom">Close</button><button class="btn go" data-a="saveCustom">💾 Save${isHost() ? ' &amp; use' : ''}</button></div>`;
 }
 function readDraft() {
   if (!draft) return;
@@ -1176,6 +1226,182 @@ function readDraft() {
     else draft.cols[+k.slice(1)][{ e: 'emoji', n: 'name', i: 'items' }[k[0]]] = el.value;
   });
 }
+const draftTheme = () => E.cleanCustom({ name: draft.name, cols: draft.cols.map((c) => ({ name: c.name, emoji: c.emoji, items: c.items.split('\n') })) });
+
+// Save a board on this device (a board with the same id, or the same name from a file, is replaced).
+function saveBoard(theme, id) {
+  const list = savedBoards().filter((x) => x.id !== id);
+  theme.localId = id;
+  saveJSON(K.custom, [{ id, theme }, ...list].slice(0, MAX_BOARDS));
+}
+function useBoard(id) {
+  const b = savedBoards().find((x) => x.id === id);
+  if (!b || !isHost()) return;
+  S.custom = b.theme; S.cfg.theme = 'custom';
+  saveJSON(K.cfg, { ...S.cfg }); Object.assign(cfgSaved, S.cfg);
+  changed(true);
+}
+
+// A pretend card from a board, so the host can see how it looks before playing.
+let sampleSeed = 'sample';
+function sampleCardHTML(th) {
+  const pool = E.makePool(th, sampleSeed, 15), cells = E.makeCard(pool, sampleSeed, 'preview', true);
+  const head = th.cols.map((c) => `<div class="ch" style="--c:${c.color}"><span>${esc(c.emoji)}</span><small>${esc(c.name)}</small></div>`).join('');
+  return `<div class="card sample"><div class="chead">${head}</div><div class="cgrid">${cells.map((ref) => (ref === E.FREE ? '<div class="cell free"><span class="ce">⭐</span><span class="ct">FREE</span></div>' : `<div class="cell">${cellInner(th, E.item(th, ref))}</div>`)).join('')}</div></div>`;
+}
+function cellInner(th, it) {
+  if (th.numbers) return `<span class="cn">${esc(it.t)}</span>`;
+  if (th.emojiOnly) return `<span class="ce big">${it.e}</span>`;
+  return `${it.e ? `<span class="ce">${it.e}</span>` : ''}<span class="ct">${esc(it.t)}</span>${it.s && !th.facts ? `<span class="cs">${esc(it.s)}</span>` : ''}`;
+}
+/* One text size for a whole card (and for the column names), so the card looks tidy:
+   start big, and step down until every square's text fits without splitting a word.
+   Cards side by side get the same size. Sizes are remembered for the same card at the same width. */
+const fitMemo = new Map();
+const cellFits = (el) => { const c = el.parentElement; return c.scrollHeight <= c.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1 && c.scrollWidth <= c.clientWidth + 1; };
+const headFits = (el) => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight <= parseFloat(el.style.fontSize) * 1.1 * 2 + 2;
+function fitUniform(els, fits, key) {
+  els.forEach((e) => { e.style.fontSize = ''; });
+  const base = parseFloat(getComputedStyle(els[0]).fontSize);
+  let size = Math.min(base, fitMemo.get(key) || base);
+  const set = (x) => els.forEach((e) => { e.style.fontSize = `${x}px`; });
+  set(size);
+  while (size > 6 && !els.every(fits)) { size -= 0.5; set(size); }
+  fitMemo.set(key, size);
+  return size;
+}
+// Below this size, long words are hyphenated ("Nondiscrimi-nation") rather than making the whole card tiny.
+const HYPHEN_BELOW = 11;
+function fitSquares(card, cts, key) {
+  const memo = fitMemo.get(`${key}:who`);
+  cts.forEach((e) => e.classList.remove('hy'));
+  const plain = fitUniform(cts, cellFits, key);
+  if (plain >= HYPHEN_BELOW) return { size: plain, hy: false };
+  // Only the squares with a word too wide to fit at a readable size get hyphenated.
+  let wide = memo;
+  if (!wide) {
+    cts.forEach((e) => { e.style.fontSize = `${HYPHEN_BELOW}px`; });
+    wide = cts.map((e) => e.scrollWidth > e.clientWidth + 1);
+    fitMemo.set(`${key}:who`, wide);
+  }
+  cts.forEach((e, i) => e.classList.toggle('hy', wide[i]));
+  const hy = fitUniform(cts, cellFits, `${key}:hy`);
+  if (hy > plain) return { size: hy, hy: true };
+  cts.forEach((e) => e.classList.remove('hy'));
+  return { size: plain, hy: false };
+}
+function fitCells() {
+  const groups = new Map();
+  for (const card of document.querySelectorAll('.card')) {
+    if (!card.offsetWidth) continue;
+    const cts = [...card.querySelectorAll('.cell:not(.free) .ct')], heads = [...card.querySelectorAll('.ch small')];
+    const w = card.offsetWidth, sig = (els) => els.map((e) => e.textContent).join('|');
+    const sq = cts.length ? fitSquares(card, cts, `c${w}:${sig(cts)}`) : { size: 0, hy: false };
+    const r = { card, cts, heads, ct: sq.size, hy: sq.hy, hd: heads.length ? fitUniform(heads, headFits, `h${w}:${sig(heads)}`) : 0 };
+    const g = groups.get(card.parentElement) || []; g.push(r); groups.set(card.parentElement, g);
+  }
+  // Cards side by side get the same sizes.
+  for (const g of groups.values()) {
+    const ct = Math.min(...g.map((r) => r.ct || 99)), hd = Math.min(...g.map((r) => r.hd || 99));
+    for (const r of g) {
+      r.cts.forEach((e) => { e.style.fontSize = `${ct}px`; });
+      r.heads.forEach((e) => { e.style.fontSize = `${hd}px`; });
+    }
+  }
+}
+let fitQueued = false;
+const queueFit = () => { if (!fitQueued) { fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitCells(); }); } };
+new MutationObserver((list) => { if (list.some((m) => m.addedNodes.length)) queueFit(); }).observe(document.body, { childList: true, subtree: true });
+addEventListener('resize', queueFit);
+// What a board has: its columns, how many items each, and anything to know.
+function boardSummaryHTML(th, notes = []) {
+  const short = th.cols.filter((c) => c.items.length < 15);
+  return `<div class="chips">${th.cols.map((c) => `<span class="chip ${c.items.length < 15 ? 'warnchip' : ''}" style="border-left:6px solid ${c.color}">${esc(c.emoji)} <b>${esc(c.name)}</b> · ${c.items.length}</span>`).join('')}</div>
+    ${short.length ? `<p class="note small">⚠️ ${short.map((c) => `“${esc(c.name)}”`).join(', ')} ${short.length > 1 ? 'have' : 'has'} fewer than 15 items. It works, but cards will look alike.</p>` : ''}
+    ${notes.length ? `<ul class="soft small notes">${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`;
+}
+
+// Files dropped or picked: every sheet becomes a board, saved on this device. Then show what came in.
+async function importFiles(files) {
+  const results = [];
+  for (const f of [...files].slice(0, 5)) {
+    let sheets;
+    try { sheets = await readSheets(f); } catch (e) { results.push({ file: f.name, sheet: f.name, error: e.message || String(e) }); continue; }
+    if (!sheets.length) results.push({ file: f.name, sheet: f.name, error: 'There are no sheets in this file.' });
+    for (const sh of sheets) {
+      const res = E.customFromRows(sh.name, sh.rows);
+      if (res.empty) { results.push({ file: f.name, sheet: sh.name, empty: true }); continue; }
+      if (res.error) { results.push({ file: f.name, sheet: sh.name, error: res.error }); continue; }
+      // Importing the same board again (same name) replaces the old copy.
+      const id = savedBoards().find((x) => x.theme.name === res.theme.name)?.id || randId(6);
+      saveBoard(res.theme, id);
+      results.push({ file: f.name, sheet: sh.name, id, notes: res.notes });
+    }
+  }
+  const first = results.find((x) => x.id);
+  if (first && isHost()) useBoard(first.id);
+  sampleSeed = randId(6);
+  ui = 'imported'; uiArg = { results }; modalKey = '';
+  render();
+}
+function importedModal() {
+  const res = uiArg?.results || [], ok = res.filter((x) => x.id);
+  const cur = isHost() && S.cfg.theme === 'custom' ? S.custom?.localId : null;
+  const files = [...new Set(res.map((x) => x.file))];
+  return `<h2>${ok.length ? '✅' : '❌'} ${ok.length ? `${plural(ok.length, 'board')} imported` : 'Nothing imported'}</h2>
+    <p class="soft small">From ${files.map((f) => `<b>${esc(f)}</b>`).join(', ')}. ${ok.length ? 'Saved on this device.' : ''}</p>
+    ${res.map((x) => {
+      if (x.empty) return `<div class="imp"><p class="soft">⏭️ Sheet “${esc(x.sheet)}” is empty, so it was skipped.</p></div>`;
+      if (x.error) return `<div class="imp bad"><h3>❌ “${esc(x.sheet)}”</h3><p>${esc(x.error)}</p><p class="soft small">Row 1 should have 5 column names in A1 to E1, with each column’s items underneath. The ⬇️ Template shows how.</p></div>`;
+      const b = savedBoards().find((y) => y.id === x.id);
+      if (!b) return '';
+      return `<div class="imp ok"><h3>✅ ${esc(b.theme.name)} ${cur === x.id ? '<span class="tag">🎯 playing this one</span>' : ''}</h3>
+        ${boardSummaryHTML(b.theme, x.notes)}
+        <div class="sampwrap">${sampleCardHTML(b.theme)}</div>
+        <div class="row">${isHost() && cur !== x.id ? `<button class="btn go small" data-a="useBoard" data-v="${esc(x.id)}">🎯 Play this board</button>` : ''}<button class="btn gray small" data-a="editBoard" data-v="${esc(x.id)}">✏️ Fix something</button><button class="btn gray small" data-a="resample">🎲 Another sample card</button></div></div>`;
+    }).join('')}
+    ${!isHost() && ok.length ? '<p class="note small">👉 Start a room, and pick it under 🎨 Theme in the game setup.</p>' : ''}
+    <div class="row"><button class="btn gray" data-a="upload">📂 Upload another</button><button class="btn" data-a="close">👍 Done</button></div>`;
+}
+function previewModal() {
+  const b = uiArg?.id ? savedBoards().find((x) => x.id === uiArg.id) : null;
+  const th = b ? b.theme : lobbyTheme();
+  const cur = isHost() && S.cfg.theme === 'custom' ? S.custom?.localId : null;
+  return `<h2>👀 ${esc(th.name)}</h2>${boardSummaryHTML(th)}<div class="sampwrap">${sampleCardHTML(th)}</div>
+    <p class="soft small center">A sample card. Each player gets a different mix.</p>
+    <div class="row"><button class="btn gray small" data-a="resample">🎲 Another sample card</button>
+      ${b && isHost() && cur !== b.id ? `<button class="btn go small" data-a="useBoard" data-v="${esc(b.id)}">🎯 Play this board</button>` : ''}
+      ${th.custom ? `<button class="btn gray small" data-a="editBoard" data-v="${esc(b?.id || th.localId || '')}">✏️ Edit</button>` : ''}
+      <button class="btn" data-a="close">👍 OK</button></div>`;
+}
+let fileIn = null;
+function pickFile() {
+  if (!fileIn) {
+    fileIn = document.createElement('input');
+    fileIn.type = 'file'; fileIn.multiple = true; fileIn.hidden = true;
+    fileIn.accept = '.xlsx,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    fileIn.addEventListener('change', () => { if (fileIn.files.length) importFiles(fileIn.files); fileIn.value = ''; });
+    document.body.append(fileIn);
+  }
+  fileIn.click();
+}
+function downloadTemplate() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(templateXlsx());
+  a.download = 'bingo-board-template.xlsx';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+// Drag a file anywhere onto the board window (or the game setup, or the start screen).
+const canDrop = () => ['custom', 'imported'].includes(ui) || (!inRoom() && !ui) || (isHost() && ['lobby', 'between'].includes(S?.phase) && !ui);
+document.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files') && canDrop()) { e.preventDefault(); document.body.classList.add('dropping'); } });
+document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+document.addEventListener('drop', (e) => {
+  document.body.classList.remove('dropping');
+  if (!e.dataTransfer?.files?.length) return;
+  e.preventDefault();
+  if (canDrop()) importFiles(e.dataTransfer.files);
+});
 
 /* ───────── stats ───────── */
 async function loadStats() {
@@ -1211,7 +1437,7 @@ async function act(a, v, el) {
     case 'rejoin': return joinGame(v, loadJSON(K.last)?.role === 'screen');
     case 'screen': return joinGame(form.code || (await askCode()), true);
     case 'look': localStorage.setItem(K.look, v); render(); return;
-    case 'open': ui = v; uiArg = null; if (v === 'custom') draft = null; render(); return;
+    case 'open': ui = v; uiArg = null; if (v === 'custom') draft = null; if (v === 'preview') sampleSeed = randId(6); render(); return;
     case 'close': ui = null; uiArg = null; render(); return;
     case 'menu': ui = 'menu'; render(); return;
     case 'askLeave': ui = 'leave'; render(); return;
@@ -1243,17 +1469,37 @@ async function act(a, v, el) {
     case 'csv': return downloadCSV();
     case 'print': return printReport();
     case 'closeCustom': draft = null; ui = null; render(); return;
-    case 'delCustom': saveJSON(K.custom, (loadJSON(K.custom) || []).filter((x) => x.id !== v)); modalKey = ''; render(); return;
+    case 'delCustom': {
+      const b = savedBoards().find((x) => x.id === v);
+      if (!b || !confirm(`Delete the board “${b.theme.name}” from this device?`)) return;
+      saveJSON(K.custom, savedBoards().filter((x) => x.id !== v));
+      if (draft?.id === v) draft.id = null;
+      modalKey = ''; render(); return;
+    }
+    case 'upload': pickFile(); return;
+    case 'template': downloadTemplate(); return;
+    case 'newBoard': draft = draftFrom(null); modalKey = ''; render(); return;
+    case 'editBoard': { const b = savedBoards().find((x) => x.id === v); draft = b ? draftFrom(b.theme, b.id) : draft; ui = 'custom'; modalKey = ''; render(); return; }
+    case 'previewBoard': ui = 'preview'; uiArg = { id: v }; sampleSeed = randId(6); modalKey = ''; render(); return;
+    case 'resample': sampleSeed = randId(6); modalKey = ''; render(); return;
+    case 'useBoard': useBoard(v); toast('🎯 Playing this board!'); modalKey = ''; render(); return;
+    case 'draftSample': {
+      readDraft();
+      const res = draftTheme(), box = $('draftSample');
+      if (box) box.innerHTML = res.error ? `<p class="note">${esc(res.error)}</p>` : `${boardSummaryHTML(res.theme, res.notes)}<div class="sampwrap">${sampleCardHTML(res.theme)}</div>`;
+      return;
+    }
     case 'saveCustom': {
       readDraft();
-      const res = E.cleanCustom({ name: draft.name, cols: draft.cols.map((c) => ({ name: c.name, emoji: c.emoji, items: c.items.split('\n') })) });
+      const res = draftTheme();
       if (res.error) { toast(res.error); return; }
       const id = draft.id || randId(6);
-      res.theme.localId = id;
-      const list = (loadJSON(K.custom) || []).filter((x) => x.id !== id);
-      saveJSON(K.custom, [{ id, theme: res.theme }, ...list].slice(0, 20));
-      draft = null; ui = null;
-      if (isHost()) { S.custom = res.theme; S.cfg.theme = 'custom'; changed(true); } else render();
+      saveBoard(res.theme, id);
+      draft = null;
+      if (isHost()) useBoard(id);
+      // Show what was saved, with a sample card.
+      ui = 'imported'; uiArg = { results: [{ file: 'what you typed', sheet: res.theme.name, id, notes: res.notes }] }; modalKey = '';
+      render();
       toast(`✏️ “${res.theme.name}” saved!`);
       return;
     }
@@ -1263,7 +1509,7 @@ async function act(a, v, el) {
   const x = S.players.find((y) => y.p === p);
   switch (a) {
     case 'theme':
-      if (v.startsWith('custom:')) { const c = (loadJSON(K.custom) || []).find((y) => y.id === v.slice(7)); if (!c) return; S.custom = c.theme; S.cfg.theme = 'custom'; }
+      if (v.startsWith('custom:')) { useBoard(v.slice(7)); return; }
       else S.cfg.theme = v;
       saveJSON(K.cfg, { ...S.cfg }); Object.assign(cfgSaved, S.cfg);
       changed(true); return;
@@ -1325,7 +1571,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.dataset?.f === 'code') joinGame(form.code);
   if (e.key === 'Enter' && e.target.dataset?.f === 'name' && form.code.length === 5) joinGame(form.code);
 });
-$('modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && !['custom', 'leave'].includes(ui)) { ui = null; render(); } });
+$('modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && !['custom', 'leave', 'imported'].includes(ui)) { ui = null; render(); } });
 // The "next call in…" countdown.
 setInterval(() => {
   const el = $('nx'), r = rd();

@@ -4,6 +4,7 @@
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { BREEDS, BREED_BY_ID, dogSVG } from './dogs.js';
+import { usageStart } from '../pinochle/js/usage.js';
 
 const D = window.Dogdoku;
 const KEY = 'dogdoku.v1';
@@ -143,6 +144,7 @@ function stillFits(g) {
 }
 function puzzleFor(g) { return g.mode === 'practice' ? D.practicePuzzle(g.diff, g.seed) : D.levelPuzzle(g.level); }
 function newGame(mode, opt = {}) {
+  usageStart(); // a new puzzle, for the 📈 Usage page
   const g = { mode, level: opt.level || 0, diff: opt.diff || '', seed: opt.seed || 0, found: [], marks: [], bad: [], lives: LIVES, hints: HINTS, hintCell: -1, secs: 0 };
   if (mode === 'practice') g.seed = (Math.random() * 2 ** 32) >>> 0;
   const p = puzzleFor(g);
@@ -651,7 +653,7 @@ async function act(a, v) {
     case 'retry': {
       closePanel();
       if (G.mode === 'path') startGame(newGame('path', { level: progress.level }));
-      else startGame({ ...G, found: [], marks: [], bad: [], lives: LIVES, hints: HINTS, hintCell: -1, over: false, secs: 0 });
+      else { usageStart(); startGame({ ...G, found: [], marks: [], bad: [], lives: LIVES, hints: HINTS, hintCell: -1, over: false, secs: 0 }); }
       return;
     }
     case 'avatar': if (await openAvatarBuilder()) render(); return;

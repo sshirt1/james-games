@@ -9,6 +9,8 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 // Host tools: a turn time limit and the 👥 players panel (shared by the online games).
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
+import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 const KEY = 'tileTycoon.v1', ONLINE_KEY = 'tileTycoon.online.v1', SETUP_KEY = 'tileTycoon.solo';
 const DONE_KEY = 'tileTycoon.reported', PENDING_KEY = 'tileTycoon.pendingReports';
 const FAST_KEY = 'tileTycoon.fast', NAME_KEY = 'tileTycoon.name', TOKEN_KEY = 'tileTycoon.token', HANDVIEW_KEY = 'tileTycoon.handView';
@@ -105,11 +107,17 @@ function renderHostTools() {
   const k = online() && turnUntil ? waitingOn() : null;
   tools.clock(k != null ? turnUntil : 0, k != null ? (k === mySeat() ? 'Your turn' : S.players[k].name) : '');
 }
+// What the host's waiting-room settings mean, for the pop-up when someone taps one.
+const OPT_HELP = {
+  turnTime: 'How long each player gets for each step: placing a tile, buying shares, or choosing what to do in a merger. When the time runs out, the computer does that step for them, so nobody is left waiting. “∞ None” means there is no time limit.',
+  show: 'When it’s 🙈 Secret, you can see which companies the other players own, but not how many shares they have. You have to remember!\nWhen it’s 👀 Shown, everyone can see exactly how many shares each player has.',
+  board: 'Tap 📺 to make the host’s device the board screen: it shows the whole board in the middle of the table and doesn’t play.\nTap 🙂 to have the host play from it too.',
+};
+const turnLabel = () => (TURN_TIMES.find((o) => o[0] === (NET.opts.turnTime ?? 0)) || [, '?'])[1];
 function turnTimeHTML(host) {
   const cur = NET.opts.turnTime ?? 0;
-  const label = (TURN_TIMES.find((o) => o[0] === cur) || [, '?'])[1];
-  if (!host) return `<p class="soft">⏱️ Time for each turn: ${label}</p>`;
-  return `<div class="row" style="margin-top:6px;align-items:center"><b>⏱️ Time for each turn</b>${TURN_TIMES.map(([v, t]) => `<button class="btn ${cur === v ? 'on' : 'gray'} small" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
+  if (!host) return '';
+  return `<div class="row" style="margin-top:6px;align-items:center"><b>${tip('⏱️ Time for each turn', OPT_HELP.turnTime)}</b>${TURN_TIMES.map(([v, t]) => `<button class="btn ${cur === v ? 'on' : 'gray'} small" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
     <p class="soft" style="font-size:14px">When time runs out, the computer does that step. 👥 lets you take out someone who’s stuck.</p>`;
 }
 
@@ -681,7 +689,7 @@ function sharesHTML(p, k) {
   return sh || '<span style="opacity:.6">no shares</span>';
 }
 
-function render() { renderMain(); renderCams(); renderHostTools(); }
+function render() { renderMain(); renderCams(); renderHostTools(); usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); } // the usageGame call counts this game once for the 📈 Usage page
 function renderMain() {
   sizeBoard(); renderHeader();
   if (!S) { for (const id of ['board', 'players', 'companies', 'log', 'hand', 'actions', 'msg', 'mine', 'turnBox']) $(id).innerHTML = ''; renderModal(); return; }
@@ -862,6 +870,7 @@ function overHTML() {
     ${bon ? `<p style="font-size:14px" class="soft">Final bonuses:<br>${bon}</p>` : ''}${reportNote()}${again}`;
 }
 
+const shareTip = () => tip('🔢 Share counts', OPT_HELP.show);
 const showToggle = (on, act) => `<button class="btn ${on ? '' : 'gray'} small" data-a="${act}">${on ? '👀 Everyone’s shares are shown' : '🙈 Share counts are secret'}</button>`;
 const inProgress = () => NET.mode === 'offline' && S && S.phase !== 'over';
 // The main screen: pick a way to play, see stats, sign in.
@@ -882,7 +891,7 @@ function offlineHTML() {
     <div class="prow"><span class="lab2">Your name</span><input data-f="soloName" value="${esc(solo.name || myName())}" maxlength="14" placeholder="Name"></div>
     <div class="step"><span class="lab">🤖 Computers</span><button data-a="bots" data-v="-1">−</button><span class="v">${solo.bots}</span><button data-a="bots" data-v="1">+</button></div>
     <div style="font-size:30px;margin:-4px 0 6px">🙂 ${'🤖'.repeat(solo.bots)}</div>
-    <div class="row" style="margin-top:0">${showToggle(solo.show, 'soloShow')}</div>
+    <div class="row" style="margin-top:0;align-items:center">${shareTip()}${showToggle(solo.show, 'soloShow')}</div>
     ${account.user ? `<p class="soft" style="font-size:15px">📊 This game will count in ${esc(account.user.name)}’s stats.</p>` : ''}
     <div class="row"><button class="btn gray" data-a="go" data-v="menu">↩️ Back</button>
       <button class="btn go" data-a="start">▶️ ${inProgress() ? 'Start a new game' : 'Start!'}</button></div></div>`;
@@ -924,10 +933,14 @@ function lobbyHTML() {
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button>${media}</div>
     <div style="margin:14px 0">${rows}${screens}</div>
     ${turnTimeHTML(host)}
-    ${host ? `<div class="row" style="margin-top:0">${showToggle(NET.opts.show, 'onlineShow')}
-        <button class="btn ${hostPlays ? 'gray' : ''} small" data-a="hostPlays">${hostPlays ? '📺 Make this device the board' : '🙂 I want to play too'}</button></div>
+    ${host ? `<div class="row" style="margin-top:0;align-items:center">${shareTip()}${showToggle(NET.opts.show, 'onlineShow')}</div>
+      <div class="row" style="margin-top:0;align-items:center">${tip('📺 Board screen', OPT_HELP.board)}<button class="btn ${hostPlays ? 'gray' : ''} small" data-a="hostPlays">${hostPlays ? '📺 Make this device the board' : '🙂 I want to play too'}</button></div>
       <div class="row">${L.length < MAX_PLAYERS ? '<button class="btn gray" data-a="lobbyAdd">➕ Add computer</button>' : ''}<button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>`
-      : `<p class="soft">${NET.opts.show ? '👀 Everyone’s shares will be shown.' : '🙈 Share counts will be secret.'}</p><p class="soft">⏳ Waiting for the host to start…</p>`}
+      : `${settingsList([
+        { label: '⏱️ Time for each turn', value: turnLabel(), text: OPT_HELP.turnTime },
+        { label: '🔢 Share counts', value: NET.opts.show ? '👀 Shown' : '🙈 Secret', text: OPT_HELP.show },
+      ])}<p class="soft">⏳ Waiting for the host to start…</p>`}
+    ${lobbyHelpButton()}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;
 }
 

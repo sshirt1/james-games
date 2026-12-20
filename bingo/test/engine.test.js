@@ -87,6 +87,27 @@ t('custom themes are checked and tidied', () => {
   const pool = E.makePool(r.theme, 'q');
   assert.equal(E.makeCard(pool, 'q', 'k').filter((x) => x !== E.FREE).length, 24);
 });
+t('spreadsheet rows: headers in row 1, emoji split off, notes, and clear errors', () => {
+  assert.deepEqual(E.splitEmoji('🍕 Pizza'), { emoji: '🍕', text: 'Pizza' });
+  assert.deepEqual(E.splitEmoji('🇨🇦 Canada'), { emoji: '🇨🇦', text: 'Canada' });
+  assert.deepEqual(E.splitEmoji('1st place'), { emoji: '', text: '1st place' });
+  const items = (p, k) => Array.from({ length: k }, (_, i) => `${p}${i + 1}`);
+  const head = ['🐶 Pets', 'Places', 'Foods', 'Games', 'Colors', 'Extra'];
+  const body = Array.from({ length: 16 }, (_, r) => head.map((h, c) => (c === 0 && r === 15 ? 'a1' : `${h[0]}${r + 1}`)));
+  const r = E.customFromRows('My board', [head, ...body]);
+  assert.ok(!r.error, r.error);
+  assert.equal(r.theme.cols[0].name, 'Pets');
+  assert.equal(r.theme.cols[0].emoji, '🐶');
+  assert.equal(r.theme.cols[0].items.length, 16);
+  assert.ok(r.notes.some((x) => /A to E/.test(x)));
+  assert.equal(r.theme.cols[1].items.length, 16);
+  const dup = E.customFromRows('D', [head.slice(0, 5), ...Array.from({ length: 6 }, () => ['x', ...items('y', 4)]), ...items('z', 6).map((z) => [z, 'a', 'b', 'c', 'd'])]);
+  assert.ok(dup.error || dup.notes.length);
+  assert.deepEqual(E.customFromRows('E', [[], ['', '']]), { empty: true });
+  assert.match(E.customFromRows('F', [['A', '', 'C', 'D', '']]).error, /Missing: B, E/);
+  const short = E.customFromRows('G', [head.slice(0, 5), ['1', '2', '3', '4', '5']]);
+  assert.ok(short.error);
+});
 t('a whole numbers game: calling everything gives everyone a blackout', () => {
   const th = E.themeById('numbers'), pool = E.makePool(th, 'g');
   const calls = pool.flat();

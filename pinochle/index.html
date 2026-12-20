@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f3d2a">
 <title>Clabyosh Pinochle</title>
-<meta name="claude:search" content="Clabyosh Pinochle: four-handed partnership pinochle the family way, with solo play against computer players, online games with friends by invite link (with optional camera and mic and spectators), a guided practice hand, bid suggestions, scores in tens, two-game matches, and player accounts with stats. Signed-in players can build a cartoon avatar (🎨 Avatar) that shows across the James Games card and board games.">
+<meta name="claude:search" content="Clabyosh Pinochle: four-handed partnership pinochle the family way, with solo play against computer players, online games with friends by invite link (with optional camera and mic and spectators; the waiting room has a How to play button, and players can tap the host’s turn time setting to see what it means), a guided practice hand, bid suggestions, scores in tens, two-game matches, and player accounts with stats. Signed-in players can build a cartoon avatar (🎨 Avatar) that shows across the James Games card and board games.">
 <meta name="claude:search" content="A four-player partnership pinochle card game played on a green felt table, against computer players or friends online. Players bid once around with the dealer last, name trump, show meld and play twelve tricks. A side panel suggests bids using family bidding conventions and highlights the meld in your hand.">
 <link rel="icon" type="image/svg+xml" href="img/logo.svg">
 <link rel="apple-touch-icon" href="img/logo-180.png">
@@ -68,6 +68,7 @@
       <button class="btn small media-mic" data-media="mic">🔇 Turn on mic</button>
       <button class="btn small media-cam" data-media="cam">📷 Turn on camera</button>
     </div>
+    <div id="lobbyHelp"></div>
     <div id="turnTimeRow" class="media-row" style="margin-top:10px"></div>
     <div class="lobby-actions">
       <button id="leaveLobby" class="btn">Leave</button>
@@ -241,5 +242,7 @@
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/supabase.js"></script>
 <script type="module" src="js/main.js?v=2026-12-14d"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="js/usage.js"></script>
 </body>
 </html>

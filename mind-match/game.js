@@ -9,6 +9,8 @@ import { Media } from '../pinochle/js/media.js';
 // Host tools: the 👥 players panel and the countdown pill (shared by the online games).
 import { HostTools } from '../pinochle/js/hosttools.js';
 
+import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 const E = window.MindMatchEngine;
 const CARDS = window.MM_CARDS;
 const CARD = new Map(CARDS.map((c) => [c.id, c]));
@@ -686,7 +688,7 @@ function cardHTML(id, o = {}) {
   const c = CARD.get(id);
   if (!c) return `<div class="pc empty">${o.n ?? ''}</div>`;
   const act = o.a ? ` data-a="${o.a}" data-v="${esc(id)}"` : '';
-  return `<div class="pc ${o.cls || ''}"${act} data-z="${esc(id)}" role="img" aria-label="${esc(c.name)}"><img src="pics/${esc(id)}.jpg" alt="" loading="lazy" draggable="false">${o.n ? `<span class="n">${o.n}</span>` : ''}${o.badge ? `<span class="badge">${o.badge}</span>` : ''}</div>`;
+  return `<div class="pc ${o.cls || ''}"${act} data-z="${esc(id)}" role="img" aria-label="${esc(c.name)}"><img src="pics/${esc(id)}.jpg" alt=""${o.eager ? '' : ' loading="lazy"'} draggable="false">${o.n ? `<span class="n">${o.n}</span>` : ''}${o.badge ? `<span class="badge">${o.badge}</span>` : ''}</div>`;
 }
 
 function sizeCards() {
@@ -696,6 +698,7 @@ function sizeCards() {
 }
 
 function render() {
+  usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   sizeCards();
   renderTop();
   renderBoard();
@@ -751,25 +754,63 @@ function renderBoard() {
   const filter = pick && onlyStars && !marking;
   $('grid').classList.toggle('marking', pick && marking);
   $('grid').classList.toggle('few', filter);
-  $('grid').innerHTML = shortBarHTML() + S.deck.filter((id) => !filter || stars.has(id) || mine.includes(id)).map((id) => {
+  const cards = S.deck.filter((id) => !filter || stars.has(id) || mine.includes(id)).map((id) => {
     const i = mine.indexOf(id);
     let cls = i >= 0 ? 'sel' : (!marking && (iAmLocked() || mine.length >= S.pickCount) ? 'off' : '');
     if (pick && stars.has(id)) cls += ' star';
-    return cardHTML(id, { n: i >= 0 ? i + 1 : 0, cls, a: 'card' });
-  }).join('');
+    return { id, cls, n: i >= 0 ? i + 1 : 0 };
+  });
+  drawGrid(shortBarHTML(), cards);
 
   // The tray: my picks in order, and the lock-in button.
   let tray = '';
   if (S.phase === 'pick' && mySeat() != null) {
-    const slots = Array.from({ length: S.pickCount }, (_, i) => (mine[i] ? cardHTML(mine[i], { n: i + 1, a: pick ? 'unpick' : '' }) : `<div class="pc empty">${i + 1}</div>`)).join('');
-    tray = `<div class="slots">${slots}</div>`;
+    const slots = Array.from({ length: S.pickCount }, (_, i) => (mine[i] ? cardHTML(mine[i], { n: i + 1, a: pick ? 'unpick' : '', eager: true }) : `<div class="pc empty">${i + 1}</div>`));
+    tray = `<div class="slots">${slots.join('')}</div>`;
     if (iAmLocked()) tray += '<div class="msg">✅ Locked in!</div><button class="btn gray small" data-a="unlock">✏️ Change</button>';
     else if (mine.length < S.pickCount) tray += `<div class="msg">${mine.length ? `${S.pickCount - mine.length} more…` : 'Tap the best one first!'}</div>`;
     else tray += '<button class="btn go" data-a="lock">✅ Lock in</button>';
     if (isHost() && S.locked.some(Boolean) && E.waitingFor(S, awaySeats()).length) tray += '<button class="btn gray small" data-a="revealNow">⏭️ Show picks now</button>';
     if (isHost() && until) tray += '<button class="btn gray small" data-a="more">➕ Time</button>';
   }
-  $('tray').innerHTML = tray;
+  drawTray(tray);
+}
+// Only the parts of the tray that changed are replaced, so the pictures already in the slots don't flash.
+function drawTray(html) {
+  const t = $('tray');
+  if (t.dataset.html === html) return;
+  t.dataset.html = html;
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  const oldSlots = t.querySelector('.slots'), newSlots = tmp.querySelector('.slots');
+  if (oldSlots && newSlots && oldSlots.children.length === newSlots.children.length) {
+    [...newSlots.children].forEach((n, i) => { const o = oldSlots.children[i]; if (o.outerHTML !== n.outerHTML) o.replaceWith(n.cloneNode(true)); });
+    while (oldSlots.nextSibling) oldSlots.nextSibling.remove();
+    [...tmp.childNodes].slice(1).forEach((n) => t.append(n));
+  } else t.innerHTML = html;
+}
+
+// Redraws the picture grid. When the same pictures are showing, only their marks change (selected, star,
+// number), so the photos aren't rebuilt: rebuilding them made pictures flash when tapped.
+function drawGrid(bar, cards) {
+  const g = $('grid'), key = cards.map((c) => c.id).join(',');
+  if (g.dataset.key !== key || !g.querySelector('.pc')) {
+    g.innerHTML = bar + cards.map((c) => cardHTML(c.id, { n: c.n, cls: c.cls, a: 'card' })).join('');
+    g.dataset.key = key; g.dataset.bar = bar;
+    return;
+  }
+  if (g.dataset.bar !== bar) {
+    const old = g.querySelector('.shortbar');
+    if (old) old.outerHTML = bar || ''; else if (bar) g.insertAdjacentHTML('afterbegin', bar);
+    g.dataset.bar = bar;
+  }
+  const els = g.querySelectorAll('.pc');
+  cards.forEach((c, i) => {
+    const el = els[i];
+    const cls = `pc ${c.cls}`.trim();
+    if (el.className.trim() !== cls) el.className = cls;
+    let n = el.querySelector('.n');
+    if (c.n) { if (!n) { n = document.createElement('span'); n.className = 'n'; el.append(n); } if (n.textContent !== String(c.n)) n.textContent = c.n; } else if (n) n.remove();
+  });
 }
 
 /* ───────── overlay screens ───────── */
@@ -839,7 +880,10 @@ function revealHTML() {
       const sameSpot = (id, j) => S.orderBonus && L.picks.some((q, o) => o !== k && E.compare(p, q).same.length > j);
       body = `<div class="rvp"><div class="cards">${p.length ? p.map((id, j) => {
         const others = (L.counts[id] || 1) - 1;
-        return cardHTML(id, { n: j + 1, cls: others ? (sameSpot(id, j) ? 'same' : 'match') : '', badge: others ? `+${others}` : '' });
+        // The badge shows the points this picture earned: 1 for each other player who picked it, +1 more with
+        // each one it matched in order from the 1st spot (when the bonus is on).
+        const pts = L.picks.reduce((t, q, o) => t + (o === k || !q.includes(id) ? 0 : 1 + (S.orderBonus && E.compare(p, q).same.length > j ? 1 : 0)), 0);
+        return cardHTML(id, { n: j + 1, cls: others ? (sameSpot(id, j) ? 'same' : 'match') : '', badge: pts ? `+${pts}` : '' });
       }).join('') : none}</div></div>`;
     }
     h += `<div class="rvrow${isNew ? ' new' : ''}" style="border-color:${sideColor(i)}"><div class="hd">${label0}<span class="pts">+${L.sidePts[i]}</span></div>${body}</div>`;
@@ -847,7 +891,7 @@ function revealHTML() {
   h += '</div>';
   // Scores wait until everyone is showing.
   if (!all) return h + '<div class="row"><button class="btn gray small" data-a="showAll">⏩ Show all</button></div>';
-  h += `<p class="soft" style="font-size:15px">${S.mode !== 'everyone' ? '⭐ Gold = you both picked it.' : '⭐ Gold = someone else picked it too (+ how many).'}${S.orderBonus ? ' 💚 Green = same spot, in order from the 1st, +1 more!' : ''}</p>`;
+  h += `<p class="soft" style="font-size:15px">${S.mode !== 'everyone' ? '⭐ Gold = you both picked it.' : '⭐ Gold = someone else picked it too (+ the points it earned).'}${S.orderBonus ? ' 💚 Green = same spot, in order from the 1st, +1 more!' : ''}</p>`;
   // Standings
   const pl = E.places(S);
   const rank = S.sides.map((_, i) => i).sort((a, b) => S.scores[b] - S.scores[a]);
@@ -895,6 +939,18 @@ function accountHTML() {
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="row" style="margin-top:6px"><button class="btn gray small" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn gray small" data-a="signIn" data-v="1">New account</button></div></div>`;
 }
+// What each waiting-room setting means, for the pop-up when someone taps it.
+const CFG_HELP = {
+  mode: 'How people play together.\n👥 Teams: teams of 2. Your team scores when you and your partner pick the same pictures. The host can tap a player’s team to change it.\n🙋 Everyone: no teams. You score a point for each picture you share with each other player.\n🤝 Duo: just 2 players on one team, trying to beat your best score.',
+  picks: 'How many pictures each player picks every round. Picking 5 gives you more chances to match.',
+  bonus: 'When this is On, matching in the same order from the top scores extra. Same picture in 1st place? +1 more. Same 2nd too? +1 more again. When it’s Off, only matching pictures count.',
+  slow: 'How the picks are shown at the end of a round. 🥁 One by one shows each team or player in turn. ⚡ All at once shows everybody straight away.',
+  end: 'How the game finishes. ⭐ At a score: the first to reach the points wins. 🔁 After rounds: play that many rounds, then the best score wins.',
+  points: 'How many points you need to win. A bigger number makes a longer game.',
+  rounds: 'How many rounds to play before the game ends. A bigger number makes a longer game.',
+  pickTime: 'How long everyone gets to pick their pictures. When time runs out, the picks of everyone who locked in are shown, and anyone who didn’t lock in scores 0 that round. “∞ None” means no time limit.',
+  nextTime: 'How long the picks stay on the screen before the next round starts by itself. “👆 Host taps” means the next round only starts when the host taps ▶️ Next round.',
+};
 const seg = (opts, cur, a) => `<div class="seg">${opts.map(([v, label]) => `<button class="${v === cur ? 'on' : ''}" data-a="${a}" data-v="${v}">${label}</button>`).join('')}</div>`;
 
 function lobbyHTML() {
@@ -907,19 +963,29 @@ function lobbyHTML() {
   const tp = c.mode === 'teams' ? teamProblem(L) : c.mode === 'duo' && L.length !== 2 ? 'Duo is for exactly 2 players.' : null;
   const duo = c.mode === 'duo';
   const rec = duo && L.length === 2 ? duoBest(duoKey(L, { picks: c.picks, orderBonus: c.orderBonus, rounds: c.endValue })) : null;
-  const endOpts = duo || c.endType === 'rounds' ? ROUNDS.map((v) => [v, `${v}`]) : TARGETS[c.mode].map((v) => [v, `${v}`]);
+  const rounds = duo || c.endType === 'rounds';
+  const endOpts = rounds ? ROUNDS.map((v) => [v, `${v}`]) : TARGETS[c.mode].map((v) => [v, `${v}`]);
   const settings = host ? `
-    <div class="step"><span>🎮 Mode</span>${seg([['teams', '👥 Teams'], ['everyone', '🙋 Everyone'], ['duo', '🤝 Duo']], c.mode, 'cfgMode')}</div>
+    <div class="step"><span>${tip('🎮 Mode', CFG_HELP.mode)}</span>${seg([['teams', '👥 Teams'], ['everyone', '🙋 Everyone'], ['duo', '🤝 Duo']], c.mode, 'cfgMode')}</div>
     ${duo ? '<p class="soft" style="font-size:15px">🤝 Just the 2 of you on one team. Match as many as you can and beat your best score!</p>' : ''}
-    <div class="step"><span>🖼️ Pick</span>${seg([[3, '3 cards'], [5, '5 cards']], c.picks, 'cfgPicks')}</div>
-    <div class="step"><span>🎯 Same spot bonus</span>${seg([[0, 'Off'], [1, 'On']], c.orderBonus ? 1 : 0, 'cfgBonus')}</div>
-    <div class="step"><span>🥁 Show picks</span>${seg([[1, '🥁 One by one'], [0, '⚡ All at once']], c.slow === false ? 0 : 1, 'cfgSlow')}</div>
-    ${duo ? '' : `<div class="step"><span>🏁 Game ends</span>${seg([['points', '⭐ At a score'], ['rounds', '🔁 After rounds']], c.endType, 'cfgEnd')}</div>`}
-    <div class="step"><span>${duo || c.endType === 'rounds' ? 'Rounds' : 'Points to win'}</span>${seg(endOpts, c.endValue, 'cfgValue')}</div>
-    <div class="step"><span>⏱️ Time to pick</span>${seg(PICK_TIMES, c.pickTime ?? 0, 'cfgPickTime')}</div>
-    <div class="step"><span>⏭️ Next round</span>${seg(NEXT_TIMES, c.nextTime ?? 0, 'cfgNextTime')}</div>
+    <div class="step"><span>${tip('🖼️ Pick', CFG_HELP.picks)}</span>${seg([[3, '3 cards'], [5, '5 cards']], c.picks, 'cfgPicks')}</div>
+    <div class="step"><span>${tip('🎯 Same spot bonus', CFG_HELP.bonus)}</span>${seg([[0, 'Off'], [1, 'On']], c.orderBonus ? 1 : 0, 'cfgBonus')}</div>
+    <div class="step"><span>${tip('🥁 Show picks', CFG_HELP.slow)}</span>${seg([[1, '🥁 One by one'], [0, '⚡ All at once']], c.slow === false ? 0 : 1, 'cfgSlow')}</div>
+    ${duo ? '' : `<div class="step"><span>${tip('🏁 Game ends', CFG_HELP.end)}</span>${seg([['points', '⭐ At a score'], ['rounds', '🔁 After rounds']], c.endType, 'cfgEnd')}</div>`}
+    <div class="step"><span>${rounds ? tip('🔁 Rounds', CFG_HELP.rounds) : tip('⭐ Points to win', CFG_HELP.points)}</span>${seg(endOpts, c.endValue, 'cfgValue')}</div>
+    <div class="step"><span>${tip('⏱️ Time to pick', CFG_HELP.pickTime)}</span>${seg(PICK_TIMES, c.pickTime ?? 0, 'cfgPickTime')}</div>
+    <div class="step"><span>${tip('⏭️ Next round', CFG_HELP.nextTime)}</span>${seg(NEXT_TIMES, c.nextTime ?? 0, 'cfgNextTime')}</div>
     <p class="soft" style="font-size:14px">When time runs out, the picks are shown. 👥 lets you take out someone who’s stuck.</p>`
-    : `<p class="soft">${duo ? '🤝 Duo: you two on one team' : c.mode === 'teams' ? '👥 Teams of 2' : '🙋 Everyone for themselves'} · pick ${c.picks} · ${c.orderBonus ? 'same-spot bonus on' : 'no same-spot bonus'} · ${duo || c.endType === 'rounds' ? `${c.endValue} rounds` : `first to ${c.endValue}`}</p>`;
+    : settingsList([
+      { label: '🎮 Mode', value: duo ? '🤝 Duo' : c.mode === 'teams' ? '👥 Teams' : '🙋 Everyone', text: CFG_HELP.mode },
+      { label: '🖼️ Pick', value: `${c.picks} cards`, text: CFG_HELP.picks },
+      { label: '🎯 Same spot bonus', value: c.orderBonus ? 'On' : 'Off', text: CFG_HELP.bonus },
+      { label: '🥁 Show picks', value: c.slow === false ? '⚡ All at once' : '🥁 One by one', text: CFG_HELP.slow },
+      duo ? null : { label: '🏁 Game ends', value: c.endType === 'rounds' ? '🔁 After rounds' : '⭐ At a score', text: CFG_HELP.end },
+      rounds ? { label: '🔁 Rounds', value: `${c.endValue}`, text: CFG_HELP.rounds } : { label: '⭐ Points to win', value: `${c.endValue}`, text: CFG_HELP.points },
+      { label: '⏱️ Time to pick', value: (PICK_TIMES.find((o) => o[0] === (c.pickTime ?? 0)) || [, '?'])[1], text: CFG_HELP.pickTime },
+      { label: '⏭️ Next round', value: (NEXT_TIMES.find((o) => o[0] === (c.nextTime ?? 0)) || [, '?'])[1], text: CFG_HELP.nextTime },
+    ]);
   const can = L.length >= 2 && !tp;
   return `<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
     <p>Others open <b>James Games → Mind Match</b> and type this code, or open the link.</p>
@@ -929,6 +995,7 @@ function lobbyHTML() {
     ${host && c.mode === 'teams' && L.length >= 4 ? '<div class="row" style="margin-top:0"><button class="btn gray small" data-a="mixTeams">🔀 Mix up teams</button></div>' : ''}
     ${tp ? `<p class="note">${esc(tp)}${L.length === 2 ? ' Or play 🤝 Duo or 🙋 Everyone.' : L.length % 2 || L.length < 4 ? ' Or play 🙋 Everyone mode.' : ''}</p>` : ''}
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
+    ${lobbyHelpButton()}
     ${settings}
     ${duo && L.length === 2 ? `<p class="note">🏆 ${rec ? `Your best with these rules: ${rec.score}. Beat it!` : 'No best score yet with these rules. Set one!'}</p>` : ''}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${can ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}

@@ -43,6 +43,11 @@ button { font: inherit; cursor: pointer; }
 #home, #lobby { display: flex; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at 50% 30%, #1f7a50, var(--felt-dark) 70%); }
 .home-card, .lobby-card { background: var(--paper); border-radius: 18px; padding: 28px; width: min(440px, 100%); box-shadow: 0 20px 60px rgba(0,0,0,.4); text-align: center; }
 .lobby-card { width: min(720px, 100%); text-align: left; }
+/* waiting-room help (pinochle/js/lobbyhelp.js brings dark-screen styles; the lobby card is light) */
+.lobby-card .lh-i { background: #1e7a4f; color: #fff; }
+.lobby-card .lh-row { background: #f1ede2; border: 1px solid #ddd6c6; }
+.lobby-card .lh-row:active { background: #e6dfcd; }
+#turnTimeRow .lh-list { flex: 1 1 100%; margin: 0; }
 .logo img { width: 96px; height: 96px; display: block; margin: 0 auto; }
 h1 { margin: .2em 0 .1em; font-family: Georgia, serif; }
 .tag { color: #555; margin-top: 0; }

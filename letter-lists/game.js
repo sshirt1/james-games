@@ -11,6 +11,8 @@ import { Media } from '../pinochle/js/media.js';
 // Host tools: the 👥 players panel and the countdown pill (shared by the online games).
 import { HostTools } from '../pinochle/js/hosttools.js';
 
+import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 const E = window.LetterListsEngine;
 const PACKS = window.LL_PACKS;
 const LOCAL_KEY = 'letterLists.local.v1', ONLINE_KEY = 'letterLists.online.v1', CFG_KEY = 'letterLists.setup', BOTS_KEY = 'letterLists.bots';
@@ -718,6 +720,7 @@ let toastTimer = 0;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3500); }
 
 function render() {
+  usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   renderTop();
   renderBar();
   renderPlayers();
@@ -1065,6 +1068,24 @@ function accountHTML() {
 }
 const seg = (opts, cur, a) => `<div class="seg">${opts.map(([v, label]) => `<button class="${String(v) === String(cur) ? 'on' : ''}" data-a="${a}" data-v="${v}">${label}</button>`).join('')}</div>`;
 
+// What each setting means, for the pop-up when someone taps it (in the waiting room and on the computer setup screen).
+const CFG_HELP = {
+  mode: 'How you score points.\n🦄 Regular: think of answers nobody else has. 1 point for each good answer.\n👯 Match: think like everyone else! You score when your answer is the same as someone else’s. With 2 players, Match makes you one team.',
+  easy: 'Just for you, on this device. When it’s On, you see some answers you can tap instead of typing. Careful, some of them are tricks!',
+  count: 'How many categories are on the list each round. More categories means more answers to write.',
+  time: 'How long everyone has to write their answers each round. When the time runs out, the writing stops and the answers get checked.',
+  packs: 'Which kinds of categories can come up. 🧒 Easy is for younger kids. 🧠 Harder is for older kids and grown-ups. 🕎 Holidays has Jewish and holiday ones. ✏️ Ours uses the categories your family made up. You can turn on more than one.',
+  letters: 'Which letters can be rolled. “No Q U V X Y Z” leaves out the hardest letters. “All 26” means any letter can come up.',
+  cancel: 'What happens when two people write the same answer. Cancel out: nobody scores it, so try to think of something different. Both score: everyone with that answer gets the point.',
+  bonus: 'When this is On, you get a point for every word in your answer that starts with the letter. Big Brown Bear for the letter B = 3 points! When it’s Off, each good answer is 1 point.',
+  end: 'How the game finishes. 🔁 After rounds: play that many rounds, then the best score wins. ⭐ At a score: the first to reach the points wins.',
+  rounds: 'How many rounds to play before the game ends. A bigger number makes a longer game.',
+  points: 'How many points you need to win. A bigger number makes a longer game.',
+  checkTime: 'How long everyone gets to check the answers and vote after writing. When the time runs out, the answers are scored with the votes so far. “∞ None” means no time limit.',
+  nextTime: 'How long the scores stay on the screen before the next round starts by itself. “👆 Host taps” means the next round only starts when the host taps ▶️ Next round.',
+};
+const timeName = (list, v) => (list.find((o) => o[0] === (v ?? 0)) || [, '?'])[1];
+
 // The host's choices (on the computer setup screen, or in the online lobby).
 // Regular or Match: big cards that explain each way to play.
 // Until the host taps one, the mode follows the number of players: 2 = Match (a team), 3 or more = Regular.
@@ -1080,27 +1101,38 @@ function modeHTML(c, edit, n) {
   const cards = MODES.filter(([id]) => edit || id === c.mode).map(([id, name, txt]) => `<button class="modecard ${c.mode === id ? 'on' : ''}" ${edit ? `data-a="cfgMode" data-v="${id}"` : 'disabled'}><b>${name}${c.mode === id ? ' ✓' : ''}</b><span>${txt}</span></button>`).join('');
   const note = team ? '🤝 With 2 players, Match makes you a <b>team</b>: you always have the same score, so match as many as you can and beat your best!'
     : edit && !modePicked ? `✨ Picked for ${n} players. (2 players: 👯 Match. 3 or more: 🦄 Regular.) Tap to change.` : '';
-  return `<h3>🎮 How to score</h3><div class="modes ${edit ? '' : 'one'}">${cards}</div>${note ? `<p class="soft" style="font-size:15px">${note}</p>` : ''}`;
+  return `<h3>${tip('🎮 How to score', CFG_HELP.mode)}</h3><div class="modes ${edit ? '' : 'one'}">${cards}</div>${note ? `<p class="soft" style="font-size:15px">${note}</p>` : ''}`;
 }
 function settingsHTML(c, edit, customCount) {
   const packs = PACKS.map((p) => `<button class="${c.packs.includes(p.id) ? 'on' : ''}" data-a="cfgPack" data-v="${p.id}">${p.emoji} ${p.name}${p.id === 'custom' ? ` (${customCount})` : ''}</button>`).join('');
   if (!edit) {
     const kinds = PACKS.filter((p) => c.packs.includes(p.id)).map((p) => `${p.emoji} ${p.name}`).join(', ');
-    return `<div class="settings"><p class="soft">📋 ${c.count} categories · ⏱️ ${c.time / 60} min · 🔤 ${c.allLetters ? 'all letters' : 'no Q U V X Y Z'} · 📚 ${kinds}<br>
-      ${c.mode === 'match' ? '' : `👯 ${c.cancel ? 'same answers cancel' : 'same answers both score'} · ⭐ ${c.bonus ? 'bonus words on' : 'no bonus words'} · `}🏁 ${c.endType === 'rounds' ? `${c.endValue} rounds` : `first to ${c.endValue}`}</p></div>`;
+    const match = c.mode === 'match', rounds = c.endType === 'rounds';
+    return `<div class="settings">${settingsList([
+      { label: '📋 Categories', value: `${c.count}`, text: CFG_HELP.count },
+      { label: '⏱️ Time', value: `${c.time / 60} min`, text: CFG_HELP.time },
+      { label: '📚 Kinds', value: `<span style="white-space:normal">${esc(kinds)}</span>`, text: CFG_HELP.packs },
+      { label: '🔤 Letters', value: c.allLetters ? 'All 26' : 'No Q U V X Y Z', text: CFG_HELP.letters },
+      match ? null : { label: '👯 Same answers', value: c.cancel ? 'Cancel out' : 'Both score', text: CFG_HELP.cancel },
+      match ? null : { label: '⭐ Bonus words', value: c.bonus ? 'On' : 'Off', text: CFG_HELP.bonus },
+      { label: '🏁 Game ends', value: rounds ? '🔁 After rounds' : '⭐ At a score', text: CFG_HELP.end },
+      rounds ? { label: '🔁 Rounds', value: `${c.endValue}`, text: CFG_HELP.rounds } : { label: '⭐ Points to win', value: `${c.endValue}`, text: CFG_HELP.points },
+      online() ? { label: '🔍 Time to check', value: timeName(CHECK_TIMES, c.checkTime), text: CFG_HELP.checkTime } : null,
+      online() ? { label: '⏭️ Next round', value: timeName(NEXT_TIMES, c.nextTime), text: CFG_HELP.nextTime } : null,
+    ])}</div>`;
   }
   return `<div class="settings">
-    <div class="step"><span>📋 Categories</span>${seg([[6, '6'], [9, '9'], [12, '12']], c.count, 'cfgCount')}</div>
-    <div class="step"><span>⏱️ Time</span>${seg([[60, '1 min'], [120, '2 min'], [180, '3 min']], c.time, 'cfgTime')}</div>
-    <div class="step"><span>📚 Kinds</span><div class="seg">${packs}</div></div>
+    <div class="step"><span>${tip('📋 Categories', CFG_HELP.count)}</span>${seg([[6, '6'], [9, '9'], [12, '12']], c.count, 'cfgCount')}</div>
+    <div class="step"><span>${tip('⏱️ Time', CFG_HELP.time)}</span>${seg([[60, '1 min'], [120, '2 min'], [180, '3 min']], c.time, 'cfgTime')}</div>
+    <div class="step"><span>${tip('📚 Kinds', CFG_HELP.packs)}</span><div class="seg">${packs}</div></div>
     ${c.packs.includes('custom') && !customCount ? '<p class="note" style="font-size:15px">✏️ You haven’t made any categories yet. <button class="link" data-a="custom">Make some</button></p>' : ''}
-    <div class="step"><span>🔤 Letters</span>${seg([[0, 'No Q U V X Y Z'], [1, 'All 26']], c.allLetters ? 1 : 0, 'cfgLetters')}</div>
-    ${c.mode === 'match' ? '' : `<div class="step"><span>👯 Same answers</span>${seg([[1, 'Cancel out'], [0, 'Both score']], c.cancel ? 1 : 0, 'cfgCancel')}</div>
-    <div class="step"><span>⭐ Bonus words</span>${seg([[0, 'Off'], [1, 'On']], c.bonus ? 1 : 0, 'cfgBonus')}</div>`}
-    <div class="step"><span>🏁 Game ends</span>${seg([['rounds', '🔁 After rounds'], ['points', '⭐ At a score']], c.endType, 'cfgEnd')}</div>
-    <div class="step"><span>${c.endType === 'rounds' ? 'Rounds' : 'Points to win'}</span>${seg((c.endType === 'rounds' ? ROUNDS : TARGETS).map((v) => [v, `${v}`]), c.endValue, 'cfgValue')}</div>
-    ${online() ? `<div class="step"><span>🔍 Time to check</span>${seg(CHECK_TIMES, c.checkTime ?? 0, 'cfgCheckTime')}</div>
-    <div class="step"><span>⏭️ Next round</span>${seg(NEXT_TIMES, c.nextTime ?? 0, 'cfgNextTime')}</div>
+    <div class="step"><span>${tip('🔤 Letters', CFG_HELP.letters)}</span>${seg([[0, 'No Q U V X Y Z'], [1, 'All 26']], c.allLetters ? 1 : 0, 'cfgLetters')}</div>
+    ${c.mode === 'match' ? '' : `<div class="step"><span>${tip('👯 Same answers', CFG_HELP.cancel)}</span>${seg([[1, 'Cancel out'], [0, 'Both score']], c.cancel ? 1 : 0, 'cfgCancel')}</div>
+    <div class="step"><span>${tip('⭐ Bonus words', CFG_HELP.bonus)}</span>${seg([[0, 'Off'], [1, 'On']], c.bonus ? 1 : 0, 'cfgBonus')}</div>`}
+    <div class="step"><span>${tip('🏁 Game ends', CFG_HELP.end)}</span>${seg([['rounds', '🔁 After rounds'], ['points', '⭐ At a score']], c.endType, 'cfgEnd')}</div>
+    <div class="step"><span>${c.endType === 'rounds' ? tip('🔁 Rounds', CFG_HELP.rounds) : tip('⭐ Points to win', CFG_HELP.points)}</span>${seg((c.endType === 'rounds' ? ROUNDS : TARGETS).map((v) => [v, `${v}`]), c.endValue, 'cfgValue')}</div>
+    ${online() ? `<div class="step"><span>${tip('🔍 Time to check', CFG_HELP.checkTime)}</span>${seg(CHECK_TIMES, c.checkTime ?? 0, 'cfgCheckTime')}</div>
+    <div class="step"><span>${tip('⏭️ Next round', CFG_HELP.nextTime)}</span>${seg(NEXT_TIMES, c.nextTime ?? 0, 'cfgNextTime')}</div>
     <p class="soft" style="font-size:14px">When checking time runs out, the answers are scored. 👥 lets you take out someone who’s stuck.</p>` : ''}
   </div>`;
 }
@@ -1113,7 +1145,7 @@ function setupHTML() {
     ${modeHTML(cfg, true, bots.length + 1)}
     <h3>Computer players</h3>${rows}
     ${bots.length < MAX_PLAYERS - 1 ? '<div class="row" style="margin-top:6px"><button class="btn gray small" data-a="botAdd">➕ Add a computer</button></div>' : ''}
-    <div class="step"><span>👶 Easy mode for me</span>${seg([[0, 'Off'], [1, 'On']], easyOn ? 1 : 0, 'easySet')}</div>
+    <div class="step"><span>${tip('👶 Easy mode for me', CFG_HELP.easy)}</span>${seg([[0, 'Off'], [1, 'On']], easyOn ? 1 : 0, 'easySet')}</div>
     <p class="soft" style="font-size:15px">Easy mode shows some answers to tap, so you don’t have to type. Some are right, some are tricks!</p>
     ${settingsHTML(cfg, true, customList.length)}
     <div class="row sticky"><button class="btn gray" data-a="menu">↩️ Back</button><button class="btn go" data-a="startLocal">▶️ Start!</button></div>`;
@@ -1128,7 +1160,8 @@ function lobbyHTML() {
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${people}</div>
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
-    <div class="step"><span>👶 Easy mode for me</span>${seg([[0, 'Off'], [1, 'On']], easyOn ? 1 : 0, 'easySet')}</div>
+    <div class="step"><span>${tip('👶 Easy mode for me', CFG_HELP.easy)}</span>${seg([[0, 'Off'], [1, 'On']], easyOn ? 1 : 0, 'easySet')}</div>
+    ${lobbyHelpButton()}
     ${modeHTML(c, host, L.length)}
     ${settingsHTML(c, host, host ? customList.length : c.customCount || 0)}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${L.length >= 2 ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}

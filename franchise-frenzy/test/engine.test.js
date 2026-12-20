@@ -1,0 +1,117 @@
+// node franchise-frenzy/test/engine.test.js
+const assert = require('assert');
+const FF = require('../engine.js');
+
+// Costs and buying
+let S = FF.newGame(0), B = S.main;
+assert.equal(B.stations.length, 3); assert.equal(B.stations[0].lv, 1);
+assert(FF.tap(B, 0)); assert(!FF.tap(B, 0), 'already running');
+FF.advance(S, 1000, 1000);
+assert.equal(B.coins, 1); assert.equal(B.stations[0].run, false); assert.equal(S.lifetime, 1);
+B.coins = 1000;
+assert(FF.buy(S, B, 0, 9)); assert.equal(B.stations[0].lv, 10);
+assert.equal(FF.profitAt(0, 0, 10, null), 20, 'level 10 doubles');
+assert(Math.abs(FF.costOf(0, 0, 0, 3) - (4 + 4 * 1.07 + 4 * 1.07 ** 2)) < 1e-9);
+const n = FF.maxAffordable(0, 0, 10, 500); assert(FF.costOf(0, 0, 10, n) <= 500 && FF.costOf(0, 0, 10, n + 1) > 500);
+assert.equal(FF.nextMilestone(1000), 1100); assert.equal(FF.milestonesHit(1250), 17 + 2);
+
+// Coaches run by themselves, and Hype stops on time
+S = FF.newGame(0); B = S.main; const cc = FF.bCoach(S, B, 0); assert(cc > 0);
+B.coins = cc - 1; assert(!FF.hire(S, B, 0)); B.coins = cc; assert(FF.hire(S, B, 0)); assert.equal(B.coins, 0);
+// each level has its own prices: later money makers earn on a much bigger scale
+for (let L = 0; L < FF.TUNED + 20; L++) {
+  const p = FF.pricesFor({ L }), n = FF.stationCount(L), rate = (k) => p.tier[k] * FF.STATIONS[k].profit / FF.STATIONS[k].time;
+  for (let k = 1; k < n; k++) assert(rate(k) >= rate(k - 1) * 0.4, `L${L} station ${k} isn't much weaker`);
+  assert(rate(n - 1) > rate(0) * 1e3, `L${L} the last money maker is much bigger`);
+}
+FF.advance(S, 5000, 5000); assert.equal(B.earned, 5);
+S.hypeUntil = 7000; FF.advance(S, 4000, 9000); assert.equal(B.earned, 5 + 2 * 2 + 2);
+
+// Tasks: claim in the order shown, then win the season
+S = FF.newGame(0);
+const tasks = FF.tasksFor(0); assert(tasks.length >= 5);
+assert.deepEqual(FF.visibleTasks(S), [0, 1, 2]);
+assert.equal(FF.claimTask(S, 0), null, 'not done yet');
+S.main.earned = 1e12; S.main.stations.forEach((st) => { st.lv = 1000; st.coach = true; });
+for (let i = 0; i < tasks.length; i++) assert(FF.claimTask(S, i), 'task ' + i);
+assert(FF.levelComplete(S));
+const g = S.gems, r = FF.nextLevel(S);
+assert.equal(S.level, 1); assert.equal(S.gems, g + r.gems); assert.equal(S.trophies, 1); assert.equal(S.boxes.big, 1); assert.equal(S.main.coins, 0);
+assert.deepEqual(FF.seasonsBySport({ level: 7 }), [2, 2, 1, 1, 1]);
+
+// Every level has sensible tasks, including endless ones past the tuned levels
+assert(FF.TUNED >= 40);
+for (let L = 0; L < FF.TUNED + 40; L++) {
+  const li = FF.levelInfo(L), t = li.tasks; assert(t.length >= 5, 'level ' + L);
+  for (const x of t) { if (x.s != null) assert(x.s < li.n, `level ${L} task station`); if (x.n != null) assert(x.n > 0 && isFinite(x.n), `level ${L} goal`); }
+  assert.equal(t.at(-1).t, 'earn');
+  if (L >= 5) assert(t.at(-1).n > FF.tasksFor(L - 5).at(-1).n, `level ${L} harder than ${L - 5}`);
+  const goals = FF.eventGoals(L); assert.equal(goals.length, FF.EVENT_TIERS);
+  for (let i = 1; i < goals.length; i++) assert(goals[i] > goals[i - 1], `event ${L} goals go up`);
+}
+assert.equal(FF.leagueOf(0).name, 'Backyard League'); assert.equal(FF.leagueOf(65).name, 'Dynasty League 3');
+
+// Athletes: home sport counts double
+S = FF.newGame(0);
+const hank = FF.CARDS.find((c) => c.sport === 0 && c.station === 'snacks');
+S.cards = { [hank.id]: 3 }; // level 2
+assert.equal(FF.cardMults(S.cards, 0).snacks, 1 + 0.25 * 2 * 2);
+assert.equal(FF.cardMults(S.cards, 1).snacks, 1 + 0.25 * 2);
+assert.equal(FF.cardMults(S.cards, null).snacks, 1.5);
+assert.equal(FF.CARDS.filter((c) => !c.special).length, 90);
+assert.equal(new Set(FF.CARDS.map((c) => c.id)).size, FF.CARDS.length, 'athlete ids are unique');
+for (const st of FF.STATIONS) for (let sp = 0; sp < 5; sp++) assert.equal(FF.CARDS.filter((c) => c.sport === sp && c.station === st.id).length, 2, 'two stars per money maker per sport');
+// coaches cost more when athletes boost that money maker
+assert.equal(FF.coachCost(0, 1, FF.cardMults(S.cards, 0)), FF.coachCost(0, 1) * 2);
+let seed = 1; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const got = FF.openBox(S, 'locker', rnd); assert.equal(got.length, 4); assert.equal(S.boxes.locker, 0);
+assert(got.every((x) => !FF.CARD[x.id].special), 'event athletes only come from events');
+for (let i = 0; i < 300; i++) assert(FF.rollCards('big', rnd).every((id) => !FF.CARD[id].hof), 'Hall of Famers only come from scouting');
+assert.equal(FF.openBox(S, 'locker', rnd), null);
+assert(!FF.claimFreeBox(S, 0)); assert(FF.claimFreeBox(S, FF.FREE_BOX_EVERY)); assert.equal(S.boxes.locker, 1);
+// 🌟 Fame: scouting a chosen athlete, front-office upgrades
+S = FF.newGame(0); S.fame = 30;
+assert(!FF.scout(S, 'ev-rivalry'), 'event legends can\'t be scouted');
+assert(FF.scout(S, 'bb0') && S.cards.bb0 === 1 && S.fame === 5);
+assert(!FF.scout(S, 'bb17')); S.fame = 500; assert(FF.scout(S, 'bb17') && S.fame === 0);
+S.fame = 30; assert(FF.buyPerk(S, 'money') && FF.perkLevel(S, 'money') === 1 && FF.perkPrice(S, 'money') === 90);
+const plain = FF.cardMults(S.cards, 0).tickets; assert(Math.abs(FF.boostMults(S, 0).tickets - plain * 1.2) < 1e-9, 'Marketing ×1.2');
+S.perks.coach = 2; const B9 = FF.newBoard(9); assert(Math.abs(FF.bCoach(S, B9, 1) / FF.coachCost(9, 1, FF.cardMults(S.cards, 4), FF.pricesFor(B9).coach[1]) - 0.85 * 0.85) < 1e-9);
+S.perks.scout = 1; S.boxes.locker = 1; assert.equal(FF.openBox(S, 'locker', rnd).length, 5);
+S.perks.boxes = 3; S.freeBoxAt = 0; FF.claimFreeBox(S, 1000); assert.equal(S.freeBoxAt, 1000 + 3 * 3600e3);
+assert.equal(FF.awayCap({ perks: { away: 2 } }), 16 * 3600e3);
+// season wins and every 5th event prize give Fame
+assert(FF.levelReward(0).fame > 0 && FF.eventReward(3, 4).fame > 0 && !FF.eventReward(3, 5).fame);
+// 💎 today's deals: three different athletes, same for everyone, once each
+const day = FF.dealDay(5e12), deals = FF.dealsFor(day);
+assert.equal(new Set(deals.map((d) => d.id)).size, 3); assert.deepEqual(FF.dealsFor(day), deals);
+S.gems = 1000; assert(FF.buyDeal(S, 0, 5e12) && !FF.buyDeal(S, 0, 5e12) && FF.dealBought(S, 0, 5e12) && !FF.dealBought(S, 0, 5e12 + 86400e3));
+
+// Events: one always on, prizes for tiers, owed prizes paid when it ends
+S = FF.newGame(0); S.level = 4; S.main = FF.newBoard(4);
+const t0 = Date.UTC(2026, 11, 17, 12);
+FF.ensureEvent(S, t0);
+const ev = S.event, info = FF.eventInfo(ev.slot);
+assert(info.startsAt <= t0 && t0 < info.endsAt); assert.equal(ev.E, 3); assert.equal(ev.board.stations.length, 4);
+assert.equal(FF.ensureEvent(S, t0 + 1000), null); assert.equal(S.event, ev, 'same event');
+ev.board.earned = FF.eventGoals(3)[5];
+const gems = S.gems, got2 = FF.grantEventTiers(S);
+assert.equal(got2.length, 6); assert(S.gems > gems); assert(!S.cards['ev-' + ev.id]);
+ev.board.earned = FF.eventGoals(3)[9]; FF.grantEventTiers(S); assert.equal(S.cards['ev-' + ev.id], 1, 'event athlete at tier 10');
+assert(Math.abs(FF.eventScore(S) - 10) < 1e-9);
+ev.board.earned = FF.eventGoals(3)[12];
+const owed = FF.ensureEvent(S, info.endsAt + 1);
+assert.equal(owed.length, 3); assert.notEqual(S.event.slot, ev.slot);
+// event board stops when the event ends
+S.cards = {}; S.event.board.coins = FF.bCoach(S, S.event.board, 0); assert(FF.hire(S, S.event.board, 0));
+const e2 = S.event, per = FF.bProfit(e2.board, 0, 1, FF.cardMults({}, null)); FF.advance(S, 10000, e2.endsAt + 5000); assert.equal(e2.board.earned, 5 * per);
+
+// Which save is further along
+const a = FF.newGame(0), b = FF.newGame(0); b.level = 2;
+assert.equal(FF.further(a, b), b); a.level = 2; a.lifetime = 9; assert.equal(FF.further(a, b), a);
+// Old saves move over
+const old = { v: 1, level: 3, coins: 5, earned: 9, claimed: [true], stations: [{ lv: 4, prog: 0, run: false, coach: true }], gems: 10, trophies: 3, cards: { hank: 2 }, boxes: { locker: 0, big: 1 } };
+const m = FF.migrate(old); assert.equal(m.v, 2); assert.equal(m.level, 3); assert.equal(m.main.stations[0].lv, 4); assert.equal(m.gems, 20); assert.equal(m.trophies, 3);
+
+assert.equal(FF.fmt(1234), '1.23K'); assert.equal(FF.fmt(4.5e12), '4.5T'); assert.equal(FF.fmt(1e15), '1AA'); assert.equal(FF.fmt(2.3e18), '2.3AB'); assert.equal(FF.fmt(1e93), '1BA'); assert.equal(FF.fmt(1.5e300), '1.5DR'); assert.equal(FF.fmt(5), '5'); assert.equal(FF.fmt(2.5e9), '2.5B');
+console.log('franchise-frenzy engine: all tests passed');
