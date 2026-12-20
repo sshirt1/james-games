@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#1b2a4a">
 <meta name="robots" content="noindex">
 <title>Usage · James Games</title>
-<meta name="claude:search" content="Usage is the James Games site owner's private page (stats/usage.html): how many people (devices) visited today, in the last 7 and 30 days and all time, how many were signed in, a day-by-day chart of people and games started over the last 30 days, and a table per game of page opens, games started and online joins. It only shows numbers to accounts listed as owners (stats/supabase/usage.sql, jg_make_owner); counts come from pinochle/js/usage.js, which every page loads, and use a made-up device number, never names.">
+<meta name="claude:search" content="Usage is the James Games site owner's private page (stats/usage.html): how many people (devices) visited today, in the last 7 and 30 days and all time, how many were signed in, a day-by-day chart of people over the last 30 days, a 'Games played by day' chart that stacks card, board and kids games (tap a kind to see it alone) with today / 7-day / 30-day totals for each kind, and a table per game of page opens, games started and online joins. It only shows numbers to accounts listed as owners (stats/supabase/usage.sql, jg_make_owner); counts come from pinochle/js/usage.js, which every page loads, and use a made-up device number, never names.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -53,6 +53,21 @@ td:first-child,th:first-child{text-align:left;padding-left:16px}
 td .g{font-weight:800}
 td.z{color:#b0b8c9}
 .tablewrap{overflow-x:auto;border-radius:24px}
+/* games by type: stacked bars, 2px gap between parts, one color per type */
+.card.wide{grid-column:1/-1}
+.chart.tall{height:220px}
+.chart .stack{width:100%;display:flex;flex-direction:column-reverse;gap:2px}
+.chart .stack i{border-radius:0;min-height:2px}
+.chart .stack i:last-child{border-radius:4px 4px 0 0}
+.chart .col:hover .stack,.chart .col.on .stack{filter:brightness(.85)}
+.types{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.types button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:2px solid var(--grid);border-radius:999px;
+  background:#fff;color:var(--dark);font:inherit;font-size:16px;font-weight:800;cursor:pointer}
+.types button.on{border-color:var(--dark);background:#eef1f7}
+.types .dot{width:14px;height:14px;border-radius:4px;background:var(--c)}
+table.small{box-shadow:none;border-radius:0;margin-top:12px}
+table.small th,table.small td{font-size:16px;padding:8px 6px}
+table.small tr.tot td{font-weight:800}
 footer{text-align:center;opacity:.6;font-size:14px;margin-top:30px}
 @media (max-width:640px){
   header{gap:8px} header h1{font-size:28px}
@@ -86,7 +101,25 @@ const NAMES = {
   dogdoku: ['🐶', 'Dogdoku'], 'two-truths': ['🤥', 'Two Truths & a Lie'], 'family-game': ['👨‍👩‍👧‍👦', 'The Family Game'], 'letter-lists': ['📝', 'Letter Lists'], 'gem-hunt': ['💎', 'Gem Hunt'],
   'capture-the-flag': ['🚩', 'Capture the Flag'], 'mind-match': ['🧠', 'Mind Match'], 'chinese-patience': ['🐉', 'Chinese Patience'], casino: ['♦️', 'Casino'],
   yaniv: ['🃏', 'Yaniv'], pinochle: ['🂭', 'Pinochle'], 'tile-tycoon': ['🏢', 'Tile Tycoon'], dominoes: ['🁫', 'Domino Rally'], 'charge-rush': ['🔋', 'Charge Rush'],
+  'germ-patrol': ['🦠', 'Germ Patrol'], 'franchise-frenzy': ['🏟️', 'Franchise Frenzy'],
 };
+// Which kind of game each folder is, for "Games played by day". Same sections as the home page's GAMES
+// (index.html): add a new game here too. A game missing here counts as "Other".
+const TYPE_OF = {
+  pinochle: 'card', yaniv: 'card', casino: 'card', 'chinese-patience': 'card',
+  'tile-tycoon': 'board', 'island-builders': 'board', 'capture-the-flag': 'board', 'germ-patrol': 'board', 'mind-match': 'board',
+  'letter-lists': 'board', 'gem-hunt': 'board', 'two-truths': 'board', 'draw-guess': 'board', 'family-game': 'board',
+  'mind-meter': 'board', bingo: 'board', 'doodle-telephone': 'board',
+  dogdoku: 'kids', 'letter-dash': 'kids', 'charge-rush': 'kids', dominoes: 'kids', 'pocket-pet': 'kids', 'franchise-frenzy': 'kids',
+};
+// fixed colors per kind (validated as a set; a kind keeps its color when others are hidden)
+const TYPES = [
+  { id: 'card', emoji: '🃏', label: 'Card', color: '#257de0' },
+  { id: 'board', emoji: '🎲', label: 'Board', color: '#f47230' },
+  { id: 'kids', emoji: '🧸', label: 'Kids', color: '#00b894' },
+  { id: 'other', emoji: '❔', label: 'Other', color: '#8a94a8' },
+];
+let lastData = null, showType = 'all';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n = (v) => Number(v) || 0;
@@ -122,6 +155,7 @@ function bars(days, key, label) {
 }
 
 function render(d) {
+  lastData = d;
   const p = d.people || {}, days = d.days || [], games = d.games || [];
   const tile = (big, lab) => `<div class="tile"><div class="big">${big}</div><div class="lab">${lab}</div></div>`;
   const since = d.since ? new Date(d.since).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : null;
@@ -134,7 +168,9 @@ function render(d) {
     <h2>📅 Last 30 days</h2>
     <div class="charts">
       <div class="card"><h3>People each day</h3><p class="sub">Different devices that opened the site</p>${bars(days, 'people', 'people')}</div>
-      <div class="card"><h3>Games played each day</h3><p class="sub">Games started, plus people joining online games</p>${bars(days, 'starts', 'games')}</div>
+      ${typeDays(d) ? '' : `<div class="card"><h3>Games played each day</h3><p class="sub">Games started, plus people joining online games</p>${bars(days, 'starts', 'games')}
+        <p class="sub" style="margin-top:8px">🛠️ To split this into card, board and kids games, run <b>stats/supabase/usage.sql</b> in Supabase again.</p></div>`}
+      ${typeDays(d) ? byTypeCard(d) : ''}
     </div>
     <h2>🎲 By game</h2>
     <div class="tablewrap"><table>
@@ -142,6 +178,52 @@ function render(d) {
       <tbody>${rows}</tbody></table></div>
     <p class="note" style="margin-top:12px">“Games started” counts each game once, on the device that ran it (offline, or the host). “Joined online” counts the other people in online games. Opened = the game’s page was opened (once per device every 30 minutes).</p>`;
 }
+
+// Games played per day for each kind (card / board / kids / other), from the per-game day counts.
+// Each play counts once per person: a game started on a device, plus each person who joined it online.
+function typeDays(d) {
+  if (!Array.isArray(d.dayGames) || !d.days?.length) return null;
+  const byDay = new Map(d.days.map((x) => [x.day, { day: x.day, card: 0, board: 0, kids: 0, other: 0 }]));
+  for (const r of d.dayGames) {
+    const row = byDay.get(r.day); if (!row) continue;
+    row[TYPE_OF[r.game] || 'other'] += n(r.starts) + n(r.joins);
+  }
+  return [...byDay.values()];
+}
+
+function byTypeCard(d) {
+  const days = typeDays(d);
+  const shown = TYPES.filter((t) => t.id !== 'other' || days.some((x) => x.other));
+  const vis = showType === 'all' ? shown : shown.filter((t) => t.id === showType);
+  const total = (x) => vis.reduce((a, t) => a + x[t.id], 0);
+  const max = Math.max(1, ...days.map(total));
+  const cols = days.map((x, i) => {
+    const parts = vis.filter((t) => x[t.id]).map((t) => `<i style="flex:${x[t.id]} 1 0;background:${t.color}"></i>`).join('');
+    const tipText = `${dayLabel(x.day)}: ${total(x)} games` + (vis.length > 1 ? ' · ' + vis.map((t) => `${t.emoji} ${x[t.id]}`).join(' · ') : '');
+    return `<div class="col" data-i="${i}" data-tip="${esc(tipText)}" aria-label="${esc(tipText)}"><div class="stack" style="height:${(100 * total(x)) / max}%">${parts}</div></div>`;
+  }).join('');
+  const btn = (id, inner) => `<button data-type="${id}" class="${showType === id ? 'on' : ''}" aria-pressed="${showType === id}">${inner}</button>`;
+  const filters = `<div class="types">${btn('all', 'All')}${shown.map((t) => btn(t.id, `<span class="dot" style="--c:${t.color}"></span>${t.emoji} ${t.label}`)).join('')}</div>`;
+  // totals table: today, last 7 days, last 30 days for each kind
+  const sum = (id, k) => days.slice(-k).reduce((a, x) => a + x[id], 0);
+  const cell = (v) => `<td class="${v ? '' : 'z'}">${v}</td>`;
+  const rows = shown.map((t) => `<tr><td><span class="g">${t.emoji} ${t.label} games</span></td>${cell(sum(t.id, 1))}${cell(sum(t.id, 7))}${cell(sum(t.id, 30))}</tr>`).join('');
+  const all = (k) => shown.reduce((a, t) => a + sum(t.id, k), 0);
+  return `<div class="card wide"><h3>Games played by day</h3>
+    <p class="sub">Every game played, split by kind. Online games count once for each person playing. Tap a day to see its numbers.</p>
+    ${filters}
+    <div class="chart tall" role="img" aria-label="Games played each day for the last 30 days">${cols}<span class="max">${max}</span><div class="tip" hidden></div></div>
+    <div class="axis"><span>${esc(dayLabel(days[0].day))}</span><span>${esc(dayLabel(days[Math.floor(days.length / 2)].day))}</span><span>Today</span></div>
+    <div class="tablewrap"><table class="small"><thead><tr><th>Kind</th><th>Today</th><th>Last 7 days</th><th>Last 30 days</th></tr></thead>
+    <tbody>${rows}<tr class="tot">${'<td>All games</td>' + [1, 7, 30].map((k) => cell(all(k))).join('')}</tr></tbody></table></div></div>`;
+}
+
+// pick a kind (or All): redraw just that chart
+$('out').addEventListener('click', (e) => {
+  const b = e.target.closest('.types button'); if (!b || !lastData) return;
+  showType = b.dataset.type;
+  render(lastData);
+});
 
 // tooltips: hover on a computer, tap on an iPad
 $('out').addEventListener('pointerover', (e) => tip(e.target.closest('.col')));
