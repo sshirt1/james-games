@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1b2a4a">
 <title>Profile · James Games</title>
-<meta name="claude:search" content="Profile is a James Games player's own page, seen only by them and their friends. It shows what the Leaderboard doesn't (no wins, win rates or places): when they joined and how long they've been friends, their Pocket Pet, their favorite games by how often they play them (solo games like Dogdoku and Letter Dash count too) with when they last played each, a 12-week calendar of the days they played with day streaks, their favorite day and time of day, a showcase of up to three medals they choose, their recent games and who they were with, and on your own profile the people you played with lately, with buttons to add them as friends or 🎮 invite them to a game in one tap (the game opens and invites them as soon as the room is ready; Word Garden starts a game with them picked). A friend's profile shows how many games you played together and has a 🎮 Play together button.">
+<meta name="claude:search" content="Profile is a James Games player's own page, seen only by them and their friends. It shows what the Leaderboard doesn't (no wins, win rates or places): when they joined and how long they've been friends, their Pocket Pet, their favorite games by how often they play them (solo games like Dogdoku and Letter Dash count too) with when they last played each, a 12-week calendar of the days they played with day streaks, their favorite day and time of day, a showcase of up to three medals they choose, their recent games and who they were with, (with an ➕ Add button on anyone who isn't a friend yet), a ⚙️ My account part on your own profile (🙈 hide me from the public trophies, 🚪 sign out), and on your own profile the people you played with lately, with buttons to add them as friends or 🎮 invite them to a game in one tap (the game opens and invites them as soon as the room is ready; Word Garden starts a game with them picked). A friend's profile shows how many games you played together and has a 🎮 Play together button.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -103,7 +103,18 @@ h2 small{font-size:16px;opacity:.75;font-weight:700;margin-left:6px}
 .faces{display:flex;flex:none}
 .faces span.f{width:36px;height:36px;border-radius:50%;margin-left:-8px;border:3px solid #fff;background:#e3e8f5;display:grid;place-items:center;font-size:18px;overflow:hidden}
 .faces .more{font-size:14px;font-weight:800;color:var(--soft);align-self:center;margin-left:4px}
+.whowith{display:flex;flex-wrap:wrap;gap:8px;padding:0 6px 12px 70px;margin-top:-4px}
+.chipp{display:inline-flex;align-items:center;gap:8px;background:#f4f6fb;border-radius:18px;padding:5px 6px 5px 5px;max-width:100%}
+.chipp .f{width:40px;height:40px;border-radius:50%;background:#e3e8f5;display:grid;place-items:center;font-size:22px;overflow:hidden;flex:none}
+.chipp .cn{font-weight:900;font-size:17px;color:var(--dark);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}
+.chipp .cstate{font-size:15px;font-weight:800;color:var(--soft);padding:0 8px}
+.chipp .sbtn{min-height:48px}
 .tag{font-size:14px;font-weight:800;background:#d3f9d8;color:#1d7f50;border-radius:12px;padding:4px 10px;flex:none}
+.acct .signed{margin:0 0 10px;font-size:20px}
+.acset{display:flex;align-items:center;gap:14px;margin:14px 0 4px;padding:14px 16px;border-radius:20px;background:#f1f3f9;cursor:pointer;font-size:19px;font-weight:800}
+.acset input{width:34px;height:34px;flex:none;accent-color:#2f9e44}
+.acset span{flex:1}
+.acset small{display:block;font-size:15px;font-weight:600;color:var(--soft);margin-top:4px}
 .privacy{text-align:center;opacity:.7;font-size:15px;margin-top:26px}
 /* pop-up: pick a game, pick medals */
 .ov{position:fixed;inset:0;z-index:60;background:rgba(10,18,40,.72);display:flex;align-items:center;justify-content:center;padding:14px}
@@ -147,6 +158,8 @@ h2 small{font-size:16px;opacity:.75;font-weight:700;margin-left:6px}
   .prow .pf{width:44px;height:44px}
   .prow .pn{font-size:18px}
   .pb .sbtn{padding:0 10px;font-size:16px}
+  .whowith{padding-left:6px}
+  .chipp .cn{max-width:110px}
 }
 </style>
 </head>
@@ -163,9 +176,9 @@ h2 small{font-size:16px;opacity:.75;font-weight:700;margin-left:6px}
 
 <script src="../pinochle/vendor/supabase.js"></script>
 <script type="module">
-import { account, supabaseClient as sb, verify } from '../pinochle/js/account.js';
+import { account, supabaseClient as sb, verify, signOut } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, rememberAvatar, openAvatarBuilder } from '../pinochle/js/avatar.js';
-import { askFriend, answerFriend, openFriends } from '../pinochle/js/friends.js';
+import { askFriend, answerFriend, openFriends, friendsList } from '../pinochle/js/friends.js';
 import { PENDING_INVITE } from '../pinochle/js/lobbyhelp.js';
 import { medals, loadMedals, medalDisc } from '../stats/medals.js';
 
@@ -226,8 +239,26 @@ function ago(iso) {
 const monthYear = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 
 // ---------------------------------------------------------------- loading
-async function load() {
-  state = 'loading'; render();
+// the other players in your recent games: id → { name, friend: 'friends' | 'asked' | 'incoming' | null }
+let others = new Map();
+let hidden = null;   // 🙈 "Hide me" (stats/supabase/hide_me.sql), null if it couldn't be read
+async function loadOthers() {
+  others = new Map();
+  const ids = [...new Set((P?.recent || []).flatMap((r) => r.with || []))];
+  if (!P?.user?.me || !ids.length) return;
+  for (const p of P.people || []) others.set(p.id, { name: p.name, friend: p.friend || null });
+  const missing = ids.filter((id) => !others.has(id));
+  const [lists, ppl] = await Promise.all([
+    friendsList().catch(() => null),
+    missing.length ? sb.rpc('jg_people', { p_ids: missing }).then((r) => r.data || []).catch(() => []) : [],
+  ]);
+  for (const p of ppl) { others.set(p.id, { name: p.name, friend: null }); if (p.avatar) rememberAvatar(p.id, p.avatar); }
+  if (lists) for (const [k, v] of [['friends', 'friends'], ['outgoing', 'asked'], ['incoming', 'incoming']])
+    for (const p of lists[k] || []) if (others.has(p.id)) others.get(p.id).friend = v;
+}
+
+async function load({ quiet = false } = {}) {
+  if (!quiet) { state = 'loading'; render(); }
   if (!sb) { state = 'error'; render(); return; }
   await verify().catch(() => {});
   if (!account.user) { state = 'out'; render(); return; }
@@ -245,8 +276,11 @@ async function load() {
     for (const p of P.people || []) if (p.avatar) rememberAvatar(p.id, p.avatar);
     if (P.user.avatar) rememberAvatar(P.user.id, P.user.avatar);
     wantAvatars([P.user.id, ...(P.recent || []).flatMap((r) => r.with || [])]);
+    await loadOthers();
+    if (P.user.me) hidden = await sb.rpc('jg_my_hidden').then((r) => (r.error ? null : !!r.data)).catch(() => null);
   }
   render();
+  if (state === 'ok' && location.hash === '#account') setTimeout(() => $('account')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
 }
 
 // ---------------------------------------------------------------- the page
@@ -260,7 +294,7 @@ function render() {
   if (state === 'none') { out.innerHTML = '<div class="msg">🔒 You can see your own profile and your 👥 friends’ profiles. Add them as a friend first!<br><br><a href="./">👤 See my profile</a></div>'; return; }
   if (state === 'off') { out.innerHTML = '<div class="msg">🛠️ Profiles aren’t switched on yet. Check back soon!</div>'; return; }
   if (state === 'error') { out.innerHTML = '<div class="msg">📡 Couldn’t load the profile. Check the internet and tap 🔄.</div>'; return; }
-  out.innerHTML = heroHTML() + favsHTML() + whenHTML() + showcaseHTML() + (mine ? peopleHTML() : '') + recentHTML()
+  out.innerHTML = heroHTML() + favsHTML() + whenHTML() + showcaseHTML() + (mine ? peopleHTML() : '') + recentHTML() + (mine ? accountHTML() : '')
     + `<p class="privacy">${mine ? '👀 Only you and your 👥 friends can see your profile.' : `👀 Only ${esc(P.user.name)} and their 👥 friends can see this profile.`}</p>`;
 }
 
@@ -273,7 +307,7 @@ function heroHTML() {
   if (!mine && P.together?.n) facts.push(`🤝 <b>${P.together.n}</b> ${P.together.n === 1 ? 'game' : 'games'} together, last ${esc(gameOf(P.together.lastGame).name)} ${esc(ago(P.together.last))}`);
   if (!mine && P.together && !P.together.n) facts.push('🤝 You haven’t played together yet');
   const acts = mine
-    ? `<button class="act" data-a="face">🎨 Change my face</button><button class="act soft" data-a="friends">👥 Friends</button><a class="act soft" href="../stats/">🏆 Leaderboard</a>`
+    ? `<button class="act" data-a="face">🎨 Change my face</button><button class="act soft" data-a="friends">👥 Friends</button><a class="act soft" href="../stats/">🏆 Leaderboard</a><a class="act soft" href="#account" data-a="toaccount">⚙️ My account</a>`
     : `<button class="act go" data-a="play" data-id="${esc(u.id)}">🎮 Play together</button><a class="act soft" href="./">👤 My profile</a>`;
   return `<div class="card hero"><div class="face">${avatarHTML(u.id, '🙂', '100%')}</div>
     <div class="who"><div class="nm">${esc(u.name)}</div><div class="facts">${facts.map((f) => `<span class="fact">${f}</span>`).join('')}</div></div>
@@ -396,6 +430,18 @@ function peopleHTML() {
   }).join('')}</div></div>`;
 }
 
+// One of the other players in a recent game, with a way to become friends (the same states as "Played with lately").
+function personChip(id) {
+  const o = others.get(id) || { name: '', friend: null };
+  const name = o.name ? esc(o.name) : 'Player';
+  const btn = o.friend === 'friends' ? '<span class="cstate">✅ Friends</span>'
+    : o.friend === 'asked' ? '<span class="cstate">⏳ Asked</span>'
+      : o.friend === 'incoming' ? `<button class="sbtn go" data-a="yes" data-id="${esc(id)}" aria-label="Say yes to ${name}">✅ Say yes</button>`
+        : o.name ? `<button class="sbtn" data-a="add" data-id="${esc(id)}" aria-label="Ask ${name} to be friends">➕ Add</button>` : '';
+  const label = o.friend === 'friends' ? `<a class="cn" href="./?u=${esc(id)}">${name}</a>` : `<span class="cn">${name}</span>`;
+  return `<span class="chipp"><span class="f">${avatarHTML(id, '🙂', '100%')}</span>${label}${btn}</span>`;
+}
+
 function recentHTML() {
   const mine = P.user.me, list = P.recent || [];
   if (!list.length) return '';
@@ -403,9 +449,30 @@ function recentHTML() {
     const g = gameOf(r.game);
     const right = mine ? (r.with?.length ? facesHTML(r.with) : '<span class="ps">🙋 Just me</span>') : r.withMe ? '<span class="tag">🙂 With you</span>' : '';
     return `<div class="prow"><span class="gico" style="--c:${g.color}">${icon(g, 40)}</span>
-      <div class="pt"><div class="pn">${esc(g.name)}</div><div class="ps">${esc(ago(r.at))}${mine && r.with?.length ? ` · with ${r.with.length} ${r.with.length === 1 ? 'person' : 'people'}` : ''}</div></div>${right}</div>`;
+      <div class="pt"><div class="pn">${esc(g.name)}</div><div class="ps">${esc(ago(r.at))}${mine && r.with?.length ? ` · with ${r.with.length} ${r.with.length === 1 ? 'person' : 'people'}` : ''}</div></div>${right}</div>`
+      + (mine && r.with?.length ? `<div class="whowith">${r.with.map(personChip).join('')}</div>` : '');
   }).join('')}</div></div>`;
 }
+
+// ⚙️ My account (it used to be the ⚙️ Account button on the home page): your face, 🙈 hide me, sign out.
+let acctMsg = '';
+function accountHTML() {
+  return `<h2 id="account">⚙️ My account</h2><div class="card acct">
+    <p class="signed">Signed in as <b>${esc(account.user?.name || P.user.name)}</b></p>
+    <label class="acset"><input type="checkbox" id="acHide" ${hidden ? 'checked' : ''} ${hidden == null ? 'disabled' : ''}><span>🙈 Hide me from the public trophies
+      <small>Your name stays off the 🌟 trophy leaders that everyone sees. Your 👥 friends still see your stats, and your wins and 🏅 medals still count.</small></span></label>
+    ${hidden == null ? '<p class="err">Couldn’t load this setting. Check the internet and tap 🔄.</p>' : ''}
+    ${acctMsg ? `<p class="err">${esc(acctMsg)}</p>` : ''}
+    <div class="acts" style="margin-top:14px"><button class="act soft" data-a="signout">🚪 Sign out on this device</button></div></div>`;
+}
+document.addEventListener('change', async (e) => {
+  if (e.target.id !== 'acHide') return;
+  const box = e.target, want = box.checked;
+  box.disabled = true; acctMsg = '';
+  const { error } = await sb.rpc('jg_set_hidden', { p_hidden: want }).catch((x) => ({ error: x }));
+  if (error) { acctMsg = 'That didn’t save. Check the internet and try again.'; } else hidden = want;
+  render();
+});
 
 // ---------------------------------------------------------------- pop-ups
 const ov = $('ov'), pan = $('pan');
@@ -459,7 +526,7 @@ async function act(a, el) {
     case 'add': case 'yes': {
       if (busy) return; busy = true; el.disabled = true;
       try { if (a === 'add') await askFriend({ id }); else await answerFriend(id, true); } catch (e) { alert(e.message || 'That didn’t work. Try again.'); }
-      busy = false; load(); return;
+      busy = false; load({ quiet: true }); return;
     }
     case 'showcase': openPop({ kind: 'medals', pick: (P.showcase || []).map((x) => x.medal).filter((m) => medals.mine.has(m)) }); return;
     case 'pickmedal': {
@@ -474,6 +541,11 @@ async function act(a, el) {
       P.showcase = (data || []).map((m) => ({ medal: m, earnedAt: medals.mine.get(m)?.earnedAt }));
       closePop(); render(); return;
     }
+    case 'signout':
+      if (!confirm('Sign out on this device? You can sign in again with your name and PIN.')) return;
+      await signOut().catch(() => {});
+      location.href = '../'; return;
+    case 'toaccount': $('account')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
     case 'allmedals': try { localStorage.setItem('jamesGames.leaderboardWho', 'medals'); } catch (e) { /* */ } return;
   }
 }

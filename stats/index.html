@@ -120,7 +120,6 @@ footer{text-align:center;opacity:.6;font-size:14px;margin-top:30px}
   </header>
   <p class="note">Card &amp; board games, Dogdoku, Dogdoku Race, Franchise Frenzy and Letter Dash played while signed in. Computer players don't count.</p>
   <div id="out"><div class="msg">⏳ Loading…</div></div>
-  <p id="ownerLink" hidden style="text-align:center;margin-top:24px"><a class="btn" href="usage.html">📈 Usage</a> <a class="btn" href="../inbox/" id="fbLink">📬 Inbox</a></p>
   <footer id="foot"></footer>
 </div>
 
@@ -445,15 +444,7 @@ $('myAv').onclick = async () => { if (await openAvatarBuilder()) { renderMe(); i
 onAvatars(() => { renderMe(); if (players.length) render(); });
 renderMe();
 verify().then(renderMe).catch(() => {});
-// the site owner (see stats/supabase/usage.sql) also gets a button to the 📈 Usage page
-verify().then(async () => {
-  if (!account.user || !sb) return;
-  const { data } = await sb.rpc('jg_am_owner');
-  if (data === true) $('ownerLink').hidden = false;
-  if (data !== true) return;
-  const { data: n } = await sb.rpc('jg_feedback_new_count');   // new feedback waiting (feedback.sql)
-  if (n > 0) $('fbLink').innerHTML = `📬 Inbox <span style="background:#e03131;border-radius:14px;padding:0 9px;font-size:16px">${n}</span>`;
-}).catch(() => {});
+// The site owner's 📬 Inbox and 📈 Usage buttons are on the home page's account box (index.html).
 load();
 </script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
