@@ -14,6 +14,8 @@ import { usageGame } from '../pinochle/js/usage.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
+import { Reactions } from '../pinochle/js/reactions.js';
+import { Rematch } from '../pinochle/js/rematch.js';
 const KEY = 'tileTycoon.v1', ONLINE_KEY = 'tileTycoon.online.v1', SETUP_KEY = 'tileTycoon.solo';
 const DONE_KEY = 'tileTycoon.reported', PENDING_KEY = 'tileTycoon.pendingReports';
 const FAST_KEY = 'tileTycoon.fast', NAME_KEY = 'tileTycoon.name', TOKEN_KEY = 'tileTycoon.token', HANDVIEW_KEY = 'tileTycoon.handView';
@@ -41,6 +43,42 @@ const hiddenScreens = new Set(); // shared screens this device closed
 const NET = { mode: 'offline', seat: 0, code: '', peer: null, net: null, media: null, lobby: null, opts: { show: false }, watchers: [], screens: 0, msg: '', busy: false, lost: false };
 const online = () => NET.mode !== 'offline';
 const isScreen = () => online() && NET.seat >= WATCH;
+
+/* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
+// A board screen (a TV) shows everyone's reactions but has no 😀 button, and isn't part of Play again: when the
+// room moves to a new host it just reconnects to the same code by itself.
+const reacts = new Reactions({
+  active: () => online() && !NET.lost && !isScreen(),
+  isHost: () => NET.mode === 'host',
+  mySeat: () => NET.seat,
+  nameOf: (k) => (S ? S.players[k]?.name : NET.lobby?.[k]?.name),
+  toHost: (m) => NET.net?.send(m),
+  toAll: (m) => NET.net?.broadcast(m),
+});
+const again = new Rematch({
+  phase: () => (!online() || (NET.mode === 'client' && isScreen()) ? '' : S ? (S.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''),
+  isHost: () => NET.mode === 'host',
+  mySeat: () => NET.seat,
+  // computer players stay in the next game; a person the computer covers (p.away) has gone
+  people: () => (S ? S.players.map((p, k) => ({ seat: k, name: p.name, host: k === S.online?.hostSeat, bot: !!p.ai, gone: !!p.away }))
+    : (NET.lobby || []).map((x, k) => ({ seat: k, name: x.name, host: !!x.host, bot: !!x.ai }))),
+  toHost: (m) => NET.net?.send(m),
+  toAll: (m) => NET.net?.broadcast(m),
+  changed: () => render(),
+  start: (keep, drop) => {
+    for (const k of drop) NET.net.kick(k, { t: 'error', fatal: true, error: 'The others started a new game. Ask the host for the room code to join the next one.' });
+    backToLobby(keep); startOnline();
+  },
+  takeOver: () => {
+    clearTimeout(retryTimer); retries = 99; NET.lost = false;
+    const bots = (S ? S.players : NET.lobby || []).filter((p) => p.ai).map((p) => p.name);
+    hostGame(null, { code: NET.code, opts: { ...(S?.opts || NET.opts) }, bots });
+  },
+  quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t); },
+  hangUp: () => NET.net?.conn?.close(),
+  lost: () => NET.lost,
+  busy: () => NET.busy,
+});
 
 /* ───────── host tools, so nobody gets stuck ───────── */
 // The host picks a turn time limit in the lobby (2 minutes to start; it lives in NET.opts / S.opts). When a
@@ -300,16 +338,19 @@ function lobbySeat(extra) { return { name: 'Player', ai: false, host: false, tok
 // Seat numbers of connections at or after `from` move by `delta` (a lobby seat was added or removed).
 function shiftConns(from, delta) { for (const [c, s] of NET.net.conns) if (s >= from && s < WATCH) NET.net.conns.set(c, s + delta); }
 
-async function hostGame(resume) {
+// takeOver = { code, opts, bots }: the host left, so this device opens the same room again (🔁 rematch.js),
+// with the same settings and computer players.
+async function hostGame(resume, takeOver) {
   if (!resume && !myName()) { NET.msg = 'Type your name first.'; render(); return; }
-  NET.busy = true; NET.msg = resume ? `Re-opening room ${resume.online.code}…` : 'Making a room…'; render();
+  const fixed = resume ? resume.online.code : takeOver?.code;
+  NET.busy = true; NET.msg = fixed ? `Re-opening room ${fixed}…` : 'Making a room…'; render();
   try {
-    let peer = null, code = resume ? resume.online.code : '';
-    for (let i = 0; i < (resume ? 8 : 4) && !peer; i++) {
-      if (!resume) code = randomCode();
+    let peer = null, code = fixed || '';
+    for (let i = 0; i < (takeOver ? 15 : resume ? 8 : 4) && !peer; i++) {
+      if (!fixed) code = randomCode();
       try { peer = await createPeer(hostPeerId(code)); } catch (e) {
         if (e.type !== 'unavailable-id') throw e;
-        if (resume) await new Promise((r) => setTimeout(r, 3000)); // the old page may still hold the code for a moment
+        if (fixed) await new Promise((r) => setTimeout(r, 3000)); // the old page may still hold the code for a moment
       }
     }
     if (!peer) throw new Error('Could not re-open the room. Try again in a minute.');
@@ -327,11 +368,14 @@ async function hostGame(resume) {
       });
     } else {
       S = null; NET.seat = 0; NET.opts = { show: false, turnTime: NET.opts.turnTime ?? TURN_DEFAULT };
+      if (takeOver?.opts) NET.opts = { show: !!takeOver.opts.show, turnTime: okTurnTime(takeOver.opts.turnTime) ? takeOver.opts.turnTime : NET.opts.turnTime };
       NET.lobby = [lobbySeat({ name: myName(), host: true, token: myToken, userId: account.user?.id || null, peerId: peer.id })];
+      for (const b of (takeOver?.bots || []).slice(0, MAX_PLAYERS - 1)) NET.lobby.push(lobbySeat({ name: String(b).slice(0, 16), ai: true }));
     }
     ui = null; setURL({ host: code });
     pump();
   } catch (e) {
+    if (takeOver) { leaveOnline(); ui = 'online'; }
     NET.msg = e.message || String(e);
     if (resume) { setURL({}); }
   } finally { NET.busy = false; render(); }
@@ -371,6 +415,7 @@ function hostOnJoin(conn, msg) {
 }
 
 function hostOnMessage(seat, msg, conn) {
+  if (reacts.fromPlayer(seat, msg) || again.fromPlayer(seat, msg)) return;
   if (msg.t === 'act') { const err = applyAction(seat, msg.a); if (err) NET.net.sendConn(conn, { t: 'error', error: err }); }
   else if (msg.t === 'media' && seat < WATCH) {
     const x = S ? S.players[seat] : NET.lobby[seat];
@@ -417,10 +462,21 @@ function startOnline() {
   NET.lobby = null; selTile = null; cart = []; disp = null; peek = null;
   pump();
 }
-// Back to the lobby with the same people, for another game.
-function backToLobby() {
+// Back to the lobby with the same people, for another game. keep (🔁 Play again): only these seats come along
+// (the others were sent away); without it, anyone who left becomes a computer player.
+function backToLobby(keep) {
   const hs = S.online?.hostSeat ?? 0;
-  NET.lobby = S.players.map((p, k) => lobbySeat({ name: p.name, ai: p.ai || p.away, host: k === hs, token: p.token, userId: p.userId, peerId: p.away ? null : p.peerId, mic: p.mic, cam: p.cam, screen: p.screen }));
+  const ks = S.players.map((p, k) => k).filter((k) => !keep || keep.includes(k));
+  NET.lobby = ks.map((k) => { const p = S.players[k]; return lobbySeat({ name: p.name, ai: p.ai || p.away, host: k === hs, token: p.token, userId: p.userId, peerId: p.away ? null : p.peerId, mic: p.mic, cam: p.cam, screen: p.screen }); });
+  if (keep) {
+    // seats moved up: tell the connections their new seat numbers (board screens keep theirs)
+    for (const [c, s] of [...NET.net.conns]) {
+      if (s >= WATCH) continue;
+      const i = ks.indexOf(s);
+      if (i >= 0) NET.net.conns.set(c, i); else NET.net.conns.delete(c);
+    }
+    if (NET.seat < WATCH) NET.seat = Math.max(0, ks.indexOf(NET.seat));
+  }
   NET.opts = { show: !!S.opts?.show, turnTime: S.opts?.turnTime ?? 0 };
   S = null; ui = null; localStorage.removeItem(ONLINE_KEY);
   pump();
@@ -456,7 +512,7 @@ async function joinGame(code, watch) {
     const client = new NetClient(peer, code, {
       name: watch ? 'Board' : myName(), token: myToken, userId: account.user?.id || null, watch: !!watch,
       onMessage: clientOnMessage,
-      onClose: () => { if (NET.mode === 'client' && NET.net === client) { NET.lost = true; retries = 0; autoReconnect(); render(); } },
+      onClose: () => { if (NET.mode === 'client' && NET.net === client) { if (!watch && again.hostGone()) return; NET.lost = true; retries = 0; autoReconnect(); render(); } },
     });
     await client.connect();
     leaveOnline(true); // hang up any old, broken connection
@@ -482,6 +538,7 @@ function autoReconnect() {
   }, 4000);
 }
 function clientOnMessage(msg) {
+  if (reacts.fromHost(msg) || again.fromHost(msg)) return;
   switch (msg.t) {
     case 'welcome': NET.seat = msg.seat; break;
     case 'state': NET.seat = msg.seat; NET.code = msg.code; NET.lobby = null; NET.screens = msg.screens || 0;
@@ -882,14 +939,14 @@ function renderModal() {
   if (ui === 'paused') m = pauseHTML({ saved: true, guests: pausedGuests }, null, () => '', esc);
   else if (S?.pause && online() && !(S.pause.no != null && pauseNoSeen === S.pause.at)) m = pauseHTML(S.pause, mySeat(), (k) => S.players[k]?.name || '', esc, { leave: 'bot', host: NET.mode === 'host' });
   else if (S && holding()) m = waitHTML(S.players.filter((p) => !p.ai).map((p) => ({ name: p.name, back: !p.away })), NET.code, NET.mode === 'host', esc);
-  else if (NET.lost) m = `<h2>📡 Lost the connection</h2><p>The host's game isn't answering. They may have closed or reloaded the page.</p><p class="soft">${retries < 40 ? '🔁 Trying to reconnect by itself…' : 'Tap Reconnect when they’re back.'} ${isScreen() ? '' : 'Your seat is saved.'}</p><div class="row"><button class="btn gray" data-a="leave">🚪 Leave</button><button class="btn go" data-a="reconnect">🔁 Reconnect</button></div>`;
+  else if (NET.lost) m = again.lostHTML(esc) || `<h2>📡 Lost the connection</h2><p>The host's game isn't answering. They may have closed or reloaded the page.</p><p class="soft">${retries < 40 ? '🔁 Trying to reconnect by itself…' : 'Tap Reconnect when they’re back.'} ${isScreen() ? '' : 'Your seat is saved.'}</p><div class="row"><button class="btn gray" data-a="leave">🚪 Leave</button><button class="btn go" data-a="reconnect">🔁 Reconnect</button></div>`;
   else if (ui === 'help') m = helpHTML();
   else if (ui === 'stats') m = statsHTML();
   else if (ui === 'offline') m = offlineHTML();
   else if (ui === 'online') m = onlineHTML();
   else if (ui === 'menu' || (!S && !NET.lobby)) m = menuHTML();
   else if (ui === 'confirmNew') m = `<h2>Start a new game?</h2><p>Your game in progress will be thrown away.</p><div class="row"><button class="btn gray" data-a="go" data-v="offline">↩️ No</button><button class="btn warn" data-a="startNow">🔄 New game</button></div>`;
-  else if (ui === 'confirmLeave') m = `${gameNameTag('🏢 Tile Tycoon')}<h2>🚪 Leave the online game?</h2><p>${NET.mode === 'host' ? 'You are the host: the game ends for everyone.' : isScreen() ? 'This device stops showing the board.' : 'A computer will play for you. You can come back with the same code.'}</p>${S && S.phase !== 'over' && !isScreen() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' && !isScreen() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn warn" data-a="leave">🚪 Leave</button></div>`;
+  else if (ui === 'confirmLeave') m = `${gameNameTag('🏢 Tile Tycoon')}<h2>🚪 Leave the online game?</h2><p>${NET.mode === 'host' ? again.hostLeaveNote() || 'You are the host: the game ends for everyone.' : isScreen() ? 'This device stops showing the board.' : 'A computer will play for you. You can come back with the same code.'}</p>${S && S.phase !== 'over' && !isScreen() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' && !isScreen() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn warn" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'confirmEnd') m = `<h2>🏁 End the game?</h2><p>Everyone gets their bonuses and sells all their shares. The richest player wins!</p><div class="row"><button class="btn gray" data-a="close">↩️ Not yet</button><button class="btn warn" data-a="endNow">🏁 End it</button></div>`;
   else if (!S && NET.lobby) m = lobbyHTML();
   else if (S.phase === 'over') m = overHTML();
@@ -954,12 +1011,14 @@ function overHTML() {
   const top = ranked[0].p.cash;
   const bon = S.final.chains.map((c) => c.bonuses.map((b) => `${CHAINS[c.ch].emoji} ${esc(S.players[b.k].name)} +${money(b.amt)}`).join(' · ')).filter(Boolean).join('<br>');
   const friendsBtn = friendButton(S.players);   // 👥 ask the other players to be friends
-  const again = NET.mode === 'client' ? `<p class="soft">⏳ The host can start another game.</p><div class="row"><button class="btn gray" data-a="close">👀 See board</button><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>`
-    : `<div class="row"><button class="btn gray" data-a="close">👀 See board</button><button class="btn go" ${NET.mode === 'host' ? 'data-a="lobbyAgain"' : 'data-a="go" data-v="offline"'}>🔄 Play again</button>${NET.mode === 'host' ? '<button class="btn gray" data-a="askLeave">🚪 Leave</button>' : '<button class="btn gray" data-a="go" data-v="menu">☰ Menu</button>'}</div>`;
+  const btns = isScreen() && NET.mode === 'client' ? '<p class="soft">⏳ The host can start another game.</p><div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>'
+    : NET.mode === 'client' ? again.html(esc) + '<div class="row"><button class="btn gray" data-a="close">👀 See board</button><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>'
+    : NET.mode === 'host' ? again.html(esc) + '<div class="row"><button class="btn gray" data-a="close">👀 See board</button><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn gray" data-a="lobbyAgain">⚙️ Change settings</button></div>'
+    : '<div class="row"><button class="btn gray" data-a="close">👀 See board</button><button class="btn go" data-a="go" data-v="offline">🔄 Play again</button><button class="btn gray" data-a="go" data-v="menu">☰ Menu</button></div>';
   return `<h2>🏆 ${ranked.filter((r) => r.p.cash === top).map((r) => esc(r.p.name)).join(' & ')} win${ranked[1] && ranked[1].p.cash === top ? '' : 's'}!</h2>
     <p class="soft">${esc(S.final.why)} Final bonuses were paid and all shares were sold.</p>
     ${ranked.map((r, i) => `<div class="rank ${r.p.cash === top ? 'win' : ''}"><span>${['🥇', '🥈', '🥉'][i] || '🎖️'} ${pAvatar(r.p)} ${esc(r.p.name)}</span><b>${money(r.p.cash)}</b></div>`).join('')}
-    ${bon ? `<p style="font-size:14px" class="soft">Final bonuses:<br>${bon}</p>` : ''}${reportNote()}${friendsBtn}${again}`;
+    ${bon ? `<p style="font-size:14px" class="soft">Final bonuses:<br>${bon}</p>` : ''}${reportNote()}${friendsBtn}${btns}`;
 }
 
 const shareTip = () => tip('🔢 Share counts', OPT_HELP.show);
@@ -1111,7 +1170,7 @@ async function act(a, v) {
       if (NET.mode === 'client') { doAction({ t: 'pause', leave: true }); setTimeout(() => { clearTimeout(retryTimer); leaveOnline(); }, 300); } else { ui = null; leaveOnline(); }
       return;
     case 'pauseOk': pauseNoSeen = S?.pause?.at || 0; render(); return;
-    case 'leave': ui = null; clearTimeout(retryTimer); leaveOnline(); return;
+    case 'leave': ui = null; clearTimeout(retryTimer); again.leave(() => leaveOnline()); return;
     case 'mic': toggleMic(); return;
     case 'cam': toggleCam(); return;
     case 'screen': toggleScreen(); return;

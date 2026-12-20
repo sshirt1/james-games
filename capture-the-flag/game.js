@@ -14,6 +14,8 @@ import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
+import { Reactions } from '../pinochle/js/reactions.js';
+import { Rematch } from '../pinochle/js/rematch.js';
 const NAME_TAG = gameNameTag('🚩 Capture the Flag');   // shown at the top of what ☰ opens and of the waiting room
 
 const C = window.CTF;
@@ -36,7 +38,7 @@ const form = { name: localStorage.getItem(NAME_KEY) || '', code: '', signName: '
 let G = null;
 let ui = 'menu';         // pop-up on top: 'menu' | 'online' | 'lobby' | 'help' | 'over' | 'confirmNew' | 'confirmQuit' | null
 let uiBack = null;
-const NET = { mode: 'off', peer: null, net: null, code: '', lobby: null, mySeat: 0, busy: false, msg: '' };
+const NET = { mode: 'off', peer: null, net: null, code: '', lobby: null, mySeat: 0, busy: false, msg: '', lost: false, set: null };
 
 // ------------------------------------------------------------------ helpers about the current game
 const st = () => (G && G.role !== 'client' ? G.st : null);
@@ -48,6 +50,58 @@ function view() {
 const nameOf = (v, s) => (v.seats[s] ? v.seats[s].name : '?');
 const colorOf = (v, s) => (C.teamOf(v, s) === 0 ? 'red' : 'blue');
 const teamName = (t) => TEAM_DOT[t] + ' ' + TEAM[t];
+
+// ------------------------------------------------------------------ 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js)
+const onlineNow = () => NET.mode !== 'off';
+const reacts = new Reactions({
+  active: () => onlineNow() && !NET.lost,
+  isHost: () => NET.mode === 'host',
+  mySeat: () => NET.mySeat,
+  nameOf: (k) => (G ? view()?.seats[k]?.name : NET.lobby?.seats[k]?.name),
+  toHost: (m) => NET.net?.send(m),
+  toAll: (m) => NET.net?.broadcast(m),
+});
+// Who's in the room: the host is the seat on the host's own device (its peer id is the room's).
+const isHostSeat = (p, k) => (NET.mode === 'host' ? k === NET.mySeat : !!p.peerId && p.peerId === hostPeerId(NET.code));
+const again = new Rematch({
+  phase: () => (!onlineNow() ? '' : G ? (G.role !== 'local' && view()?.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''),
+  isHost: () => NET.mode === 'host',
+  mySeat: () => NET.mySeat,
+  people: () => {
+    if (G) return (view()?.seats || []).map((p, k) => ({ seat: k, name: p.name, host: isHostSeat(p, k), bot: p.kind === 'bot' && !p.sub, gone: !!p.away || p.kind === 'open' }));
+    return (NET.lobby?.seats || []).map((p, k) => ({ seat: k, name: p.name, host: isHostSeat(p, k), bot: p.kind === 'bot', gone: p.kind === 'open' })).filter((p) => !p.gone);
+  },
+  toHost: (m) => NET.net?.send(m),
+  toAll: (m) => NET.net?.broadcast(m),
+  changed: () => render(),
+  // Same seats and settings; the computer plays the seats of people who aren't playing again (Team Battle needs all 4).
+  start: (keep, drop) => {
+    for (const k of drop) NET.net.kick(k, { t: 'error', fatal: true, error: 'The others started a new game. Ask the host for the room code to join the next one.' });
+    G.st.seats.forEach((p, k) => { if (!keep.includes(k)) p.away = true; }); // backToLobby keeps only these
+    backToLobby();
+    NET.lobby.seats.forEach((p, k) => { if (p.kind === 'open') NET.lobby.seats[k] = { name: BOTS[k], kind: 'bot', level: NET.lobby.level }; });
+    hostStart();
+  },
+  takeOver: () => {
+    clearTimeout(retryTimer); retries = 99; NET.lost = false;
+    hostGame(roomSetup());
+  },
+  quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t, 3500); },
+  hangUp: () => NET.net?.conn?.close(),
+  lost: () => NET.lost,
+  busy: () => NET.busy,
+});
+// The room's settings and computer players, so the next host can open the same room again.
+function roomSetup() {
+  const v = G ? view() : null, L = NET.lobby, set = (NET.mode === 'host' ? L : NET.set) || L || {};
+  const seats = v ? v.seats : L?.seats || [];
+  return {
+    code: NET.code, seat: NET.mySeat,
+    mode: v ? v.mode : L?.mode || 'duel', size: v ? v.size : L?.size || 'classic', memory: v ? !!v.memory : !!L?.memory,
+    level: set.level || 'smart', turnTime: okTurnTime(set.turnTime) ? set.turnTime : TURN_DEFAULT,
+    bots: seats.map((p, k) => (p.kind === 'bot' && !p.sub && k !== NET.mySeat ? { seat: k, name: String(p.name).replace(/ 🤖$/, ''), level: p.level || set.level || 'smart' } : null)).filter(Boolean),
+  };
+}
 function E(r) { const P = C.PIECES[r]; return P ? P.e : '❔'; }
 function PN(r) { const P = C.PIECES[r]; return P ? P.e + ' ' + P.n : 'piece'; }
 
@@ -503,6 +557,11 @@ function renderModal() {
   if (!ui && G && view() && view().phase === 'over' && !G.overSeen) { G.overSeen = true; ui = 'over'; }
   ov.classList.toggle('show', !!ui);
   ov.classList.toggle('solid', ui === 'menu' && !G);
+  if (NET.lost && NET.mode === 'client') {   // 🔁 the host left: the next host is opening the room again
+    ov.classList.add('show'); ov.classList.remove('solid'); m.style.maxWidth = '';
+    m.innerHTML = again.lostHTML(esc) || `<h2>📡 Lost the connection</h2><p>Trying to get back into room <b>${esc(NET.code)}</b>…</p><div class="row"><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
+    bindModal(); return;
+  }
   const pm = pauseModal();
   if (pm) { ov.classList.add('show'); ov.classList.remove('solid'); m.innerHTML = pm; m.style.maxWidth = ''; bindModal(); return; }
   if (!ui) { m.innerHTML = ''; return; }
@@ -584,7 +643,7 @@ const MODALS = {
     h += turnTimeHTML(host);
     if (NET.media) h += `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>`;
     const full = L.seats.every((p) => p.kind !== 'open');
-    if (host) h += `<div class="row"><button class="btn go" data-a="go" ${full ? '' : 'disabled'}>▶️ Start</button><button class="btn gray" data-a="leave">🚪 Close room</button></div>${full ? '' : '<p class="soft">Fill every seat with a person or a 🤖 computer.</p>'}`;
+    if (host) h += `<div class="row"><button class="btn go" data-a="go" ${full ? '' : 'disabled'}>▶️ Start</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>${full ? '' : '<p class="soft">Fill every seat with a person or a 🤖 computer.</p>'}`;
     else h += `<p>⏳ Waiting for the host to start…</p><div class="row"><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
     h += lobbyHelpButton() + inviteButton(NET.code);
     return h;
@@ -600,7 +659,8 @@ const MODALS = {
     else if (v.why === 'resign') why = 'The other side gave up.';
     let h = `<div class="banner">${v.winner === -1 ? '🤝' : won ? '🏆' : '😮'} ${esc(overText(v))}</div><p>${why}</p><p class="soft">All the hidden pieces are showing now.</p>` + reportNote();
     h += friendButton(v.seats);   // 👥 ask the other players to be friends
-    if (G.role === 'client') h += `<p>⏳ The host can start a new game.</p><div class="row"><button class="btn" data-a="close">👀 Look at the board</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
+    if (G.role === 'client') h += again.html(esc) + `<div class="row"><button class="btn" data-a="close">👀 Look at the board</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
+    else if (G.role === 'host') h += again.html(esc) + `<div class="row"><button class="btn" data-a="close">👀 Look at the board</button><button class="btn gray" data-a="leave">🚪 Leave</button><button class="btn gray" data-a="again">⚙️ Change settings</button></div>`;
     else h += `<div class="row"><button class="btn go" data-a="again">🔁 Play again</button><button class="btn" data-a="close">👀 Look at the board</button><button class="btn gray" data-a="${G.role === 'host' ? 'leave' : 'menu'}">☰ Menu</button></div>`;
     return h;
   },
@@ -617,12 +677,14 @@ const MODALS = {
     const playing = G && view() && view().phase !== 'over';
     let h = NAME_TAG + '<h2>☰ Menu</h2><div style="display:flex;flex-direction:column;gap:10px">';
     h += '<button class="btn" data-a="close">↩️ Back to the game</button>';
+    if (again.phase() === 'over') h += '<button class="btn go" data-a="showOver">🔁 Play again?</button>';
     h += '<button class="btn gray" data-a="help">❓ How to play</button>';
     h += '<button class="btn gray" data-a="stats">📊 Stats</button>';
     if (host && G.st.seats.some((p) => p.away && !p.sub)) h += '<button class="btn gray" data-a="takeover">🤖 Computer plays for away players</button>';
     if (playing && G.role !== 'local') h += '<button class="btn go" data-a="pauseAsk">⏸️ Finish later<small style="display:block;font-size:13px;font-weight:600">Ask everyone, then save it for another time</small></button>';
     if (playing) h += '<button class="btn red" data-a="quit">🏳️ Give up</button>';
     h += `<button class="btn go" data-a="${G && G.role !== 'local' ? 'leave' : 'menuAsk'}">${G && G.role !== 'local' ? '🚪 Leave online game' : '☰ Main menu'}</button>`;
+    if (host && again.hostLeaveNote()) h += `<p class="soft" style="margin:0">🔁 ${esc(again.hostLeaveNote())}</p>`;
     return h + '</div>';
   },
   help() {
@@ -681,7 +743,8 @@ function action(a, d) {
       broadcast(); render(); break;
     }
     case 'join': joinGame(); break;
-    case 'leave': leaveOnline(); break;
+    case 'leave': clearTimeout(retryTimer); again.leave(() => leaveOnline()); break;
+    case 'showOver': ui = 'over'; render(); break;
     case 'sit': sit(Number(d.s)); break;
     case 'bot': case 'open': setSeatKind(Number(d.s), a); break;
     case 'go': hostStart(); break;
@@ -812,20 +875,37 @@ function turnTimeHTML(host) {
 // ------------------------------------------------------------------ online play
 function myName() { return (account.user?.name || form.name || '').trim().slice(0, 14) || 'Player'; }
 
-async function hostGame() {
+// re = roomSetup() of the old host's room: the host left, so this device opens the same room again (🔁 rematch.js),
+// with the same code, settings, its own seat and the computer players.
+async function hostGame(re) {
   if (NET.busy) return;
-  NET.busy = true; NET.msg = ''; render();
+  NET.busy = true; NET.msg = re ? `Re-opening room ${re.code}…` : '';
+  if (re) {
+    const old = NET.net; NET.net = null; try { old?.close(); } catch (e) { /* */ }
+    if (NET.media) { NET.media.stopAll(); NET.media = null; }
+    Object.assign(NET, { mode: 'off', peer: null, lobby: null, lost: false, set: null });
+    clearTimers(); G = null; opts.vs = 'online'; ui = 'menu';
+  }
+  render();
   try {
-    const code = randomCode();
-    const peer = await createPeer(hostPeerId(code));
-    NET.mode = 'host'; NET.peer = peer; NET.code = code; NET.mySeat = 0;
-    const team = opts.players === 4;
-    NET.lobby = { mode: team ? 'team' : 'duel', size: opts.size, level: opts.level, memory: opts.found === 'hide', turnTime: savedTurnTime(), seats: Array.from({ length: team ? 4 : 2 }, (_, i) => (i === 0 ? { name: myName(), kind: 'human', userId: account.user?.id || null, peerId: peer.id } : { name: '', kind: 'open' })) };
+    let code = re ? re.code : randomCode(), peer = null;
+    for (let i = 0; i < (re ? 15 : 1) && !peer; i++) {
+      try { peer = await createPeer(hostPeerId(code)); } catch (e) {
+        if (!re || e.type !== 'unavailable-id') throw e;
+        await new Promise((r) => setTimeout(r, 3000)); // the old host's page may still hold the code for a moment
+      }
+    }
+    if (!peer) throw new Error('Could not re-open the room. Try again in a minute.');
+    const me = re ? re.seat : 0;
+    NET.mode = 'host'; NET.peer = peer; NET.code = code; NET.mySeat = me; NET.msg = '';
+    const team = re ? re.mode === 'team' : opts.players === 4;
+    NET.lobby = { mode: team ? 'team' : 'duel', size: re ? re.size : opts.size, level: re ? re.level : opts.level, memory: re ? re.memory : opts.found === 'hide', turnTime: re ? re.turnTime : savedTurnTime(), seats: Array.from({ length: team ? 4 : 2 }, (_, i) => (i === me ? { name: myName(), kind: 'human', userId: account.user?.id || null, peerId: peer.id } : { name: '', kind: 'open' })) };
+    for (const b of re?.bots || []) if (NET.lobby.seats[b.seat]?.kind === 'open') NET.lobby.seats[b.seat] = { name: b.name, kind: 'bot', level: b.level };
     NET.net = new NetHost(peer, code, { onJoin: hostOnJoin, onMessage: hostOnMessage, onLeave: hostOnLeave });
     setupMedia(peer);
     clearTimers(); G = null;
     ui = 'lobby';
-  } catch (e) { NET.msg = e.message || String(e); }
+  } catch (e) { NET.msg = e.message || String(e); if (re) { NET.mode = 'off'; NET.code = ''; ui = 'menu'; } }
   NET.busy = false; render();
 }
 
@@ -849,6 +929,7 @@ function hostOnJoin(conn, msg) {
   return { seat: k };
 }
 function hostOnMessage(seat, msg) {
+  if (reacts.fromPlayer(seat, msg) || again.fromPlayer(seat, msg)) return;
   if (msg.t === 'act' && G && G.role === 'host') {
     const err = doAct(seat, msg.a);
     if (err && msg.a?.type === 'pause') NET.net.send(seat, { t: 'error', error: err });
@@ -879,7 +960,7 @@ function hostOnLeave(seat) {
 }
 function broadcast() {
   if (NET.mode !== 'host' || !NET.net) return;
-  if (G) { const clocks = { setup: left(clockEnds.setup), boards: clockEnds.boards.map(left) }; NET.net.broadcast((seat) => ({ t: 'state', seat, v: C.viewFor(G.st, seat), code: NET.code, clocks, pause: G.pause || null, hold: G.hold || null })); }
+  if (G) { const clocks = { setup: left(clockEnds.setup), boards: clockEnds.boards.map(left) }; const set = { level: NET.lobby?.level || 'smart', turnTime: G.turnTime || 0 }; NET.net.broadcast((seat) => ({ t: 'state', seat, v: C.viewFor(G.st, seat), code: NET.code, clocks, pause: G.pause || null, hold: G.hold || null, set })); }
   else NET.net.broadcast((seat) => ({ t: 'lobby', seat, lobby: NET.lobby, code: NET.code }));
 }
 function sit(to) {
@@ -916,27 +997,55 @@ function backToLobby() {
   broadcast(); render();
 }
 
-async function joinGame() {
-  if (NET.busy) return;
-  const code = (form.code || '').trim().toUpperCase();
+// rejoin: the host left the end screen (or the waiting room) and the next host is opening the same room (🔁 rematch.js):
+// keep trying to get into it, and keep the old screen until then.
+async function joinGame(rejoin) {
+  if (NET.busy || (rejoin && !NET.lost)) return;
+  const code = rejoin ? NET.code : (form.code || '').trim().toUpperCase();
   if (code.length < 4) { NET.msg = 'Type the room code first.'; render(); return; }
-  NET.busy = true; NET.msg = ''; render();
+  NET.busy = true; if (!rejoin) NET.msg = ''; render();
+  let peer = null;
   try {
-    const peer = await createPeer();
-    const client = new NetClient(peer, code, { name: myName(), token: '', userId: account.user?.id || null, onMessage: clientOnMessage, onClose: () => { if (NET.mode !== 'client') return; if (G?.pause?.saved) { closePaused(); return; } toast('The host closed the game.', 3500); endOnline(); } });
-    NET.mode = 'client'; NET.peer = peer; NET.net = client; NET.code = code;
+    peer = await createPeer();
+    const client = new NetClient(peer, code, { name: myName(), token: '', userId: account.user?.id || null, onMessage: clientOnMessage, onClose: () => {
+      if (NET.mode !== 'client' || NET.net !== client) return;
+      if (again.hostGone()) return;
+      if (again.handingOff()) { NET.lost = true; retries = 0; autoReconnect(); render(); return; }   // the next host will open the room again
+      if (G?.pause?.saved) { closePaused(); return; } toast('The host closed the game.', 3500); endOnline();
+    } });
+    if (!rejoin) { NET.mode = 'client'; NET.peer = peer; NET.net = client; NET.code = code; }
     await client.connect();
+    if (rejoin) {
+      if (!NET.lost || NET.mode !== 'client') { client.close(); return; }
+      const old = NET.net; NET.net = client; try { old?.close(); } catch (e) { /* */ }
+      Object.assign(NET, { peer, lost: false });
+    }
     setupMedia(peer);
     clearTimers(); G = null; NET.lobby = null; ui = 'lobby';
-  } catch (e) { NET.msg = e.message || String(e); NET.mode = 'off'; try { NET.peer && NET.peer.destroy(); } catch (x) { /* */ } }
-  NET.busy = false; render();
+  } catch (e) {
+    if (rejoin) { try { peer?.destroy(); } catch (x) { /* */ } }
+    else { NET.msg = e.message || String(e); NET.mode = 'off'; try { NET.peer && NET.peer.destroy(); } catch (x) { /* */ } }
+  } finally { NET.busy = false; render(); }
+}
+let retryTimer = 0, retries = 0;
+function autoReconnect() {
+  clearTimeout(retryTimer);
+  if (!NET.lost) return;
+  if (retries >= 20) { leaveOnline(); NET.msg = 'The room didn’t open again. Ask for the code and join it.'; render(); return; }
+  retryTimer = setTimeout(async () => {
+    if (!NET.lost) return;
+    retries++;
+    await joinGame(true);
+    if (NET.lost) autoReconnect(); else retries = 0;
+  }, 4000);
 }
 function clientOnMessage(msg) {
+  if (reacts.fromHost(msg) || again.fromHost(msg)) return;
   if (msg.t === 'error') { if (msg.fatal) { NET.msg = msg.error; endOnline(); } else toast(msg.error); return; }
   if (msg.t === 'welcome') { NET.mySeat = msg.seat; return; }
   if (msg.t === 'lobby') { NET.mySeat = msg.seat; NET.lobby = msg.lobby; if (G) { G = null; } if (ui === 'help') uiBack = 'lobby'; else ui = 'lobby'; render(); return; }
   if (msg.t === 'state') {
-    NET.mySeat = msg.seat;
+    NET.mySeat = msg.seat; if (msg.set) NET.set = msg.set;
     { const c = msg.clocks || {}, at = (ms) => (ms ? Date.now() + ms : 0); clockEnds = { setup: at(c.setup), boards: (c.boards || [0, 0]).map(at) }; }
     if (!G || G.role !== 'client' || G.view.boards.length !== msg.v.boards.length) {
       usageStart('join');
@@ -964,7 +1073,8 @@ function leaveOnline() {
 function endOnline() {
   clearTimers();
   if (NET.media) { NET.media.stopAll(); NET.media = null; }
-  NET.mode = 'off'; NET.net = null; NET.peer = null; NET.code = ''; NET.lobby = null;
+  NET.mode = 'off'; NET.net = null; NET.peer = null; NET.code = ''; NET.lobby = null; NET.lost = false; NET.set = null;
+  clearTimeout(retryTimer);
   for (const c of [setupClock, ...boardClocks]) c.reset();
   clockEnds = { setup: 0, boards: [0, 0] };
   G = null; ui = 'menu'; render();

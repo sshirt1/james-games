@@ -15,6 +15,8 @@ import { usageGame } from '../pinochle/js/usage.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
+import { Reactions } from '../pinochle/js/reactions.js';
+import { Rematch } from '../pinochle/js/rematch.js';
 const NAME_TAG = gameNameTag('💎 Gem Hunt');   // shown at the top of what ☰ opens and of the waiting room
 
 const E = window.GemHuntEngine;
@@ -75,6 +77,42 @@ const runsGame = () => NET.mode !== 'client';
 const isHost = () => NET.mode === 'host';
 const isLocal = () => NET.mode === 'offline' && !!S;
 const isBoss = () => isHost() || isLocal();
+
+/* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
+const reacts = new Reactions({
+  active: () => online() && !NET.lost,
+  isHost: () => NET.mode === 'host',
+  mySeat: () => NET.seat,
+  nameOf: (k) => (S ? S.players[k]?.name : NET.lobby?.[k]?.name),
+  toHost: (m) => NET.net?.send(m),
+  toAll: (m) => NET.net?.broadcast(m),
+});
+const again = new Rematch({
+  phase: () => (!online() ? '' : S ? (S.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''),
+  isHost: () => NET.mode === 'host',
+  mySeat: () => NET.seat,
+  people: () => (S ? S.players.map((p, k) => ({ seat: k, name: p.name, host: k === HS(), bot: p.kind === 'bot', gone: !!(p.away || p.out) }))
+    : (NET.lobby || []).map((x, k) => ({ seat: k, name: x.name, host: !!x.host }))),
+  toHost: (m) => NET.net?.send(m),
+  toAll: (m) => NET.net?.broadcast(m),
+  changed: () => render(),
+  start: (keep, drop) => {
+    for (const k of drop) NET.net.kick(k, { t: 'error', fatal: true, error: 'The others started a new game. Ask the host for the room code to join the next one.' });
+    S.players.forEach((p, k) => { if (!keep.includes(k)) p.away = true; }); // backToLobby keeps only these (host first)
+    lastReport = ''; backToLobby(); startOnline();
+  },
+  takeOver: () => {
+    clearTimeout(retryTimer); retries = 99; NET.lost = false;
+    const c = { ...NET.cfg };
+    if (S?.cfg) Object.assign(c, { rounds: S.cfg.rounds, time: S.cfg.time, packs: validPacks(S.cfg.packs), copy: S.cfg.copy });
+    if (S?.timers) Object.assign(c, { checkTime: S.timers.check || 0, nextTime: S.timers.next || 0 });
+    hostGame(null, { code: NET.code, cfg: c });
+  },
+  quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t); },
+  hangUp: () => NET.net?.conn?.close(),
+  lost: () => NET.lost,
+  busy: () => NET.busy,
+});
 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const myName = () => (account.user?.name || form.name || '').trim().slice(0, 16);
@@ -363,16 +401,18 @@ function bestHTML() {
 function lobbySeat(extra) { return { name: 'Player', host: false, token: null, userId: null, peerId: null, cam: false, mic: false, ...extra }; }
 function shiftConns(from, delta) { for (const [c, s] of NET.net.conns) if (s >= from) NET.net.conns.set(c, s + delta); }
 
-async function hostGame(resume) {
+// takeOver = { code, cfg }: the host left, so this device opens the same room again (🔁 rematch.js).
+async function hostGame(resume, takeOver) {
   if (!resume && !myName()) { NET.msg = 'Type your name first.'; render(); return; }
-  NET.busy = true; NET.msg = resume ? `Re-opening room ${resume.online.code}…` : 'Making a room…'; render();
+  const fixed = resume ? resume.online.code : takeOver?.code;
+  NET.busy = true; NET.msg = fixed ? `Re-opening room ${fixed}…` : 'Making a room…'; render();
   try {
-    let peer = null, code = resume ? resume.online.code : '';
-    for (let i = 0; i < (resume ? 8 : 4) && !peer; i++) {
-      if (!resume) code = randomCode();
+    let peer = null, code = fixed || '';
+    for (let i = 0; i < (takeOver ? 15 : resume ? 8 : 4) && !peer; i++) {
+      if (!fixed) code = randomCode();
       try { peer = await createPeer(hostPeerId(code)); } catch (e) {
         if (e.type !== 'unavailable-id') throw e;
-        if (resume) await new Promise((r) => setTimeout(r, 3000)); // the old page may still hold the code
+        if (fixed) await new Promise((r) => setTimeout(r, 3000)); // the old page may still hold the code
       }
     }
     if (!peer) throw new Error('Could not re-open the room. Try again in a minute.');
@@ -389,12 +429,13 @@ async function hostGame(resume) {
         else Object.assign(p, { away: true, peerId: null });
       });
     } else {
-      NET.cfg = { ...cfg };
+      NET.cfg = { ...(takeOver?.cfg || cfg) };
       NET.lobby = [lobbySeat({ name: myName(), host: true, token: myToken, userId: account.user?.id || null, peerId: peer.id })];
     }
     ui = null; setURL({ host: code });
     pump();
   } catch (e) {
+    if (takeOver) { S = null; leaveOnline(); }
     NET.msg = e.message || String(e);
     if (resume) setURL({});
   } finally { NET.busy = false; render(); }
@@ -423,6 +464,7 @@ function hostOnJoin(conn, msg) {
   return { seat: k };
 }
 function hostOnMessage(seat, msg, conn) {
+  if (reacts.fromPlayer(seat, msg) || again.fromPlayer(seat, msg)) return;
   if (msg.t === 'media') {
     const x = S ? S.players[seat] : NET.lobby?.[seat];
     if (x) { x.cam = !!msg.cam; x.mic = !!msg.mic; pump(); }
@@ -537,7 +579,7 @@ async function joinGame(code) {
     const client = new NetClient(peer, code, {
       name: myName(), token: myToken, userId: account.user?.id || null,
       onMessage: clientOnMessage,
-      onClose: () => { if (NET.mode === 'client' && NET.net === client) { NET.lost = true; retries = 0; autoReconnect(); render(); } },
+      onClose: () => { if (NET.mode === 'client' && NET.net === client) { if (again.hostGone()) return; NET.lost = true; retries = 0; autoReconnect(); render(); } },
     });
     await client.connect();
     if (isLocal()) { save(); S = null; } // a game on this device stays saved
@@ -563,6 +605,7 @@ function autoReconnect() {
   }, 4000);
 }
 function clientOnMessage(msg) {
+  if (reacts.fromHost(msg) || again.fromHost(msg)) return;
   switch (msg.t) {
     case 'welcome': NET.seat = msg.seat; break;
     case 'state':
@@ -664,6 +707,7 @@ const mediaTags = (x) => (x?.mic ? ' 🎤' : '') + (x?.cam ? ' 📷' : '');
 function setURL(params) {
   const u = new URL(location.href); u.search = '';
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  for (const k of ['peerHost', 'peerPort', 'peerPath', 'peerSecure']) { const v = new URLSearchParams(location.search).get(k); if (v) u.searchParams.set(k, v); } // a local test server stays in the address
   history.replaceState(null, '', u);
 }
 function shareLink() { const u = new URL(location.href); u.search = ''; u.searchParams.set('join', NET.code); return u.toString(); }
@@ -914,12 +958,12 @@ function renderModal() {
   else if (ui === 'stats') h = statsHTML();
   else if (ui === 'help') h = helpHTML();
   else if (ui === 'setup') h = setupHTML();
-  else if (ui === 'confirmLeave') h = `${NAME_TAG}<h2>Leave the game?</h2><p>${isHost() ? 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${PV() && PV().phase !== 'over' ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${PV() && PV().phase !== 'over' ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn red" data-a="leave">🚪 Leave</button></div>`;
+  else if (ui === 'confirmLeave') h = `${NAME_TAG}<h2>Leave the game?</h2><p>${isHost() ? again.hostLeaveNote() || 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${PV() && PV().phase !== 'over' ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${PV() && PV().phase !== 'over' ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn red" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'confirmNew') h = '<h2>Start a new game?</h2><p>The game you are playing now will end.</p><div class="row"><button class="btn gray" data-a="menu">↩️ No</button><button class="btn red" data-a="newGame">🆕 New game</button></div>';
   else if (ui === 'confirmEnd') h = '<h2>End this game?</h2><p>It won’t count, and you can’t pick it up again.</p><div class="row"><button class="btn gray" data-a="menu">↩️ No</button><button class="btn red" data-a="endLocal">🗑️ End it</button></div>';
   else if (ui === 'menu' || (!S && !NET.lobby)) h = menuHTML();
-  else if (!S && NET.lobby) h = lobbyHTML();
-  else if (NET.lost) h = '<h2>⚠️ Lost the connection</h2><p>Trying to get back in…</p><div class="row"><button class="btn" data-a="reconnect">🔄 Reconnect</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>';
+  else if (!S && NET.lobby) h = (NET.lost && again.lostHTML(esc)) || lobbyHTML();
+  else if (NET.lost) h = again.lostHTML(esc) || '<h2>⚠️ Lost the connection</h2><p>Trying to get back in…</p><div class="row"><button class="btn" data-a="reconnect">🔄 Reconnect</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>';
   else if (S && S.phase === 'write' && S.paused != null) h = `<h2>⏸️ Paused</h2><p>Round ${S.round} of ${S.cfg.rounds} · ${fmt(S.paused.left)} seconds left</p><div class="row"><button class="btn go" data-a="resume">▶️ Keep playing</button></div>`;
   else if (S && S.phase !== 'write') { h = resultsHTML(); wide = false; }
   const m = $('modal');
@@ -930,8 +974,8 @@ function renderModal() {
   if (focused && m.contains(focused) && focused.dataset.f && m.innerHTML.length && ui && ui === m.dataset.screen) {
     const f = focused.dataset.f;
     m.innerHTML = h;
-    const again = m.querySelector(`[data-f="${f}"]`);
-    if (again) { again.focus(); try { again.setSelectionRange(again.value.length, again.value.length); } catch (e) { /* */ } }
+    const box = m.querySelector(`[data-f="${f}"]`);
+    if (box) { box.focus(); try { box.setSelectionRange(box.value.length, box.value.length); } catch (e) { /* */ } }
   } else m.innerHTML = h;
   const newScreen = m.dataset.screen !== screen;
   m.dataset.screen = screen;
@@ -1012,8 +1056,8 @@ function resultsHTML() {
     h += bestHTML() + reportNote();
     h += friendButton(S.players);   // 👥 ask the other players to be friends
     if (isLocal()) h += '<div class="row"><button class="btn go" data-a="again">🔄 Play again</button><button class="btn gray" data-a="toMenu">☰ Menu</button></div>';
-    else h += isHost() ? '<div class="row"><button class="btn go" data-a="lobbyAgain">🔄 Play again</button><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>'
-      : '<p class="soft">⏳ The host can start another game.</p><div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>';
+    else h += again.html(esc) + (isHost() ? '<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn gray" data-a="lobbyAgain">⚙️ Change settings</button></div>'
+      : '<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>');
   } else {
     const last = E.isLastRound(S);
     h += isBoss() ? `<div class="row"><button class="btn go" data-a="next">${last ? (S.solo ? '🏁 See my score' : '🏆 See who won') : '▶️ Next question'}</button>${isHost() && until ? '<button class="btn gray small" data-a="hold">✋ Wait</button>' : ''}${isHost() ? '<button class="btn gray small" data-a="people">👥 Players</button>' : ''}</div>` : '<p class="soft">⏳ Waiting for the host…</p>';
@@ -1209,7 +1253,7 @@ async function act(a, v) {
       if (NET.mode === 'client') { send({ t: 'pause', leave: true }); setTimeout(() => { clearTimeout(retryTimer); leaveOnline(); }, 300); } else { ui = null; leaveOnline(); }
       return;
     case 'pauseOk': pauseNoSeen = PV()?.pause?.at || 0; render(); return;
-    case 'leave': clearTimeout(retryTimer); leaveOnline(); return;
+    case 'leave': clearTimeout(retryTimer); again.leave(() => leaveOnline()); return;
     case 'share': {
       const link = shareLink();
       try {

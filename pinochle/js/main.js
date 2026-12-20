@@ -15,6 +15,9 @@ import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '
 import './gamename.js'; // styles for the small game-name tag in the ☰ menu and the waiting room
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from './pause.js';
+// 😀 quick reactions and 🔁 play again (shared with the other online games)
+import { Reactions } from './reactions.js';
+import { Rematch } from './rematch.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -48,6 +51,63 @@ const app = {
 const isWatching = () => app.seat >= 4;
 // The seat the table is drawn from: your own, or South when you're watching.
 const pov = () => (app.seat >= 0 && app.seat < 4 ? app.seat : 0);
+const online = () => app.mode === 'host' || app.mode === 'client';
+// The host's seat (the host sends it with every state; it's 0 unless the host moved or took over the room).
+const hostSeat = () => (app.mode === 'host' ? app.seat : app.hostSeat ?? 0);
+
+// ====================================================================== 😀 reactions and 🔁 play again
+const reacts = new Reactions({
+  active: () => online() && !app.lost && !!app.view,
+  isHost: () => app.mode === 'host',
+  mySeat: () => app.seat,
+  nameOf: (k) => (k >= 4 ? app.watchers.find((w) => w.id === k)?.name : app.view?.seats[k]?.name),
+  toHost: (m) => app.net?.send(m),
+  toAll: (m) => app.net?.broadcast(m),
+});
+// The end of a match (two games) is the online end screen. People watching aren't asked.
+const again = new Rematch({
+  phase: () => {
+    const v = app.view;
+    if (!online() || !v || isWatching()) return '';
+    if (v.phase === 'lobby') return 'lobby';
+    return v.phase === 'gameOver' && v.series?.outcome ? 'over' : '';
+  },
+  isHost: () => app.mode === 'host',
+  mySeat: () => app.seat,
+  // bot: a computer player; a person the computer is covering for (disconnected or taken out) is "gone"
+  people: () => (app.view?.seats || []).map((x, i) => ({ seat: i, name: x.name || SEAT_DIRS[i], host: i === hostSeat(), bot: x.type === 'bot', gone: x.type === 'human' && !x.connected, open: x.type === 'open' }))
+    .filter((p) => !p.open),
+  toHost: (m) => app.net?.send(m),
+  toAll: (m) => app.net?.broadcast(m),
+  changed: () => render(),
+  // Host: a new match with the same seats and settings. Seats of people who aren't in get a computer player.
+  start: (keep, drop) => {
+    const g = app.host;
+    for (const k of drop) app.net.kick(k, { t: 'error', fatal: true, error: 'The others started a new game. Ask the host for the room code to join the next one.' });
+    g.s.seats.forEach((x, i) => {
+      if (keep.includes(i) || x.type !== 'human') return;
+      sysChat(`🤖 ${x.name} isn’t playing this time. The computer takes their seat.`);
+      app.roster[i] = null;
+      g.addBot(i, false);
+    });
+    resetClocks();
+    g.start();
+  },
+  // The host left: this device opens the same room, with the same settings and computer players.
+  takeOver: () => {
+    clearTimeout(retryTimer); retries = 99; app.lost = false;
+    const v = app.view;
+    const me = app.seat >= 0 && app.seat < 4 ? app.seat : 0, seats = v?.seats || [];
+    startHost({ code: app.code, seat: me, settings: { ...(v?.settings || {}) },
+      bots: seats.map((x, i) => (x.type === 'bot' ? i : -1)).filter((i) => i >= 0),
+      // the other players get their own seats back when they come in (so partners stay partners)
+      seats: seats.map((x, i) => ({ seat: i, name: x.name, userId: x.userId || null })).filter((x, i) => seats[i].type === 'human' && i !== me && i !== hostSeat()) });
+  },
+  quit: (t) => goHome(t),
+  hangUp: () => app.net?.conn?.close(),
+  lost: () => !!app.lost,
+  busy: () => !!app.busy,
+});
 
 function show(id) {
   $$('.screen').forEach((s) => s.classList.toggle('hidden', s.id !== id));
@@ -152,23 +212,44 @@ function renderCoach(v) {
 }
 
 // ====================================================================== host online
-async function startHost() {
+// takeOver = { code, seat, settings, bots }: the host left the end screen or the waiting room, so this device
+// opens the same room again as the new host (🔁 rematch.js), in its own seat, with the computer players kept.
+async function startHost(takeOver) {
   const btn = $('#hostBtn');
   btn.disabled = true;
   $('#homeMsg').textContent = '';
+  if (takeOver) app.busy = true;
   try {
-    let peer, code;
-    for (let i = 0; i < 4 && !peer; i++) {
-      code = randomCode();
-      try { peer = await createPeer(hostPeerId(code)); } catch (e) { if (e.type !== 'unavailable-id') throw e; }
+    let peer, code = takeOver?.code;
+    for (let i = 0; i < (takeOver ? 15 : 4) && !peer; i++) {
+      if (!takeOver) code = randomCode();
+      try { peer = await createPeer(hostPeerId(code)); } catch (e) {
+        if (e.type !== 'unavailable-id') throw e;
+        if (takeOver) await new Promise((r) => setTimeout(r, 3000)); // the old host's page may still hold the code
+      }
     }
-    app.mode = 'host'; app.seat = 0; app.peer = peer; app.code = code;
+    if (!peer) throw new Error('Could not re-open the room. Try again in a minute.');
+    if (takeOver) {
+      // stop being a player in the old room
+      const old = app.net; app.net = null;
+      try { app.media?.stopAll(); } catch { /* */ }
+      app.media = null;
+      try { old?.close(); } catch { /* */ }
+      Object.assign(app, { roster: [null, null, null, null], watchers: [], nextWatch: 4, view: null, pause: null, hold: null, lost: false });
+      $('#overlay').dataset.html = '';
+      const url = new URL(location.href); url.searchParams.set('room', code); history.replaceState(null, '', url);
+    }
+    const seat = takeOver ? takeOver.seat : 0;
+    app.mode = 'host'; app.seat = seat; app.peer = peer; app.code = code;
     document.body.classList.add('is-host');
     app.host = new GameHost({ onChange: () => hostChanged() });
-    { const t = store.get('turnTime', TURN_DEFAULT); app.host.s.settings.turnTime = okTurnTime(t) ? t : TURN_DEFAULT; }
+    { const t = takeOver && okTurnTime(takeOver.settings?.turnTime) ? takeOver.settings.turnTime : store.get('turnTime', TURN_DEFAULT); app.host.s.settings.turnTime = okTurnTime(t) ? t : TURN_DEFAULT; }
+    if (takeOver?.settings?.target) app.host.s.settings.target = takeOver.settings.target;
     resetClocks();
-    app.host.setSeat(0, { type: 'human', name: myName(), token: store.get('token'), connected: true, userId: account.user?.id || null });
-    app.roster[0] = { peerId: peer.id, cam: false, mic: false };
+    app.host.setSeat(seat, { type: 'human', name: myName(), token: store.get('token'), connected: true, userId: account.user?.id || null });
+    app.roster[seat] = { peerId: peer.id, cam: false, mic: false };
+    for (const i of takeOver?.bots || []) if (i !== seat) app.host.addBot(i, false);
+    app.oldSeats = takeOver?.seats || [];
     app.net = new NetHost(peer, code, {
       onJoin: hostOnJoin,
       onJoined: () => hostChanged(),
@@ -178,8 +259,9 @@ async function startHost() {
     setupMedia(peer);
     hostChanged();
   } catch (e) {
-    $('#homeMsg').textContent = e.message || String(e);
-  } finally { btn.disabled = false; }
+    if (takeOver) goHome(e.message || String(e));
+    else $('#homeMsg').textContent = e.message || String(e);
+  } finally { btn.disabled = false; app.busy = false; }
 }
 
 function hostOnJoin(conn, msg) {
@@ -189,8 +271,10 @@ function hostOnJoin(conn, msg) {
   let seat = g.seatOfToken(msg.token);
   // Coming back on another device (or to a resumed ⏸️ game): the same account, or the same guest name.
   if (seat < 0 && g.s.phase !== 'lobby' && !msg.watch) seat = g.s.seats.findIndex((x) => x.type === 'human' && !x.connected && (userId ? x.userId === userId : !x.userId && x.name === name));
+  // 🔁 after a host handoff, a player from the last game gets their old seat back if it's free
+  const old = g.s.phase === 'lobby' && !msg.watch ? (app.oldSeats || []).find((x) => (userId ? x.userId === userId : !x.userId && x.name === name)) : null;
   const free = g.s.phase === 'lobby'
-    ? [g.s.seats.findIndex((x) => x.type === 'open'), g.s.seats.findIndex((x) => x.type === 'bot')].find((i) => i >= 0)
+    ? [old && g.s.seats[old.seat]?.type === 'open' ? old.seat : -1, g.s.seats.findIndex((x) => x.type === 'open'), g.s.seats.findIndex((x) => x.type === 'bot')].find((i) => i >= 0)
     : g.s.seats.findIndex((x) => x.type === 'bot');
   if (seat < 0 && (msg.watch || free === undefined || free < 0)) {
     // Spectator: sees the table (never anyone's cards) and can talk on camera/mic.
@@ -229,6 +313,7 @@ function watcherSit(w, to, conn) {
 }
 
 function hostOnMessage(seat, msg, conn) {
+  if (reacts.fromPlayer(seat, msg) || again.fromPlayer(seat, msg)) return;
   const g = app.host;
   if (seat >= 4) {
     const w = watcherOf(seat);
@@ -397,7 +482,7 @@ function hostChanged() {
   if (app.mode === 'host' && app.net) {
     const watchers = app.watchers.map(({ id, name, peerId, cam, mic }) => ({ id, name, peerId, cam, mic }));
     const clocks = { move: leftOf(clockEnds.move), ready: leftOf(clockEnds.ready) };
-    app.net.broadcast((seat) => ({ t: 'state', seat, view: g.view(seat), roster: app.roster, watchers, code: app.code, clocks, pause: app.pause || null, hold: app.hold || null }));
+    app.net.broadcast((seat) => ({ t: 'state', seat, view: g.view(seat), roster: app.roster, watchers, code: app.code, clocks, pause: app.pause || null, hold: app.hold || null, hostSeat: app.seat }));
   }
   app.view = g.view(app.seat);
   usageGame(app.view?.gameId, 'start'); // counts each game once for the 📈 Usage page
@@ -414,12 +499,13 @@ async function startClient(code, { watch = false } = {}) {
     const peer = await createPeer();
     app.peer = peer; app.code = code; app.mode = 'client';
     document.body.classList.remove('is-host');
-    app.net = new NetClient(peer, code, {
+    const net = new NetClient(peer, code, {
       name: myName(), token: store.get('token'), userId: account.user?.id || null, watch,
       onMessage: clientOnMessage,
-      onClose: () => { if (app.pause?.saved) { closePaused(); return; } if (app.mode === 'client') { toast('Lost connection to the host.', 8000); showLobbyMsg('Disconnected from the host. Reload the page and rejoin with the same code to get your seat back.'); } },
+      onClose: () => clientClosed(net),
     });
-    await app.net.connect();
+    app.net = net;
+    await net.connect();
     setupMedia(peer);
     const url = new URL(location.href); url.searchParams.set('room', code); history.replaceState(null, '', url);
   } catch (e) {
@@ -428,13 +514,71 @@ async function startClient(code, { watch = false } = {}) {
   } finally { btn.disabled = false; }
 }
 
+// The link to the host closed.
+function clientClosed(net) {
+  if (app.pause?.saved) { closePaused(); return; }
+  if (app.mode !== 'client' || app.net !== net) return;
+  if (again.hostGone()) return;  // 🔁 the host left the end screen or the waiting room, and this device opens the room
+  if (again.handingOff()) { app.lost = true; retries = 0; autoReconnect(); render(); return; } // 🔁 someone else is opening it: join them
+  toast('Lost connection to the host.', 8000); showLobbyMsg('Disconnected from the host. Reload the page and rejoin with the same code to get your seat back.');
+}
+// 🔁 While the next host opens the room again, keep trying to join it (with this device's same name and token).
+let retryTimer = 0, retries = 0;
+function autoReconnect() {
+  clearTimeout(retryTimer);
+  if (!app.lost || retries >= 40) return;
+  retryTimer = setTimeout(async () => {
+    if (!app.lost) return;
+    retries++;
+    await rejoin();
+    if (app.lost) autoReconnect(); else retries = 0;
+  }, 4000);
+}
+async function rejoin() {
+  if (app.busy || app.mode !== 'client') return;
+  app.busy = true;
+  let peer = null;
+  try {
+    peer = await createPeer();
+    const net = new NetClient(peer, app.code, {
+      name: myName(), token: store.get('token'), userId: account.user?.id || null,
+      onMessage: clientOnMessage, onClose: () => clientClosed(net),
+    });
+    await net.connect();
+    if (app.mode !== 'client' || !app.lost) { net.close(); return; }
+    const old = app.net;
+    app.net = net; app.peer = peer; app.lost = false;
+    try { app.media?.stopAll(); } catch { /* */ }
+    try { old?.close(); } catch { /* */ }
+    setupMedia(peer);
+    showLobbyMsg('');
+  } catch (e) {
+    try { peer?.destroy(); } catch { /* */ }
+  } finally { app.busy = false; }
+}
+// Leave the room and go to the start screen (without reloading), with a note.
+function goHome(t) {
+  clearTimeout(retryTimer); retries = 99; app.lost = false;
+  try { app.media?.stopAll(); } catch { /* */ }
+  app.media = null;
+  const net = app.net; app.net = null;
+  app.mode = null; app.view = null; app.seat = 0;
+  try { net?.close(); } catch { /* */ }
+  document.body.classList.remove('is-host');
+  $('#overlay').dataset.html = '';
+  const url = new URL(location.href); url.searchParams.delete('room'); url.searchParams.delete('join'); history.replaceState(null, '', url);
+  show('home');
+  $('#homeMsg').textContent = t || '';
+}
+
 function clientOnMessage(msg) {
+  if (reacts.fromHost(msg) || again.fromHost(msg)) return;
   switch (msg.t) {
     case 'welcome':
       if (msg.seat >= 4 && app.seat === 0 && !app.toldWatching) { app.toldWatching = true; toast('You are watching. You can talk on camera and mic, and take a seat if one opens up.', 6000); }
       app.seat = msg.seat; break;
     case 'state':
-      app.seat = msg.seat; app.view = msg.view; app.roster = msg.roster; app.watchers = msg.watchers || []; app.code = msg.code;
+      app.seat = msg.seat; app.view = msg.view; app.roster = msg.roster; app.watchers = msg.watchers || []; app.code = msg.code; app.hostSeat = msg.hostSeat ?? 0;
       usageGame(app.view?.gameId, 'join');
       { const c = msg.clocks || {}, at = (ms) => (ms ? Date.now() + ms : 0); clockEnds = { move: at(c.move), ready: at(c.ready) }; }
       app.pause = msg.pause || null; app.hold = msg.hold || null;
@@ -443,7 +587,7 @@ function clientOnMessage(msg) {
       break;
     case 'error':
       toast(msg.error, 5000);
-      if (msg.fatal) { $('#homeMsg').textContent = msg.error; show('home'); app.mode = null; }
+      if (msg.fatal) { clearTimeout(retryTimer); app.lost = false; $('#homeMsg').textContent = msg.error; show('home'); app.mode = null; }
       break;
     case 'chat': app.chat.push(msg.entry); renderChat();
       if (msg.entry.seat !== undefined && msg.entry.seat !== app.seat && $('.tab.active')?.dataset.tab !== 'chat') toast(`${msg.entry.name}: ${msg.entry.text}`);
@@ -623,13 +767,17 @@ function renderLobby(v) {
     } else {
       const r = app.roster?.[seat];
       wantAvatars([x.userId]);
-      body += `<div class="avatar"><span class="initials">${avatarHTML(x.userId, esc(x.name.slice(0, 2).toUpperCase()), '100%')}</span></div><div class="who">${esc(x.name)}${seat === app.seat ? ' (you)' : ''}</div>${x.userId ? '<div class="acctbadge">✓ stats tracked</div>' : ''}<div class="muted">${seat === 0 && app.mode !== 'solo' ? 'Host' : 'Player'} ${r?.cam ? '📷' : ''}${r?.mic ? '🎤' : ''}</div>`;
+      body += `<div class="avatar"><span class="initials">${avatarHTML(x.userId, esc(x.name.slice(0, 2).toUpperCase()), '100%')}</span></div><div class="who">${esc(x.name)}${seat === app.seat ? ' (you)' : ''}</div>${x.userId ? '<div class="acctbadge">✓ stats tracked</div>' : ''}<div class="muted">${seat === hostSeat() && app.mode !== 'solo' ? 'Host' : 'Player'} ${r?.cam ? '📷' : ''}${r?.mic ? '🎤' : ''}</div>`;
     }
     el.innerHTML = body;
   });
   const help = $('#lobbyHelp');
   if (help && !help.innerHTML) help.innerHTML = lobbyHelpButton() + inviteButton(app.code);
   renderTurnTime(v);
+  // 🔁 the host left the waiting room: the next player is opening it again
+  const lost = app.lost && online() ? again.lostHTML(esc) || '<h2>📡 Lost the connection</h2><p>Trying to get back in…</p><div class="actions"><button class="btn" data-again="quit">🚪 Leave</button></div>' : '';
+  const box = $('#lobbyLost');
+  if (box && box.dataset.html !== lost) { box.innerHTML = lost; box.dataset.html = lost; box.classList.toggle('hidden', !lost); }
   const full = v.seats.every((x) => x.type !== 'open');
   $('#startGame').disabled = !full;
   $('#startGame').title = full ? '' : 'Fill all four seats (invite friends or add computers)';
@@ -978,7 +1126,9 @@ function gameOverHTML(v) {
       html += `<h3>${team(g.winner)} win game 2. The match is tied 1–1: it's a wash.</h3>`;
       html += '<p>Each team won a game, so no money changes hands.</p>';
     }
-    html += `<div class="actions">${statsBtn}${host ? '<button class="btn primary" data-newgame>New match</button>' : '<span class="muted">Waiting for the host to start a new match…</span>'}</div>`;
+    // 🔁 online: everyone says if they're in, and the host starts a new match with them (rematch.js)
+    if (online() && !isWatching()) html += again.html(esc) + `<div class="actions">${statsBtn}<button class="btn" data-leave>🚪 Leave</button></div>`;
+    else html += `<div class="actions">${statsBtn}${host ? '<button class="btn primary" data-newgame>New match</button>' : '<span class="muted">Waiting for the host to start a new match…</span>'}</div>`;
   }
   html += friendButton(v.seats);   // 👥 ask the other players to be friends
   if (account.enabled && !account.user) html += '<p class="muted">Sign in from the home screen to have your games recorded.</p>';
@@ -992,8 +1142,11 @@ function readyBtn(ready, label) {
 function renderOverlay(v) {
   const o = $('#overlay');
   let html = '';
+  const lost = app.lost && online() ? again.lostHTML(esc) || '<h2>📡 Lost the connection</h2><p>Trying to get back in…</p><div class="actions"><button class="btn" data-again="quit">🚪 Leave</button></div>' : '';
   const coachInline = app.coachInfo?.inline ? `<div class="coach inline">${coachBoxHTML(app.coachInfo, false)}</div>` : '';
-  if (v.phase === 'meld') {
+  if (lost) {
+    html += `<div class="ocard">${lost}</div>`;
+  } else if (v.phase === 'meld') {
     html += `<div class="ocard">${coachInline}<h2>Meld — trump is <span class="${isRed(v.trump) ? 'red' : ''}">${SUIT_SYMBOLS[v.trump]} ${SUIT_NAMES[v.trump]}</span></h2>`;
     html += `<p class="muted">${esc(seatName(v, v.highSeat))} bid ${v.highBid}. Bidding team meld: <b>${v.meldTeam[v.bidTeam]}</b> → needs <b>${Math.max(0, v.highBid - v.meldTeam[v.bidTeam])}</b> of the 250 card points.</p><div class="meldgrid">`;
     for (let i = 0; i < 4; i++) {
@@ -1041,6 +1194,7 @@ function initEvents() {
     if (b.hasAttribute('data-newgame')) { app.host.start(); }
     if (b.hasAttribute('data-nextgame')) { app.host.nextGame(); }
     if (b.hasAttribute('data-stats')) openStats();
+    if (b.hasAttribute('data-leave')) leaveTap(b);
     if (b.hasAttribute('data-tut-home')) leave();
     if (b.hasAttribute('data-tut-again')) { endTutorial(); startTutorial(); }
     if (b.hasAttribute('data-tut-real')) { endTutorial(); startSolo(); }
@@ -1073,7 +1227,7 @@ function initEvents() {
   });
   $('#fillBots').onclick = () => app.host.fillBots();
   $('#startGame').onclick = () => { const r = app.host.start(); if (!r.ok) showLobbyMsg(r.error); };
-  $('#leaveLobby').onclick = leave;
+  $('#leaveLobby').onclick = () => { const note = app.mode === 'host' ? again.hostLeaveNote() : ''; if (note) toast(`👑 ${note}`, 4000); again.leave(leave); };
   $('#copyLink').onclick = async () => {
     try { await navigator.clipboard.writeText($('#shareLink').value); toast('Invite link copied!'); } catch { $('#shareLink').select(); }
   };
@@ -1082,12 +1236,12 @@ function initEvents() {
   $('#menuBtn').onclick = () => $('#menuDlg').showModal();
   $('#pauseBtn').onclick = () => { $('#menuDlg').close?.(); pauseSend({ ok: true }); };
   $('#pauseBox').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) pauseClick(b.dataset.a); });
-  $('#quitBtn').onclick = (e) => confirmTap(e.currentTarget, 'Tap again to leave', leave);
+  $('#quitBtn').onclick = (e) => leaveTap(e.currentTarget);
   $('#allGamesBtn').onclick = (e) => confirmTap(e.currentTarget, 'Tap again to leave this game', () => {
-    releaseResumed().then(() => {
+    releaseResumed().then(() => again.leave(() => {
       try { app.host?.stop(); app.media?.stopAll(); app.net?.close(); } catch { /* */ }
       location.href = '../';
-    });
+    }));
   });
   $('#newGameBtn').onclick = (e) => confirmTap(e.currentTarget, 'Tap again to restart', () => { app.host.start(); $('#menuDlg').close(); });
   const toggleLast = (force) => {
@@ -1126,6 +1280,13 @@ function confirmTap(btn, prompt, fn) {
   if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.label; fn(); return; }
   btn.dataset.label = btn.textContent; btn.dataset.armed = '1'; btn.textContent = prompt;
   setTimeout(() => { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.label; } }, 3000);
+}
+
+// 🚪 Leave (two taps). On the end screen or in the waiting room, a host who leaves hands the room to the next player.
+function leaveTap(btn) {
+  const note = app.mode === 'host' ? again.hostLeaveNote() : '';
+  if (note && !btn.dataset.armed) toast(`👑 ${note}`, 4000);
+  confirmTap(btn, 'Tap again to leave', () => again.leave(leave));
 }
 
 function hostSit(to) {

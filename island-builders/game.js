@@ -13,6 +13,8 @@ import { usageGame } from '../pinochle/js/usage.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
+import { Reactions } from '../pinochle/js/reactions.js';
+import { Rematch } from '../pinochle/js/rematch.js';
 const { RES, RES_EMOJI, COST, CARDS } = IB;
 const GAME_LABEL = '🏝️ Island Builders';
 const KEY = 'islandBuilders.v1', ONLINE_KEY = 'islandBuilders.online.v1', SETUP_KEY = 'islandBuilders.setup';
@@ -64,6 +66,42 @@ const T = { give: zero(), get: zero(), bg: null, card: null, picks: [], discard:
 const NET = { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, msg: '', busy: false, lost: false,
   opts: gameOpts(OPTS), turnTime: okTurnTime(OPTS.turnTime) ? OPTS.turnTime : TURN_DEFAULT };
 const online = () => NET.mode !== 'offline';
+
+/* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
+const reacts = new Reactions({
+  active: () => online() && !NET.lost,
+  isHost: () => NET.mode === 'host',
+  mySeat: () => NET.seat,
+  nameOf: (k) => (S ? S.players[k]?.name : NET.lobby?.[k]?.name),
+  toHost: (m) => NET.net?.send(m),
+  toAll: (m) => NET.net?.broadcast(m),
+});
+const again = new Rematch({
+  phase: () => (!online() ? '' : S ? (S.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''),
+  isHost: () => NET.mode === 'host',
+  mySeat: () => NET.seat,
+  // computer players stay in the next game; a person the computer covers (p.sub) has gone
+  people: () => (S ? S.players.map((p, k) => ({ seat: k, name: p.name, host: !!p.host, bot: p.kind === 'bot' && !p.sub, gone: !!p.sub || !!p.away }))
+    : (NET.lobby || []).map((x, k) => ({ seat: k, name: x.name, host: !!x.host, bot: !!x.bot }))),
+  toHost: (m) => NET.net?.send(m),
+  toAll: (m) => NET.net?.broadcast(m),
+  changed: () => render(),
+  start: (keep, drop) => {
+    for (const k of drop) NET.net.kick(k, { t: 'error', fatal: true, error: 'The others started a new game. Ask the host for the room code to join the next one.' });
+    S.players.forEach((p, k) => { if (!keep.includes(k)) p.away = true; }); // backToLobby keeps only these
+    lastReport = ''; backToLobby(); startOnline();
+  },
+  takeOver: () => {
+    clearTimeout(retryTimer); retries = 99; NET.lost = false;
+    const bots = S ? S.players.filter((p) => p.kind === 'bot' && !p.sub) : (NET.lobby || []).filter((x) => x.bot);
+    hostGame(null, { code: NET.code, opts: S ? gameOpts({ ...S, map: S.mapPick }) : { ...NET.opts }, turnTime: S?.turnTime ?? NET.turnTime,
+      bots: bots.map((b) => ({ name: b.name, level: b.level })) });
+  },
+  quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t); },
+  hangUp: () => NET.net?.conn?.close(),
+  lost: () => NET.lost,
+  busy: () => NET.busy,
+});
 const myName = () => (account.user?.name || form.name || '').trim().slice(0, 14);
 
 const isHuman = (p) => S.players[p].kind === 'human';
@@ -394,16 +432,19 @@ function removeLobby(i) {
   NET.lobby.splice(i, 1); shiftConns(i + 1, -1);
   if (NET.seat > i) NET.seat--;
 }
-async function hostGame(resume) {
+// takeOver = { code, opts, turnTime, bots }: the host left, so this device opens the same room again (🔁 rematch.js),
+// with the same settings and computer players.
+async function hostGame(resume, takeOver) {
   if (!resume && !myName()) { NET.msg = 'Type your name first.'; render(); return; }
-  NET.busy = true; NET.msg = resume ? `Re-opening room ${resume.online.code}…` : 'Making a room…'; render();
+  const fixed = resume ? resume.online.code : takeOver?.code;
+  NET.busy = true; NET.msg = fixed ? `Re-opening room ${fixed}…` : 'Making a room…'; render();
   try {
-    let peer = null, code = resume ? resume.online.code : '';
-    for (let i = 0; i < (resume ? 8 : 4) && !peer; i++) {
-      if (!resume) code = randomCode();
+    let peer = null, code = fixed || '';
+    for (let i = 0; i < (takeOver ? 15 : resume ? 8 : 4) && !peer; i++) {
+      if (!fixed) code = randomCode();
       try { peer = await createPeer(hostPeerId(code)); } catch (e) {
         if (e.type !== 'unavailable-id') throw e;
-        if (resume) await new Promise((r) => setTimeout(r, 3000));
+        if (fixed) await new Promise((r) => setTimeout(r, 3000));
       }
     }
     if (!peer) throw new Error('Could not re-open the room. Try again in a minute.');
@@ -422,10 +463,16 @@ async function hostGame(resume) {
     } else {
       S = null; NET.seat = 0;
       NET.lobby = [lobbySeat({ name: myName(), host: true, token: myToken, userId: account.user?.id || null, peerId: peer.id })];
+      if (takeOver) {
+        NET.opts = gameOpts(takeOver.opts || {});
+        if (okTurnTime(takeOver.turnTime)) NET.turnTime = takeOver.turnTime;
+        for (const b of (takeOver.bots || []).slice(0, MAX - 1)) NET.lobby.push(lobbySeat({ name: String(b.name).slice(0, 14), bot: true, level: b.level || 'smart' }));
+      }
     }
     ui = null; setURL({ host: code });
     pump();
   } catch (e) {
+    if (takeOver) { leaveOnline(); ui = 'online'; }
     NET.msg = e.message || String(e);
     if (resume) setURL({});
   } finally { NET.busy = false; render(); }
@@ -460,6 +507,7 @@ function hostOnJoin(conn, msg) {
   return { seat: k };
 }
 function hostOnMessage(seat, msg, conn) {
+  if (reacts.fromPlayer(seat, msg) || again.fromPlayer(seat, msg)) return;
   if (msg.t === 'act') { const err = applyAction(seat, msg.a); if (err) NET.net.sendConn(conn, { t: 'error', error: err }); }
   else if (msg.t === 'media') {
     const x = S ? S.players[seat] : NET.lobby?.[seat];
@@ -535,7 +583,7 @@ async function joinGame(code) {
     const client = new NetClient(peer, code, {
       name: myName(), token: myToken, userId: account.user?.id || null,
       onMessage: clientOnMessage,
-      onClose: () => { if (NET.mode === 'client' && NET.net === client) { NET.lost = true; retries = 0; autoReconnect(); render(); } },
+      onClose: () => { if (NET.mode === 'client' && NET.net === client) { if (again.hostGone()) return; NET.lost = true; retries = 0; autoReconnect(); render(); } },
     });
     await client.connect();
     leaveOnline(true);
@@ -560,6 +608,7 @@ function autoReconnect() {
   }, 4000);
 }
 function clientOnMessage(msg) {
+  if (reacts.fromHost(msg) || again.fromHost(msg)) return;
   switch (msg.t) {
     case 'welcome': NET.seat = msg.seat; break;
     case 'state': {
@@ -1055,7 +1104,7 @@ function modalHTML(k) {
     case 'paused': return pauseHTML({ saved: true, guests: pausedGuests }, null, () => '', esc);
     case 'pause': return pauseHTML(S.pause, me(), (i) => S.players[i]?.name || '', esc, { leave: 'bot', host: NET.mode === 'host' });
     case 'wait': return waitHTML(S.players.filter((p) => (p.kind === 'human' || p.sub)).map((p) => ({ name: p.name, back: !p.away })), NET.code, NET.mode === 'host', esc);
-    case 'lost': return `<h2>📡 Lost the connection</h2><p>Trying to get back into room <b>${esc(NET.code)}</b>…</p>
+    case 'lost': return again.lostHTML(esc) || `<h2>📡 Lost the connection</h2><p>Trying to get back into room <b>${esc(NET.code)}</b>…</p>
       <div class="row"><button class="btn go" data-a="reconnect">🔄 Try now</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
     case 'menu': {
       const saved = !online() && S && S.phase !== 'over' ? S : savedGame();
@@ -1088,7 +1137,7 @@ function modalHTML(k) {
     case 'lobby': return lobbyHTML();
     case 'stats': return statsHTML();
     case 'confirmNew': return `<h2>Start a new island?</h2><p>The game you’re playing now will be lost.</p><div class="row"><button class="btn gray" data-a="go" data-v="menu">⬅️ No, go back</button><button class="btn red" data-a="go" data-v="setup">🆕 Yes, new game</button></div>`;
-    case 'confirmLeave': return `${gameNameTag(GAME_LABEL)}<h2>Leave the online game?</h2><p>${NET.mode === 'host' ? 'You are the host: the game ends for everyone.' : 'You can come back with the same room code.'}</p>${S && S.phase !== 'over' ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn go" data-a="leave">🚪 Leave</button></div>`;
+    case 'confirmLeave': return `${gameNameTag(GAME_LABEL)}<h2>Leave the online game?</h2><p>${NET.mode === 'host' ? again.hostLeaveNote() || 'You are the host: the game ends for everyone.' : 'You can come back with the same room code.'}</p>${S && S.phase !== 'over' ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn go" data-a="leave">🚪 Leave</button></div>`;
     case 'gameMenu': return `${gameNameTag(GAME_LABEL)}<h2>☰ Menu</h2><p class="soft">Your game is saved. You can keep playing later.</p><div class="menugrid">
       <button class="big green" data-a="close">▶️ Keep playing</button><button class="big" data-a="go" data-v="menu">🏝️ Start screen</button></div>
       <div class="row"><button class="btn small gray" data-a="help">❓ How to play</button><a class="btn small gray" href="../">🏠 All games</a></div>`;
@@ -1125,8 +1174,8 @@ function modalHTML(k) {
       for (const r of rows) h += `<tr><td style="text-align:left;font-weight:800">${faceHTML(r.i)} ${nm(r.i)}</td><td><b>${r.pts}</b></td><td>${r.houses}</td><td>${r.castles}</td><td>${S.longest === r.i ? '+2' : ''}</td><td>${S.army === r.i ? '+2' : ''}</td><td>${r.stars || ''}</td></tr>`;
       h += `</table>${reportNote()}`;
       h += friendButton(S.players);   // 👥 ask the other players to be friends
-      if (NET.mode === 'client') h += '<p class="soft">⏳ The host can start another game.</p><div class="row"><button class="btn gray" data-a="seeIsland">🗺️ See island</button><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>';
-      else if (NET.mode === 'host') h += '<div class="row"><button class="btn gray" data-a="seeIsland">🗺️ See island</button><button class="btn gray" data-a="askLeave">🚪 End</button><button class="btn go" data-a="lobbyAgain">🔁 Play again</button></div>';
+      if (NET.mode === 'client') h += again.html(esc) + '<div class="row"><button class="btn gray" data-a="seeIsland">🗺️ See island</button><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>';
+      else if (NET.mode === 'host') h += again.html(esc) + '<div class="row"><button class="btn gray" data-a="seeIsland">🗺️ See island</button><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn gray" data-a="lobbyAgain">⚙️ Change settings</button></div>';
       else h += '<div class="row"><button class="btn gray" data-a="seeIsland">🗺️ See island</button><button class="btn go" data-a="again">🔁 Play again</button><button class="btn" data-a="go" data-v="setup">🆕 New players</button></div>';
       return h;
     }
@@ -1380,7 +1429,7 @@ async function act(a, v) {
       if (NET.mode === 'client') { doAction({ t: 'pause', leave: true }); setTimeout(() => { clearTimeout(retryTimer); leaveOnline(); }, 300); } else { ui = null; leaveOnline(); }
       return;
     case 'pauseOk': pauseNoSeen = S?.pause?.at || 0; render(); return;
-    case 'leave': ui = null; clearTimeout(retryTimer); leaveOnline(); return;
+    case 'leave': ui = null; clearTimeout(retryTimer); again.leave(() => leaveOnline()); return;
     case 'share': {
       const link = shareLink();
       try {

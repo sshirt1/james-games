@@ -22,14 +22,14 @@ export const REACTIONS = ['👏', '😂', '😮', '🔥', '👍', '😢', '🎉'
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const CSS = `
-.rx-btn{position:fixed;z-index:44;left:calc(env(safe-area-inset-left) + 6px);top:50%;transform:translateY(-50%);width:50px;height:50px;border-radius:50%;
+.rx-btn{position:fixed;z-index:72;left:calc(env(safe-area-inset-left) + 6px);top:50%;transform:translateY(-50%);width:50px;height:50px;border-radius:50%;
   border:0;background:rgba(20,30,55,.72);box-shadow:0 3px 10px rgba(0,0,0,.35);font-size:28px;line-height:1;display:grid;place-items:center;cursor:pointer;
   -webkit-tap-highlight-color:transparent;padding:0;opacity:.85}
 .rx-btn:active,.rx-btn.on{opacity:1;background:rgba(43,182,115,.9)}
 .rx-btn[hidden],.rx-bar[hidden]{display:none!important}
 .rx-btn.no{animation:rxno .35s}
 @keyframes rxno{25%{transform:translate(-5px,-50%)}75%{transform:translate(5px,-50%)}}
-.rx-bar{position:fixed;z-index:44;left:calc(env(safe-area-inset-left) + 62px);top:50%;transform:translateY(-50%);display:grid;grid-template-columns:repeat(4,52px);gap:6px;
+.rx-bar{position:fixed;z-index:72;left:calc(env(safe-area-inset-left) + 62px);top:50%;transform:translateY(-50%);display:grid;grid-template-columns:repeat(4,52px);gap:6px;
   padding:8px;border-radius:20px;background:rgba(20,30,55,.92);box-shadow:0 8px 26px rgba(0,0,0,.45)}
 .rx-bar button{width:52px;height:52px;border:0;border-radius:14px;background:rgba(255,255,255,.12);font-size:30px;line-height:1;padding:0;cursor:pointer;
   -webkit-tap-highlight-color:transparent}
@@ -95,13 +95,12 @@ export class Reactions {
   send(e) {
     if (!REACTIONS.includes(e)) return;
     const now = Date.now();
-    clearTimeout(this.closeTimer);
-    this.closeTimer = setTimeout(() => this.toggle(false), 8000);
     if (this.tooFast(this.mine, now)) {
       this.btn.classList.remove('no'); void this.btn.offsetWidth; this.btn.classList.add('no');
       return;
     }
     this.mine.push(now);
+    this.toggle(false); // close the bar, so it doesn't sit over the game's buttons
     const seat = this.o.mySeat();
     this.show(e, 'You');
     if (this.o.isHost()) this.o.toAll({ t: 'react', e, seat, name: this.o.nameOf(seat) || '' });

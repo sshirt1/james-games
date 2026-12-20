@@ -22,7 +22,7 @@
 //     quit: (text) => {},                             // leave the room and go to the start screen, with a note
 //     hangUp: () => NET.net?.conn?.close(),           // player: close the link to the host (it said bye)
 //     lost: () => NET.lost, busy: () => NET.busy,     // still trying to get back in? busy joining right now?
-//     min: 2,                                         // players needed to start (computer players count)
+//     min: 2,                                         // players needed to start (computer players count), or (keep) => number
 //   });
 //   host:   at the top of hostOnMessage:   if (again.fromPlayer(seat, msg)) return;
 //   player: at the top of clientOnMessage: if (again.fromHost(msg)) return;
@@ -161,7 +161,8 @@ export class Rematch {
   }
   canStart() {
     const ps = this.people(), { keep } = this.lineup();
-    return keep.length >= this.o.min && keep.some((s) => ps.some((p) => p.seat === s && !p.host && !p.bot));
+    const min = typeof this.o.min === 'function' ? this.o.min(keep) : this.o.min;
+    return keep.length >= min && keep.some((s) => ps.some((p) => p.seat === s && !p.host && !p.bot));
   }
 
   // Host: a player's device sent something. True if it was ours.
@@ -223,6 +224,9 @@ export class Rematch {
     done();
   }
 
+  // Player: is a new host opening the room right now? (games without their own reconnecting use this to rejoin)
+  handingOff() { return !!this.gone || this.taking; }
+
   // The words in the "you're the host" leave warning.
   hostLeaveNote() {
     const ph = this.phase();
@@ -240,6 +244,14 @@ export class Rematch {
       ? `<p>${this.bye ? 'You’re the new host. Opening the room…' : 'If the host doesn’t come back soon, you’ll be the new host.'}</p>`
       : `<p>${who} is opening the room again. You’ll be back in it in a moment.</p>`;
     return `<h2>🔁 The host left</h2>${body}<div class="rm-acts"><button class="rm-b" data-again="quit">🚪 Leave</button></div>`;
+  }
+
+  // Why the host can't start yet.
+  needText() {
+    const ps = this.people(), { keep } = this.lineup();
+    if (!keep.some((s) => ps.some((p) => p.seat === s && !p.host && !p.bot))) return 'when someone taps I’m in';
+    const min = typeof this.o.min === 'function' ? this.o.min(keep) : this.o.min;
+    return `this game needs ${min} players`;
   }
 
   // The end screen's Play again box.
@@ -260,7 +272,7 @@ export class Rematch {
       const ok = this.canStart();
       acts = mine === 'out'
         ? '<button class="rm-b go" data-again="in">✅ I’m in after all</button>'
-        : `<button class="rm-b go big" data-again="start" ${ok ? '' : 'disabled'}>▶️ Start${ok ? ` with ${keep.length}` : ''}<small>${ok ? 'same settings' : 'when someone taps I’m in'}</small></button><button class="rm-b" data-again="out">👋 Not this time</button>`;
+        : `<button class="rm-b go big" data-again="start" ${ok ? '' : 'disabled'}>▶️ Start${ok ? ` with ${keep.length}` : ''}<small>${ok ? 'same settings' : this.needText()}</small></button><button class="rm-b" data-again="out">👋 Not this time</button>`;
       if (mine === 'out') { const n = this.handOffTo('over'); note = n != null ? `Tap 🚪 Leave and ${esc(this.nameOf(n))} will host the next game.` : 'You can leave now.'; }
       else if (ok && deciding) note = `${deciding === 1 ? 'One player is' : `${deciding} players are`} still deciding. If you start now, they go back to the start screen.`;
     } else if (mine === 'in') {

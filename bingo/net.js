@@ -5,7 +5,8 @@
 //   jg-bingo-<CODE>     everyone listens. The host sends `st` (the game: calls, winners…; small, sent on every
 //                       change and every few seconds as a heartbeat) and `ro` (the roster, settings and history;
 //                       bigger, sent only when it changes). Any device that has both can take over as host.
-//   jg-bingo-<CODE>-in  only the host and the backup host listen. Players send `hello`, `claim` and so on here,
+//                       The host also passes players' 😀 reactions on here (`react`).
+//   jg-bingo-<CODE>-in  only the host and the backup host listen. Players send `hello`, `claim`, `react` and so on here,
 //                       over plain HTTPS, so other players never get them (that keeps big rooms light).
 // Tested with 195 listeners on the free plan: every call arrived, in about 0.05 s.
 
@@ -32,7 +33,7 @@ export class Room {
     return new Promise((resolve, reject) => {
       const ch = this.sb.channel(this.topic, { config: { broadcast: { self: false, ack: false } } });
       this.main = ch;
-      for (const ev of ['st', 'ro', 'ask']) ch.on('broadcast', { event: ev }, (m) => this.h.onMain?.(ev, m.payload || {}));
+      for (const ev of ['st', 'ro', 'ask', 'react']) ch.on('broadcast', { event: ev }, (m) => this.h.onMain?.(ev, m.payload || {}));
       let done = false;
       const t = setTimeout(() => { if (!done) { done = true; reject(new Error('Could not reach the game server. Check your internet and try again.')); } }, 15000);
       ch.subscribe((s) => {
@@ -49,7 +50,7 @@ export class Room {
     return new Promise((resolve) => {
       const ch = this.sb.channel(this.topic + '-in', { config: { broadcast: { self: false, ack: false } } });
       this.inbox = ch;
-      for (const ev of ['hello', 'claim', 'media', 'bye']) ch.on('broadcast', { event: ev }, (m) => this.h.onInbox?.(ev, m.payload || {}));
+      for (const ev of ['hello', 'claim', 'media', 'bye', 'react']) ch.on('broadcast', { event: ev }, (m) => this.h.onInbox?.(ev, m.payload || {}));
       const t = setTimeout(resolve, 15000);
       ch.subscribe((s) => { if (s === 'SUBSCRIBED') { clearTimeout(t); resolve(); } });
     });
