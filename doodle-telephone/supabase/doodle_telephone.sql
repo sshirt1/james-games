@@ -126,7 +126,7 @@ $$;
 create or replace function public.doodle_telephone_stats(p uuid)
 returns jsonb
 language sql stable security definer set search_path = public as $$
-  select case when not exists (select 1 from pinochle_players where id = p) or jg_hidden_from_me(p) then null else jsonb_build_object(
+  select case when not exists (select 1 from pinochle_players where id = p) or not jg_can_see(p) then null else jsonb_build_object(
     'user', (select jsonb_build_object('id', id, 'name', name) from pinochle_players where id = p),
     'summary', doodle_telephone_summary(p),
     'recent', coalesce((
@@ -142,16 +142,27 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- [{ id, name, games, wins, winPct, matches, drawGot, favs, homes, perfect, bestScore, lastPlayed }]
-create or replace function public.doodle_telephone_leaderboard()
+-- Every player (for medals and the public 🌟 trophies, jg_trophies() in stats/supabase/medals.sql). Not callable from the site.
+create or replace function public.doodle_telephone_leaderboard_all()
 returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(x order by (x ->> 'wins')::int desc, (x ->> 'favs')::int desc, (x ->> 'games')::int desc), '[]'::jsonb)
   from (
     select jsonb_build_object('id', pl.id, 'name', pl.name) || doodle_telephone_summary(pl.id) as x
     from pinochle_players pl
-    where (not pl.hidden or pl.id = auth.uid()) and (exists (select 1 from doodle_telephone_game_players gp where gp.player_id = pl.id))
+    where (exists (select 1 from doodle_telephone_game_players gp where gp.player_id = pl.id))
   ) s;
 $$;
+
+-- The standings people see: only you and your 👥 friends (jg_can_see in pinochle/supabase/pinochle.sql).
+create or replace function public.doodle_telephone_leaderboard()
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x order by n), '[]'::jsonb)
+  from jsonb_array_elements(doodle_telephone_leaderboard_all()) with ordinality as t(x, n)
+  where jg_can_see((x ->> 'id')::uuid);
+$$;
+revoke all on function public.doodle_telephone_leaderboard_all() from public, anon, authenticated;
 
 revoke all on function public.doodle_telephone_report_game(jsonb) from public, anon;
 grant execute on function public.doodle_telephone_report_game(jsonb) to authenticated;

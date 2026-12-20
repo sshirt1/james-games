@@ -140,7 +140,7 @@ $$;
 create or replace function public.gem_hunt_stats(p uuid)
 returns jsonb
 language sql stable security definer set search_path = public as $$
-  select case when not exists (select 1 from pinochle_players where id = p) or jg_hidden_from_me(p) then null else jsonb_build_object(
+  select case when not exists (select 1 from pinochle_players where id = p) or not jg_can_see(p) then null else jsonb_build_object(
     'user', (select jsonb_build_object('id', id, 'name', name) from pinochle_players where id = p),
     'summary', gem_hunt_summary(p),
     'recent', coalesce((
@@ -157,19 +157,30 @@ $$;
 
 -- For the Leaderboard page (stats/), the medals and the game's own Stats screen:
 -- [{ id, name, games, wins, winPct, bestScore, gems, treasures, ... }]
-create or replace function public.gem_hunt_leaderboard()
+-- Every player (for medals and the public 🌟 trophies, jg_trophies() in stats/supabase/medals.sql). Not callable from the site.
+create or replace function public.gem_hunt_leaderboard_all()
 returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(x order by (x ->> 'wins')::int desc, (x ->> 'bestScore')::int desc), '[]'::jsonb)
   from (
     select jsonb_build_object('id', pl.id, 'name', pl.name) || gem_hunt_summary(pl.id) as x
     from pinochle_players pl
-    where (not pl.hidden or pl.id = auth.uid()) and (exists (select 1 from gem_hunt_game_players gp where gp.player_id = pl.id))
+    where (exists (select 1 from gem_hunt_game_players gp where gp.player_id = pl.id))
   ) s;
 $$;
 
+-- The standings people see: only you and your 👥 friends (jg_can_see in pinochle/supabase/pinochle.sql).
+create or replace function public.gem_hunt_leaderboard()
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x order by n), '[]'::jsonb)
+  from jsonb_array_elements(gem_hunt_leaderboard_all()) with ordinality as t(x, n)
+  where jg_can_see((x ->> 'id')::uuid);
+$$;
+revoke all on function public.gem_hunt_leaderboard_all() from public, anon, authenticated;
+
 revoke all on function public.gem_hunt_report_game(jsonb) from public, anon;
 grant execute on function public.gem_hunt_report_game(jsonb) to authenticated;
-grant execute on function public.gem_hunt_summary(uuid) to anon, authenticated;
+revoke all on function public.gem_hunt_summary(uuid) from public, anon, authenticated;  -- only used by the stats functions
 grant execute on function public.gem_hunt_stats(uuid) to anon, authenticated;
 grant execute on function public.gem_hunt_leaderboard() to anon, authenticated;

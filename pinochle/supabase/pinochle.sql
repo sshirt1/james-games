@@ -38,6 +38,27 @@ grant execute on function public.jg_hidden_from_me(uuid) to anon, authenticated;
 grant execute on function public.jg_set_hidden(boolean) to authenticated;
 grant execute on function public.jg_my_hidden() to authenticated;
 
+-- 👥 Who can see p's standings and 📊 Stats: yourself, and your friends (stats/supabase/friends.sql) unless they hid
+-- themselves. Everyone else only shows up in the public 🌟 trophies (jg_trophies() in stats/supabase/medals.sql).
+create or replace function public.jg_can_see(p uuid)
+returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  ok boolean := false;
+begin
+  if p is null or me is null then return false; end if;
+  if p = me then return true; end if;
+  if coalesce((select hidden from pinochle_players where id = p), false) then return false; end if;
+  begin
+    select exists (select 1 from jg_friends where status = 'friends' and ((a = p and b = me) or (a = me and b = p))) into ok;
+  exception when undefined_table then ok := false;   -- friends.sql not run yet
+  end;
+  return ok;
+end $$;
+revoke all on function public.jg_can_see(uuid) from public, anon;
+grant execute on function public.jg_can_see(uuid) to authenticated;
+
 create table if not exists public.pinochle_games (
   id text primary key,
   mode text not null check (mode in ('solo', 'online')),
@@ -217,7 +238,7 @@ $$;
 create or replace function public.pinochle_stats(p uuid)
 returns jsonb
 language sql stable security definer set search_path = public as $$
-  select case when not exists (select 1 from pinochle_players where id = p) or jg_hidden_from_me(p) then null else jsonb_build_object(
+  select case when not exists (select 1 from pinochle_players where id = p) or not jg_can_see(p) then null else jsonb_build_object(
     'user', (select jsonb_build_object('id', id, 'name', name, 'created_at', created_at) from pinochle_players where id = p),
     'summary', pinochle_summary(p),
     'partners', coalesce((
@@ -267,12 +288,23 @@ language sql stable security definer set search_path = public as $$
   ) end;
 $$;
 
-create or replace function public.pinochle_leaderboard()
+-- Every player (for medals and the public 🌟 trophies, jg_trophies() in stats/supabase/medals.sql). Not callable from the site.
+create or replace function public.pinochle_leaderboard_all()
 returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(x order by (x ->> 'wins')::int desc, coalesce((x ->> 'winPct')::numeric, 0) desc), '[]'::jsonb)
-  from (select jsonb_build_object('id', id, 'name', name) || pinochle_summary(id) as x from pinochle_players where not hidden or id = auth.uid()) s;
+  from (select jsonb_build_object('id', id, 'name', name) || pinochle_summary(id) as x from pinochle_players) s;
 $$;
+
+-- The standings people see: only you and your 👥 friends (jg_can_see in pinochle/supabase/pinochle.sql).
+create or replace function public.pinochle_leaderboard()
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x order by n), '[]'::jsonb)
+  from jsonb_array_elements(pinochle_leaderboard_all()) with ordinality as t(x, n)
+  where jg_can_see((x ->> 'id')::uuid);
+$$;
+revoke all on function public.pinochle_leaderboard_all() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------- avatars
 -- A build-your-own cartoon face for each account, used by every James Games game (see pinochle/js/avatar.js).
@@ -307,6 +339,6 @@ revoke all on function public.pinochle_set_name(text) from public, anon;
 revoke all on function public.pinochle_report_game(jsonb) from public, anon;
 grant execute on function public.pinochle_set_name(text) to authenticated;
 grant execute on function public.pinochle_report_game(jsonb) to authenticated;
-grant execute on function public.pinochle_summary(uuid) to anon, authenticated;
+revoke all on function public.pinochle_summary(uuid) from public, anon, authenticated;  -- only used by the stats functions
 grant execute on function public.pinochle_stats(uuid) to anon, authenticated;
 grant execute on function public.pinochle_leaderboard() to anon, authenticated;

@@ -138,7 +138,8 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- leaderboard (used by stats/)
-create or replace function public.dogdoku_leaderboard()
+-- Every player (for medals and the public 🌟 trophies, jg_trophies() in stats/supabase/medals.sql). Not callable from the site.
+create or replace function public.dogdoku_leaderboard_all()
 returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(x order by (x ->> 'wins')::int desc, (x ->> 'bestStreak')::int desc), '[]'::jsonb)
@@ -150,15 +151,25 @@ language sql stable security definer set search_path = public as $$
       'perfects', pr.perfects, 'bestPerfect', pr.best_perfect,
       'breeds', (select count(*) from jsonb_object_keys(pr.dogs))) as x
     from dogdoku_progress pr join pinochle_players pl on pl.id = pr.player_id
-    where pr.plays > 0 and (not pl.hidden or pl.id = auth.uid())
+    where pr.plays > 0
   ) s;
 $$;
+
+-- The standings people see: only you and your 👥 friends (jg_can_see in pinochle/supabase/pinochle.sql).
+create or replace function public.dogdoku_leaderboard()
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x order by n), '[]'::jsonb)
+  from jsonb_array_elements(dogdoku_leaderboard_all()) with ordinality as t(x, n)
+  where jg_can_see((x ->> 'id')::uuid);
+$$;
+revoke all on function public.dogdoku_leaderboard_all() from public, anon, authenticated;
 
 revoke all on function public.dogdoku_report(jsonb) from public, anon;
 grant execute on function public.dogdoku_report(jsonb) to authenticated;
 revoke all on function public.dogdoku_my_progress() from public, anon;
 grant execute on function public.dogdoku_my_progress() to authenticated;
-grant execute on function public.dogdoku_progress_json(uuid) to anon, authenticated;
+revoke all on function public.dogdoku_progress_json(uuid) from public, anon, authenticated;  -- only used inside the database
 grant execute on function public.dogdoku_leaderboard() to anon, authenticated;
 
 -- ---------------------------------------------------------------- how many players have beaten a level

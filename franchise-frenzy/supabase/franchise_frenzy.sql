@@ -91,7 +91,8 @@ end $$;
 
 -- ---------------------------------------------------------------- leaderboard (the game's 🏆 and stats/)
 -- Ranked by level. games and wins are seasons won (levels finished), like Dogdoku's levels.
-create or replace function public.franchise_frenzy_leaderboard()
+-- Every player (for medals and the public 🌟 trophies, jg_trophies() in stats/supabase/medals.sql). Not callable from the site.
+create or replace function public.franchise_frenzy_leaderboard_all()
 returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(x order by (x ->> 'level')::int desc, (x ->> 'athletes')::int desc, x ->> 'name'), '[]'::jsonb)
@@ -101,9 +102,18 @@ language sql stable security definer set search_path = public as $$
       'athletes', s.athletes, 'events', s.events, 'eventPrizes', s.event_prizes,
       'franchise', s.franchise, 'updatedAt', s.updated_at) as x
     from franchise_frenzy_saves s join pinochle_players pl on pl.id = s.player_id
-    where (not pl.hidden or pl.id = auth.uid())
   ) t;
 $$;
+
+-- The standings people see: only you and your 👥 friends (jg_can_see in pinochle/supabase/pinochle.sql).
+create or replace function public.franchise_frenzy_leaderboard()
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x order by n), '[]'::jsonb)
+  from jsonb_array_elements(franchise_frenzy_leaderboard_all()) with ordinality as t(x, n)
+  where jg_can_see((x ->> 'id')::uuid);
+$$;
+revoke all on function public.franchise_frenzy_leaderboard_all() from public, anon, authenticated;
 
 -- One event's leaderboard: most prizes first.
 create or replace function public.franchise_frenzy_event_leaderboard(p_slot int)

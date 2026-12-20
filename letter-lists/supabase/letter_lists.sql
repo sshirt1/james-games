@@ -167,7 +167,7 @@ $$;
 create or replace function public.letter_lists_stats(p uuid)
 returns jsonb
 language sql stable security definer set search_path = public as $$
-  select case when not exists (select 1 from pinochle_players where id = p) or jg_hidden_from_me(p) then null else jsonb_build_object(
+  select case when not exists (select 1 from pinochle_players where id = p) or not jg_can_see(p) then null else jsonb_build_object(
     'user', (select jsonb_build_object('id', id, 'name', name) from pinochle_players where id = p),
     'summary', letter_lists_summary(p),
     'recent', coalesce((
@@ -183,16 +183,27 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- For the Family Stats page (stats/) and the game's own Stats screen: [{ id, name, games, wins, winPct, answers, ... }]
-create or replace function public.letter_lists_leaderboard()
+-- Every player (for medals and the public 🌟 trophies, jg_trophies() in stats/supabase/medals.sql). Not callable from the site.
+create or replace function public.letter_lists_leaderboard_all()
 returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(x order by (x ->> 'wins')::int desc, coalesce((x ->> 'winPct')::numeric, 0) desc), '[]'::jsonb)
   from (
     select jsonb_build_object('id', pl.id, 'name', pl.name) || letter_lists_summary(pl.id) as x
     from pinochle_players pl
-    where (not pl.hidden or pl.id = auth.uid()) and (exists (select 1 from letter_lists_game_players gp where gp.player_id = pl.id))
+    where (exists (select 1 from letter_lists_game_players gp where gp.player_id = pl.id))
   ) s;
 $$;
+
+-- The standings people see: only you and your 👥 friends (jg_can_see in pinochle/supabase/pinochle.sql).
+create or replace function public.letter_lists_leaderboard()
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x order by n), '[]'::jsonb)
+  from jsonb_array_elements(letter_lists_leaderboard_all()) with ordinality as t(x, n)
+  where jg_can_see((x ->> 'id')::uuid);
+$$;
+revoke all on function public.letter_lists_leaderboard_all() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------- our own categories
 create or replace function public.letter_lists_my_categories()
@@ -228,7 +239,7 @@ end $$;
 
 revoke all on function public.letter_lists_report_game(jsonb) from public, anon;
 grant execute on function public.letter_lists_report_game(jsonb) to authenticated;
-grant execute on function public.letter_lists_summary(uuid) to anon, authenticated;
+revoke all on function public.letter_lists_summary(uuid) from public, anon, authenticated;  -- only used by the stats functions
 grant execute on function public.letter_lists_stats(uuid) to anon, authenticated;
 grant execute on function public.letter_lists_leaderboard() to anon, authenticated;
 revoke all on function public.letter_lists_my_categories() from public, anon;
