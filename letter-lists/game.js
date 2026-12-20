@@ -1043,7 +1043,7 @@ function resultsHTML() {
       + (isHost() && people > 1 ? '<button class="btn gray small" data-a="endVotes">⏭️ Score it now</button>' : '') + (isHost() && until ? '<button class="btn gray small" data-a="more">➕ Time</button>' : '') + (isHost() ? '<button class="btn gray small" data-a="people">👥 Players</button>' : '') + '</div>';
     return h;
   }
-  h += `<p class="soft" style="font-size:15px">${match ? '👯 Match mode: 1 point for each other person with the same answer · no match = 0'
+  h += `<p class="soft" style="font-size:15px">${match ? '👯 Match mode: 1 point if someone else has the same answer · no match = 0'
     : `✅ = 1 point${S.cfg.bonus ? ' · ⭐ = bonus for extra words starting with the letter' : ''}${S.cfg.cancel ? ' · 👯 = same answer as someone else, so no points' : ' · 👯 = same as someone else (still scores)'}`}</p>`;
   // Standings (a 2-player Match game is one team)
   if (S.team) {
@@ -1115,7 +1115,7 @@ function sheetHTML() {
   if (isBoss()) h += `<div class="row"><button class="btn gray small" data-a="flip" data-v="${p}|${c}">🔄 Host: make it ${st === 'ok' ? '❌ not count' : '✅ count'}</button></div>`;
   // the same as…
   const others = S.players.map((_, k) => k).filter((k) => k !== p && S.checks[k][c].status !== 'empty');
-  h += `<h4>👯 Same answer as…</h4><p class="soft" style="font-size:15px">${match ? 'In 👯 Match mode, same answers score: 1 point for each other person who has it.' : S.cfg.cancel ? 'Same answers cancel out: nobody scores them.' : 'Same answers both still score.'} Tap to change.</p>`;
+  h += `<h4>👯 Same answer as…</h4><p class="soft" style="font-size:15px">${match ? 'In 👯 Match mode, same answers score: everyone who has it gets 1 point.' : S.cfg.cancel ? 'Same answers cancel out: nobody scores them.' : 'Same answers both still score.'} Tap to change.</p>`;
   if (!others.length) h += '<p class="soft">Nobody else wrote anything here.</p>';
   else {
     const linked = E.sameAs(S, c, p);
@@ -1172,7 +1172,7 @@ const seg = (opts, cur, a) => `<div class="seg">${opts.map(([v, label]) => `<but
 
 // What each setting means, for the pop-up when someone taps it (in the waiting room and on the computer setup screen).
 const CFG_HELP = {
-  mode: 'How you score points.\n🦄 Regular: think of answers nobody else has. 1 point for each good answer.\n👯 Match: think like everyone else! You score when your answer is the same as someone else’s. With 2 players, Match makes you one team.',
+  mode: 'How you score points.\n🦄 Regular: think of answers nobody else has. 1 point for each good answer.\n👯 Match: think like everyone else! You get 1 point when your answer is the same as someone else’s (just 1, however many people match). With 2 players, Match makes you one team.',
   easy: 'Just for you, on this device. When it’s On, you see some answers you can tap instead of typing. Careful, some of them are tricks!',
   count: 'How many categories are on the list each round. More categories means more answers to write.',
   time: 'How long everyone has to write their answers each round. When the time runs out, the writing stops and the answers get checked.',
@@ -1196,7 +1196,7 @@ const autoModeFor = (n) => (n === 2 ? 'match' : 'classic');
 function autoMode(c, n) { if (!modePicked) c.mode = autoModeFor(n); }
 const MODES = [
   ['classic', '🦄 Regular', 'Think of answers <b>nobody else</b> has! 1 point for each good answer.'],
-  ['match', '👯 Match', 'Think like <b>everyone else</b>! Match 1 person = 1 point each. Match 2 people = 2 points each. No match = 0.'],
+  ['match', '👯 Match', 'Think like <b>everyone else</b>! Same answer as someone else = 1 point each. No match = 0.'],
 ];
 function modeHTML(c, edit, n) {
   const team = c.mode === 'match' && n === 2;
@@ -1295,7 +1295,7 @@ function helpHTML() {
   <h3>👶 Easy mode</h3>
   <p>Tap <b>👶 Easy</b> to see some answers you can tap instead of typing. Careful: some are tricks!</p>
   <h3>👯 Match mode</h3>
-  <p>The host can pick <b>👯 Match</b> instead of <b>🦄 Regular</b>. Now you want the <b>same</b> answers as everyone else! Match 1 person and you each get 1 point. Match 2 people and you each get 2 points. No match = 0.</p>
+  <p>The host can pick <b>👯 Match</b> instead of <b>🦄 Regular</b>. Now you want the <b>same</b> answers as everyone else! If someone else has the same answer, everyone with it gets <b>1 point</b>, however many of you there are. No match = 0.</p>
   <p>With <b>2 players</b> the game picks 👯 Match for you: you’re a <b>🤝 team</b> with one score, trying to beat your best. With 3 or more it picks 🦄 Regular. The host can still change it.</p>
   <div class="ex">Letter <b>B</b>, 🐾 Animals:<br>You, Mom and Dad: <b>Bear</b> → 2 points each 👯<br>Grandpa: <b>Baboon</b> → 0 (nobody matched)</div>
   <h3>🔍 Checking</h3>
