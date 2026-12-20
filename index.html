@@ -593,6 +593,15 @@ addEventListener('pageshow', renderInProgress);   // coming back from a game wit
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+// The Home Screen app can sit in the background for days without loading the page again. Coming back after
+// 10 minutes or more reloads the home page (fresh from the network), so new games and updates show up,
+// unless a box is open or something is typed in the search.
+let awayAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { awayAt = Date.now(); return; }
+  if (awayAt && Date.now() - awayAt >= 10 * 60000 && navigator.onLine !== false
+    && !document.querySelector('dialog[open]') && !document.getElementById('q')?.value) location.reload();
+});
 </script>
 <!-- 🔔 Your move: for signed-in family players, the take-your-time games (like Word Garden) waiting on them,
      right at the top, and ⏸️ paused live games to finish later. Reads Supabase through pinochle/js/async.js
