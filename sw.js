@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v53';
+const CACHE = PREFIX + 'v54';
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './pinochle/js/usage.js',
@@ -27,6 +27,7 @@ const FILES = ['./', './index.html', './manifest.json', './icon-512.png', './dom
   './bingo/', './bingo/index.html', './bingo/engine.js', './bingo/game.js', './bingo/net.js',
   './bingo/sheets.js', './bingo/themes.js', './bingo/thumb.jpg',
   './germ-patrol/', './germ-patrol/index.html', './germ-patrol/engine.js', './germ-patrol/map.js', './germ-patrol/game.js', './germ-patrol/net.js', './germ-patrol/thumb.jpg',
+  './word-shake/', './word-shake/index.html', './word-shake/engine.js', './word-shake/game.js', './word-shake/net.js', './word-shake/thumb.jpg',
   './word-garden/', './word-garden/index.html', './word-garden/engine.js', './word-garden/game.js', './word-garden/everyday.txt', './word-garden/words.txt', './word-garden/thumb.jpg',
   './two-truths/', './two-truths/index.html', './two-truths/engine.js', './two-truths/game.js', './two-truths/net.js', './two-truths/thumb.jpg',
   // shared with Pinochle: online play and family accounts (Tile Tycoon, Yaniv, Casino, Chinese Patience, Island Builders, Mind Match, Capture the Flag, Letter Lists, Gem Hunt, Two Truths, Draw & Guess, Doodle Telephone, the Family Game, Mind Meter, Bingo, Germ Patrol, Dogdoku and Pocket Pet load these)

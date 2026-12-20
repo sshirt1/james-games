@@ -250,6 +250,7 @@ export class GameHost {
   schedule() {
     clearTimeout(this.timer);
     this.timer = null;
+    if (this.hold?.()) return;   // a resumed ⏸️ game waits until everyone is back (main.js)
     const s = this.s;
     if (s.phase === 'play' && s.trick.length === 4) {
       this.timer = setTimeout(() => this.collectTrick(), this.delays.trick);
