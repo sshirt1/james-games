@@ -687,7 +687,7 @@ function cardHTML(id, o = {}) {
   const c = CARD.get(id);
   if (!c) return `<div class="pc empty">${o.n ?? ''}</div>`;
   const act = o.a ? ` data-a="${o.a}" data-v="${esc(id)}"` : '';
-  return `<div class="pc ${o.cls || ''}"${act} data-z="${esc(id)}" role="img" aria-label="${esc(c.name)}"><img src="pics/${esc(id)}.jpg" alt="" loading="lazy" draggable="false">${o.n ? `<span class="n">${o.n}</span>` : ''}${o.badge ? `<span class="badge">${o.badge}</span>` : ''}</div>`;
+  return `<div class="pc ${o.cls || ''}"${act} data-z="${esc(id)}" role="img" aria-label="${esc(c.name)}"><img src="pics/${esc(id)}.jpg" alt=""${o.eager ? '' : ' loading="lazy"'} draggable="false">${o.n ? `<span class="n">${o.n}</span>` : ''}${o.badge ? `<span class="badge">${o.badge}</span>` : ''}</div>`;
 }
 
 function sizeCards() {
@@ -753,25 +753,63 @@ function renderBoard() {
   const filter = pick && onlyStars && !marking;
   $('grid').classList.toggle('marking', pick && marking);
   $('grid').classList.toggle('few', filter);
-  $('grid').innerHTML = shortBarHTML() + S.deck.filter((id) => !filter || stars.has(id) || mine.includes(id)).map((id) => {
+  const cards = S.deck.filter((id) => !filter || stars.has(id) || mine.includes(id)).map((id) => {
     const i = mine.indexOf(id);
     let cls = i >= 0 ? 'sel' : (!marking && (iAmLocked() || mine.length >= S.pickCount) ? 'off' : '');
     if (pick && stars.has(id)) cls += ' star';
-    return cardHTML(id, { n: i >= 0 ? i + 1 : 0, cls, a: 'card' });
-  }).join('');
+    return { id, cls, n: i >= 0 ? i + 1 : 0 };
+  });
+  drawGrid(shortBarHTML(), cards);
 
   // The tray: my picks in order, and the lock-in button.
   let tray = '';
   if (S.phase === 'pick' && mySeat() != null) {
-    const slots = Array.from({ length: S.pickCount }, (_, i) => (mine[i] ? cardHTML(mine[i], { n: i + 1, a: pick ? 'unpick' : '' }) : `<div class="pc empty">${i + 1}</div>`)).join('');
-    tray = `<div class="slots">${slots}</div>`;
+    const slots = Array.from({ length: S.pickCount }, (_, i) => (mine[i] ? cardHTML(mine[i], { n: i + 1, a: pick ? 'unpick' : '', eager: true }) : `<div class="pc empty">${i + 1}</div>`));
+    tray = `<div class="slots">${slots.join('')}</div>`;
     if (iAmLocked()) tray += '<div class="msg">✅ Locked in!</div><button class="btn gray small" data-a="unlock">✏️ Change</button>';
     else if (mine.length < S.pickCount) tray += `<div class="msg">${mine.length ? `${S.pickCount - mine.length} more…` : 'Tap the best one first!'}</div>`;
     else tray += '<button class="btn go" data-a="lock">✅ Lock in</button>';
     if (isHost() && S.locked.some(Boolean) && E.waitingFor(S, awaySeats()).length) tray += '<button class="btn gray small" data-a="revealNow">⏭️ Show picks now</button>';
     if (isHost() && until) tray += '<button class="btn gray small" data-a="more">➕ Time</button>';
   }
-  $('tray').innerHTML = tray;
+  drawTray(tray);
+}
+// Only the parts of the tray that changed are replaced, so the pictures already in the slots don't flash.
+function drawTray(html) {
+  const t = $('tray');
+  if (t.dataset.html === html) return;
+  t.dataset.html = html;
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  const oldSlots = t.querySelector('.slots'), newSlots = tmp.querySelector('.slots');
+  if (oldSlots && newSlots && oldSlots.children.length === newSlots.children.length) {
+    [...newSlots.children].forEach((n, i) => { const o = oldSlots.children[i]; if (o.outerHTML !== n.outerHTML) o.replaceWith(n.cloneNode(true)); });
+    while (oldSlots.nextSibling) oldSlots.nextSibling.remove();
+    [...tmp.childNodes].slice(1).forEach((n) => t.append(n));
+  } else t.innerHTML = html;
+}
+
+// Redraws the picture grid. When the same pictures are showing, only their marks change (selected, star,
+// number), so the photos aren't rebuilt: rebuilding them made pictures flash when tapped.
+function drawGrid(bar, cards) {
+  const g = $('grid'), key = cards.map((c) => c.id).join(',');
+  if (g.dataset.key !== key || !g.querySelector('.pc')) {
+    g.innerHTML = bar + cards.map((c) => cardHTML(c.id, { n: c.n, cls: c.cls, a: 'card' })).join('');
+    g.dataset.key = key; g.dataset.bar = bar;
+    return;
+  }
+  if (g.dataset.bar !== bar) {
+    const old = g.querySelector('.shortbar');
+    if (old) old.outerHTML = bar || ''; else if (bar) g.insertAdjacentHTML('afterbegin', bar);
+    g.dataset.bar = bar;
+  }
+  const els = g.querySelectorAll('.pc');
+  cards.forEach((c, i) => {
+    const el = els[i];
+    const cls = `pc ${c.cls}`.trim();
+    if (el.className.trim() !== cls) el.className = cls;
+    let n = el.querySelector('.n');
+    if (c.n) { if (!n) { n = document.createElement('span'); n.className = 'n'; el.append(n); } if (n.textContent !== String(c.n)) n.textContent = c.n; } else if (n) n.remove();
+  });
 }
 
 /* ───────── overlay screens ───────── */
@@ -841,7 +879,10 @@ function revealHTML() {
       const sameSpot = (id, j) => S.orderBonus && L.picks.some((q, o) => o !== k && E.compare(p, q).same.length > j);
       body = `<div class="rvp"><div class="cards">${p.length ? p.map((id, j) => {
         const others = (L.counts[id] || 1) - 1;
-        return cardHTML(id, { n: j + 1, cls: others ? (sameSpot(id, j) ? 'same' : 'match') : '', badge: others ? `+${others}` : '' });
+        // The badge shows the points this picture earned: 1 for each other player who picked it, +1 more with
+        // each one it matched in order from the 1st spot (when the bonus is on).
+        const pts = L.picks.reduce((t, q, o) => t + (o === k || !q.includes(id) ? 0 : 1 + (S.orderBonus && E.compare(p, q).same.length > j ? 1 : 0)), 0);
+        return cardHTML(id, { n: j + 1, cls: others ? (sameSpot(id, j) ? 'same' : 'match') : '', badge: pts ? `+${pts}` : '' });
       }).join('') : none}</div></div>`;
     }
     h += `<div class="rvrow${isNew ? ' new' : ''}" style="border-color:${sideColor(i)}"><div class="hd">${label0}<span class="pts">+${L.sidePts[i]}</span></div>${body}</div>`;
@@ -849,7 +890,7 @@ function revealHTML() {
   h += '</div>';
   // Scores wait until everyone is showing.
   if (!all) return h + '<div class="row"><button class="btn gray small" data-a="showAll">⏩ Show all</button></div>';
-  h += `<p class="soft" style="font-size:15px">${S.mode !== 'everyone' ? '⭐ Gold = you both picked it.' : '⭐ Gold = someone else picked it too (+ how many).'}${S.orderBonus ? ' 💚 Green = same spot, in order from the 1st, +1 more!' : ''}</p>`;
+  h += `<p class="soft" style="font-size:15px">${S.mode !== 'everyone' ? '⭐ Gold = you both picked it.' : '⭐ Gold = someone else picked it too (+ the points it earned).'}${S.orderBonus ? ' 💚 Green = same spot, in order from the 1st, +1 more!' : ''}</p>`;
   // Standings
   const pl = E.places(S);
   const rank = S.sides.map((_, i) => i).sort((a, b) => S.scores[b] - S.scores[a]);
