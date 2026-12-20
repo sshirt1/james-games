@@ -9,6 +9,7 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 // 👀 Watch mode: people who join only to watch (no seat, no turn, nobody's cards).
@@ -320,6 +321,7 @@ async function resumeFromList(id) {
   Object.assign(st.players[k], { token: myToken, kind: 'human', sub: false });
   st.online = { ...st.online, code, hostSeat: k };
   st.resumeId = id;
+  st.resumed = true;   // ⏱ this game's clock includes the pause, so its length isn't sent
   delete st.pause;
   hostGame(st);
 }
@@ -1206,6 +1208,20 @@ function turnTimeHTML(host) {
   return `<div class="opt"><span class="ol">${tip('⏱️ Time for each turn', OPT_HELP.turnTime)}</span>${TURN_TIMES.map(([v, t]) => `<button class="chip${NET.turnTime === v ? ' on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
     <p class="soft" style="font-size:14px">When time runs out, the computer finishes that turn. 👥 lets you take out someone who’s stuck.</p>`;
 }
+// ⏱ How long a game takes (pinochle/js/gametime.js learns from real games and fixes this guess).
+// From computer games: about points to win × (1.3 + 4.4 ÷ players) rounds. A person's turn takes about 25 seconds
+// (less with a short turn timer), a computer's about 3. Plus placing the first 2 houses and roads.
+function lengthGuess(target, players, people, turnTime) {
+  const bots = Math.max(0, players - people);
+  const humanSec = turnTime ? Math.min(25, turnTime * 0.5) : 25;
+  const rounds = target * (1.3 + 4.4 / Math.max(2, players));
+  const sec = rounds * (people * humanSec + bots * 3) + 2 * (people * 20 + bots * 1.5);
+  return {
+    minutes: sec / 60, players,
+    key: `target=${target}|people=${people}|turn=${turnTime || 0}`,
+    how: `About ${Math.round(rounds)} rounds to reach ${target} ⭐ with ${players} players (${people} ${people === 1 ? 'person' : 'people'}). A person's turn takes about ${Math.round(humanSec)} seconds and a computer's about 3.`,
+  };
+}
 function lobbyHTML() {
   const L = NET.lobby, host = NET.mode === 'host';
   wantAvatars(L.map((x) => x.userId));
@@ -1221,6 +1237,7 @@ function lobbyHTML() {
     ${media}
     ${watchLobbyHTML()}
     ${lobbyHelpButton()}${inviteButton(NET.code)}
+    ${timeEstimate('island-builders', lengthGuess(NET.opts.target, Math.max(2, L.length), L.filter((x) => !x.bot).length, NET.turnTime || 0))}
     ${optionsHTML(NET.opts, host, 'onlineOpt')}
     ${turnTimeHTML(host)}
     ${L.length < MAX ? `<p class="soft">Room for ${MAX - L.length} more.</p>` : '<p class="soft">The room is full.</p>'}
@@ -1462,7 +1479,10 @@ function layout() {
   $('main').classList.toggle('port', port);
 }
 function render() {
-  if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page (not for 👀 watchers)
+  if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
+  // (players who left and were taken over by the computer still count as people: they started the game)
+  if (NET.mode === 'host' && S?.phase === 'over') logGameLength('island-builders', S.id, lengthGuess(S.target, S.players.length, S.players.filter((p) => p.kind === 'human' || p.sub).length, S.turnTime || 0), S.startedAt, { skip: !!S.resumed });
   layout();
   const k = currentModal();
   modalShown = !!k;

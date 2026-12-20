@@ -10,6 +10,7 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
@@ -275,6 +276,7 @@ async function resumeFromList(id) {
   Object.assign(st.players[k], { token: myToken, away: false });
   st.online = { ...st.online, code, hostSeat: k };
   st.resumeId = id;
+  st.resumed = true;   // ⏱ this game's clock includes the pause, so its length isn't sent
   delete st.pause;
   hostGame(st);
 }
@@ -801,7 +803,12 @@ function sharesHTML(p, k) {
   return sh || '<span style="opacity:.6">no shares</span>';
 }
 
-function render() { if (NET.mode === 'client') updateMediaTargets(); renderMain(); renderCams(); renderHostTools(); if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); } // the usageGame call counts this game once for the 📈 Usage page
+function render() {
+  if (NET.mode === 'client') updateMediaTargets(); // 👀 new watchers join the camera/mic list
+  renderMain(); renderCams(); renderHostTools(); if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // the usageGame call counts this game once for the 📈 Usage page
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
+  if (NET.mode === 'host' && S?.phase === 'over') logGameLength('tile-tycoon', S.id, lengthGuess(S.players.length, S.players.filter((p) => !p.ai).length, S.opts?.turnTime || 0), S.startedAt, { skip: !!S.resumed });
+}
 function renderMain() {
   sizeBoard(); renderHeader();
   if (!S) { for (const id of ['board', 'players', 'companies', 'log', 'hand', 'actions', 'msg', 'mine', 'turnBox']) $(id).innerHTML = ''; renderModal(); return; }
@@ -1036,6 +1043,20 @@ function accountHTML() {
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="row" style="margin-top:6px"><button class="btn gray small" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn gray small" data-a="signIn" data-v="1">New account</button></div></div>`;
 }
+// ⏱ How long a game takes (pinochle/js/gametime.js learns from real games and fixes this guess).
+// A game usually ends after about 70 tiles are placed, one a turn, shared out among the players. A person's turn (place a
+// tile and buy shares) takes about 30 seconds (less with a short turn timer), a computer's about 3. Plus about 6 mergers.
+function lengthGuess(players, people, turnTime) {
+  const bots = Math.max(0, players - people);
+  const humanSec = turnTime ? Math.min(30, turnTime * 0.5) : 30;
+  const turns = 70;
+  const sec = turns * (people * humanSec + bots * 3) / Math.max(1, players) + 6 * (people * Math.min(12, humanSec) + 5);
+  return {
+    minutes: sec / 60, players,
+    key: `people=${people}|turn=${turnTime || 0}`,
+    how: `A game is about ${turns} turns, about ${Math.round(turns / Math.max(1, players))} each for ${players} players (${people} ${people === 1 ? 'person' : 'people'}). A person's turn takes about ${Math.round(humanSec)} seconds and a computer's about 3.`,
+  };
+}
 function lobbyHTML() {
   const L = NET.lobby, host = NET.mode === 'host', hostPlays = L.some((x) => x.host);
   wantAvatars(L.map((x) => x.userId));
@@ -1051,6 +1072,7 @@ function lobbyHTML() {
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button>${media}</div>
     <div style="margin:14px 0">${rows}${screens}</div>
     ${watchLobbyHTML()}
+    ${timeEstimate('tile-tycoon', lengthGuess(Math.max(2, L.length), L.filter((x) => !x.ai).length, NET.opts.turnTime || 0))}
     ${turnTimeHTML(host)}
     ${host ? `<div class="row" style="margin-top:0;align-items:center">${shareTip()}${showToggle(NET.opts.show, 'onlineShow')}</div>
       <div class="row" style="margin-top:0;align-items:center">${tip('📺 Board screen', OPT_HELP.board)}<button class="btn ${hostPlays ? 'gray' : ''} small" data-a="hostPlays">${hostPlays ? '📺 Make this device the board' : '🙂 I want to play too'}</button></div>

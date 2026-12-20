@@ -8,6 +8,7 @@ import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinoc
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { Media } from '../pinochle/js/media.js';
 import { usageGame } from '../pinochle/js/usage.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
@@ -179,6 +180,7 @@ async function resumeFromList(id) {
   Object.assign(st.players[k], { token: myToken, out: false });
   st.online = { ...st.online, code, hostSeat: k };
   st.resumeId = id; st.holdFrom = st.pausedAt || Date.now();
+  st.resumed = true;   // ⏱ its clock includes the pause, so its length isn't sent
   delete st.pause; delete st.pausedAt;
   hostGame(st);
 }
@@ -772,7 +774,9 @@ let toastTimer = 0;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3500); }
 
 function render() {
-  if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page (not for 👀 watchers)
+  if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
+  if (isHost() && S?.phase === 'over') logGameLength('mind-meter', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: !!S.resumed });
   syncRound();
   const g = G();
   renderTop(g);
@@ -1108,6 +1112,20 @@ function settingsHTML(c, edit, people) {
   </div>`;
 }
 
+// ⏱ How long a game takes with these settings (pinochle/js/gametime.js learns from real games and fixes this guess).
+// Rounds = players × times around. Each round: the clue (about 40 s, less with a short limit), turning the needle
+// (about 25 s alone, 45 s as one team talking it over, less with a short limit), then the host taps on from the points.
+function lengthGuess(c, players) {
+  const clue = c.clueTime ? Math.min(40, c.clueTime * 0.6) : 40;
+  const guess = Math.min(c.mode === 'team' ? 45 : 25, c.guessTime ? c.guessTime * 0.7 : 99);
+  const roundSec = clue + guess + 15;
+  const rounds = Math.max(2, players) * (c.laps || 1);
+  return {
+    minutes: (rounds * roundSec + 20) / 60, players,
+    key: `mode=${c.mode === 'team' ? 'team' : 'solo'}|clue=${c.clueTime || 0}|guess=${c.guessTime || 0}|laps=${c.laps || 1}`,
+    how: `About ${rounds} rounds of about ${Math.round(roundSec)} seconds each with ${players} players. Everyone gives a clue ${c.laps === 1 ? 'once' : `${c.laps} times`}.`,
+  };
+}
 function lobbyHTML() {
   const L = NET.lobby, host = isHost(), c = NET.cfg;
   wantAvatars(L.map((x) => x.userId));
@@ -1119,6 +1137,7 @@ function lobbyHTML() {
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${watchLobbyHTML()}
     ${lobbyHelpButton()}${inviteButton(NET.code)}
+    ${timeEstimate('mind-meter', lengthGuess(c, Math.max(2, L.length)))}
     ${settingsHTML(c, host, L.length)}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${L.length >= 2 ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;

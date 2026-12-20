@@ -10,6 +10,7 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
 import { usageGame } from '../pinochle/js/usage.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no words of their own, nobody's words until time's up).
@@ -775,6 +776,8 @@ function render() {
   renderModal();
   renderMedia();
   renderHostTools();
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
+  if (isHost() && S?.phase === 'over') logGameLength('word-shake', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt);
 }
 function renderTop() {
   $('roomTag').textContent = online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
@@ -1091,6 +1094,22 @@ function setupHTML() {
     ${settingsHTML(cfg, true)}
     <div class="row sticky"><button class="btn gray" data-a="menu">↩️ Back</button><button class="btn go" data-a="startLocal">▶️ Start!</button></div>`;
 }
+// ⏱ How long a game takes with these rules (pinochle/js/gametime.js learns from real games and fixes this guess).
+// A round: the 3-2-1 shake, then most of the round's time (it only ends early if everyone taps done), then the round's
+// scores (the "Next round" wait, or about 25 seconds until the host taps). The last round goes straight to the winner.
+function lengthGuess(c, players) {
+  const time = [60, 90, 120, 180].includes(+c.time) ? +c.time : 120;
+  const rounds = [1, 3, 5].includes(+c.rounds) ? +c.rounds : 3;
+  const next = NEXT_TIMES.some((o) => o[0] === c.nextTime) ? c.nextTime : 0;
+  const roundSec = 3.5 + time * 0.9;
+  const scoresSec = next || 25;
+  const minutes = (rounds * roundSec + (rounds - 1) * scoresSec + 30) / 60;
+  return {
+    minutes, players,
+    key: `rounds=${rounds}|time=${time}|next=${next}`,
+    how: `${rounds} ${rounds === 1 ? 'round' : 'rounds'} of ${time >= 120 ? `${time / 60} min` : `${time} seconds`} with ${players} players${rounds > 1 ? ', and the scores in between' : ''}.`,
+  };
+}
 function lobbyHTML() {
   const L = NET.lobby, host = isHost(), c = NET.cfg;
   wantAvatars(L.map((x) => x.userId));
@@ -1102,6 +1121,7 @@ function lobbyHTML() {
     ${watchLobbyHTML()}
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${lobbyHelpButton()}${inviteButton(NET.code)}
+    ${timeEstimate('word-shake', lengthGuess(c, Math.max(2, L.length)))}
     ${settingsHTML(c, host)}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${L.length >= 2 ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;

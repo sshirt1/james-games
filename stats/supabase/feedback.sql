@@ -1,5 +1,5 @@
 -- James Games: 💬 Feedback (bug reports, game ideas and other notes) sent from the home page,
--- read by the site owner(s) on stats/feedback.html.
+-- read by the site owner(s) in the 📬 Inbox (inbox/, a button on the home page only owners see).
 --
 -- Run usage.sql first (it makes the jg_owners table and jg_make_owner), then run this whole file once
 -- in Supabase (SQL Editor → New query → paste → Run). It is safe to run again.
@@ -20,14 +20,19 @@ create table if not exists public.jg_feedback (
   note text check (char_length(note) <= 2000)                      -- the owner's own note
 );
 create index if not exists jg_feedback_at on public.jg_feedback (at desc);
+-- added later (safe to run again): when the 🔔 alert for this item went to the owners (jg-push, action 'feedback')
+alter table public.jg_feedback add column if not exists pushed_at timestamptz;
+-- each owner can switch the 🔔 new-feedback alerts on or off (in the Inbox)
+alter table public.jg_owners add column if not exists feedback_alerts boolean not null default true;
 alter table public.jg_feedback enable row level security;   -- no policies: only the functions below touch it
 
--- Called by the home page's 💬 Feedback button.
+-- Called by the home page's 💬 Feedback button. Returns the new item's number, which the page passes to
+-- jg-push (action 'feedback') so the owners get a 🔔 alert.
 create or replace function public.jg_send_feedback(p_kind text, p_game text, p_message text,
   p_name text default null, p_device text default null, p_info jsonb default '{}'::jsonb)
 returns text
 language plpgsql security definer set search_path = public as $$
-declare msg text := btrim(coalesce(p_message, ''));
+declare msg text := btrim(coalesce(p_message, '')); new_id bigint;
 begin
   if p_kind not in ('bug', 'idea', 'other') or coalesce(p_game, '') !~ '^[a-z0-9-]{1,32}$' then raise exception 'bad_feedback'; end if;
   if msg = '' then raise exception 'empty_feedback'; end if;
@@ -40,8 +45,9 @@ begin
   insert into jg_feedback (kind, game, message, from_name, player_id, device, info)
   values (p_kind, p_game, left(msg, 2000), nullif(left(btrim(coalesce(p_name, '')), 40), ''),
           (select id from pinochle_players where id = auth.uid()), p_device,
-          case when jsonb_typeof(p_info) = 'object' and length(p_info::text) <= 2000 then p_info else '{}'::jsonb end);
-  return 'ok';
+          case when jsonb_typeof(p_info) = 'object' and length(p_info::text) <= 2000 then p_info else '{}'::jsonb end)
+  returning id into new_id;
+  return new_id::text;
 end $$;
 grant execute on function public.jg_send_feedback(text, text, text, text, text, jsonb) to anon, authenticated;
 
@@ -68,7 +74,21 @@ end $$;
 revoke all on function public.jg_feedback_update(bigint, text, text) from public, anon;
 grant execute on function public.jg_feedback_update(bigint, text, text) to authenticated;
 
--- How many new items are waiting (for the badge on the Leaderboard's owner buttons).
+-- 🔔 New-feedback alerts for the signed-in owner: p_on true / false switches them, null just reads. Owners only.
+create or replace function public.jg_feedback_alerts(p_on boolean default null)
+returns boolean
+language plpgsql security definer set search_path = public as $$
+declare v boolean;
+begin
+  if not exists (select 1 from jg_owners where player_id = auth.uid()) then raise exception 'not_owner'; end if;
+  if p_on is not null then update jg_owners set feedback_alerts = p_on where player_id = auth.uid(); end if;
+  select feedback_alerts into v from jg_owners where player_id = auth.uid();
+  return v;
+end $$;
+revoke all on function public.jg_feedback_alerts(boolean) from public, anon;
+grant execute on function public.jg_feedback_alerts(boolean) to authenticated;
+
+-- How many new items are waiting (for the 📬 Inbox badge on the home page).
 create or replace function public.jg_feedback_new_count()
 returns int
 language sql stable security definer set search_path = public as $$
@@ -76,3 +96,9 @@ language sql stable security definer set search_path = public as $$
     then (select count(*)::int from jg_feedback where status = 'new') else 0 end;
 $$;
 grant execute on function public.jg_feedback_new_count() to anon, authenticated;
+
+-- The notification sender (supabase/functions/jg-push, action 'feedback') reads the new item, marks it alerted,
+-- and finds the owners who want alerts (and their names), with the service key.
+grant select, update on public.jg_feedback to service_role;
+grant select on public.jg_owners to service_role;
+grant select on public.pinochle_players to service_role;
