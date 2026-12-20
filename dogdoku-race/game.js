@@ -755,7 +755,7 @@ function drawBoard() {
   b.style.gridTemplateColumns = b.style.gridTemplateRows = `repeat(${n},1fr)`;
   b.style.setProperty('--cs', `calc(var(--bs) / ${n})`);
   b.parentElement.style.setProperty('--cs', `calc(var(--bs) / ${n})`);
-  b.innerHTML = P.reg.map((g, i) => `<div class="cell" data-i="${i}" style="background-color:${PEN[g]};${borderStyle(i, n, P.reg)}"><span class="mk"></span></div>`).join('');
+  b.innerHTML = P.reg.map((g, i) => `<div class="cell" data-i="${i}" role="button" aria-label="Row ${((i / n) | 0) + 1}, column ${(i % n) + 1}" style="background-color:${PEN[g]};${borderStyle(i, n, P.reg)}"><span class="mk"></span></div>`).join('');
   for (const i of L.found) putDog(i, false);
   refreshMarks(false);
   revealed = false;
