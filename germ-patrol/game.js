@@ -1,0 +1,1199 @@
+// Germ Patrol: the screen, online play, chat, camera/mic, host tools and stats. The rules live in engine.js.
+// Online only: 2–4 people, each on their own device. The host's browser runs the game and the others connect
+// to it over PeerJS (like Yaniv). Everybody sees everything (all cards are face up), everybody can talk in the
+// chat or with mic and camera, but only the player whose turn it is moves the pieces.
+// Signing in with a family account (the same as Pinochle) is optional: it keeps stats. Guests just type a name.
+import * as GP from './engine.js';
+import { NetHost, NetClient, createPeer, randomCode, hostPeerId } from './net.js';
+import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
+import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
+import { Media } from '../pinochle/js/media.js';
+import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
+import { usageGame } from '../pinochle/js/usage.js';
+
+const { LANDS, PLACES, ROADS, ROLES, EVENTS } = GP;
+const ONLINE_KEY = 'germPatrol.online.v1', SETUP_KEY = 'germPatrol.setup';
+const DONE_KEY = 'germPatrol.reported', PENDING_KEY = 'germPatrol.pendingReports';
+const NAME_KEY = 'germPatrol.name', TOKEN_KEY = 'germPatrol.token';
+const MAX_PLAYERS = 4, AWAY_SKIP_MS = 2500, CHAT_KEEP = 80;
+const PEOPLE_AV = ['🙂', '😎', '🤠', '🥳'];
+const LEVEL_TXT = { easy: '🟢 Easy', medium: '🔵 Medium', hard: '🔴 Hard' };
+const QUICK = ['👍', '👎', '🙏 Help!', '📍 Come here!', '🃏 Give me a card?', '💡 Good idea!', '🤔 Hmm…', '🎉 Yay!'];
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+
+let S = null;          // the game (the host's copy, or the copy the host sent us)
+// Screen on top: 'menu' | 'online' | 'stats' | 'help' | 'confirmLeave' | 'confirmEnd' | null
+let ui = null, uiBack = 'menu';
+let pop = null;        // a game pop-up: { kind: 'place' | 'share' | 'cure' | 'discard' | 'build6' | 'event' | 'trash' | 'role' | 'card', ... }
+let pick = null;       // waiting for a tap on the map: { kind: 'heli', pawn } | { kind: 'freeLab' }
+let pawnSel = null;    // the Driver can pick whose pawn to move
+let chosen = [];       // cards picked in a pop-up
+let statsView = null;
+let newsShown = -1, newsHideAt = 0, lastPhase = '', lastCur = -1;
+
+const setup = Object.assign({ level: 'easy' }, loadJSON(SETUP_KEY) || {});
+const form = { name: localStorage.getItem(NAME_KEY) || '', code: '', signName: '', pin: '', showSignIn: false };
+if (!localStorage.getItem(TOKEN_KEY)) localStorage.setItem(TOKEN_KEY, Math.random().toString(36).slice(2) + Date.now().toString(36));
+const myToken = localStorage.getItem(TOKEN_KEY);
+
+// mode: 'none' (not in a room yet), 'host' or 'client'
+const NET = { mode: 'none', seat: 0, code: '', peer: null, net: null, lobby: null, level: GP.LEVELS[setup.level] ? setup.level : 'easy', msg: '', busy: false, lost: false, chat: [] };
+const online = () => NET.mode !== 'none';
+const myName = () => (account.user?.name || form.name || '').trim().slice(0, 16);
+const mySeat = () => (S && S.players[NET.seat] ? NET.seat : null);
+const myTurn = () => !!S && S.phase === 'act' && S.cur === mySeat();
+const myDiscard = () => !!S && S.phase === 'discard' && S.discardSeat === mySeat();
+const over = () => !!S && (S.phase === 'won' || S.phase === 'lost');
+const landCol = (c) => LANDS[c].color;
+const short = (n) => n.split(' ')[0];
+
+/* ───────── host tools: time limits, skip, more time, take out ───────── */
+NET.turnTime = okTurnTime(setup.turnTime) ? setup.turnTime : TURN_DEFAULT;
+let moves = 0, turnUntil = 0;
+// Who the game is waiting for right now (a seat), or null.
+function waitingFor() {
+  if (!S) return null;
+  if (S.phase === 'act') return S.cur;
+  if (S.phase === 'discard') return S.discardSeat;
+  return null;
+}
+const turnClock = new TurnClock({
+  key: () => { const k = waitingFor(); return NET.mode === 'host' && k != null && S.turnTime && !S.players[k].away ? `${S.id}|${S.phase}|${k}|${moves}` : ''; },
+  seconds: () => S?.turnTime || 0,
+  onTimeUp: () => { const k = waitingFor(); if (k != null) { log(`⏱️ Time’s up for ${S.players[k].name}!`); timeUp(k); } },
+});
+// Time ran out (or the player isn't here): skip the rest of their turn, or throw away cards for them.
+function timeUp(k) {
+  if (NET.mode !== 'host' || !S) return;
+  if (S.phase === 'discard' && S.discardSeat === k) GP.apply(S, k, { t: 'discard', cards: GP.autoDiscard(S, k) });
+  else if (S.phase === 'act' && S.cur === k) { log(`⏭️ ${S.players[k].name}’s turn was skipped. Cards were drawn and germs spread.`); GP.skipTurn(S); }
+  moves++;
+  pump();
+}
+function log(t) { S?.log.push(t); }
+const tools = new HostTools({
+  before: $('menuBtn'),
+  code: () => NET.code,
+  rows: toolRows,
+  note: 'If someone is stuck, skip their turn or give more time. Taking someone out skips their turns until they come back with the code.',
+  kickText: () => (S ? 'Their turns are skipped (cards are still drawn and germs still spread) until they come back.' : 'They leave the room.'),
+  onKick: kick,
+  onAction: (id, seat) => {
+    if (id === 'skip') timeUp(seat);
+    else if (id === 'more' && turnClock.ends) { turnClock.ends += 60000; S.turnEnds = turnClock.ends; pump(); }
+    else if (id === 'back' && S?.players[seat]) { S.players[seat].out = false; log(`👋 ${S.players[seat].name} is back in the game.`); pump(); }
+  },
+});
+function toolRows() {
+  if (S) {
+    return S.players.map((p, k) => [p, k]).filter(([, k]) => k !== NET.seat).map(([p, k]) => {
+      const waiting = waitingFor() === k && !over();
+      const actions = [];
+      if (waiting) { actions.push({ id: 'skip', label: S.phase === 'discard' ? '🗑️ Throw away for them' : '⏭️ Skip turn' }); if (turnClock.ends) actions.push({ id: 'more', label: '➕ 1 min' }); }
+      if (p.out && !p.away) actions.push({ id: 'back', label: '↩️ Let back in', kind: 'go' });
+      return {
+        seat: k, name: p.name, avatar: avatarHTML(p.userId, PEOPLE_AV[k % 4]),
+        status: p.out ? '🚫 taken out: their turns are skipped' : p.away ? '💤 away: their turns are skipped' : waiting ? '👉 the game is waiting for them' : '🙂 here',
+        canKick: !p.out, actions,
+      };
+    });
+  }
+  return (NET.lobby || []).map((x, i) => [x, i]).filter(([x]) => !x.host).map(([x, i]) => ({ seat: i, name: x.name, avatar: avatarHTML(x.userId, '🙂'), status: 'in the room', canKick: true }));
+}
+function kick(k) {
+  if (NET.mode !== 'host' || k === NET.seat) return;
+  const bye = { t: 'error', fatal: true, error: 'The host took you out of this game. You can join again with the code.' };
+  if (!S) {
+    const L = NET.lobby; if (!L?.[k] || L[k].host) return;
+    NET.net.kick(k, bye);
+    L.splice(k, 1); shiftConns(k + 1, -1);
+    if (NET.seat > k) NET.seat--;
+    pump(); return;
+  }
+  const p = S.players[k]; if (!p) return;
+  NET.net.kick(k, bye);
+  Object.assign(p, { away: true, out: true, peerId: null, cam: false, mic: false });
+  log(`🚫 ${p.name} was taken out. Their turns are skipped until they come back.`);
+  pump();
+}
+function renderHostTools() {
+  tools.show(NET.mode === 'host' && !!(S || NET.lobby));
+  tools.refresh();
+  const k = waitingFor();
+  const on = online() && S && k != null && turnUntil && !over();
+  tools.clock(on ? turnUntil : 0, on ? (k === mySeat() ? (S.phase === 'discard' ? 'Throw away' : 'Your move') : S.players[k].name) : '');
+}
+function turnTimeHTML(host) {
+  const label = (TURN_TIMES.find((o) => o[0] === NET.turnTime) || [, '?'])[1];
+  if (!host) return `<p class="soft" style="font-size:15px">⏱️ Time for each action: ${label} · ${LEVEL_TXT[NET.level]}</p>`;
+  return `<div class="opt"><span class="ol">🦠 How hard?</span>${Object.keys(GP.LEVELS).map((l) => `<button class="chip ${NET.level === l ? 'on' : ''}" data-a="level" data-v="${l}">${LEVEL_TXT[l]} <small>(${GP.LEVELS[l]} 💥)</small></button>`).join('')}</div>
+    <div class="opt"><span class="ol">⏱️ Time for each action</span>${TURN_TIMES.map(([v, t]) => `<button class="chip ${NET.turnTime === v ? 'on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
+    <p class="soft" style="font-size:14px">When time runs out, the rest of that turn is skipped. 👥 lets you skip a turn, add time, or take out someone who’s stuck.</p>`;
+}
+
+/* ───────── running the game (host) ───────── */
+let awayTimer = 0;
+function pump() {
+  if (NET.mode === 'host' && S) {
+    S.turnEnds = turnClock.update(); turnUntil = S.turnEnds;
+    // don't wait for people who aren't here
+    clearTimeout(awayTimer);
+    const k = waitingFor();
+    if (k != null && S.players[k].away) awayTimer = setTimeout(() => { if (waitingFor() === k && S.players[k].away) timeUp(k); }, AWAY_SKIP_MS);
+    save();
+  }
+  broadcast();
+  render();
+  maybeReport();
+}
+function save() {
+  try { if (NET.mode === 'host' && S) localStorage.setItem(ONLINE_KEY, JSON.stringify(S)); } catch (e) { /* storage full or private mode */ }
+}
+function applyAction(seat, a) {
+  if (!S) return 'No game.';
+  const err = GP.apply(S, seat, a);
+  if (!err) { moves++; pump(); }
+  return err;
+}
+function doAction(a) {
+  pop = null; pick = null; chosen = [];
+  if (NET.mode === 'client') { NET.net.send({ t: 'act', a }); render(); return; }
+  const err = applyAction(mySeat(), a);
+  if (err) toast(err);
+  render();
+}
+
+/* ───────── online: host ───────── */
+function lobbySeat(extra) { return { name: 'Player', host: false, token: null, userId: null, peerId: null, cam: false, mic: false, ...extra }; }
+function shiftConns(from, delta) { for (const [c, s] of NET.net.conns) if (s >= from) NET.net.conns.set(c, s + delta); }
+
+async function hostGame(resume) {
+  if (!resume && !myName()) { NET.msg = 'Type your name first.'; render(); return; }
+  NET.busy = true; NET.msg = resume ? `Re-opening room ${resume.online.code}…` : 'Making a room…'; render();
+  try {
+    let peer = null, code = resume ? resume.online.code : '';
+    for (let i = 0; i < (resume ? 8 : 4) && !peer; i++) {
+      if (!resume) code = randomCode();
+      try { peer = await createPeer(hostPeerId(code)); } catch (e) {
+        if (e.type !== 'unavailable-id') throw e;
+        if (resume) await new Promise((r) => setTimeout(r, 3000)); // the old page may still hold the code for a moment
+      }
+    }
+    if (!peer) throw new Error('Could not re-open the room. Try again in a minute.');
+    leaveOnline(true);
+    Object.assign(NET, { mode: 'host', code, peer, msg: '', lost: false });
+    NET.net = new NetHost(peer, code, { onJoin: hostOnJoin, onJoined: () => { pump(); sendChat(); }, onMessage: hostOnMessage, onLeave: hostOnLeave });
+    setupMedia(peer);
+    if (resume) {
+      S = resume; NET.lobby = null; NET.seat = S.online.hostSeat ?? 0; NET.chat = S.chat || [];
+      newsShown = S.newsId;
+      S.players.forEach((p, k) => {
+        p.cam = false; p.mic = false;
+        if (k === NET.seat) Object.assign(p, { peerId: peer.id, away: false });
+        else Object.assign(p, { away: true, peerId: null });
+      });
+    } else {
+      S = null; NET.seat = 0; NET.chat = [];
+      NET.lobby = [lobbySeat({ name: myName(), host: true, token: myToken, userId: account.user?.id || null, peerId: peer.id })];
+    }
+    ui = null; setURL({ host: code });
+    pump();
+  } catch (e) {
+    NET.msg = e.message || String(e);
+    if (resume) setURL({});
+  } finally { NET.busy = false; render(); }
+}
+
+function hostOnJoin(conn, msg) {
+  const name = String(msg.name || 'Player').trim().slice(0, 16) || 'Player';
+  const token = typeof msg.token === 'string' ? msg.token.slice(0, 40) : null;
+  const userId = typeof msg.userId === 'string' && /^[0-9a-f-]{36}$/i.test(msg.userId) ? msg.userId : null;
+  if (!S) { // still in the lobby
+    const L = NET.lobby;
+    let i = L.findIndex((x) => token && x.token === token && !x.host);
+    if (i < 0) {
+      if (L.length >= MAX_PLAYERS) return { error: 'This room is full (4 players).' };
+      L.push(lobbySeat()); i = L.length - 1;
+    }
+    L[i] = lobbySeat({ name, token, userId, peerId: conn.peer });
+    sysChat(`👋 ${name} joined.`);
+    return { seat: i };
+  }
+  const k = S.players.findIndex((p) => token && p.token === token && !p.host);
+  if (k < 0) return { error: 'This game has already started. Ask the host to start a new one.' };
+  const p = S.players[k];
+  Object.assign(p, { name, userId, peerId: conn.peer, away: false, out: false, cam: false, mic: false });
+  log(`👋 ${name} is back!`);
+  sysChat(`👋 ${name} is back.`);
+  return { seat: k };
+}
+function hostOnMessage(seat, msg, conn) {
+  if (msg.t === 'act') { const err = applyAction(seat, msg.a); if (err) NET.net.sendConn(conn, { t: 'error', error: err }); }
+  else if (msg.t === 'media') {
+    const x = S ? S.players[seat] : NET.lobby?.[seat];
+    if (x) { x.cam = !!msg.cam; x.mic = !!msg.mic; pump(); }
+  } else if (msg.t === 'chat') addChat(seat, msg.text);
+}
+function hostOnLeave(seat) {
+  if (!S) {
+    if (!NET.lobby[seat]) return;
+    sysChat(`🚪 ${NET.lobby[seat].name} left.`);
+    NET.lobby.splice(seat, 1); shiftConns(seat + 1, -1);
+    if (NET.seat > seat) NET.seat--;
+    pump(); return;
+  }
+  const p = S.players[seat]; if (!p) return;
+  Object.assign(p, { away: true, peerId: null, cam: false, mic: false });
+  log(`💤 ${p.name} left. Their turns are skipped until they come back.`);
+  sysChat(`💤 ${p.name} lost the connection.`);
+  pump();
+}
+function startOnline() {
+  const L = NET.lobby;
+  if (L.length < 2) { toast('Wait for someone to join. Germ Patrol needs 2 to 4 people.'); return; }
+  S = GP.newGame(L.map((x) => ({ name: x.name, userId: x.userId })), { level: NET.level });
+  S.players.forEach((p, k) => { const x = L[k]; Object.assign(p, { token: x.token, peerId: x.peerId, host: x.host, away: false, out: false, cam: x.cam, mic: x.mic }); });
+  S.online = { code: NET.code, hostSeat: L.findIndex((x) => x.host) };
+  S.turnTime = NET.turnTime; turnClock.reset();
+  NET.seat = S.online.hostSeat;
+  NET.lobby = null; pop = null; pick = null; lastReport = ''; newsShown = S.newsId;
+  sysChat('🦠 The game started! Plan together, and find all 4 cures.');
+  pump();
+  shout('🦠 GO, GERM PATROL!');
+}
+function backToLobby() {
+  NET.lobby = S.players.filter((p) => !p.away || p.host).map((p) => lobbySeat({ name: p.name, host: !!p.host, token: p.token, userId: p.userId, peerId: p.peerId, cam: !!p.cam, mic: !!p.mic }));
+  for (const [c] of NET.net.conns) {
+    const i = NET.lobby.findIndex((x) => x.peerId === c.peer);
+    if (i >= 0) NET.net.conns.set(c, i); else NET.net.conns.delete(c);
+  }
+  NET.seat = NET.lobby.findIndex((x) => x.host);
+  NET.level = S.level; NET.turnTime = S.turnTime ?? NET.turnTime;
+  S = null; ui = null; pop = null; localStorage.removeItem(ONLINE_KEY);
+  pump();
+}
+// Everything is face up, so everyone gets the whole game, except the order of the decks and the join tokens.
+function viewFor() {
+  const v = JSON.parse(JSON.stringify(S));
+  v.turnLeft = S.turnEnds ? Math.max(0, S.turnEnds - Date.now()) : 0;
+  v.deck = Array(S.deck.length).fill(-1);
+  v.germDeck = Array(S.germDeck.length).fill(-1);
+  delete v.seed; delete v.chat;
+  v.players.forEach((p) => { delete p.token; });
+  return v;
+}
+function lobbyView() { return NET.lobby.map(({ name, host, peerId, userId, cam, mic }) => ({ name, host, peerId, userId, cam, mic })); }
+function broadcast() {
+  if (NET.mode !== 'host' || !NET.net) return;
+  if (S) { const v = viewFor(); NET.net.broadcast((seat) => ({ t: 'state', seat, S: v, code: NET.code })); }
+  else if (NET.lobby) { const l = lobbyView(); NET.net.broadcast((seat) => ({ t: 'lobby', seat, lobby: l, level: NET.level, turnTime: NET.turnTime, code: NET.code })); }
+}
+
+/* ───────── chat (the host keeps the list and sends it to everyone) ───────── */
+const chatTimes = new Map(); // seat -> recent send times, so nobody floods the chat
+function addChat(seat, text) {
+  if (NET.mode !== 'host') return;
+  text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!text) return;
+  const now = Date.now(), times = (chatTimes.get(seat) || []).filter((t) => now - t < 5000);
+  if (times.length >= 5) return;
+  times.push(now); chatTimes.set(seat, times);
+  const who = S ? S.players[seat] : NET.lobby?.[seat];
+  if (!who) return;
+  NET.chat.push({ n: who.name, k: seat, u: who.userId || null, text, at: now });
+  sendChat();
+}
+function sysChat(text) { if (NET.mode !== 'host') return; NET.chat.push({ sys: true, text, at: Date.now() }); sendChat(); }
+function sendChat() {
+  if (NET.chat.length > CHAT_KEEP) NET.chat.splice(0, NET.chat.length - CHAT_KEEP);
+  if (S) S.chat = NET.chat;
+  save();
+  NET.net?.broadcast({ t: 'chat', list: NET.chat });
+  renderChat();
+}
+function say(text) {
+  text = String(text || '').trim();
+  if (!text || !online()) return;
+  if (NET.mode === 'client') NET.net.send({ t: 'chat', text });
+  else addChat(NET.seat, text);
+}
+let chatSeen = 0;
+function renderChat() {
+  const box = $('msgs');
+  const list = online() ? NET.chat : [];
+  const key = list.length ? list.length + ':' + list[list.length - 1].at : '0';
+  if (box.dataset.key !== key) {
+    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.dataset.key = key;
+    box.innerHTML = list.length ? list.map((m) => (m.sys ? `<div class="m sys">${esc(m.text)}</div>` : `<div class="m"><b>${esc(m.n)}:</b> ${esc(m.text)}</div>`)).join('')
+      : `<div class="m sys">${online() ? 'Say hi! Everyone in the room can read this.' : 'Join a room to chat with your team.'}</div>`;
+    if (atEnd || list[list.length - 1]?.k === NET.seat) box.scrollTop = box.scrollHeight;
+    // new message from someone else: a little toast, in case the chat isn't on screen (phones)
+    const fresh = list.slice(chatSeen).filter((m) => !m.sys && m.k !== NET.seat);
+    if (chatSeen && fresh.length && innerWidth <= 900) toast(`💬 ${fresh[fresh.length - 1].n}: ${fresh[fresh.length - 1].text}`);
+    chatSeen = list.length;
+  }
+  $('chatIn').disabled = !online();
+  $('quick').innerHTML = online() ? QUICK.map((q) => `<button type="button" data-a="quick" data-v="${esc(q)}">${esc(q)}</button>`).join('') : '';
+}
+
+/* ───────── online: joining ───────── */
+async function joinGame(code) {
+  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!myName()) { NET.msg = 'Type your name first.'; render(); return; }
+  if (!/^[A-Z0-9]{5}$/.test(code)) { NET.msg = 'The room code has 5 letters and numbers.'; render(); return; }
+  NET.busy = true; NET.msg = `Joining ${code}…`; render();
+  let peer = null;
+  try {
+    peer = await createPeer();
+    const client = new NetClient(peer, code, {
+      name: myName(), token: myToken, userId: account.user?.id || null,
+      onMessage: clientOnMessage,
+      onClose: () => { if (NET.mode === 'client' && NET.net === client) { NET.lost = true; retries = 0; autoReconnect(); render(); } },
+    });
+    await client.connect();
+    leaveOnline(true);
+    Object.assign(NET, { mode: 'client', code, peer, net: client, msg: '', lost: false, seat: 0 });
+    setupMedia(peer);
+    setURL({ join: code });
+    ui = null;
+  } catch (e) {
+    try { peer?.destroy(); } catch (x) { /* */ }
+    NET.msg = e.message || String(e);
+  } finally { NET.busy = false; render(); }
+}
+let retryTimer = 0, retries = 0;
+function autoReconnect() {
+  clearTimeout(retryTimer);
+  if (!NET.lost || retries >= 40) return;
+  retryTimer = setTimeout(async () => {
+    if (!NET.lost) return;
+    retries++;
+    await joinGame(NET.code);
+    if (NET.lost) autoReconnect(); else retries = 0;
+  }, 4000);
+}
+function clientOnMessage(msg) {
+  switch (msg.t) {
+    case 'welcome': NET.seat = msg.seat; break;
+    case 'state': {
+      NET.seat = msg.seat; NET.code = msg.code; NET.lobby = null;
+      if (ui === 'menu' || ui === 'online') ui = null;
+      const fresh = !S || S.id !== msg.S.id;
+      S = msg.S;
+      if (fresh) { newsShown = S.newsId; pop = null; pick = null; }
+      turnUntil = S.turnLeft ? Date.now() + S.turnLeft : 0;
+      render();
+      maybeReport();
+      break;
+    }
+    case 'lobby':
+      if (ui === 'menu' || ui === 'online') ui = null;
+      NET.seat = msg.seat; NET.code = msg.code; NET.lobby = msg.lobby; NET.level = msg.level || 'easy'; NET.turnTime = msg.turnTime ?? 0; S = null; pop = null; render(); break;
+    case 'chat': NET.chat = Array.isArray(msg.list) ? msg.list : []; renderChat(); break;
+    case 'error': toast(msg.error);
+      if (msg.fatal) { leaveOnline(); NET.msg = msg.error; ui = 'online'; render(); }
+      break;
+  }
+}
+function leaveOnline(quiet) {
+  clearTimeout(awayTimer);
+  if (NET.media) {
+    mediaWant = quiet && (NET.media.cam || NET.media.mic) ? { cam: NET.media.cam, mic: NET.media.mic } : null;
+    NET.media.stopAll(); NET.media = null;
+  }
+  try { NET.net?.close(); } catch (e) { /* */ }
+  try { NET.peer?.destroy(); } catch (e) { /* */ }
+  const was = NET.mode;
+  Object.assign(NET, { mode: 'none', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false, chat: [] });
+  turnUntil = 0; turnClock.reset(); chatSeen = 0;
+  if (quiet) return;
+  if (was === 'host') localStorage.removeItem(ONLINE_KEY);
+  setURL({});
+  S = null; pop = null; pick = null;
+  ui = 'menu';
+  render();
+}
+
+/* ───────── camera and microphone (Pinochle's media.js, like Yaniv) ───────── */
+let mediaWant = null;
+function setupMedia(peer) {
+  NET.media = new Media(() => render());
+  NET.media.attach(peer);
+  if (mediaWant) { const w = mediaWant; mediaWant = null; NET.media.set(w).then(reportMedia, () => reportMedia()); }
+}
+function mediaPeople() {
+  if (S) return S.players.map((p, k) => ({ k, peerId: !p.away ? p.peerId : null, cam: p.cam, mic: p.mic }));
+  return (NET.lobby || []).map((x, k) => ({ k, peerId: x.peerId, cam: x.cam, mic: x.mic }));
+}
+function reportMedia() {
+  const cam = !!NET.media?.cam, mic = !!NET.media?.mic;
+  if (NET.mode === 'client') NET.net?.send({ t: 'media', cam, mic });
+  else if (NET.mode === 'host') { const x = S ? S.players[NET.seat] : NET.lobby?.[NET.seat]; if (x) { x.cam = cam; x.mic = mic; } pump(); }
+  render();
+}
+let mediaQueue = Promise.resolve();
+function toggleMedia(kind) {
+  mediaQueue = mediaQueue.then(async () => {
+    const m = NET.media; if (!m) return;
+    try { await m.set({ cam: m.cam, mic: m.mic, [kind]: !m[kind] }); } catch (e) { toast(e.message); }
+    if (NET.media === m) reportMedia();
+  });
+  return mediaQueue;
+}
+const vids = new Map();
+function renderMedia() {
+  const m = NET.media, people = online() && m ? mediaPeople() : [];
+  if (m) m.setTargets(people.map((x) => x.peerId).filter(Boolean));
+  const me = NET.seat;
+  for (const x of people) {
+    const mine = x.k === me;
+    const stream = mine ? (m.cam ? m.local : null) : (x.cam && x.peerId ? m.remote.get(x.peerId) : null);
+    const spot = stream && stream.getVideoTracks().length ? document.querySelector(`[data-vid="${x.k}"]`) : null;
+    let v = vids.get(x.k);
+    if (!spot) { if (v) { v.parentElement?.classList.remove('has-video'); v.srcObject = null; v.remove(); vids.delete(x.k); } continue; }
+    if (!v) { v = document.createElement('video'); v.autoplay = true; v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.className = 'cam'; vids.set(x.k, v); }
+    v.classList.toggle('mirror', mine);
+    if (v.srcObject !== stream) v.srcObject = stream;
+    if (v.parentElement !== spot) { v.parentElement?.classList.remove('has-video'); spot.append(v); spot.classList.add('has-video'); }
+    v.play().catch(() => {});
+  }
+  for (const [k, v] of vids) if (!people.some((x) => x.k === k)) { v.parentElement?.classList.remove('has-video'); v.srcObject = null; v.remove(); vids.delete(k); }
+  const box = $('audio');
+  const want = new Map(m ? [...m.remote].filter(([id, st]) => st.getAudioTracks().length && people.some((x) => x.peerId === id && x.mic)) : []);
+  for (const el of [...box.children]) { if (!want.has(el.dataset.peer) || el.srcObject !== want.get(el.dataset.peer)) el.remove(); else want.delete(el.dataset.peer); }
+  for (const [id, stream] of want) {
+    const a = document.createElement('audio');
+    a.autoplay = true; a.setAttribute('playsinline', ''); a.dataset.peer = id; a.srcObject = stream;
+    box.append(a); a.play().catch(() => {});
+  }
+  const show = online() && !!m;
+  $('micBtn').style.display = show ? '' : 'none';
+  $('camBtn').style.display = show ? '' : 'none';
+  $('micBtn').textContent = m?.mic ? '🎤' : '🔇';
+  $('camBtn').textContent = m?.cam ? '📷' : '🚫';
+  $('micBtn').classList.toggle('on', !!m?.mic);
+  $('camBtn').classList.toggle('on', !!m?.cam);
+}
+const mediaTags = (x) => (x?.mic ? ' 🎤' : '') + (x?.cam ? ' 📷' : '');
+
+function setURL(params) {
+  const u = new URL(location.href); u.search = '';
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  for (const k of ['peerHost', 'peerPort', 'peerPath', 'peerSecure']) { const v = new URLSearchParams(location.search).get(k); if (v) u.searchParams.set(k, v); }
+  history.replaceState(null, '', u);
+}
+function shareLink() {
+  const u = new URL(location.href); u.search = '';
+  u.searchParams.set('join', NET.code);
+  for (const k of ['peerHost', 'peerPort', 'peerPath', 'peerSecure']) { const v = new URLSearchParams(location.search).get(k); if (v) u.searchParams.set(k, v); }
+  return u.toString();
+}
+
+/* ───────── sounds and big words ───────── */
+let actx = null;
+function beep(freq, len, when = 0, type = 'triangle') {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + when;
+    o.frequency.value = freq; o.type = type;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + len + 0.05);
+  } catch (e) { /* no sound */ }
+}
+document.addEventListener('pointerdown', () => { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) { /* */ } });
+const sounds = {
+  turn: () => { beep(880, 0.15); beep(1320, 0.2, 0.12); },
+  pop: () => { beep(220, 0.25, 0, 'square'); beep(160, 0.3, 0.1, 'square'); },
+  burst: () => { beep(300, 0.2, 0, 'sawtooth'); beep(200, 0.3, 0.15, 'sawtooth'); beep(120, 0.4, 0.3, 'sawtooth'); },
+  cure: () => { [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.25, i * 0.12)); },
+  win: () => { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => beep(f, 0.3, i * 0.14)); },
+  lose: () => { [392, 330, 262, 196].forEach((f, i) => beep(f, 0.35, i * 0.2)); },
+};
+function shout(text, bad) {
+  const el = $('shout');
+  el.innerHTML = `<div class="${bad ? 'bad' : ''}">${esc(text)}</div>`;
+  el.classList.add('show');
+  clearTimeout(shout.t);
+  shout.t = setTimeout(() => { el.classList.remove('show'); el.innerHTML = ''; }, 1900);
+}
+// Things that just happened: sounds, big words and the "what happened" box.
+function noticeChanges() {
+  if (!S) { lastPhase = ''; return; }
+  if (S.newsId !== newsShown) {
+    newsShown = S.newsId; newsHideAt = Date.now() + 12000;
+    if (S.news.some((n) => n.kind === 'burst')) { sounds.burst(); shout('💥 GERM BURST!', true); } else if (S.news.some((n) => n.kind === 'pop')) { sounds.pop(); shout('💥 POP!', true); }
+    $('news').classList.remove('show'); void $('news').offsetWidth;
+  }
+  const curKey = S.phase + ':' + S.cur + ':' + S.turn;
+  if (curKey !== lastPhase) {
+    if (S.phase === 'won') { sounds.win(); shout('🎉 WE WON!'); } else if (S.phase === 'lost') { sounds.lose(); shout('😱 Oh no!', true); } else if (myTurn() && lastCur !== S.turn) { sounds.turn(); lastCur = S.turn; }
+    lastPhase = curKey;
+  }
+  const cures = S.cured.filter(Boolean).length;
+  if (noticeChanges.cures != null && cures > noticeChanges.cures && S.phase !== 'won') { sounds.cure(); shout('💊 CURE FOUND!'); }
+  noticeChanges.cures = cures;
+}
+
+/* ───────── stats (only for signed-in players; guests just play) ───────── */
+let lastReport = '';
+function maybeReport() {
+  if (!over() || !S.id || !account.user || !sb) return;
+  const me = mySeat(); if (me == null) return;
+  if (S.players[me].userId !== account.user.id) return;
+  const done = loadJSON(DONE_KEY) || [];
+  if (done.includes(S.id)) { lastReport = lastReport || 'sent'; return; }
+  const g = {
+    id: S.id, won: S.phase === 'won', level: S.level, turns: S.turn, cures: S.cured.filter(Boolean).length, pops: S.pops,
+    why: S.result?.why || null, startedAt: S.startedAt,
+    players: S.players.map((p) => ({ userId: p.userId || null, name: p.name, role: p.role, ...p.stats })),
+  };
+  try { localStorage.setItem(DONE_KEY, JSON.stringify([...done, S.id].slice(-50))); } catch (e) { /* */ }
+  sendReport(g);
+}
+async function rpc(fn, args) {
+  if (!sb) throw new Error('Stats need the family games account system, which didn’t load. Check your internet.');
+  const { data, error } = await sb.rpc(fn, args);
+  if (error) throw error;
+  return data;
+}
+function statsError(e) {
+  const m = e?.message || String(e);
+  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run germ-patrol/supabase/germ_patrol.sql in the family Supabase project.)';
+  if (/failed to fetch|network|load failed/i.test(m)) return 'Could not reach the stats server. Check your internet.';
+  return m;
+}
+async function sendReport(g) {
+  lastReport = 'sending'; render();
+  try { await rpc('germ_patrol_report_game', { g }); lastReport = 'sent'; } catch (e) {
+    const msg = statsError(e);
+    if (!/only report games|Bad game|Need 2|Unknown player/i.test(msg)) {
+      const pend = (loadJSON(PENDING_KEY) || []).filter((x) => x.id !== g.id);
+      try { localStorage.setItem(PENDING_KEY, JSON.stringify([...pend, g].slice(-20))); } catch (x) { /* */ }
+    }
+    lastReport = 'later';
+  }
+  render();
+}
+async function flushPending() {
+  if (!account.user || !sb) return;
+  const pend = loadJSON(PENDING_KEY) || [];
+  if (!pend.length) return;
+  const keep = [];
+  for (const g of pend) {
+    if (!g.players.some((p) => p.userId === account.user.id)) { keep.push(g); continue; }
+    try { await rpc('germ_patrol_report_game', { g }); } catch (e) { if (!/only report games|Bad game|Unknown player/i.test(e?.message || '')) keep.push(g); }
+  }
+  try { localStorage.setItem(PENDING_KEY, JSON.stringify(keep)); } catch (e) { /* */ }
+}
+function reportNote() {
+  if (!account.user) return account.enabled ? '<p class="soft" style="font-size:14px">🔑 Sign in from the ☰ menu next time to keep stats and earn medals.</p>' : '';
+  const me = mySeat();
+  if (me == null || S.players[me].userId !== account.user.id) return '';
+  return { sending: '<p class="soft" style="font-size:14px">📊 Saving to your stats…</p>', sent: '<p class="soft" style="font-size:14px">📊 Saved to your stats!</p>', later: '<p class="soft" style="font-size:14px">📊 Couldn’t save to your stats right now. It will try again later.</p>' }[lastReport] || '';
+}
+async function openStats(userId) {
+  ui = 'stats'; statsView = { loading: true }; render();
+  await flushPending();
+  try {
+    const [d, lb] = await Promise.all([userId ? rpc('germ_patrol_stats', { p: userId }) : null, rpc('germ_patrol_leaderboard')]);
+    statsView = { d, lb: lb || [] };
+  } catch (e) { statsView = { err: statsError(e) }; }
+  if (ui === 'stats') render();
+}
+const pct = (x) => (x == null ? '—' : `${x}%`);
+const day = (t) => (t ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
+function statsHTML() {
+  const v = statsView || {};
+  let h = '<h2>📊 Stats</h2>';
+  const back = `<div class="row"><button class="btn gray" data-a="go" data-v="menu">↩️ Back</button></div>`;
+  if (v.loading) return h + '<p class="soft">Loading…</p>' + back;
+  if (v.err) return h + `<p class="note">${esc(v.err)}</p>` + back;
+  const d = v.d;
+  if (d) {
+    const s = d.summary, mine = account.user?.id === d.user.id;
+    h += `<h3>${esc(d.user.name)}${mine ? ' (you)' : ''}</h3>`;
+    if (!s.games) h += '<p class="soft">No finished games yet.</p>';
+    else {
+      h += `<div class="statgrid">
+        <div class="stat"><b>${s.wins} / ${s.games}</b><span>🎉 games the team won (${pct(s.winPct)})</span></div>
+        <div class="stat"><b>${s.hardWins}</b><span>🔴 wins on Hard</span></div>
+        <div class="stat"><b>${s.cures}</b><span>💊 cures you found</span></div>
+        <div class="stat"><b>${s.cleaned}</b><span>🧽 germs you cleaned</span></div>
+        <div class="stat"><b>${s.labs}</b><span>🏥 labs you built</span></div>
+        <div class="stat"><b>${s.gave}</b><span>🤝 cards you gave</span></div>
+      </div>`;
+      if (d.recent.length) {
+        h += '<h4>Recent games</h4><table class="stable"><tr><th>Date</th><th>Result</th><th>Role</th><th>Team</th></tr>'
+          + d.recent.map((r) => `<tr><td>${day(r.ended_at)}</td><td>${r.won ? '🎉 won' : '😱 lost'} <span class="tbl">${LEVEL_TXT[r.level] || ''}</span></td><td>${ROLES[r.role]?.ico || ''} ${esc(ROLES[r.role]?.name || '')}</td><td class="tbl">${r.team.map((p) => esc(p.name)).join(', ')}</td></tr>`).join('') + '</table>';
+      }
+    }
+  } else if (account.enabled) h += '<p class="soft">🔑 Sign in from the menu to get your own stats.</p>';
+  h += '<h4>Everyone</h4><table class="stable"><tr><th>Player</th><th>Wins</th><th>Win %</th><th>💊 Cures</th><th>🧽 Cleaned</th></tr>'
+    + (v.lb.map((p) => `<tr><td><button class="link" data-a="statsOf" data-v="${esc(p.id)}">${esc(p.name)}</button></td><td>${p.wins} / ${p.games}</td><td>${pct(p.winPct)}</td><td>${p.cures}</td><td>${p.cleaned}</td></tr>`).join('') || '<tr><td colspan="5" class="soft">Nobody has finished a game yet.</td></tr>') + '</table>';
+  h += `<div class="row">${d && account.user && d.user.id !== account.user.id ? '<button class="btn gray" data-a="stats">🙂 My stats</button>' : ''}<button class="btn gray" data-a="go" data-v="menu">↩️ Back</button></div>`;
+  return h;
+}
+
+/* ───────── drawing: the map ───────── */
+function germ(x, y, col, s = 1) {
+  const L = LANDS[col];
+  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${s})"><path d="M0-8 L2-10 L3-7 L7-7 L6-4 L9-1 L6 2 L7 6 L3 6 L1 9 L-2 7 L-5 9 L-6 5 L-9 3 L-7 0 L-9-4 L-5-5 L-4-9Z" fill="${L.color}" stroke="${L.dark}" stroke-width="1.6"/>`
+    + '<circle cx="-2.6" cy="-1" r="2.3" fill="#fff"/><circle cx="2.6" cy="-1" r="2.3" fill="#fff"/><circle cx="-2.2" cy="-.6" r="1.1" fill="#111"/><circle cx="3" cy="-.6" r="1.1" fill="#111"/>'
+    + `<path d="M-2.5 3 Q0 5 2.5 3" stroke="${L.dark}" stroke-width="1.2" fill="none"/></g>`;
+}
+function pawnSVG(k, x, y) {
+  const p = S.players[k], r = ROLES[p.role];
+  const cur = S.cur === k && !over();
+  return `<g class="pawn" transform="translate(${x},${y})">${cur ? '<circle r="15" fill="none" stroke="#ffd43b" stroke-width="3"/>' : ''}
+    <circle r="12" fill="${r.color}" stroke="#13315c" stroke-width="2.5"/><text y="5" text-anchor="middle" font-size="14">${r.ico}</text></g>`;
+}
+// Where the current player could move the selected pawn, and how: place -> [options]
+function reachable() {
+  const me = mySeat();
+  if (!myTurn() || pick) return new Map();
+  const pawn = pawnSel ?? me, out = new Map();
+  for (let i = 0; i < GP.N; i++) { const o = GP.moveOptions(S, me, pawn, i); if (o.length) out.set(i, o); }
+  return out;
+}
+const LAND_BOX = [[18, 18, 464, 314], [18, 358, 464, 324], [508, 358, 474, 324], [508, 18, 474, 314]];
+function renderMap() {
+  const svg = $('map');
+  if (!S) { svg.innerHTML = ''; return; }
+  const reach = reachable();
+  let h = '<defs><filter id="sh" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-opacity=".45"/></filter></defs>';
+  // the four lands
+  LAND_BOX.forEach(([x, y, w, hh], c) => {
+    h += `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="60" fill="${LANDS[c].color}" fill-opacity=".16" stroke="${LANDS[c].color}" stroke-opacity=".45" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round"/>`;
+    const lx = c === 3 || c === 2 ? x + w - 18 : x + 18, ly = y + 24;
+    h += `<text x="${lx}" y="${ly}" text-anchor="${c === 3 || c === 2 ? 'end' : 'start'}" font-size="15" font-weight="900" fill="${LANDS[c].color}" opacity=".8" style="font-family:ui-rounded,system-ui">${LANDS[c].name}</text>`;
+  });
+  // roads
+  h += '<g stroke="#fff" stroke-opacity=".45" stroke-width="4" stroke-linecap="round">' + ROADS.map(([a, b]) => `<line x1="${PLACES[a][2]}" y1="${PLACES[a][3]}" x2="${PLACES[b][2]}" y2="${PLACES[b][3]}"/>`).join('') + '</g>';
+  // places
+  const hot = new Set(S.hot || []);
+  PLACES.forEach(([name, c, x, y], i) => {
+    const words = name.split(' ');
+    const lines = words.length > 1 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [name];
+    const can = (reach.has(i) && reach.get(i).some((o) => o.cost === 1)) || (pick?.kind === 'heli' && S.players[pick.pawn]?.at !== i) || (pick?.kind === 'freeLab' && !S.labs.includes(i));
+    const far = !can && reach.has(i); // only by walking 2 or more steps
+    const lab = S.labs.includes(i);
+    h += `<g class="pl" data-a="place" data-v="${i}" transform="translate(${x},${y})">
+      <circle r="34" fill="transparent"/>
+      ${hot.has(i) ? `<circle class="hot" r="18" fill="none" stroke="${LANDS[c].color}" stroke-width="4"/>` : ''}
+      ${can ? '<circle class="can" r="23" fill="rgba(255,255,255,.12)" stroke="#fff" stroke-width="3.5" stroke-dasharray="5 4"/>' : far ? '<circle r="22" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2" stroke-dasharray="2 5"/>' : ''}
+      <circle r="17" fill="${LANDS[c].color}" stroke="${lab ? '#fff' : LANDS[c].dark}" stroke-width="${lab ? 4 : 3}" filter="url(#sh)"/>
+      ${lab ? '<text y="6" text-anchor="middle" font-size="17">🏥</text>' : ''}
+      <text class="lbl" y="${33}" text-anchor="middle">${lines.map((l, j) => `<tspan x="0" dy="${j ? 14 : 0}">${esc(l)}</tspan>`).join('')}</text></g>`;
+  });
+  // germs, around each place
+  PLACES.forEach(([, , x, y], i) => {
+    const list = [];
+    for (let c = 0; c < 4; c++) for (let n = 0; n < S.germs[i][c]; n++) list.push(c);
+    list.forEach((c, j) => {
+      const ang = (-150 + j * 32) * Math.PI / 180, r = 24 + Math.floor(j / 10) * 10;
+      h += `<g pointer-events="none">${germ(x + Math.cos(ang) * r, y + Math.sin(ang) * r, c, 0.95)}</g>`;
+    });
+  });
+  // pawns: side by side under each place's name… no, to the right of the place
+  const at = new Map();
+  S.players.forEach((p, k) => { if (!at.has(p.at)) at.set(p.at, []); at.get(p.at).push(k); });
+  for (const [i, ks] of at) {
+    const [, , x, y] = PLACES[i];
+    ks.forEach((k, j) => { h += `<g pointer-events="none">${pawnSVG(k, x + 22 + (j % 2) * 22, y - 4 + Math.floor(j / 2) * 24 - (ks.length > 2 ? 10 : 0))}</g>`; });
+  }
+  if (svg.dataset.html !== h) { svg.innerHTML = h; svg.dataset.html = h; }
+  const wrap = $('mapWrap'), focus = S.cur + ':' + S.players[S.cur].at;
+  if (wrap.scrollWidth > wrap.clientWidth + 4 && renderMap.focus !== focus) {
+    renderMap.focus = focus;
+    const [, , x, y] = PLACES[S.players[S.cur].at], k = svg.clientWidth / 1000;
+    wrap.scrollTo({ left: x * k - wrap.clientWidth / 2, top: y * k - wrap.clientHeight / 2, behavior: 'smooth' });
+  }
+}
+
+/* ───────── drawing: trackers, people, action bar ───────── */
+function renderTrack() {
+  if (!S) { $('track').innerHTML = NET.lobby ? '' : ''; $('track').style.display = S ? '' : 'none'; return; }
+  $('track').style.display = '';
+  const dots = Array.from({ length: GP.MAX_POPS }, (_, i) => `<i class="${i < S.pops ? 'on' : ''}"></i>`).join('');
+  const vials = S.cured.map((c, i) => `<span class="vial ${c ? 'done' : ''}" style="border-color:${landCol(i)};${c ? `background:${landCol(i)}` : ''}" title="${esc(LANDS[i].germ)}">${c === 2 ? '✨' : c ? '💊' : ''}</span>`).join('');
+  const supply = S.supply.map((n, i) => `<span style="display:inline-flex;align-items:center;gap:1px"><svg width="20" height="20" viewBox="-11 -11 22 22">${germ(0, 0, i, 1)}</svg>${n}</span>`).join(' ');
+  const turnsLeft = GP.cardsLeftTurns(S);
+  $('track').innerHTML = `
+    <span class="tk ${S.pops >= 6 ? 'warn' : ''}">💥 <small>Pops</small> <span class="dots">${dots}</span></span>
+    <span class="tk">🦠 <small>Spread</small> ${GP.rate(S)}</span>
+    <span class="tk"><small>Cures</small> ${vials}</span>
+    <span class="tk"><small>Germs left</small> ${supply}</span>
+    <span class="tk ${turnsLeft <= 3 ? 'warn' : ''}">🃏 ${S.deck.length} <small>(${turnsLeft} turns)</small></span>
+    <span class="tk">🏥 ${S.labs.length}/${GP.MAX_LABS}</span>`;
+}
+function cardHTML(c, opts = {}) {
+  const attrs = opts.attrs || `data-a="card" data-v="${c}"`;
+  if (GP.isEvent(c)) { const e = GP.eventOf(c); return `<button class="card ev ${opts.cls || ''}" ${attrs}>${e.ico} ${esc(e.name)}</button>`; }
+  if (GP.isBurst(c)) return `<button class="card ${opts.cls || ''}" style="background:#c92a2a" ${attrs}>💥 Germ Burst</button>`;
+  const L = LANDS[GP.landOf(c)];
+  return `<button class="card ${opts.cls || ''}" style="background:${L.dark}" ${attrs}>${esc(GP.placeName(c))}</button>`;
+}
+function renderPeople() {
+  const box = $('people');
+  if (!online()) { box.innerHTML = `<div class="pp"><p style="margin:4px">🦠 <b>Germ Patrol</b> is a team game for 2 to 4 people, each on their own device.</p><p class="soft" style="margin:4px;font-size:15px">Start a room or join one from the menu.</p></div>`; return; }
+  if (!S) {
+    const L = NET.lobby || [];
+    wantAvatars(L.map((x) => x.userId));
+    box.innerHTML = L.map((x, i) => `<div class="pp"><div class="top"><span class="av" data-vid="${i}">${avatarHTML(x.userId, PEOPLE_AV[i % 4], '100%')}</span>
+      <span class="nm">${esc(x.name)}${x.host ? ' <span class="you">host</span>' : ''}${i === NET.seat ? ' <span class="you">you</span>' : ''}${mediaTags(x)}<small>${x.userId ? '🔑 signed in' : '🙂 guest'}</small></span></div></div>`).join('');
+    return;
+  }
+  wantAvatars(S.players.map((p) => p.userId));
+  const me = mySeat();
+  box.innerHTML = S.players.map((p, k) => {
+    const r = ROLES[p.role], cur = S.cur === k && !over();
+    const useable = (c) => GP.isEvent(c) && ((myTurn() && k === me) || (myDiscard() && k === me));
+    const hand = p.hand.map((c) => cardHTML(c, { cls: `${c === p.at ? 'here' : ''} ${useable(c) ? 'use' : ''}`, attrs: `data-a="card" data-v="${c}" data-k="${k}"` })).join('');
+    return `<div class="pp ${cur ? 'cur' : ''} ${p.out || p.away ? 'out' : ''}">
+      <div class="top"><span class="av" data-vid="${k}">${avatarHTML(p.userId, PEOPLE_AV[k % 4], '100%')}</span>
+        <span class="nm">${esc(p.name)}${k === me ? ' <span class="you">you</span>' : ''}${p.away ? ' <span class="away">away</span>' : ''}${mediaTags(p)}
+          <small>📍 ${esc(GP.placeName(p.at))} · 🃏 ${p.hand.length}</small></span>
+        <button class="rolechip" style="background:${r.color}" data-a="role" data-v="${p.role}">${r.ico} ${r.name}</button></div>
+      <div class="hand">${hand || '<span class="soft" style="font-size:14px">No cards</span>'}</div></div>`;
+  }).join('');
+}
+function actsHTML() { return `<span class="acts">${Array.from({ length: GP.ACTIONS }, (_, i) => `<i class="${i < S.actionsLeft ? '' : 'off'}">⚡</i>`).join('')}</span>`; }
+function renderBar() {
+  const bar = $('bar');
+  if (!S) { bar.style.display = 'none'; return; }
+  bar.style.display = '';
+  const me = mySeat(), P = S.players[me];
+  if (over()) { bar.innerHTML = `<div class="say">${S.phase === 'won' ? '🎉 The team won!' : '😱 The germs won this time.'}</div><button class="btn go" data-a="showEnd">📋 See how it went</button>`; return; }
+  if (S.phase === 'discard') {
+    const q = S.players[S.discardSeat];
+    bar.innerHTML = myDiscard() ? `<div class="say">🗑️ You have ${q.hand.length} cards. Keep 7!</div><button class="btn warn" data-a="openDiscard">🗑️ Pick cards to throw away</button>`
+      : `<div class="say">⏳ ${esc(q.name)} has too many cards and is throwing some away…</div>`;
+    return;
+  }
+  if (!myTurn()) {
+    const q = S.players[S.cur];
+    bar.innerHTML = `<div class="say">${q.away ? `💤 ${esc(q.name)} isn’t here. Skipping their turn…` : `⏳ ${esc(q.name)}’s turn ${actsHTML()} <span class="soft" style="font-size:15px">· Help them plan in 💬!</span>`}</div>`;
+    return;
+  }
+  if (pick) {
+    const txt = pick.kind === 'heli' ? `🚁 Tap where ${pick.pawn === me ? 'you fly' : esc(S.players[pick.pawn].name) + ' flies'}` : '🏗️ Tap a place for the free lab';
+    bar.innerHTML = `<div class="say">${txt}</div><button class="btn gray" data-a="cancelPick">↩️ Cancel</button>`;
+    return;
+  }
+  const clean = GP.cleanColors(S, me), cure = GP.cureColors(S, me), share = GP.shareOptions(S, me), build = GP.canBuild(S, me);
+  const driver = P.role === 'driver';
+  const pawnPick = driver ? `<span class="pawnpick">🚌 Move: ${S.players.map((p, k) => `<button class="chip ${(pawnSel ?? me) === k ? 'on' : ''}" data-a="pawn" data-v="${k}">${ROLES[p.role].ico} ${esc(short(p.name))}</button>`).join('')}</span>` : '';
+  const ab = (a, ico, label, on, cls = '') => `<button class="btn ab ${cls}" data-a="${a}" ${on ? '' : 'disabled'}><b>${ico}</b><span>${label}</span></button>`;
+  bar.innerHTML = `<div class="say">👉 Your turn! ${actsHTML()}<br><span class="soft" style="font-size:15px">Tap a glowing place to move${driver && (pawnSel ?? me) !== me ? ' ' + esc(S.players[pawnSel].name) : ''}.</span></div>
+    ${pawnPick}
+    ${ab('clean', '🧽', 'Clean', clean.length)}
+    ${ab('build', '🏥', 'Build lab', build)}
+    ${ab('share', '🤝', 'Swap card', share.length)}
+    ${ab('cure', '💊', 'Cure', cure.length, cure.length ? 'go' : '')}
+    ${ab('end', '⏭️', 'End turn', true, 'gray')}`;
+}
+// The "what happened" box after each turn
+function renderNews() {
+  const el = $('news');
+  if (!S || !S.news?.length || S.newsId === 0 || Date.now() > newsHideAt || over()) { el.classList.remove('show'); return; }
+  const lines = [];
+  for (const n of S.news) {
+    if (n.kind === 'draw') lines.push(`🃏 <b>${esc(S.players[n.seat].name)}</b> drew ${n.cards.map((c) => (GP.isBurst(c) ? '<b style="color:#ff8787">💥 Germ Burst</b>' : esc(GP.cardName(c)))).join(' and ')}.`);
+    if (n.kind === 'burst') lines.push(`💥 <b>Germ Burst!</b> ${esc(GP.placeName(n.place))} got 3 germs. Germs spread faster now.`);
+    if (n.kind === 'pop') lines.push(`💥 <b>Pop!</b> ${esc(GP.placeName(n.place))} had too many germs. They spread next door.`);
+    if (n.kind === 'cure') lines.push(`💊 <b>${esc(S.players[n.seat].name)}</b> found the cure for the ${esc(LANDS[n.col].germ)}!`);
+    if (n.kind === 'sleepy') lines.push('😴 The germs slept. No spreading!');
+    if (n.kind === 'spread') lines.push(`🦠 Germs spread to ${n.places.map((x) => `<b style="color:${landCol(x.col)}">${esc(GP.placeName(x.place))}</b>${x.why ? ' (🛡️ stopped)' : ''}`).join(', ')}.`);
+  }
+  const html = `<button class="x" data-a="hideNews" aria-label="Close">✖</button>${lines.map((l) => `<p>${l}</p>`).join('')}`;
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+  el.classList.add('show');
+}
+setInterval(() => { if (S && $('news').classList.contains('show') && Date.now() > newsHideAt) renderNews(); }, 1000);
+
+/* ───────── header, lobby, pop-ups ───────── */
+function renderHeader() {
+  let st = '';
+  if (S) {
+    if (over()) st = S.phase === 'won' ? '🎉 The team won!' : '😱 The germs won';
+    else if (S.phase === 'discard') st = `🗑️ ${S.players[S.discardSeat].name} is throwing away cards`;
+    else st = `${myTurn() ? '👉 Your turn' : `${S.players[S.cur].name}’s turn`} · ⚡ ${S.actionsLeft} left · ${LEVEL_TXT[S.level]}`;
+  } else if (NET.lobby) st = 'Waiting for the team…';
+  $('status').textContent = st;
+  $('roomTag').textContent = online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
+}
+function renderLobby() {
+  const wrap = $('mapWrap');
+  let box = $('lobbyBox');
+  if (S || !NET.lobby) { box?.remove(); $('map').style.display = ''; return; }
+  $('map').style.display = 'none';
+  if (!box) { box = document.createElement('div'); box.id = 'lobbyBox'; wrap.append(box); }
+  const L = NET.lobby, host = NET.mode === 'host';
+  const media = NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : '';
+  const h = `<h2 style="margin:0">🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+    <p>Others open <b>James Games → Germ Patrol → 🌐 Join</b> and type this code, or open the link.</p>
+    <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="shareRoom">📤 Share link</button></div>
+    ${media}
+    <p class="soft">${L.length} of 4 people here. ${L.length < 2 ? 'You need at least 2.' : ''}</p>
+    ${turnTimeHTML(host)}
+    ${host ? `<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>`
+      : '<p class="soft">⏳ Waiting for the host to start…</p><div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>'}`;
+  if (box.dataset.html !== h) { box.innerHTML = h; box.dataset.html = h; }
+}
+
+function renderModal() {
+  let h = '', wide = false;
+  if (NET.lost && online()) {
+    h = `<h2>📡 Lost the connection</h2><p>Trying to get back into room <b>${esc(NET.code)}</b>…</p>
+      <div class="row"><button class="btn go" data-a="reconnect">🔄 Try now</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
+  } else if (ui === 'menu') h = menuHTML();
+  else if (ui === 'online') h = onlineHTML();
+  else if (ui === 'stats') { h = statsHTML(); wide = true; }
+  else if (ui === 'help') { h = helpHTML(); wide = true; }
+  else if (ui === 'confirmLeave') h = `<h2>Leave the game?</h2><p>${NET.mode === 'host' ? 'You are the host: the game ends for everyone.' : 'You can come back with the same room code.'}</p><div class="row"><button class="btn gray" data-a="close">↩️ Stay</button><button class="btn red" data-a="leave">🚪 Leave</button></div>`;
+  else if (ui === 'confirmEnd') h = `<h2>End your turn?</h2><p>You still have <b>${S?.actionsLeft}</b> action${S?.actionsLeft > 1 ? 's' : ''} left. Then you draw 2 cards and the germs spread.</p><div class="row"><button class="btn gray" data-a="close">↩️ Not yet</button><button class="btn go" data-a="endNow">⏭️ End turn</button></div>`;
+  else if (ui === 'end' && over()) { h = endHTML(); wide = true; }
+  else if (S && myDiscard() && pop?.kind !== 'event' && pop?.kind !== 'trash') h = discardHTML();
+  else if (pop) h = popHTML();
+  const ov = $('overlay');
+  ov.classList.toggle('show', !!h);
+  const m = $('modal');
+  m.classList.toggle('wide', wide);
+  if (m.dataset.html !== h) {
+    const f = document.activeElement?.dataset?.f, pos = document.activeElement?.selectionStart;
+    m.innerHTML = h; m.dataset.html = h;
+    if (f) { const el = m.querySelector(`[data-f="${f}"]`); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) { /* */ } } }
+  }
+}
+const HOW = {
+  walk: (o) => `🚶 Walk (${o.cost} action${o.cost > 1 ? 's' : ''})`,
+  hop: () => '🏥 Hop from lab to lab (1 action)',
+  fly: (o) => `✈️ Fly: throw away the ${GP.placeName(o.card)} card`,
+  jump: (o) => `🚀 Jump: throw away the ${GP.placeName(o.card)} card (where you are)`,
+  meet: () => '🚌 Drive to a teammate (1 action)',
+  builderJump: () => '🔨 Zoom from a lab: throw away any place card (once a turn)',
+};
+function popHTML() {
+  const me = mySeat();
+  if (pop.kind === 'place') {
+    const i = pop.place, [name, c] = PLACES[i];
+    const germs = [0, 1, 2, 3].filter((x) => S.germs[i][x]).map((x) => `<span style="display:inline-flex;align-items:center;gap:2px;margin:0 4px">${Array.from({ length: S.germs[i][x] }, () => `<svg width="26" height="26" viewBox="-11 -11 22 22">${germ(0, 0, x, 1)}</svg>`).join('')}</span>`).join('') || '<span class="soft">No germs 🎉</span>';
+    const here = S.players.map((p, k) => [p, k]).filter(([p]) => p.at === i).map(([p]) => `${ROLES[p.role].ico} ${esc(p.name)}`).join(', ');
+    const pawn = pawnSel ?? me;
+    const opts = myTurn() ? GP.moveOptions(S, me, pawn, i) : [];
+    let btns = opts.map((o) => {
+      if (o.how === 'builderJump') return `<button class="btn" data-a="builderJump" data-v="${i}">${esc(HOW[o.how](o))}</button>`;
+      return `<button class="btn ${o.how === 'walk' ? 'go' : ''}" data-a="move" data-v="${i}:${o.how}">${esc(HOW[o.how](o))}</button>`;
+    }).join('');
+    const who = pawn === me ? '' : ` (moving ${esc(S.players[pawn].name)})`;
+    return `<h2 style="color:${landCol(c)}">${S.labs.includes(i) ? '🏥 ' : ''}${esc(name)}</h2>
+      <p class="soft">${esc(LANDS[c].name)}${S.labs.includes(i) ? ' · has a lab' : ''}</p>
+      <p>${germs}</p>${here ? `<p>📍 ${here}</p>` : ''}
+      ${btns ? `<h3>Go here${who}?</h3><div class="col">${btns}</div>` : myTurn() ? `<p class="soft">You can’t get here with the actions and cards you have now.</p>` : ''}
+      <div class="row"><button class="btn gray" data-a="closePop">↩️ Back</button></div>`;
+  }
+  if (pop.kind === 'clean') {
+    const P = S.players[me];
+    return `<h2>🧽 Clean which germs?</h2><div class="col">${GP.cleanColors(S, me).map((c) => `<button class="btn" style="background:${LANDS[c].dark}" data-a="cleanCol" data-v="${c}">${S.germs[P.at][c]} × ${esc(LANDS[c].germ)} ${P.role === 'scrubber' || S.cured[c] ? '(cleans them all)' : '(cleans 1)'}</button>`).join('')}</div>
+      <div class="row"><button class="btn gray" data-a="closePop">↩️ Back</button></div>`;
+  }
+  if (pop.kind === 'share') {
+    const opts = GP.shareOptions(S, me);
+    return `<h2>🤝 Swap a card</h2><p class="soft">You can swap with a teammate in the same place. Usually only that place’s card can be swapped (the 📬 Messenger can give any place card).</p>
+      <div class="col">${opts.map((o, j) => `<button class="btn" style="background:${LANDS[GP.landOf(o.card)].dark}" data-a="shareDo" data-v="${j}">${o.from === me ? `Give <b>${esc(GP.placeName(o.card))}</b> to ${esc(S.players[o.to].name)}` : `Take <b>${esc(GP.placeName(o.card))}</b> from ${esc(S.players[o.from].name)}`}</button>`).join('')}</div>
+      <div class="row"><button class="btn gray" data-a="closePop">↩️ Back</button></div>`;
+  }
+  if (pop.kind === 'cure') {
+    const cols = GP.cureColors(S, me), need = GP.cureNeed(S, me);
+    if (pop.col == null) {
+      return `<h2>💊 Find a cure</h2><div class="col">${cols.map((c) => `<button class="btn" style="background:${LANDS[c].dark}" data-a="cureCol" data-v="${c}">💊 Cure the ${esc(LANDS[c].germ)}</button>`).join('')}</div><div class="row"><button class="btn gray" data-a="closePop">↩️ Back</button></div>`;
+    }
+    const mine = S.players[me].hand.filter((x) => GP.isPlace(x) && GP.landOf(x) === pop.col);
+    return `<h2>💊 Cure the ${esc(LANDS[pop.col].germ)}</h2><p>Pick <b>${need}</b> cards to use up (${chosen.length} picked).</p>
+      <div class="hand" style="justify-content:center">${mine.map((c) => cardHTML(c, { cls: `big ${chosen.includes(c) ? 'sel' : ''}`, attrs: `data-a="choose" data-v="${c}" data-max="${need}"` })).join('')}</div>
+      <div class="row"><button class="btn gray" data-a="closePop">↩️ Back</button><button class="btn go" data-a="cureNow" ${chosen.length === need ? '' : 'disabled'}>💊 Find the cure!</button></div>`;
+  }
+  if (pop.kind === 'build6') {
+    return `<h2>🏥 6 labs already</h2><p>Pick a lab to move here:</p><div class="col">${S.labs.map((l) => `<button class="btn" data-a="${pop.free ? 'freeLabRemove' : 'buildRemove'}" data-v="${l}">🏥 ${esc(GP.placeName(l))}</button>`).join('')}</div>
+      <div class="row"><button class="btn gray" data-a="closePop">↩️ Back</button></div>`;
+  }
+  if (pop.kind === 'builderJump') {
+    const cards = S.players[me].hand.filter(GP.isPlace);
+    return `<h2>🔨 Zoom to ${esc(GP.placeName(pop.to))}</h2><p>Throw away which card?</p>
+      <div class="hand" style="justify-content:center">${cards.map((c) => cardHTML(c, { cls: 'big', attrs: `data-a="builderCard" data-v="${c}"` })).join('')}</div>
+      <div class="row"><button class="btn gray" data-a="closePop">↩️ Back</button></div>`;
+  }
+  if (pop.kind === 'role') {
+    const r = ROLES[pop.role];
+    return `<h2>${r.ico} ${r.name}</h2><p>${esc(r.what)}</p><div class="row"><button class="btn go" data-a="closePop">👍 OK</button></div>`;
+  }
+  if (pop.kind === 'card') {
+    const c = pop.card, k = pop.seat;
+    if (GP.isEvent(c)) {
+      const e = GP.eventOf(c), can = k === me && (myTurn() || myDiscard());
+      return `<h2>${e.ico} ${esc(e.name)}</h2><p>${esc(e.what)}</p><p class="soft" style="font-size:15px">A special card doesn’t use an action. Only the player who has it can play it, on their turn.</p>
+        <div class="row"><button class="btn gray" data-a="closePop">↩️ Back</button>${can ? `<button class="btn go" data-a="useEvent" data-v="${c}">✨ Play it</button>` : ''}</div>`;
+    }
+    const [name, col] = PLACES[c];
+    return `<h2 style="color:${landCol(col)}">${esc(name)}</h2><p class="soft">${esc(LANDS[col].name)} card, in ${esc(S.players[k].name)}’s hand</p>
+      <p style="font-size:16px">✈️ Throw it away to fly <b>to</b> ${esc(name)}, 🚀 or throw it away <b>in</b> ${esc(name)} to jump anywhere. Collect ${GP.cureNeed(S, k)} ${esc(LANDS[col].name)} cards to find a cure at a 🏥 lab.</p>
+      <div class="row"><button class="btn gray" data-a="closePop">↩️ Back</button><button class="btn" data-a="showPlace" data-v="${c}">📍 Show on map</button></div>`;
+  }
+  if (pop.kind === 'event') { // Helicopter: who flies?
+    return `<h2>🚁 Helicopter</h2><p>Who flies?</p><div class="col">${S.players.map((p, k) => `<button class="btn" data-a="heliWho" data-v="${k}">${ROLES[p.role].ico} ${esc(p.name)} <span class="soft">(in ${esc(GP.placeName(p.at))})</span></button>`).join('')}</div>
+      <div class="row"><button class="btn gray" data-a="closePop">↩️ Back</button></div>`;
+  }
+  if (pop.kind === 'trash') {
+    return `<h2>🗑️ Germ Trash</h2><p>Pick a used germ card to throw away for good. That place can’t get germs from it again.</p>
+      <div class="hand" style="justify-content:center">${S.germDiscard.map((c) => cardHTML(c, { cls: 'big', attrs: `data-a="trashDo" data-v="${c}"` })).join('') || '<p class="soft">No used germ cards right now.</p>'}</div>
+      <div class="row"><button class="btn gray" data-a="closePop">↩️ Back</button></div>`;
+  }
+  return '';
+}
+function discardHTML() {
+  const P = S.players[mySeat()], extra = P.hand.length - GP.HAND_LIMIT;
+  return `<h2>🗑️ Too many cards!</h2><p>You can keep 7. Pick <b>${extra}</b> to throw away (${chosen.length} picked)${P.hand.some(GP.isEvent) ? ', or play a ✨ special card' : ''}.</p>
+    <div class="hand" style="justify-content:center">${P.hand.map((c) => cardHTML(c, { cls: `big ${chosen.includes(c) ? 'sel' : ''}`, attrs: `data-a="choose" data-v="${c}" data-max="${extra}"` })).join('')}</div>
+    ${P.hand.some(GP.isEvent) ? `<div class="row">${P.hand.filter(GP.isEvent).map((c) => `<button class="btn warn small" data-a="useEvent" data-v="${c}">✨ Play ${esc(GP.eventOf(c).name)}</button>`).join('')}</div>` : ''}
+    <p class="soft" style="font-size:15px">Your team can help you choose in 💬.</p>
+    <div class="row"><button class="btn red" data-a="discardNow" ${chosen.length === extra ? '' : 'disabled'}>🗑️ Throw away</button></div>`;
+}
+function endHTML() {
+  const won = S.phase === 'won', why = S.result?.why;
+  const reason = won ? `All 4 cures found in ${S.turn} turns!` : { pops: 'There were 8 Germ Pops.', germs: `We ran out of ${LANDS[S.result.col]?.germ}.`, deck: 'The card deck ran out.' }[why] || '';
+  const rows = S.players.map((p, k) => `<tr><td>${avatarHTML(p.userId, PEOPLE_AV[k % 4])} ${esc(p.name)} <span class="soft">${ROLES[p.role].ico} ${ROLES[p.role].name}</span></td><td>${p.stats.cures}</td><td>${p.stats.cleaned}</td><td>${p.stats.labs}</td><td>${p.stats.gave}</td></tr>`).join('');
+  const btns = NET.mode === 'host' ? '<div class="row"><button class="btn gray" data-a="closeEnd">🗺️ Look at the map</button><button class="btn gray" data-a="askLeave">🚪 End</button><button class="btn go" data-a="lobbyAgain">🔁 Play again</button></div>'
+    : '<p class="soft">⏳ The host can start another game.</p><div class="row"><button class="btn gray" data-a="closeEnd">🗺️ Look at the map</button><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>';
+  return `<div class="banner">${won ? '🎉 The Germ Patrol saved the world!' : '😱 The germs won this time'}</div>
+    <p>${esc(reason)} ${won ? '' : `You found ${S.cured.filter(Boolean).length} of 4 cures. Try again!`}</p>
+    <table class="res"><tr><th>Player</th><th>💊 Cures</th><th>🧽 Cleaned</th><th>🏥 Labs</th><th>🤝 Gave</th></tr>${rows}</table>
+    ${reportNote()}${btns}`;
+}
+function menuHTML() {
+  return `<div class="menu"><h2 class="title">🦠 Germ Patrol</h2><p class="soft">A team game: stop the germs and find 4 cures, together!</p>
+    ${accountHTML()}
+    <div class="menugrid">
+      <button class="big go" data-a="go" data-v="online">🌐 Play online<small>2–4 people, each on their own device</small></button>
+      <button class="big" data-a="help">❓ How to play<small>With pictures</small></button>
+      <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your games and everyone’s' : 'Everyone’s games'}</small></button>
+      <a class="big" href="../" style="text-decoration:none;color:#fff;border-radius:14px;background:#4b6283;box-shadow:0 5px 0 #2d3e57">🏠 All games<small>Back to James Games</small></a>
+    </div></div>`;
+}
+function onlineHTML() {
+  return `<h2>🌐 Play online</h2>
+    <p>2 to 4 people, each on their own device. Everyone is on the same team!</p>
+    ${account.user ? `<div class="acct">${avatarHTML(account.user.id, '🙂')} Playing as <b>${esc(account.user.name)}</b> · 📊 games count in your stats</div>`
+      : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>
+         ${account.enabled ? '<p class="soft" style="font-size:14px">Playing as a guest. To keep stats, sign in from the menu first (optional).</p>' : ''}`}
+    <div class="row"><button class="btn go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button></div>
+    <p style="margin-top:18px">…or join someone’s room:</p>
+    <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
+      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button></div>
+    ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
+    <div class="row"><button class="btn gray" data-a="go" data-v="menu">↩️ Back</button></div>`;
+}
+function accountHTML() {
+  if (!account.enabled) return '';
+  if (account.user) return `<div class="acct"><button class="avbtn" data-a="avatar" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button> Signed in as <b>${esc(account.user.name)}</b> <button class="btn gray small" data-a="avatar">🎨 Avatar</button> <button class="btn gray small" data-a="signOut">Sign out</button></div>`;
+  if (!form.showSignIn) return `<div class="acct"><button class="btn small" data-a="showSignIn">🔑 Sign in to keep your stats</button><div class="soft" style="font-size:14px;margin-top:4px">Optional. Same name and PIN as Pinochle. Guests can play too!</div></div>`;
+  return `<div class="acct"><p style="margin:0 0 6px">🔑 Sign in with your family games account (the same one as Pinochle)</p>
+    <div class="prow"><input data-f="signName" value="${esc(form.signName)}" maxlength="20" placeholder="Name"><input data-f="pin" type="password" inputmode="numeric" value="${esc(form.pin)}" placeholder="PIN"></div>
+    ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
+    <div class="row" style="margin-top:6px"><button class="btn gray small" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn gray small" data-a="signIn" data-v="1">New account</button></div></div>`;
+}
+function helpHTML() {
+  const g = (c) => `<svg width="24" height="24" viewBox="-11 -11 22 22" style="vertical-align:-6px">${germ(0, 0, c, 1)}</svg>`;
+  return `<div class="help"><h2 style="text-align:center">❓ How to play Germ Patrol</h2>
+    <h3>🤝 One team</h3>
+    <p>Everybody plays <b>together</b> against the germs ${g(0)}${g(1)}${g(2)}${g(3)}. You all win, or you all lose. Talk it over in 💬 or with your mic: everyone’s cards are face up so you can plan. But only the player whose turn it is moves the pieces.</p>
+    <h3>🎯 How to win</h3>
+    <p>Find all <b>4 cures</b>, one for each color of germ. To find a cure, go to a 🏥 lab with <b>5 cards of one color</b> (the 🧠 Brainiac needs only 4).</p>
+    <h3>⚡ Your turn: 4 actions</h3>
+    <div class="rl"><b>🚶</b><span><b>Walk</b> along a road to the next place (1 action per step). Tap a glowing place on the map.</span></div>
+    <div class="rl"><b>✈️</b><span><b>Fly</b>: throw away a place card to fly <b>to</b> that place.</span></div>
+    <div class="rl"><b>🚀</b><span><b>Jump</b>: throw away the card of the place you’re <b>in</b> to go anywhere.</span></div>
+    <div class="rl"><b>🏥</b><span><b>Hop</b> from a lab to any other lab. <b>Build a lab</b>: throw away the card of the place you’re in (6 labs at most).</span></div>
+    <div class="rl"><b>🧽</b><span><b>Clean</b> 1 germ where you are. After a cure is found, cleaning takes away all germs of that color there.</span></div>
+    <div class="rl"><b>🤝</b><span><b>Swap a card</b>: give or take the card of the place you’re in, with a teammate who is there too.</span></div>
+    <div class="rl"><b>💊</b><span><b>Cure</b>: at a lab, use up 5 cards of one color.</span></div>
+    <h3>🃏 Then: draw 2 cards</h3>
+    <p>You keep place cards and ✨ special cards (you can play special cards on your turn, for free). You can hold 7 cards at most.</p>
+    <p>💥 <b>Germ Burst!</b> If you draw one, a new place gets 3 germs, and germs start spreading faster.</p>
+    <h3>🦠 Then: germs spread</h3>
+    <p>Germs land on a few places (the 🦠 number shows how many). A place can hold 3 germs of a color. A 4th makes it <b>POP</b> 💥: germs spill into every place next door, and that can pop more places!</p>
+    <h3>😱 How you can lose</h3>
+    <p>8 pops 💥, or a color of germs runs out (24 each), or the 🃏 deck runs out. So hurry, but plan well!</p>
+    <h3>🦸 Roles</h3>
+    ${GP.ROLE_IDS.map((r) => `<div class="rl"><b>${ROLES[r].ico}</b><span><b>${ROLES[r].name}</b>: ${esc(ROLES[r].what)}</span></div>`).join('')}
+    <h3>✨ Special cards</h3>
+    ${EVENTS.map((e) => `<div class="rl"><b>${e.ico}</b><span><b>${esc(e.name)}</b>: ${esc(e.what)}</span></div>`).join('')}
+    <h3>💡 Tips</h3>
+    <p>Clean places with 3 germs before they pop. Give cards to the teammate who is collecting a color. Build labs near where cards are. Use the chat to make a plan!</p>
+    <div class="row"><button class="btn go" data-a="close">👍 Got it</button></div></div>`;
+}
+
+let toastTimer = 0;
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3500); }
+
+function render() {
+  if (!S && !online() && !ui) ui = 'menu';
+  if (S && !myTurn()) pawnSel = null;
+  if (pawnSel != null && S && S.players[mySeat()]?.role !== 'driver') pawnSel = null;
+  if (pick && !myTurn() && !myDiscard()) pick = null;
+  if (over() && ui == null && !pop && !render.endShown?.[S.id]) { ui = 'end'; (render.endShown ||= {})[S.id] = true; }
+  noticeChanges();
+  renderHeader(); renderTrack(); renderLobby(); renderMap(); renderBar(); renderPeople(); renderNews(); renderModal(); renderChat();
+  renderMedia(); renderHostTools();
+  usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+}
+
+/* ───────── input ───────── */
+async function act(a, v, el) {
+  const n = +v, me = mySeat();
+  switch (a) {
+    case 'place': {
+      if (!S) return;
+      if (pick && myTurn() || pick && myDiscard()) {
+        if (pick.kind === 'heli') { if (S.players[pick.pawn].at === n) return; doAction({ t: 'event', card: 60, pawn: pick.pawn, to: n }); return; }
+        if (pick.kind === 'freeLab') {
+          if (S.labs.includes(n)) { toast('There’s already a lab there.'); return; }
+          if (S.labs.length >= GP.MAX_LABS) { pop = { kind: 'build6', free: true, to: n }; pick = null; render(); return; }
+          doAction({ t: 'event', card: 62, to: n }); return;
+        }
+      }
+      // one way to get there by walking one step: just go
+      const opts = myTurn() ? GP.moveOptions(S, me, pawnSel ?? me, n) : [];
+      if (opts.length === 1 && opts[0].how === 'walk' && opts[0].cost === 1) { doAction({ t: 'move', pawn: pawnSel ?? me, to: n, how: 'walk' }); return; }
+      pop = { kind: 'place', place: n }; render(); return;
+    }
+    case 'move': { const [to, how] = v.split(':'); doAction({ t: 'move', pawn: pawnSel ?? me, to: +to, how }); return; }
+    case 'builderJump': pop = { kind: 'builderJump', to: n }; render(); return;
+    case 'builderCard': doAction({ t: 'move', pawn: me, to: pop.to, how: 'builderJump', card: n }); return;
+    case 'pawn': pawnSel = n === me ? null : n; render(); return;
+    case 'clean': {
+      const cols = GP.cleanColors(S, me);
+      if (cols.length === 1) doAction({ t: 'clean', col: cols[0] }); else { pop = { kind: 'clean' }; render(); }
+      return;
+    }
+    case 'cleanCol': doAction({ t: 'clean', col: n }); return;
+    case 'build':
+      if (S.labs.length >= GP.MAX_LABS) { pop = { kind: 'build6' }; render(); return; }
+      doAction({ t: 'build' }); return;
+    case 'buildRemove': doAction({ t: 'build', remove: n }); return;
+    case 'freeLabRemove': doAction({ t: 'event', card: 62, to: pop.to, remove: n }); return;
+    case 'share': pop = { kind: 'share' }; render(); return;
+    case 'shareDo': { const o = GP.shareOptions(S, me)[n]; if (o) doAction({ t: 'share', ...o }); return; }
+    case 'cure': {
+      const cols = GP.cureColors(S, me);
+      pop = { kind: 'cure', col: cols.length === 1 ? cols[0] : null }; chosen = [];
+      if (pop.col != null) autoChoose();
+      render(); return;
+    }
+    case 'cureCol': pop = { kind: 'cure', col: n }; chosen = []; autoChoose(); render(); return;
+    case 'cureNow': doAction({ t: 'cure', col: pop.col, cards: chosen }); return;
+    case 'choose': {
+      const max = +el.dataset.max;
+      if (chosen.includes(n)) chosen = chosen.filter((x) => x !== n);
+      else if (chosen.length < max) chosen.push(n);
+      else { chosen.shift(); chosen.push(n); }
+      render(); return;
+    }
+    case 'end': if (S.actionsLeft > 0) { ui = 'confirmEnd'; render(); return; } return;
+    case 'endNow': ui = null; doAction({ t: 'end' }); return;
+    case 'openDiscard': chosen = []; render(); return;
+    case 'discardNow': doAction({ t: 'discard', cards: chosen }); return;
+    case 'card': {
+      const k = +el.dataset.k;
+      pop = { kind: 'card', card: n, seat: k }; render(); return;
+    }
+    case 'useEvent': {
+      if (n === 61) { doAction({ t: 'event', card: 61 }); return; }
+      if (n === 60) { pop = { kind: 'event' }; render(); return; }
+      if (n === 62) { pop = null; pick = { kind: 'freeLab' }; render(); return; }
+      if (n === 63) { pop = { kind: 'trash' }; render(); return; }
+      return;
+    }
+    case 'heliWho': pop = null; pick = { kind: 'heli', pawn: n }; render(); return;
+    case 'trashDo': doAction({ t: 'event', card: 63, target: n }); return;
+    case 'cancelPick': pick = null; render(); return;
+    case 'showPlace': pop = { kind: 'place', place: n }; render(); return;
+    case 'role': pop = { kind: 'role', role: v }; render(); return;
+    case 'closePop': pop = null; chosen = []; render(); return;
+    case 'hideNews': newsHideAt = 0; renderNews(); return;
+    case 'showEnd': ui = 'end'; render(); return;
+    case 'closeEnd': ui = null; render(); return;
+    case 'quick': say(v); return;
+    case 'level': if (NET.mode !== 'host' || !GP.LEVELS[v]) return; NET.level = v; setup.level = v; saveSetup(); pump(); return;
+    case 'turnTime': if (NET.mode !== 'host' || !okTurnTime(n)) return; NET.turnTime = n; setup.turnTime = n; saveSetup(); pump(); return;
+    case 'help': uiBack = ui; ui = 'help'; render(); return;
+    case 'mic': return toggleMedia('mic');
+    case 'cam': return toggleMedia('cam');
+    case 'avatar': if (await openAvatarBuilder()) render(); return;
+    case 'close': ui = ui === 'help' && ['menu', 'online'].includes(uiBack) ? uiBack : (!S && !NET.lobby ? 'menu' : null); render(); return;
+    case 'go': if (v === 'menu' && online()) { ui = 'confirmLeave'; render(); return; } ui = v; NET.msg = ''; render(); return;
+    case 'stats': openStats(account.user?.id || null); return;
+    case 'statsOf': openStats(v); return;
+    case 'host': rememberName(); hostGame(); return;
+    case 'join': rememberName(); joinGame(form.code); return;
+    case 'reconnect': retries = 0; clearTimeout(retryTimer); joinGame(NET.code || new URLSearchParams(location.search).get('join')); return;
+    case 'askLeave': ui = 'confirmLeave'; render(); return;
+    case 'leave': ui = null; clearTimeout(retryTimer); leaveOnline(); return;
+    case 'shareRoom': shareRoom(); return;
+    case 'startOnline': startOnline(); return;
+    case 'lobbyAgain': backToLobby(); return;
+    case 'showSignIn': form.showSignIn = true; form.signName = form.signName || form.name; render(); return;
+    case 'hideSignIn': form.showSignIn = false; NET.msg = ''; render(); return;
+    case 'signIn':
+      NET.msg = n ? 'Making your account…' : 'Signing in…'; render();
+      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); }
+      catch (e) { NET.msg = e.message || String(e); }
+      render(); return;
+    case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; render(); return;
+  }
+}
+// The cure pop-up starts with the right number of cards picked.
+function autoChoose() { const need = GP.cureNeed(S, mySeat()); chosen = S.players[mySeat()].hand.filter((x) => GP.isPlace(x) && GP.landOf(x) === pop.col).slice(0, need); }
+function saveSetup() { try { localStorage.setItem(SETUP_KEY, JSON.stringify(setup)); } catch (e) { /* */ } }
+function rememberName() { if (form.name.trim()) localStorage.setItem(NAME_KEY, form.name.trim()); }
+async function shareRoom() {
+  const link = shareLink();
+  try {
+    if (navigator.share) await navigator.share({ title: 'Germ Patrol', text: `Join my Germ Patrol team! Room code ${NET.code}`, url: link });
+    else { await navigator.clipboard.writeText(link); toast('Link copied! 📋'); }
+  } catch (e) { /* cancelled */ }
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-a]');
+  if (!el || el.disabled) return;
+  act(el.dataset.a, el.dataset.v, el);
+});
+document.addEventListener('input', (e) => {
+  const f = e.target.dataset.f;
+  if (f) form[f] = f === 'code' ? e.target.value.toUpperCase() : e.target.value;
+});
+$('sendForm').addEventListener('submit', (e) => { e.preventDefault(); const i = $('chatIn'); say(i.value); i.value = ''; });
+$('helpBtn').onclick = () => act('help');
+$('micBtn').onclick = () => act('mic');
+$('camBtn').onclick = () => act('cam');
+$('menuBtn').onclick = () => { pop = null; pick = null; ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
+onAvatars(() => render());
+addEventListener('resize', () => render());
+addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */ } });
+
+// Start: re-open a room after a reload, join a room from a link, or show the menu.
+const q = new URLSearchParams(location.search);
+const savedOnline = loadJSON(ONLINE_KEY);
+if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') && !['won', 'lost'].includes(savedOnline.phase)) {
+  hostGame(savedOnline);
+} else if (q.get('join')) {
+  ui = 'online'; form.code = q.get('join').toUpperCase();
+  if (myName()) joinGame(form.code); else { NET.msg = 'Type your name, then tap Join.'; render(); }
+} else {
+  ui = 'menu';
+  render();
+}
+verify().then(() => { render(); flushPending(); }).catch(() => {});
+window.__gp = { get S() { return S; }, set S(v) { S = v; }, pump, NET, act, GP };
