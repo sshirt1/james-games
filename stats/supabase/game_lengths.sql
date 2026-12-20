@@ -116,14 +116,18 @@ begin
     ) as v(tbl, game, cond, pl)
   loop
     if to_regclass('public.' || t.tbl) is null then continue; end if;
+    begin   -- one table that doesn't fit (an older column layout) doesn't stop the others
     execute format(
       'insert into public.jg_game_lengths (at, game, gid, key, players, minutes, predicted, source)
-       select g.ended_at, %L, left(md5(g.id), 20), null, greatest(1, least(500, %s)),
+       select g.ended_at, %L, left(md5(g.id::text), 20), null, greatest(1, least(500, %s)),
               extract(epoch from g.ended_at - g.started_at) / 60.0, null, ''history''
        from public.%I g
        where %s and g.started_at is not null and g.ended_at < timestamptz ''2026-12-21 06:00+00''
          and g.ended_at - g.started_at between interval ''1 minute'' and interval ''4 hours''
        on conflict (game, gid) do nothing',
       t.game, t.pl, t.tbl, t.cond);
+    exception when others then
+      raise notice 'game lengths: skipped % (%)', t.tbl, sqlerrm;
+    end;
   end loop;
 end $$;
