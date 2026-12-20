@@ -16,6 +16,7 @@ import { usageGame } from '../pinochle/js/usage.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
+import { Reactions } from '../pinochle/js/reactions.js';
 const GAME_TAG = gameNameTag('🎱 Bingo'); // shown at the top of the ☰ menu (and its leave check) and of the waiting room
 
 const q = new URLSearchParams(location.search);
@@ -79,6 +80,29 @@ const myWin = () => winnersNow().find((w) => w.p === PID) || null;
 const active = () => roster().filter((x) => !x.o);
 const nameOf = (p) => (p === PID ? 'You' : roster().find((x) => x.p === p)?.n || '?');
 const markMode = () => { const m = cfg().marks; return m === 'choose' ? (localStorage.getItem(K.auto) === 'tap' ? 'tap' : 'auto') : m; };
+
+/* ───────── 😀 quick reactions (shared: pinochle/js/reactions.js) ───────── */
+// A player's tap goes to the host over the -in channel ('react'); the host passes it on to everyone on the main
+// channel. Rooms here are big, so it's calmer than in the other games: each device can send one every 2 seconds
+// (3 every 10 s), and the host passes on fewer of them the bigger the room is (see calmRoom), so reactions never
+// crowd out the calls on Supabase's free plan.
+const reacts = new Reactions({
+  active: () => (isHost() || NET.role === 'player') && !!R.st && R.st.ph !== 'closed' && NET.status === 'ok',
+  isHost: () => isHost(),
+  mySeat: () => PID,                                   // in Bingo a player is known by their id, not a seat
+  nameOf: (p) => roster().find((x) => x.p === p)?.n || '',
+  toHost: (m) => NET.room?.tell('react', { ...m, p: PID }),
+  toAll: (m) => NET.room?.send('react', { ...m, code: NET.code }),
+  cap: { gap: 2000, max: 3, per: 10000 },
+});
+let calmAt = 0;
+// Host: is there room for one more reaction to go to everyone? About 40 deliveries a second at most, whatever the size.
+function calmRoom() {
+  const gap = Math.max(300, active().length * 25);
+  if (now() - calmAt < gap) return false;
+  calmAt = now();
+  return true;
+}
 
 /* ───────── the host: the game itself ───────── */
 function newHostState(code) {
@@ -249,6 +273,7 @@ function saveReport() {
 function onInbox(ev, m) {
   if (!isHost() || !S || typeof m.p !== 'string' || m.p.length > 40) return;
   const x = S.players.find((y) => y.p === m.p);
+  if (ev === 'react') { if (x && !x.o && calmRoom()) reacts.fromPlayer(m.p, { t: 'react', e: m.e }); return; }
   if (ev === 'hello') {
     if (m.screen) { clearTimeout(roTimer); roTimer = setTimeout(sendRo, 400); return; }
     const n = cleanName(m.n) || 'Player';
@@ -361,6 +386,7 @@ function beats(a, b) {
 }
 function onMain(ev, m) {
   if (m.code !== NET.code) return;
+  if (ev === 'react') { if (!isHost()) reacts.fromHost(m); return; }
   if (ev === 'st') {
     if (isHost()) {
       if (beats(m, { e: S.epoch, h: S.hostPid, v: S.v }) && m.h !== PID) { demote(`${nameOf(m.h)} is the host now.`); } else return;

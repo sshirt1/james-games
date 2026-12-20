@@ -960,7 +960,8 @@ function phaseCard() {
     if (G.phase === 'over') {
       showCard(`<div class="em">🏆</div><h2>${nm(G.winner)} ${G.online && G.winner === NET.seat ? 'win' : 'wins'}!</h2><p>${p.e} got ${G.opts.target} ⭐ first.</p><p style="font-size:17px">${table()}</p>${watching() ? '' : statNote()}
         ${A?.friendButton && !watching() ? A.friendButton(G.players) : ''}
-        ${ctl ? `<div class="btns"><button class="big" data-act="again">🔁 Play again</button><button class="soft" data-act="menu">${G.online ? '🌐 Back to the room' : '☰ Menu'}</button>${oops}</div>` : waitFor('start a new game')}`, 'phase');
+        ${G.online && again ? again.html(esc) + `<div class="btns">${ctl ? `<button class="soft" data-act="askLeave">🚪 Leave</button><button class="soft" data-act="menu">⚙️ Change settings</button>${oops}` : '<button class="soft" data-act="askLeave">🚪 Leave the game</button>'}</div>`
+          : ctl ? `<div class="btns"><button class="big" data-act="again">🔁 Play again</button><button class="soft" data-act="menu">${G.online ? '🌐 Back to the room' : '☰ Menu'}</button>${oops}</div>` : waitFor('start a new game')}`, 'phase');
     } else {
       showCard(`<div class="em">⭐</div><h2>${nm(G.winner)} ${G.online && G.winner === NET.seat ? 'win' : 'wins'} round ${G.round}!</h2><p>${G.letterCount} letters this round.</p><p style="font-size:17px">${table()}</p>
         ${ctl ? `<div class="btns"><button class="big" data-act="round">▶ Next round</button>${oops}</div>` : waitFor('start the next round')}`, 'phase');
@@ -1009,7 +1010,7 @@ $('ov').addEventListener('click', (e) => {
   else if (act === 'askLeave') askLeave();
   else if (act === 'chYes' || act === 'chNo') vote(G && G.online ? NET.seat : null, act === 'chYes');
   else if (act === 'chCount') { if (G && G.phase === 'challenge' && NET.mode === 'host') countVotes(); }
-  else if (act === 'leaveRoom') { hideCard(); leaveOnline(); }
+  else if (act === 'leaveRoom') { hideCard(); if (again) again.leave(() => leaveOnline()); else leaveOnline(); }
   else if (act === 'backToRoom') { hideCard(); if (G && G.online && NET.mode === 'host') backToLobby(); }
   else if (act === 'help') showHow();
   else if (act === 'close') { if (G && G.online && G.phase !== 'play') phaseCard(); else hideCard(); }
@@ -1187,11 +1188,12 @@ $('roomMenu').onclick = askLeave;
 function askLeave() {
   const host = NET.mode === 'host';
   if (G && G.online && host && G.phase === 'play') pause();
-  showCard(`<div class="gtag">🔤 LETTER DASH${G && G.round ? ' · ROUND ' + G.round : ''}${NET.code ? ' · ROOM ' + esc(NET.code) : ''}</div><div class="em">🚪</div><h2>${host ? 'Close the room?' : 'Leave the game?'}</h2>
-    <p>${host ? 'Everyone in the room will have to stop.' : 'You can come back with the room code.'}</p>
+  const next = host && again ? again.hostLeaveNote() : '';   // 🔁 someone else will keep the room going
+  showCard(`<div class="gtag">🔤 LETTER DASH${G && G.round ? ' · ROUND ' + G.round : ''}${NET.code ? ' · ROOM ' + esc(NET.code) : ''}</div><div class="em">🚪</div><h2>${host && !next ? 'Close the room?' : 'Leave the game?'}</h2>
+    <p>${host ? esc(next) || 'Everyone in the room will have to stop.' : 'You can come back with the room code.'}</p>
     <div class="btns"><button class="big" data-act="stayOnline">${G ? '▶ Keep playing' : '↩️ Stay'}</button>
     ${host && G && G.online ? '<button class="soft" data-act="backToRoom">🌐 End this game, back to the room</button>' : ''}
-    <button class="soft" data-act="leaveRoom" style="color:#c2255c">🚪 ${host ? 'Close the room' : 'Leave'}</button></div>`);
+    <button class="soft" data-act="leaveRoom" style="color:#c2255c">🚪 ${host && !next ? 'Close the room' : 'Leave'}</button></div>`);
 }
 function showHow() {
   showCard(`<div class="em">📖</div><h2>How to play</h2><ul class="how" style="text-align:left;color:#2a1660">
@@ -1207,16 +1209,18 @@ function showHow() {
 
 // ── host ──
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function hostRoom(resume) {
+// takeOver = { code, opts }: the host left, so this device opens the same room again (🔁 rematch.js).
+async function hostRoom(resume, takeOver) {
   if (!resume && !myName()) { NET.msg = 'Type your name first.'; renderOnline(); $('oName') && $('oName').focus(); return; }
-  NET.busy = true; NET.msg = resume ? `Opening room ${resume.code} again…` : 'Making a room…'; renderOnline();
+  const fixed = resume ? resume.code : takeOver && takeOver.code;
+  NET.busy = true; NET.msg = fixed ? `Opening room ${fixed} again…` : 'Making a room…'; renderOnline();
   try {
-    let peer = null, code = resume ? resume.code : '';
-    for (let i = 0; i < (resume ? 8 : 4) && !peer; i++) {
-      if (!resume) code = A.randomCode();
+    let peer = null, code = fixed || '';
+    for (let i = 0; i < (takeOver ? 15 : resume ? 8 : 4) && !peer; i++) {
+      if (!fixed) code = A.randomCode();
       try { peer = await A.createPeer(A.hostPeerId(code)); } catch (e) {
         if (e.type !== 'unavailable-id') throw e;
-        if (resume) await sleep(3000);   // the old page may still hold the code for a moment
+        if (fixed) await sleep(3000);   // the old page may still hold the code for a moment
       }
     }
     if (!peer) throw new Error('Could not open the room. Try again in a minute.');
@@ -1225,7 +1229,7 @@ async function hostRoom(resume) {
     NET.net = new A.NetHost(peer, code, { onJoin: hostOnJoin, onJoined: hostChanged, onMessage: hostOnMessage, onLeave: hostOnLeave });
     if (A.WatchHost) NET.watch = new A.WatchHost(NET.net, { view: watchView, seatFree: () => !(G && G.online) && !!NET.lobby && NET.lobby.length < MAX_ONLINE, onChange: hostChanged });
     setupMedia(peer);
-    NET.opts = { ...setup.online };
+    NET.opts = { ...(takeOver ? takeOver.opts : setup.online) };
     setURL({ host: code });
     if (resume) {
       G = resume.G; NET.lobby = null;
@@ -1244,6 +1248,7 @@ async function hostRoom(resume) {
       showRoom();
     }
   } catch (e) {
+    if (takeOver) { leaveOnline(); setup.mode = 'online'; renderSetup(); }
     NET.msg = e.message || String(e);
     if (resume) setURL({});
   } finally { NET.busy = false; renderOnline(); }
@@ -1278,6 +1283,7 @@ function hostOnJoin(conn, msg) {
 }
 function hostOnMessage(seat, msg) {
   if (!msg) return;
+  if (again && (reacts.fromPlayer(seat, msg) || again.fromPlayer(seat, msg))) return;
   if (msg.t === 'act' && G && G.online && msg.a && msg.a.k === 'tap' && typeof msg.a.L === 'string') tapLetter(msg.a.L, seat);
   else if (msg.t === 'act' && G && G.online && msg.a && msg.a.k === 'challenge') challenge(seat);
   else if (msg.t === 'act' && G && G.online && msg.a && msg.a.k === 'vote') vote(seat, !!msg.a.ok);
@@ -1358,19 +1364,19 @@ function watchView() {
 
 // ── joining someone's room ──
 let retryT = 0, retries = 0;
-async function joinRoom(code, again, watch = false) {
+async function joinRoom(code, retry, watch = false) {
   code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!myName()) { NET.msg = 'Type your name first.'; renderOnline(); $('oName') && $('oName').focus(); return; }
   if (!/^[A-Z0-9]{5}$/.test(code)) { NET.msg = 'The room code has 5 letters and numbers.'; renderOnline(); return; }
   if (!A.createPeer) return;
-  NET.busy = true; if (!again) { NET.msg = `Joining ${code}…`; renderOnline(); }
+  NET.busy = true; if (!retry) { NET.msg = `Joining ${code}…`; renderOnline(); }
   let peer = null;
   try {
     peer = await A.createPeer();
     const client = new A.NetClient(peer, code, {
       name: myName(), token: myToken, userId: (signedIn() && signedIn().id) || null, watch,
       onMessage: clientOnMessage,
-      onClose: () => { if (NET.mode === 'client' && NET.net === client) { NET.lost = true; retries = 0; showLost(); autoReconnect(); } },
+      onClose: () => { if (NET.mode === 'client' && NET.net === client) { if (again && again.hostGone()) return; NET.lost = true; retries = 0; showLost(); autoReconnect(); } },
     });
     // 👀 the watcher list, and the host giving a watcher a seat (they join again as a player)
     if (A.watchClient) A.watchClient(client, { onChange: () => { if (G && G.online) render(); else renderRoom(); }, onSeat: () => joinRoom(code) });
@@ -1386,6 +1392,8 @@ async function joinRoom(code, again, watch = false) {
   } finally { NET.busy = false; renderOnline(); }
 }
 function showLost() {
+  const rm = again && again.lostHTML(esc);   // 🔁 the host left: the next host is opening the room again
+  if (rm) { showCard(rm, 'phase'); return; }
   showCard(`<div class="em">📡</div><h2>Lost the connection</h2><p>Trying to get back in…</p>
     <div class="btns"><button class="soft" data-act="leaveRoom">🚪 Leave</button></div>`, 'phase');
 }
@@ -1401,6 +1409,7 @@ function autoReconnect() {
 }
 function clientOnMessage(msg) {
   if (!msg) return;
+  if (again && (reacts.fromHost(msg) || again.fromHost(msg))) return;
   if (msg.t === 'welcome') NET.seat = msg.seat;
   else if (msg.t === 'lobby') {
     NET.seat = msg.seat; NET.code = msg.code; NET.lobby = msg.lobby; NET.opts = msg.opts || setup.online;
@@ -1554,6 +1563,46 @@ function renderMedia() {
     $(mic).classList.toggle('on', !!(m && m.mic)); $(cam).classList.toggle('on', !!(m && m.cam));
   }
   if (A.watchMedia) A.watchMedia(m);   // 👀 watchers' sound and pictures
+}
+
+// ── 😀 quick reactions and 🔁 play again (online only; shared: pinochle/js/reactions.js, rematch.js) ──
+// Made once the shared module code is here (accountReady). On one device there's no NET.mode, so neither shows.
+let reacts = null, again = null;
+function makeAgain() {
+  if (again || !A.Rematch) return;
+  reacts = new A.Reactions({
+    active: () => !watching() && !!NET.mode && !NET.lost,
+    isHost: () => NET.mode === 'host',
+    mySeat: () => NET.seat,
+    nameOf: (k) => (G && G.online ? G.players[k]?.name : NET.lobby?.[k]?.name),
+    toHost: (m) => NET.net && NET.net.send(m),
+    toAll: (m) => { if (NET.net) NET.net.broadcast(m); if (NET.watch) NET.watch.toWatchers(m); },
+  });
+  again = new A.Rematch({
+    phase: () => (watching() || !NET.mode ? '' : G && G.online ? (G.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''),
+    isHost: () => NET.mode === 'host',
+    mySeat: () => NET.seat,
+    people: () => (G && G.online ? G.players.map((p, k) => ({ seat: k, name: p.name, host: !!p.host, bot: false, gone: !!(p.away || p.out) }))
+      : (NET.lobby || []).map((x, k) => ({ seat: k, name: x.name, host: !!x.host }))),
+    toHost: (m) => NET.net && NET.net.send(m),
+    toAll: (m) => NET.net && NET.net.broadcast(m),
+    // redraw the end card (not a Leave question or the lost-connection card on top of it)
+    changed: () => { if (G && G.online && G.phase === 'over' && !NET.lost && !$('ov').hidden && $('ovCard').dataset.kind === 'phase') phaseCard(); },
+    start: (keep, drop) => {
+      for (const k of drop) NET.net.kick(k, { t: 'error', fatal: true, error: 'The others started a new game. Ask the host for the room code to join the next one.' });
+      G.players.forEach((p, k) => { if (!keep.includes(k)) p.away = true; });   // backToLobby keeps only these
+      NET.opts = { ...G.opts };   // the same settings
+      flushReports(); backToLobby(); newOnlineGame(NET.lobby);
+    },
+    takeOver: () => {
+      clearTimeout(retryT); retries = 99; NET.lost = false;
+      hostRoom(null, { code: NET.code, opts: { ...(G && G.online ? G.opts : NET.opts || setup.online) } });
+    },
+    quit: (t) => { clearTimeout(retryT); leaveOnline(); setup.mode = 'online'; renderSetup(); if (t) toast(esc(t)); },
+    hangUp: () => NET.net && NET.net.conn && NET.net.conn.close(),
+    lost: () => NET.lost,
+    busy: () => NET.busy,
+  });
 }
 
 // ── host tools: the 👥 players panel ──
@@ -1769,6 +1818,7 @@ function accountReady() {
   if (signedIn()) A.wantAvatars([A.account.user.id]);
   if (A.onAvatars) A.onAvatars(() => { if (!$('start').hidden) renderSetup(); else if (!$('room').hidden) renderRoom(); else if (G) { $('plist').dataset.g = ''; $('hubE').dataset.k = ''; render(); } });
   makeTools();
+  makeAgain();
   renderSetup();
   startFromURL();
   A.verify().then(() => { if (!$('start').hidden) renderSetup(); flushReports(); }).catch(() => {});
@@ -1806,9 +1856,12 @@ import { usageGame } from '../pinochle/js/usage.js';
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 // ⏱ the waiting room's "About N min" and how long online games really took
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
+// 😀 quick reactions and 🔁 play again in the online game
+import { Reactions } from '../pinochle/js/reactions.js';
+import { Rematch } from '../pinochle/js/rematch.js';
 window.LD_ACCT = { account, signIn, signOut, verify, sb: supabaseClient, avatarHTML, wantAvatars, onAvatars, openAvatarBuilder,
   NetHost, NetClient, createPeer, randomCode, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, inviteButton, friendButton, usageGame,
-  timeEstimate, logGameLength, WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML };
+  timeEstimate, logGameLength, WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML, Reactions, Rematch };
 window.dispatchEvent(new Event('ld-account'));
 </script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
