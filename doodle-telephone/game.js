@@ -17,6 +17,7 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 import { usageGame } from '../pinochle/js/usage.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 const GAME_TAG = gameNameTag('📞 Doodle Telephone'); // shown at the top of what ☰ opens and of the waiting room
@@ -1335,6 +1336,15 @@ function chainText(n) {
   return `With ${n} players, each chain gets ${pages / 2} drawings and ${pages / 2} guesses. ${n % 2 === 0 ? 'Even number: you draw your own word first.' : 'Odd number: you pick your word and the next person draws it.'}`;
 }
 
+// What each host setting means, for the pop-up when someone taps it in the waiting room.
+const CFG_HELP = {
+  start: 'How each chain gets its first word. 🎲 Pick 1 of 3: choose one of three words the game shows you. ✍️ Write your own: type any word you like. 🎲✍️ Pick or write: you can do either.',
+  level: 'How tricky the start words are. 🙂 Easy words are simple things to draw, 🤯 Hard ones take more thinking. 🎲 Mix gives some of each.',
+  judge: 'Who decides if a guess matches the word that was drawn. 🤖 Computer: the game checks, and small things like capitals, plurals or one wrong letter don’t matter. 📖 Chain owner: the person whose chain it is taps ✅ or ❌. 🗳️ Everyone votes: most votes wins.',
+  points: 'Which things earn points. The host can turn each one on or off. With none on, the game is just for laughs.',
+  draw: 'How long you have to draw each picture. When time runs out, whatever you drew so far is handed in. “∞ None” means no time limit.',
+  guess: 'How long you have to type each guess (and to pick a start word). When time runs out, whatever you typed so far is handed in. “∞ None” means no time limit.',
+};
 function lobbyHTML() {
   const L = NET.lobby, host = isHost(), c = NET.cfg, me = NET.seat;
   wantAvatars(L.map((x) => x.userId));
@@ -1344,18 +1354,26 @@ function lobbyHTML() {
   const pts = SCORES.filter(([k]) => c[k]);
   const settings = host ? `
     <h4>⭐ Host settings</h4>
-    <div class="step"><span>🌱 Start words</span>${seg(STARTS, c.start, 'cfgStart')}</div>
-    ${c.start === 'write' ? '' : `<div class="step"><span>📚 Words to pick from</span>${seg(LEVELS, c.level, 'cfgLevel')}</div>`}
-    <div class="step"><span>⚖️ Who checks guesses</span>${seg(JUDGES, c.judge, 'cfgJudge')}</div>
+    <div class="step"><span>${tip('🌱 Start words', CFG_HELP.start)}</span>${seg(STARTS, c.start, 'cfgStart')}</div>
+    ${c.start === 'write' ? '' : `<div class="step"><span>${tip('📚 Words to pick from', CFG_HELP.level)}</span>${seg(LEVELS, c.level, 'cfgLevel')}</div>`}
+    <div class="step"><span>${tip('⚖️ Who checks guesses', CFG_HELP.judge)}</span>${seg(JUDGES, c.judge, 'cfgJudge')}</div>
     <p class="soft" style="font-size:15px;margin-top:0">${JUDGE_INFO[c.judge]}</p>
-    <h4>⭐ What scores points? <span class="soft" style="font-size:14px">(tap to turn on or off)</span></h4>
+    <h4>${tip('⭐ What scores points?', CFG_HELP.points)} <span class="soft" style="font-size:14px">(tap to turn on or off)</span></h4>
     <div class="toggles">${SCORES.map(([k, label, info]) => `<button class="tog ${c[k] ? 'on' : ''}" data-a="cfgScore" data-v="${k}"><b>${c[k] ? '☑️' : '⬜'} ${label}</b><small>${info}</small></button>`).join('')}</div>
     ${pts.length ? '' : '<p class="soft" style="font-size:15px;margin-top:0">😂 No points: just for laughs!</p>'}
     <h4>⏱️ Time limits (so nobody gets stuck)</h4>
-    <div class="step"><span>✏️ Drawing</span>${seg(DRAW_TIMES, c.draw, 'cfgDraw')}</div>
-    <div class="step"><span>🤔 Guessing</span>${seg(GUESS_TIMES, c.guess, 'cfgGuess')}</div>
+    <div class="step"><span>${tip('✏️ Drawing', CFG_HELP.draw)}</span>${seg(DRAW_TIMES, c.draw, 'cfgDraw')}</div>
+    <div class="step"><span>${tip('🤔 Guessing', CFG_HELP.guess)}</span>${seg(GUESS_TIMES, c.guess, 'cfgGuess')}</div>
     <p class="soft" style="font-size:14px">Picking a start word uses the guessing time. When time runs out, what’s drawn or typed so far is handed in. You can always skip waiting, add time, or take someone out during the game.</p>`
-    : `<p class="soft">${labelOf(STARTS, c.start)}${c.start === 'write' ? '' : ` · ${labelOf(LEVELS, c.level)} words`} · ⚖️ ${labelOf(JUDGES, c.judge)} checks · ✏️ ${labelOf(DRAW_TIMES, c.draw)} to draw · 🤔 ${labelOf(GUESS_TIMES, c.guess)} to guess<br>⭐ ${pts.length ? pts.map(([, l]) => l).join(' · ') : '😂 Just for laughs (no points)'}</p>`;
+    : settingsList([
+      { label: '🌱 Start words', value: labelOf(STARTS, c.start), text: CFG_HELP.start },
+      c.start === 'write' ? null : { label: '📚 Words to pick from', value: labelOf(LEVELS, c.level), text: CFG_HELP.level },
+      { label: '⚖️ Who checks guesses', value: labelOf(JUDGES, c.judge), text: `${CFG_HELP.judge}\nNow: ${JUDGE_INFO[c.judge]}` },
+      ...(pts.length ? pts.map(([, l, info]) => ({ label: l, value: 'On', text: `This scores points: ${info}.` }))
+        : [{ label: '⭐ Points', value: '😂 None', text: CFG_HELP.points }]),
+      { label: '✏️ Time to draw', value: labelOf(DRAW_TIMES, c.draw), text: CFG_HELP.draw },
+      { label: '🤔 Time to guess', value: labelOf(GUESS_TIMES, c.guess), text: CFG_HELP.guess },
+    ]);
   const canStart = L.length >= MIN_PLAYERS;
   return `${GAME_TAG}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
     <p>Others open <b>James Games → Doodle Telephone</b> and type this code, or open the link.</p>
@@ -1365,6 +1383,7 @@ function lobbyHTML() {
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${canStart ? '' : 'disabled'}>▶️ Start!</button></div>${canStart ? '' : `<p class="soft">⏳ Waiting for ${MIN_PLAYERS - L.length} more ${MIN_PLAYERS - L.length === 1 ? 'person' : 'people'} to join…</p>`}`
       : '<p class="soft">⏳ Waiting for the host to start…</p>'}
+    ${lobbyHelpButton('help', '', 'Draw, guess, pass it on')}
     ${settings}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;
 }

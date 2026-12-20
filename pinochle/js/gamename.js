@@ -24,4 +24,15 @@ if (typeof document !== 'undefined' && !document.getElementById('gn-css')) {
 export function gameNameTag(label) {
   return `<div class="gn-tag" role="note" aria-label="You are playing ${esc(label)}">${esc(label)}</div>`;
 }
+
+// The page's own game name, for shared boxes that don't know which game they're in (like ⏸️ Finish later):
+// the top bar's title when it is the game's name (with its emoji), otherwise the page <title>.
+export function pageGameLabel() {
+  if (typeof document === 'undefined') return '';
+  const title = (document.title || '').trim();
+  const h1 = (document.querySelector('header h1')?.textContent || '').trim();
+  const bare = h1.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  return h1 && bare && (bare === title || title.startsWith(bare)) ? h1 : title;
+}
+export const pageGameTag = () => { const l = pageGameLabel(); return l ? gameNameTag(l) : ''; };
 if (typeof window !== 'undefined') window.jgGameNameTag = gameNameTag;

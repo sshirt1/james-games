@@ -12,6 +12,7 @@
 // A game's own code: keeps S.pause in its state, calls pauseVote() from its host's action handler, shows
 // pauseHTML() in its modal, and opens `?resume=<id>` links. See yaniv/game.js (search for "pause").
 import { account, supabaseClient as sb } from './account.js';
+import { pageGameTag } from './gamename.js';
 
 async function rpc(fn, args) {
   if (!sb) throw new Error('Family accounts aren’t available right now.');
@@ -45,8 +46,12 @@ export function pauseVote(S, seat, ok, voters) {
 // If someone says no, the one who asked can keep playing or leave (data-a="pauseLeave"). opts.leave says what happens
 // then: 'bot' (a computer plays their seat), 'continue' (the game goes on without them) or 'end' (the game ends);
 // opts.host: they're the host, so leaving ends the game for everyone.
+// Each box starts with the game's name (gamename.js), so everyone can see which game is being paused.
 export function pauseHTML(P, me, nameOf, esc = (s) => s, opts = {}) {
   if (!P) return '';
+  return pageGameTag() + pauseBox(P, me, nameOf, esc, opts);
+}
+function pauseBox(P, me, nameOf, esc, opts) {
   if (P.saved) return `<h2>⏸️ Paused!</h2><p>The game is saved. To finish it, tap <b>▶️ Resume</b> in <b>⏸️ Paused games</b> at the top of the
     home page${P.guests ? ' (people without a family account can join with the room code once it’s open again)' : ''}.</p>
     <div class="row"><a class="btn go" href="../">🏠 Home page</a></div>`;
@@ -75,7 +80,7 @@ export function pauseHTML(P, me, nameOf, esc = (s) => s, opts = {}) {
 // ▶️ Play now. people: [{ name, back }] for the people in the game. Button: data-a="goNow" (host only).
 export function waitHTML(people, code, isHost, esc = (s) => s) {
   const left = people.filter((p) => !p.back);
-  return `<h2>⏳ Waiting for everyone</h2><p>This paused game is open again. It starts as soon as everyone is back.</p>
+  return `${pageGameTag()}<h2>⏳ Waiting for everyone</h2><p>This paused game is open again. It starts as soon as everyone is back.</p>
     <p style="font-size:20px;line-height:1.6">${people.map((p) => `${p.back ? '✅' : '⏳'} ${esc(p.name)}`).join('<br>')}</p>
     <p>${left.length === 1 ? `${esc(left[0].name)} can` : 'They can'} tap ▶️ Join at the top of the home page, or use room code <b>${esc(code)}</b>.</p>
     ${isHost ? '<div class="row"><button class="btn gray" data-a="goNow">▶️ Play now without waiting</button></div>' : ''}`;
