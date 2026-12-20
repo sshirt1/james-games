@@ -8,12 +8,12 @@ A fast word-finding game for 2–8 players, in the spirit of the classic letter-
 - Words are checked as you go: ✅ +points, 🤔 not a word, 🧩 not on the grid, 🔁 already found, ✋ too short.
 - **🏁 I’m done** ends your round early; when everyone is done, the round ends.
 - **Points:** 3 letters = 1, 4 = 2, 5 = 3, 6 = 4, and so on (letters − 2).
-- **The twist:** when time’s up, any word that **two or more** players found is crossed out and scores nothing, so the points come from words only you found. The host can pick **Both score** instead.
+- **The twist:** when time’s up, any word that **two or more** players found is crossed out and scores nothing, so the points come from words only you found. The host can pick **👯 Both score** instead (shared words count for everyone who found them), or **✨ Only-you ×2** (shared words count, and words only one player found score double).
 - **After each round:** everyone’s words (crossed-out ones show who else had them), the longest words nobody found, and the scores. Tap any word to light it up on the grid.
 - **The end:** after 1, 3 or 5 rounds, the most points wins. Ties share the win.
 
 ## Host choices
-Grid size, round time, rounds, shortest word (3 or 4 letters), same words (crossed out or both score), and which words count: 🗣️ **Everyday words** (about 39,000 common words) or 📚 **All words** (about 168,000, odd ones like QI and ZA too). The lists are Word Garden’s (`../word-garden/everyday.txt` and `words.txt`; see its README for where they come from).
+Grid size, round time, rounds, shortest word (3 or 4 letters), same words (crossed out, both score, or only-you ×2), and which words count: 🗣️ **Everyday words** (about 39,000 common words) or 📚 **All words** (about 168,000, odd ones like QI and ZA too). The lists are Word Garden’s (`../word-garden/everyday.txt` and `words.txt`; see its README for where they come from).
 
 Online the host also picks how long the scores stay up before the next round (host taps, 15 s, 30 s or 1 min), and during a game can **➕ add time**, **⏹️ end the round**, **✋ wait** on the scores, and use **👥** to take out someone who is stuck (their points are kept; they come back by joining with the code). The waiting room has the shared ❓ How to play button and tappable settings.
 

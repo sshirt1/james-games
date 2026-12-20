@@ -140,8 +140,16 @@
   const points = (w) => Math.max(0, String(w).length - 2);
 
   // ───────── a game
-  const DEFAULT_CFG = { size: 4, time: 120, rounds: 3, minLen: 3, words: 'everyday', cancel: true };
+  // same: what happens to a word more than one player found.
+  //  'cross'  = crossed out, nobody scores it;
+  //  'both'   = everyone who found it scores it;
+  //  'double' = everyone who found it scores it, and words only one player found score double.
+  const SAME = ['cross', 'both', 'double'];
+  const DEFAULT_CFG = { size: 4, time: 120, rounds: 3, minLen: 3, words: 'everyday', same: 'cross' };
+  // Older saves and rooms only have `cancel` (true = crossed out).
+  const sameOf = (c) => (SAME.includes(c?.same) ? c.same : c?.cancel === false ? 'both' : 'cross');
   function cleanCfg(c) {
+    const same = sameOf(c);
     c = Object.assign({}, DEFAULT_CFG, c || {});
     return {
       size: [4, 5, 6].includes(+c.size) ? +c.size : 4,
@@ -149,7 +157,7 @@
       rounds: [1, 3, 5].includes(+c.rounds) ? +c.rounds : 3,
       minLen: [3, 4].includes(+c.minLen) ? +c.minLen : 3,
       words: WORD_LISTS[c.words] ? c.words : 'everyday',
-      cancel: c.cancel !== false,
+      same, cancel: same === 'cross',
       checkTime: c.checkTime, nextTime: c.nextTime,
     };
   }
@@ -242,7 +250,9 @@
     const words = S.found.map((list, k) => list.map((w) => {
       const by = who.get(w).filter((j) => j !== k);
       const shared = by.length > 0;
-      return { w, by, pts: shared && S.cfg.cancel ? 0 : points(w) };
+      const same = sameOf(S.cfg);
+      if (shared) return { w, by, pts: same === 'cross' ? 0 : points(w) };
+      return same === 'double' ? { w, by, pts: points(w) * 2, double: true } : { w, by, pts: points(w) };
     }).sort((a, b) => b.pts - a.pts || b.w.length - a.w.length || (a.w < b.w ? -1 : 1)));
     const roundPts = words.map((l) => l.reduce((s, x) => s + x.pts, 0));
     roundPts.forEach((p, k) => { S.scores[k] += p; });
@@ -275,7 +285,7 @@
   const places = (S) => S.scores.map((s) => 1 + S.scores.filter((x) => x > s).length);
   const isLastRound = (S) => S.round >= S.cfg.rounds;
 
-  const api = { WORD_LISTS, DEFAULT_CFG, Dict, rng, newId, rollGrid, makeGrid, neighbors, adjacent, wordOf, validPath, solve, findPath, points,
+  const api = { WORD_LISTS, DEFAULT_CFG, SAME, sameOf, Dict, rng, newId, rollGrid, makeGrid, neighbors, adjacent, wordOf, validPath, solve, findPath, points,
     cleanCfg, newGame, startRound, check, addWord, allDone, planBots, botTick, score, finish, places, isLastRound };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.WordShakeEngine = api;
