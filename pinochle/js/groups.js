@@ -12,7 +12,7 @@ import { rememberAvatar } from './avatar.js';
 
 // The live online games a game night can be for (folder, name with emoji). Word Garden is a take-your-time game, so not here.
 export const NIGHT_GAMES = [
-  ['bingo', '🎱 Bingo'], ['capture-the-flag', '🚩 Capture the Flag'], ['casino', '♦️ Casino'], ['chinese-patience', '🐉 Chinese Patience'],
+  ['bingo', '🎱 Bingo'], ['brain-wager', '💡 Brain Wager'], ['capture-the-flag', '🚩 Capture the Flag'], ['casino', '♦️ Casino'], ['chinese-patience', '🐉 Chinese Patience'],
   ['dogdoku-race', '🏁 Dogdoku Race'], ['doodle-telephone', '📞 Doodle Telephone'], ['draw-guess', '🎨 Draw & Guess'],
   ['family-game', '👨‍👩‍👧‍👦 The Family Game'], ['gem-hunt', '💎 Gem Hunt'], ['germ-patrol', '🦠 Germ Patrol'],
   ['island-builders', '🏝️ Island Builders'], ['letter-dash', '🔤 Letter Dash'], ['letter-lists', '📝 Letter Lists'],

@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="James Games">
 <meta name="theme-color" content="#1b2a4a">
 <title>James Games</title>
-<meta name="claude:search" content="James Games is a home page for a collection of small touch games made for kids on iPad, with a big tile for each game: Word Garden (a take-your-time crossword tile word game: make words with letter tiles in a garden, against the computer or with family online, each player moving whenever they can), Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private 📬 Inbox (inbox/, a button only the owner sees, with a count of new items; a 🔔 alert tells the owner when something new arrives); a game can open it pre-set with a link to ../#feedback=<folder>. Guests see a 🔑 Make your free account box near the top (and a button at the bottom) that makes an account with a name and a PIN in a pop-up, without going into a game, and signs that device in for every game; Not now hides it for a week, and signed-in players see a hello instead. Signed-in family players see a 🔔 Your move list at the top with the take-your-time games (like Word Garden) waiting for them to play, and can turn on notifications for when it's their move. Signed-in players also get 🏘️ Groups (named groups like a work team, with an invite link and their own standings) and 📅 Game night (plan a time to play an online game with a group or friends: everyone gets a notification, a calendar entry with the join link and room code, and a reminder), and a 📅 Game nights list at the top of the page. A 🏆 Leaderboard button at the top of the page, above the sections, opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in five sections, in this order: Board Games, Word Games (Gem Hunt, Letter Dash, Letter Lists, Word Garden, Word Shake), Guessing Games (Doodle Telephone, Draw & Guess, Mind Match, Mind Meter, The Family Game, Two Truths & a Lie), Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
+<meta name="claude:search" content="James Games is a home page for a collection of small touch games made for kids on iPad, with a big tile for each game: Word Garden (a take-your-time crossword tile word game: make words with letter tiles in a garden, against the computer or with family online, each player moving whenever they can), Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private 📬 Inbox (inbox/, a button only the owner sees, with a count of new items; a 🔔 alert tells the owner when something new arrives); a game can open it pre-set with a link to ../#feedback=<folder>. Guests see a 🔑 Make your free account box near the top (and a button at the bottom) that makes an account with a name and a PIN in a pop-up, without going into a game, and signs that device in for every game; Not now hides it for a week, and signed-in players see a hello instead. Signed-in players in a Brain Wager take-your-time quiz or tournament see a 💡 Quizzes list at the top with rounds ready to play (and answers the host was asked to check). Signed-in family players see a 🔔 Your move list at the top with the take-your-time games (like Word Garden) waiting for them to play, and can turn on notifications for when it's their move. Signed-in players also get 🏘️ Groups (named groups like a work team, with an invite link and their own standings) and 📅 Game night (plan a time to play an online game with a group or friends: everyone gets a notification, a calendar entry with the join link and room code, and a reminder), and a 📅 Game nights list at the top of the page. A 🏆 Leaderboard button at the top of the page, above the sections, opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in five sections, in this order: Board Games, Word Games (Gem Hunt, Letter Dash, Letter Lists, Word Garden, Word Shake), Guessing Games (Brain Wager, Doodle Telephone, Draw & Guess, Mind Match, Mind Meter, The Family Game, Two Truths & a Lie), Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-512.png">
@@ -174,6 +174,7 @@ body.searching #acct,body.searching .turns,body.searching #games{display:none!im
 <button class="fbbtn fbtop" data-feedback aria-label="Feedback: report a problem or send an idea">💬<span class="t"> Feedback</span></button>
 <section class="turns" id="invites" hidden></section>
 <section class="turns" id="nights" hidden></section>
+<section class="turns" id="quizzes" hidden></section>
 <section class="turns" id="inprog" hidden></section>
 <section class="turns" id="turns" hidden></section>
 <main id="games"></main>
@@ -207,6 +208,8 @@ const SECTIONS = [
   { id: 'kids',  title: '🧸 Kids Games',  sub: 'Quick, fun games to tap and play.' },
 ];
 const GAMES = [
+  { folder: 'brain-wager', section: 'guess', name: 'Brain Wager', emoji: '💡', color: '#1c7ed6',
+    blurb: 'Trivia where you bet on how sure you are! Live, take your time, or a tournament.' },
   { folder: 'dogdoku-race', section: 'board', name: 'Dogdoku Race', emoji: '🏁', color: '#3f8cff',
     blurb: 'Race friends online to find the hidden dogs first!' },
   { folder: 'word-shake', section: 'word', name: 'Word Shake', emoji: '🔠', color: '#7048e8',
@@ -594,6 +597,7 @@ const IN_PROGRESS = [
   { folder: 'dogdoku', key: () => ['path', 'practice'].map((m) => `dogdoku.v1.play.${accountId() || 'guest'}.${m}`), live: (s) => !s.over && s.mode !== 'replay', who: () => [] },
   { folder: 'dominoes', key: 'dominoRally.v1', live: (s) => Array.isArray(s.pieces) && s.pieces.length > 0, who: () => [], text: 'Your dominoes are where you left them' },
   { folder: 'word-garden', key: 'wordGarden.v1.solo', live: (s) => s.board && !s.over, who: (s) => s.players },
+  { folder: 'brain-wager', key: 'brainWager.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: () => [], text: 'Your practice quiz is saved' },
   { folder: 'gem-hunt', key: 'gemHunt.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: (s) => s.S.players },
   { folder: 'letter-lists', key: 'letterLists.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: (s) => s.S.players },
 ];
@@ -673,6 +677,7 @@ async function startTurns() {
   // these don't wait for the 🔔 Your move list (its notification check can take a while)
   startInvites(account, esc0).catch(() => {});
   startNights(account, esc0).catch(() => {});
+  startQuizzes(account, esc0).catch(() => {});
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let showWaiting = false, push = 'off', pushErr = '';
   const item = (g, mine) => {
@@ -766,6 +771,31 @@ async function startNights(account, esc) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') draw().catch(() => {}); });
 }
 
+// 💡 Brain Wager: take-your-time quizzes and tournament rounds ready to play, and answers the host was asked to check
+// (brain-wager/supabase/brain_wager.sql brain_wager_mine). Only things that need you show here.
+async function startQuizzes(account, esc) {
+  const { supabaseClient: sb } = await import('./pinochle/js/account.js');
+  const box = document.getElementById('quizzes');
+  const left = (t) => { const h = (Date.parse(t) - Date.now()) / 3600000; return h < 1 ? 'less than an hour' : h < 48 ? `${Math.round(h)} hours` : `${Math.round(h / 24)} days`; };
+  async function draw() {
+    const { data, error } = await sb.rpc('brain_wager_mine');
+    if (error) { box.hidden = true; return; }
+    const rows = (data || []).filter((x) => !x.settled && ((x.round && x.round.status === 'open' && x.round.answered < x.n) || x.checks > 0));
+    if (!rows.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="sechead"><div><h2 class="sec">💡 Quiz time!</h2><p class="secsub">Brain Wager quizzes waiting for you.</p></div></div>
+      <div class="tlist">${rows.map((x) => {
+        const play = x.round && x.round.status === 'open' && x.round.answered < x.n;
+        const what = play ? `${x.rounds > 1 ? `Round ${x.round.no} is ready` : 'Ready to play'} · ${left(x.round.closesAt)} left` : `⚖️ ${x.checks} answer${x.checks === 1 ? '' : 's'} to check`;
+        return `<a class="titem" href="brain-wager/?t=${encodeURIComponent(x.code)}"><span class="e">${x.kind === 'tournament' ? '🏆' : '💡'}</span>
+          <span class="w"><b>${esc(x.name)}</b><span>${esc(what)}</span><span>${x.isHost ? 'You host it' : `by ${esc(x.host)}`}</span></span>
+          <span class="go">${play ? '▶️ Play' : '⚖️ Check'}</span></a>`;
+      }).join('')}</div>`;
+    box.hidden = false;
+  }
+  await draw();
+  setInterval(() => { if (document.visibilityState === 'visible') draw().catch(() => {}); }, 120000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') draw().catch(() => {}); });
+}
 
 // 📬 Only site owners (jg_owners, see stats/supabase/usage.sql) get the Inbox button, with a count of new feedback.
 async function startInbox(account) {
