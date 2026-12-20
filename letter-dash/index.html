@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#3b1f7a">
 <title>Letter Dash</title>
-<meta name="claude:search" content="Letter Dash is a fast pass-the-iPad word game for 1 to 8 players. A category appears (like Animals or Things at the beach); on your turn you say something in that category that starts with a letter nobody has used yet, then tap that letter on the round letter wheel to pass the turn before the countdown ends. Run out of time and you're out for the round; the last player left wins a star, and the first to the chosen number of stars wins. When every letter is used the timer speeds up. Options: 5–20 second timer, 1/3/5 stars to win, 20 easy letters or all 26, easy or tricky categories (about 150, read aloud), undo for disputed words, and a one-player mode that keeps a best score. Autosaves.">
+<meta name="claude:search" content="Letter Dash is a fast word game for 1 to 8 players, played online (each person on their own device, talking over the microphone and camera, with a room code or invite link) or by passing one iPad around the room. A category appears (like Animals or Things at the beach); on your turn you say something in that category that starts with a letter nobody has used yet, then tap that letter on the round letter wheel to pass the turn before the countdown ends. Run out of time and you're out for the round; the last player left wins a star, and the first to the chosen number of stars wins. When every letter is used the timer speeds up. Options: 5–20 second timer, 1/3/5 stars to win, 20 easy letters or all 26, easy or tricky categories (about 150, read aloud), undo for disputed words, and a one-player mode that keeps a best score. Autosaves.">
 <style>
 :root{color-scheme:dark;--bg:#3b1f7a;--bg2:#24124f;--ink:#fff;--sun:#ffc93c;--pink:#ff5c8a;--mint:#3ee6a7;--sky:#46b5ff;--red:#ff4d4d}
 *{box-sizing:border-box;min-width:0}
@@ -16,6 +16,7 @@ body{margin:0;background:radial-gradient(circle at 70% 30%,#5a2fb0 0,var(--bg) 4
   font:18px/1.35 ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif;overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
 button,input{font:inherit;color:inherit}
+[hidden]{display:none!important}
 button{cursor:pointer;touch-action:manipulation;border:0;border-radius:16px;min-height:48px;min-width:48px;background:rgba(255,255,255,.14);font-weight:700}
 button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 button:disabled{opacity:.35;cursor:default}
@@ -31,7 +32,7 @@ button:disabled{opacity:.35;cursor:default}
 .alt:active{box-shadow:0 2px 0 #2a7fc0}
 
 /* ── start screen ── */
-#start .scroll{flex:1;overflow:auto;padding:4px 16px 30px;-webkit-overflow-scrolling:touch}
+.scroll{flex:1;overflow:auto;padding:4px 16px 30px;-webkit-overflow-scrolling:touch}
 .logo{text-align:center;margin:4px 0 14px}
 .logo .wordmark{font-size:clamp(42px,8vw,72px);font-weight:900;line-height:1;letter-spacing:1px}
 .logo .wordmark span{display:inline-block;background:var(--sun);color:#3b1f7a;border-radius:50%;width:1.15em;height:1.15em;line-height:1.15em;margin:0 2px;transform:rotate(-8deg)}
@@ -77,6 +78,36 @@ button:disabled{opacity:.35;cursor:default}
 .go-row{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:6px 0 16px}
 .how{list-style:none;padding:0;margin:0;display:grid;gap:8px}
 .how li{background:rgba(255,255,255,.08);border-radius:14px;padding:10px 12px}
+/* ── how to play: online or on this device ── */
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:760px;margin:0 auto 14px}
+.mode{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:12px 10px;border-radius:22px;border:3px solid transparent;min-height:112px;text-align:center}
+.mode .mi{font-size:38px;line-height:1.1}
+.mode b{font-size:21px}
+.mode small{font-weight:600;font-size:14px;opacity:.85}
+.mode[aria-pressed=true]{background:rgba(255,201,60,.24);border-color:var(--sun)}
+.join{display:grid;gap:12px;max-width:480px;margin:0 auto}
+.join label{font-weight:800}
+.join input{min-height:56px;border:0;border-radius:14px;background:rgba(255,255,255,.92);color:#2a1660;padding:0 12px;font-weight:800;font-size:20px;width:100%}
+.join .row{display:flex;gap:10px}
+.join .row input{flex:1;text-transform:uppercase;text-align:center;letter-spacing:6px}
+.join .row button{padding:0 18px}
+.join .big{width:100%}
+.join p{margin:0;text-align:center}
+/* ── the online room ── */
+.roomcode{font-size:clamp(44px,10vw,72px);font-weight:900;letter-spacing:8px;color:var(--sun);text-align:center;line-height:1.1;margin:4px 0}
+.center{text-align:center}
+.lobrow{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.1);border-radius:16px;padding:6px 10px;margin:6px 0}
+.lobrow .av{width:60px;height:60px;display:grid;place-items:center;font-size:34px;border-radius:16px;overflow:hidden;background:rgba(255,255,255,.12);position:relative;flex:none}
+.lobrow .nm{flex:1;font-weight:800;font-size:19px;overflow:hidden;text-overflow:ellipsis}
+.tag{display:inline-block;font-size:13px;background:var(--sun);color:#3b1f7a;border-radius:8px;padding:1px 7px;margin-left:4px;font-weight:800;vertical-align:middle}
+.mrow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:10px 0}
+.mrow button{padding:0 16px}
+.mrow button.on,.icon.on{background:#2bb673;color:#fff}
+.room-opts .seg button:disabled{opacity:1}
+video.cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+video.cam.mirror{transform:scaleX(-1)}
+.has-video{position:relative;overflow:hidden}
+.lh-list{max-width:520px;margin-left:auto;margin-right:auto}
 .homebtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:inherit;font-weight:700;min-height:56px;padding:0 22px;border-radius:18px;background:rgba(255,255,255,.14)}
 
 /* ── game screen ── */
@@ -90,7 +121,8 @@ button:disabled{opacity:.35;cursor:default}
 .cat .row button{background:#efe8ff;color:#3b1f7a;font-size:16px;padding:0 12px}
 #plist{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px;min-height:0}
 .pp{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);border-radius:16px;padding:6px 10px;border:3px solid transparent}
-.pp .e{font-size:28px}
+.pp .e{font-size:28px;width:48px;height:48px;flex:none;display:grid;place-items:center;border-radius:14px}
+.pp .you{font-size:13px;opacity:.8}
 .pp .n{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pp .s{color:var(--sun);font-weight:800;white-space:nowrap}
 .pp.now{border-color:var(--sun);background:rgba(255,201,60,.2)}
@@ -113,6 +145,10 @@ button:disabled{opacity:.35;cursor:default}
 #hub .ring{fill:none;stroke-linecap:round;transition:stroke .3s}
 #hub .in{position:relative;display:flex;flex-direction:column;align-items:center;line-height:1.05}
 #hub .who{font-size:min(9vmin,54px)}
+#hubE.has-video{width:1.9em;height:1.9em;border-radius:50%;box-shadow:0 0 0 4px var(--sun)}
+#wheel.watch .key{pointer-events:none}
+#wheel.watch .key:not(.used){opacity:.6}
+#wheel.mine{box-shadow:0 0 0 8px var(--sun),0 14px 40px rgba(0,0,0,.45),inset 0 0 0 10px rgba(255,255,255,.25)}
 #hub .wn{font-weight:800;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #hub .sec{font-weight:900;font-variant-numeric:tabular-nums}
 #hub.hurry .sec{color:var(--red);animation:throb .5s infinite alternate}
@@ -153,7 +189,9 @@ button:disabled{opacity:.35;cursor:default}
   .tools{order:3}
 }
 @media (max-width:600px){
-  .bar{padding:8px 10px;gap:6px}.bar h1{font-size:20px}
+  .bar{padding:8px 10px;gap:6px}.bar h1{font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bar .icon{min-width:44px;min-height:44px;font-size:20px}
+  .modes{grid-template-columns:1fr}.mode{min-height:0}
   .cat .row button{padding:0 8px}
   .opt > b{min-width:100%}
 }
@@ -174,9 +212,18 @@ button:disabled{opacity:.35;cursor:default}
       <p>Say a word, tap its letter, pass it on — fast! ⚡</p>
     </div>
 
+    <div class="modes" id="modes">
+      <button class="mode" data-mode="online"><span class="mi">🌐</span><b>Play online</b><small>Everyone on their own device, talking with 🎤 mic and 📷 camera</small></button>
+      <button class="mode" data-mode="local"><span class="mi">📱</span><b>Play here</b><small>Everyone in the same room, passing this device around</small></button>
+    </div>
+
+    <div class="panel" id="onlineBox"></div>
+
+    <div id="localBox">
     <div class="go-row">
       <button class="big" id="play">▶ Play</button>
       <button class="big alt" id="resume" hidden>⏯ Keep playing</button>
+    </div>
     </div>
 
     <div class="panel" id="acctPanel" hidden>
@@ -184,6 +231,7 @@ button:disabled{opacity:.35;cursor:default}
       <div id="acctBox"></div>
     </div>
 
+    <div id="localBox2">
     <div class="panel">
       <h2>👫 Players</h2>
       <div id="players"></div>
@@ -197,6 +245,7 @@ button:disabled{opacity:.35;cursor:default}
       <div class="opt"><b>🏷️ Topics</b><div class="seg" data-opt="cats"></div></div>
       <div class="opt"><b>🗣️ Read aloud</b><div class="seg" data-opt="speak"></div></div>
     </div>
+    </div>
 
     <div class="panel">
       <h2>📖 How to play</h2>
@@ -206,12 +255,25 @@ button:disabled{opacity:.35;cursor:default}
         <li>👆 <b>Tap</b> that letter. That passes the turn to the next player.</li>
         <li>⏰ Too slow? You’re <b>out</b> this round. The last player left wins a ⭐.</li>
         <li>⚡ All the letters gone? They all come back and the timer gets faster!</li>
-        <li>↩️ If everyone agrees a word didn’t count, tap <b>Undo</b>.</li>
-        <li>🙋 Playing alone? See how many letters you can get before time runs out.</li>
+        <li>↩️ If everyone agrees a word didn’t count, tap <b>Undo</b>. (Online, the host taps it.)</li>
+        <li>🌐 <b>Online</b>, everyone plays on their own device and says their word out loud with the 🎤 mic on. Only the player whose turn it is can tap.</li>
+        <li>🙋 Playing alone on this device? See how many letters you can get before time runs out.</li>
       </ul>
     </div>
     <div style="text-align:center"><a class="homebtn" href="../">🏠 All games</a></div>
   </div>
+</section>
+
+<!-- ───────── online room (waiting for everyone) ───────── -->
+<section id="room" class="screen" hidden>
+  <div class="bar">
+    <a class="icon" href="../" aria-label="All games">🏠</a>
+    <h1>🌐 Letter <b>Dash</b></h1>
+    <button class="icon" id="micR" aria-label="Microphone">🔇</button>
+    <button class="icon" id="camR" aria-label="Camera">🚫</button>
+    <button class="icon" id="roomMenu" aria-label="Menu">☰</button>
+  </div>
+  <div class="scroll" id="roomBox"></div>
 </section>
 
 <!-- ───────── game screen ───────── -->
@@ -220,6 +282,8 @@ button:disabled{opacity:.35;cursor:default}
     <a class="icon" href="../" aria-label="All games">🏠</a>
     <button class="icon" id="menu" aria-label="Menu">☰</button>
     <h1 id="roundLbl">Round 1</h1>
+    <button class="icon" id="micG" aria-label="Microphone" hidden>🔇</button>
+    <button class="icon" id="camG" aria-label="Camera" hidden>🚫</button>
     <button class="icon" id="sndB" aria-label="Sound">🔊</button>
     <button class="icon" id="pause" aria-label="Pause">⏸</button>
   </div>
@@ -249,8 +313,10 @@ button:disabled{opacity:.35;cursor:default}
 
 <div class="ov" id="ov" hidden><div class="card" id="ovCard"></div></div>
 <div class="toast" id="toast" hidden></div>
+<div id="audio" hidden></div>
 
 <script src="../pinochle/vendor/supabase.js"></script>
+<script src="../pinochle/vendor/peerjs.min.js"></script>
 <script>
 'use strict';
 // ── topics: emoji | name | e (easy) or t (tricky) ──
@@ -420,6 +486,7 @@ const OPTS = {
 };
 
 const KEY_SETUP = 'letterDash.v1.setup', KEY_GAME = 'letterDash.v1.game', KEY_BEST = 'letterDash.v1.best', KEY_SND = 'letterDash.v1.sound';
+const KEY_ONLINE = 'letterDash.v1.online', KEY_NAME = 'letterDash.v1.name', KEY_TOKEN = 'letterDash.v1.token';
 const $ = (id) => document.getElementById(id);
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } };
@@ -432,6 +499,10 @@ if (!setup || !Array.isArray(setup.players) || !setup.players.length) {
   setup = { players: [{ name: 'Player 1', e: '🦊' }, { name: 'Player 2', e: '🐼' }] };
 }
 for (const k in OPTS) if (!OPTS[k].vals.includes(setup[k])) setup[k] = OPTS[k].def;
+if (setup.mode !== 'local') setup.mode = 'online';     // online first: that's how most people play
+// the online room's settings (the host's), remembered separately from this device's own game
+setup.online = Object.assign({}, setup.online || {});
+for (const k of ['time', 'target', 'letters', 'cats']) if (!OPTS[k].vals.includes(setup.online[k])) setup.online[k] = OPTS[k].def;
 let sound = load(KEY_SND, true);
 
 function renderSetup() {
@@ -449,13 +520,21 @@ function renderSetup() {
     </div>`).join('');
   renderAcct();
   $('addPl').hidden = setup.players.length >= 8;
-  document.querySelectorAll('.seg').forEach((seg) => {
+  document.querySelectorAll('.seg[data-opt]').forEach((seg) => {
     const k = seg.dataset.opt, o = OPTS[k];
     seg.innerHTML = o.vals.map((v, i) => `<button data-i="${i}" aria-pressed="${setup[k] === v}">${o.label(v)}</button>`).join('');
   });
   $('resume').hidden = !load(KEY_GAME, null);
   $('play').textContent = setup.players.length === 1 ? '▶ Play alone' : '▶ Play';
+  document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === setup.mode)));
+  const on = setup.mode === 'online';
+  $('onlineBox').hidden = !on; $('localBox').hidden = $('localBox2').hidden = on;
+  if (on) renderOnline();
 }
+$('modes').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mode]'); if (!b) return;
+  setup.mode = b.dataset.mode; save(KEY_SETUP, setup); renderSetup();
+});
 $('players').addEventListener('click', (e) => {
   const f = e.target.closest('[data-face]'), d = e.target.closest('[data-del]'), m = e.target.closest('[data-me]');
   if (e.target.closest('[data-avatar]')) { A.openAvatarBuilder().then((ok) => ok && renderSetup()); return; }
@@ -497,6 +576,7 @@ const sTap = () => { beep(660, 0.07, 'triangle', 0.2); beep(990, 0.09, 'triangle
 const sTick = (n) => beep(n <= 1 ? 880 : 620, 0.06, 'square', 0.08);
 const sBuzz = () => { beep(140, 0.5, 'sawtooth', 0.18); beep(110, 0.5, 'sawtooth', 0.12, 0.05); };
 const sWin = () => [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.18, 'triangle', 0.18, i * 0.12));
+const sTurn = () => { beep(784, 0.1, 'triangle', 0.2); beep(1175, 0.16, 'triangle', 0.18, 0.1); };
 function speak(text) {
   if (!sound || !setup.speak || !window.speechSynthesis) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace('…', '')); u.rate = 0.95; speechSynthesis.speak(u); } catch (e) { /* */ }
@@ -534,13 +614,19 @@ function newRound() {
   G.letters = G.opts.letters === 'all' ? ALL_LETTERS : EASY_LETTERS;
   G.used = []; G.history = []; G.letterCount = 0; G.speed = 0;
   G.alive = G.players.map((_, i) => i);
+  if (G.online) {   // people who left or were taken out sit this round out
+    const here = G.alive.filter((i) => !G.players[i].out && !G.players[i].away);
+    const notOut = G.alive.filter((i) => !G.players[i].out);
+    G.alive = here.length >= 2 ? here : notOut.length >= 2 ? notOut : G.alive;
+  }
   G.first = (G.first + 1) % G.players.length;
-  G.turn = G.first;
-  G.phase = 'ready'; G.left = null;
-  persist(); showGame(); showReady();
+  G.turn = G.alive.includes(G.first) ? G.first : nextAlive(G.first);
+  G.phase = 'ready'; G.left = null; G.outBy = null; G.winner = null;
+  persist(); showGame(); phaseCard(); speak(G.topic.n);
 }
 
 function persist() {
+  if (G && G.online) { if (NET.mode === 'host') { saveOnline(); broadcast(); } return; }
   if (!G || G.phase === 'over') { localStorage.removeItem(KEY_GAME); return; }
   const left = G.phase === 'play' ? Math.max(0, deadline - performance.now()) : G.left;
   save(KEY_GAME, { ...G, left, phase: G.phase === 'play' ? 'paused' : G.phase });
@@ -550,7 +636,7 @@ function startTurn(ms) {
   deadline = performance.now() + (ms || turnTime());
   lastTick = Math.ceil((ms || turnTime()) / 1000) + 1;
   G.phase = 'play'; G.left = null;
-  render(); loop(); persist();
+  render(); loop(); persist(); checkAway();
 }
 function loop() {
   cancelAnimationFrame(raf);
@@ -560,7 +646,7 @@ function loop() {
     drawTimer(left);
     const s = Math.ceil(left / 1000);
     if (s < lastTick) { lastTick = s; if (s <= 3 && s > 0) sTick(s); }
-    if (left <= 0) return timeUp();
+    if (left <= 0) { if (canControl()) return timeUp(); drawTimer(0); return; }   // online, the host decides
     raf = requestAnimationFrame(step);
   };
   raf = requestAnimationFrame(step);
@@ -574,8 +660,14 @@ function drawTimer(left) {
   $('hub').classList.toggle('hurry', left < 3000 && G.phase === 'play');
 }
 
-function tapLetter(L) {
-  if (!G || G.phase !== 'play' || G.used.includes(L)) return;
+// seat: who tapped (online: the host passes the seat a tap came from; a tap on this device is NET.seat)
+function tapLetter(L, seat) {
+  if (!G || G.phase !== 'play' || G.used.includes(L) || !G.letters.includes(L)) return;
+  if (G.online) {
+    if (seat == null) seat = NET.seat;
+    if (seat !== G.turn) { if (seat === NET.seat) toast(`It’s ${esc(G.players[G.turn].name)}’s turn`); return; }
+    if (NET.mode === 'client') { NET.net && NET.net.send({ t: 'act', a: { k: 'tap', L } }); return; }
+  }
   sTap();
   G.used.push(L); G.letterCount++; G.players[G.turn].letters = (G.players[G.turn].letters || 0) + 1;
   G.history.push({ L, p: G.turn, speed: G.speed });
@@ -594,7 +686,7 @@ function nextAlive(from) {
   return from;
 }
 function undo() {
-  if (!G || !G.history.length || !['play', 'paused'].includes(G.phase)) return;
+  if (!G || !G.history.length || !['play', 'paused'].includes(G.phase) || !canControl()) return;
   const h = G.history.pop();
   if (h.speed !== G.speed) { G.speed = h.speed; G.used = G.letters.filter((l) => l !== h.L); }
   else G.used = G.used.filter((l) => l !== h.L);
@@ -605,20 +697,15 @@ function undo() {
 }
 
 function timeUp() {
+  clearTimeout(awayT);
   sBuzz();
   G.phase = 'out';
   drawTimer(0);
-  const p = G.players[G.turn];
   if (solo()) return soloOver();
-  G.outBy = G.turn;
+  G.outBy = G.turn; G.lastOut = G.turn;
   G.alive = G.alive.filter((i) => i !== G.turn);
-  persist(); render();
-  if (G.alive.length === 1) return roundWon(G.alive[0], p);
-  showCard(`<div class="em">⏰</div><h2>Time’s up, ${esc(p.name)}!</h2><p>${p.e} is out this round.</p>
-    <div class="btns">
-      <button class="big" data-act="next">▶ ${esc(G.players[nextAlive(G.turn)].name)}’s turn</button>
-      <button class="soft" data-act="notout">🙋 Oops, ${esc(p.name)} said one in time</button>
-    </div>`);
+  if (G.alive.length === 1) return roundWon(G.alive[0]);
+  persist(); render(); phaseCard();
 }
 function notOut() {   // a fair-play fix: put the player back in with a fresh timer
   if (G.outBy == null) return;
@@ -626,29 +713,19 @@ function notOut() {   // a fair-play fix: put the player back in with a fresh ti
   G.turn = G.outBy; G.outBy = null;
   hideCard(); startTurn();
 }
-function roundWon(w, lastOut) {
+function roundWon(w) {
   const p = G.players[w];
   p.stars++;
   sWin();
   const won = p.stars >= G.opts.target;
-  G.phase = won ? 'over' : 'roundEnd';
+  G.phase = won ? 'over' : 'roundEnd'; G.winner = w;
   persist(); render(); confetti();
-  const table = G.players.map((q) => `${q.e} ${esc(q.name)}: ${'⭐'.repeat(q.stars) || '—'}`).join('<br>');
-  if (won) {
-    queueReport(gameReport(), 12000);
-    speak(p.name + ' wins the game!');
-    showCard(`<div class="em">🏆</div><h2>${esc(p.name)} wins!</h2><p>${p.e} got ${G.opts.target} ⭐ first.</p><p style="font-size:17px">${table}</p>${statNote()}
-      <div class="btns"><button class="big" data-act="again">🔁 Play again</button><button class="soft" data-act="menu">☰ Menu</button>
-      <button class="soft" data-act="notout">🙋 Oops, ${esc(lastOut.name)} said one in time</button></div>`);
-  } else {
-    speak(p.name + ' wins the round!');
-    showCard(`<div class="em">⭐</div><h2>${esc(p.name)} wins round ${G.round}!</h2><p>${G.letterCount} letters this round.</p><p style="font-size:17px">${table}</p>
-      <div class="btns"><button class="big" data-act="round">▶ Next round</button>
-      <button class="soft" data-act="notout">🙋 Oops, ${esc(lastOut.name)} said one in time</button></div>`);
-  }
+  if (won) queueReport(gameReport(), 12000);
+  speak(p.name + (won ? ' wins the game!' : ' wins the round!'));
+  phaseCard();
 }
 function undoRoundWin() {   // "not out" after a round ended: take the star back
-  const w = G.alive[0];
+  const w = G.winner != null ? G.winner : G.alive[0];
   unqueueReport(G.id);
   G.players[w].stars--;
   notOut();
@@ -666,24 +743,45 @@ function soloOver() {
 }
 
 // ── drawing ──
-function showGame() { $('start').hidden = true; $('game').hidden = false; buildWheel(); render(); }
+function showGame() { $('start').hidden = true; $('room').hidden = true; $('roomBox').innerHTML = ''; $('game').hidden = false; buildWheel(); render(); }
 function showStart() {
   cancelAnimationFrame(raf); hideCard();
-  $('game').hidden = true; $('start').hidden = false; renderSetup();
+  $('game').hidden = true; $('room').hidden = true; $('roomBox').innerHTML = ''; $('start').hidden = false; renderSetup(); renderMedia(); renderHostTools();
 }
 function render() {
   if (!G) return;
   $('roundLbl').textContent = solo() ? 'Solo' : 'Round ' + G.round;
   $('catE').textContent = G.topic.e; $('catN').textContent = G.topic.n;
-  $('plist').innerHTML = G.players.map((p, i) => `<div class="pp ${i === G.turn && G.phase !== 'roundEnd' && G.phase !== 'over' ? 'now' : ''} ${G.alive.includes(i) ? '' : 'out'}">
-      <span class="e">${p.userId ? A.avatarHTML(p.userId, p.e, '28px') : p.e}</span><span class="n">${esc(p.name)}</span><span class="s">${solo() ? '🔤 ' + G.letterCount : '⭐'.repeat(p.stars)}</span></div>`).join('');
-  const cur = G.players[G.turn];
-  $('hubE').innerHTML = cur.userId ? A.avatarHTML(cur.userId, cur.e, '1em') : cur.e; $('hubN').textContent = cur.name;
+  // the player rows are kept between draws, so camera pictures in them don't flicker
+  const pl = $('plist');
+  if (pl.dataset.g !== G.id + ':' + G.players.length) {
+    pl.dataset.g = G.id + ':' + G.players.length;
+    pl.innerHTML = G.players.map(() => '<div class="pp"><span class="e"></span><span class="n"></span><span class="s"></span></div>').join('');
+  }
+  G.players.forEach((p, i) => {
+    const row = pl.children[i], e = row.children[0];
+    row.className = `pp ${i === G.turn && G.phase !== 'roundEnd' && G.phase !== 'over' ? 'now' : ''} ${G.alive.includes(i) ? '' : 'out'}`;
+    const ek = p.userId + '|' + p.e;
+    if (e.dataset.k !== ek) { e.dataset.k = ek; e.classList.remove('has-video'); e.innerHTML = p.userId ? A.avatarHTML(p.userId, p.e, '28px') : p.e; }
+    // online, each person's camera goes where their face is (the current player's goes in the middle of the wheel)
+    if (G.online && i !== G.turn) e.dataset.vid = i; else delete e.dataset.vid;
+    row.children[1].innerHTML = esc(p.name) + (G.online ? (i === NET.seat ? ' <span class="you">(you)</span>' : '') + (p.away ? ' 💤' : '') + mediaTags(p) : '');
+    row.children[2].textContent = solo() ? '🔤 ' + G.letterCount : '⭐'.repeat(p.stars);
+  });
+  const cur = G.players[G.turn], hk = cur.userId + '|' + cur.e + '|' + G.turn;
+  if ($('hubE').dataset.k !== hk) { $('hubE').dataset.k = hk; $('hubE').classList.remove('has-video'); $('hubE').innerHTML = cur.userId ? A.avatarHTML(cur.userId, cur.e, '1em') : cur.e; }
+  if (G.online) $('hubE').dataset.vid = G.turn; else delete $('hubE').dataset.vid;
+  const mine = G.online && G.turn === NET.seat;
+  $('hubN').textContent = mine ? '👉 You!' : cur.name;
+  $('wheel').classList.toggle('watch', !!G.online && !mine);
+  $('wheel').classList.toggle('mine', mine && G.phase === 'play');
+  $('undo').hidden = $('pause').hidden = !canControl();
   document.querySelectorAll('.key').forEach((k) => k.classList.toggle('used', G.used.includes(k.dataset.l)));
   $('undo').disabled = !G.history.length || G.phase !== 'play';
   $('pause').disabled = G.phase !== 'play';
   $('speed').hidden = !G.speed; $('speed').textContent = '⚡ Faster ×' + G.speed;
   if (G.phase !== 'play') drawTimer(G.left != null ? G.left : turnTime());
+  renderMedia(); renderHostTools();
 }
 function buildWheel() {
   const w = $('wheel');
@@ -734,7 +832,8 @@ function layoutWheel() {
 addEventListener('resize', layoutWheel);
 
 // ── cards, toasts, confetti ──
-function showCard(html) { $('ovCard').innerHTML = html; $('ov').hidden = false; }
+// kind 'phase': a card about where the game is, which the next state from the host replaces
+function showCard(html, kind) { $('ovCard').innerHTML = html; $('ovCard').dataset.kind = kind || ''; $('ov').hidden = false; }
 function hideCard() { $('ov').hidden = true; }
 let toastT = 0;
 function toast(html) { const t = $('toast'); t.innerHTML = html; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 1800); }
@@ -747,20 +846,48 @@ function confetti() {
     document.body.appendChild(c); setTimeout(() => c.remove(), 3600);
   }
 }
-function showReady() {
-  const p = G.players[G.turn];
-  const head = solo() ? `<p>How many letters can you get?<br>Best so far: ${load(KEY_BEST, 0)}</p>` : `<p>${p.e} <b>${esc(p.name)}</b> goes first.</p>`;
-  showCard(`<div style="font-weight:800;color:#7a5cc7">${solo() ? 'SOLO' : 'ROUND ' + G.round}</div>
-    <div class="catbig"><div class="ce">${G.topic.e}</div><div class="cn">${esc(G.topic.n)}</div></div>${head}
-    <div class="btns"><button class="big" data-act="go">▶ Go!</button><button class="soft" data-act="swap">🔄 Different topic</button></div>`);
-  speak(G.topic.n);
+// The card for where the game is (a new round, someone's out, a round won, paused). Only the device that runs
+// the game (this one, or online the host) gets the buttons; online players see who they're waiting for.
+function phaseCard() {
+  if (!G) return;
+  const ctl = canControl(), P = G.players;
+  const host = G.online ? P.find((p) => p.host) : null;
+  const waitFor = (what) => `<p class="note">⏳ Waiting for ${esc(host ? host.name : 'the host')} to ${what}…</p>
+    <div class="btns"><button class="soft" data-act="askLeave">🚪 Leave the game</button></div>`;
+  const nm = (k) => (G.online && k === NET.seat ? 'You' : esc(P[k].name));
+  const table = () => P.map((q) => `${q.e} ${esc(q.name)}: ${'⭐'.repeat(q.stars) || '—'}`).join('<br>');
+  if (G.phase === 'ready') {
+    const p = P[G.turn];
+    const head = solo() ? `<p>How many letters can you get?<br>Best so far: ${load(KEY_BEST, 0)}</p>`
+      : `<p>${p.e} <b>${nm(G.turn)}</b> ${G.online && G.turn === NET.seat ? 'go' : 'goes'} first.</p>`;
+    showCard(`<div style="font-weight:800;color:#7a5cc7">${solo() ? 'SOLO' : 'ROUND ' + G.round}</div>
+      <div class="catbig"><div class="ce">${G.topic.e}</div><div class="cn">${esc(G.topic.n)}</div></div>${head}
+      ${ctl ? '<div class="btns"><button class="big" data-act="go">▶ Go!</button><button class="soft" data-act="swap">🔄 Different topic</button></div>' : waitFor('start the round')}`, 'phase');
+  } else if (G.phase === 'out' && G.outBy != null) {
+    const p = P[G.outBy];
+    showCard(`<div class="em">⏰</div><h2>Time’s up, ${nm(G.outBy)}!</h2><p>${p.e} ${G.online && G.outBy === NET.seat ? 'You’re' : 'is'} out this round.</p>
+      ${ctl ? `<div class="btns">
+        <button class="big" data-act="next">▶ ${esc(P[nextAlive(G.outBy)].name)}’s turn</button>
+        <button class="soft" data-act="notout">🙋 Oops, ${esc(p.name)} said one in time</button></div>` : waitFor('go on')}`, 'phase');
+  } else if ((G.phase === 'roundEnd' || G.phase === 'over') && G.winner != null) {
+    const p = P[G.winner], last = G.lastOut != null ? P[G.lastOut] : null;
+    const oops = last ? `<button class="soft" data-act="notout">🙋 Oops, ${esc(last.name)} said one in time</button>` : '';
+    if (G.phase === 'over') {
+      showCard(`<div class="em">🏆</div><h2>${nm(G.winner)} ${G.online && G.winner === NET.seat ? 'win' : 'wins'}!</h2><p>${p.e} got ${G.opts.target} ⭐ first.</p><p style="font-size:17px">${table()}</p>${statNote()}
+        ${ctl ? `<div class="btns"><button class="big" data-act="again">🔁 Play again</button><button class="soft" data-act="menu">${G.online ? '🌐 Back to the room' : '☰ Menu'}</button>${oops}</div>` : waitFor('start a new game')}`, 'phase');
+    } else {
+      showCard(`<div class="em">⭐</div><h2>${nm(G.winner)} ${G.online && G.winner === NET.seat ? 'win' : 'wins'} round ${G.round}!</h2><p>${G.letterCount} letters this round.</p><p style="font-size:17px">${table()}</p>
+        ${ctl ? `<div class="btns"><button class="big" data-act="round">▶ Next round</button>${oops}</div>` : waitFor('start the next round')}`, 'phase');
+    }
+  } else if (G.phase === 'paused') {
+    showCard(`<div class="em">⏸</div><h2>Paused</h2><p>${P[G.turn].e} ${nm(G.turn)}${G.online && G.turn === NET.seat ? '’re' : '’s'} next.</p>
+      ${ctl ? '<div class="btns"><button class="big" data-act="resume">▶ Keep going</button></div>' : waitFor('go on')}`, 'phase');
+  }
 }
 function pause() {
-  if (G.phase !== 'play') return;
+  if (G.phase !== 'play' || !canControl()) return;
   G.left = Math.max(0, deadline - performance.now()); G.phase = 'paused';
-  cancelAnimationFrame(raf); persist(); render();
-  showCard(`<div class="em">⏸</div><h2>Paused</h2><p>${G.players[G.turn].e} ${esc(G.players[G.turn].name)}’s turn is next.</p>
-    <div class="btns"><button class="big" data-act="resume">▶ Keep going</button></div>`);
+  cancelAnimationFrame(raf); clearTimeout(awayT); persist(); render(); phaseCard();
 }
 function resumePlay() { hideCard(); startTurn(G.left || turnTime()); }
 
@@ -768,14 +895,19 @@ $('ov').addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
   if (act === 'go') { hideCard(); startTurn(); }
-  else if (act === 'swap') { pickTopic(); persist(); render(); showReady(); }
+  else if (act === 'swap') { pickTopic(); persist(); render(); phaseCard(); speak(G.topic.n); }
   else if (act === 'next') { G.outBy = null; G.turn = nextAlive(G.turn); hideCard(); startTurn(); }
   else if (act === 'notout') { if (G.phase === 'out') notOut(); else undoRoundWin(); }
   else if (act === 'round') { hideCard(); newRound(); }
   else if (act === 'resume') resumePlay();
-  else if (act === 'again') { hideCard(); flushReports(); newGame(); }
-  else if (act === 'menu') { G = null; localStorage.removeItem(KEY_GAME); flushReports(); showStart(); }
-  else if (act === 'close') hideCard();
+  else if (act === 'again') { hideCard(); flushReports(); if (G.online) newOnlineGame(G.players); else newGame(); }
+  else if (act === 'menu') { flushReports(); if (G && G.online) return backToLobby(); G = null; localStorage.removeItem(KEY_GAME); showStart(); }
+  else if (act === 'askLeave') askLeave();
+  else if (act === 'leaveRoom') { hideCard(); leaveOnline(); }
+  else if (act === 'backToRoom') { hideCard(); if (G && G.online && NET.mode === 'host') backToLobby(); }
+  else if (act === 'help') showHow();
+  else if (act === 'close') { if (G && G.online && G.phase !== 'play') phaseCard(); else hideCard(); }
+  else if (act === 'stayOnline') { if (G && G.online && G.phase === 'paused' && canControl()) resumePlay(); else if (G && G.online && G.phase !== 'play') phaseCard(); else hideCard(); }
   else if (act === 'stats') showStats();
   else if (act === 'leave') { G = null; localStorage.removeItem(KEY_GAME); showStart(); }
   else if (act === 'leaveKeep') { showStart(); }
@@ -785,6 +917,7 @@ $('pause').onclick = pause;
 $('undo').onclick = undo;
 $('say').onclick = () => { const s = setup.speak; setup.speak = true; speak(G.topic.n); setup.speak = s; };
 $('menu').onclick = () => {
+  if (G && G.online) return askLeave();
   if (!G) return showStart();
   if (G.phase === 'over') { G = null; localStorage.removeItem(KEY_GAME); return showStart(); }
   if (G.phase === 'play') { G.left = Math.max(0, deadline - performance.now()); G.phase = 'paused'; cancelAnimationFrame(raf); persist(); render(); }
@@ -800,20 +933,541 @@ $('play').onclick = () => {
 $('resume').onclick = () => {
   G = load(KEY_GAME, null); if (!G) return renderSetup();
   showGame();
-  if (G.phase === 'ready') showReady();
+  if (G.phase === 'ready') { phaseCard(); speak(G.topic.n); }
   else if (G.phase === 'roundEnd') { hideCard(); newRound(); }
   else { if (G.phase === 'out') { G.outBy = null; G.turn = nextAlive(G.turn); } G.phase = 'paused'; G.left = G.left || null; render(); showCard(`<div class="em">⏯</div><h2>Welcome back!</h2>
     <p>${esc(G.topic.e + ' ' + G.topic.n)}<br>${G.players[G.turn].e} ${esc(G.players[G.turn].name)}’s turn.</p>
     <div class="btns"><button class="big" data-act="resume">▶ Go!</button></div>`); }
 };
 // leaving the app mid-turn pauses it, so nobody loses on a phone call
-document.addEventListener('visibilitychange', () => { if (document.hidden && G && G.phase === 'play') pause(); });
+// (online, only the host's leaving pauses everyone: the host's device runs the clock)
+document.addEventListener('visibilitychange', () => { if (document.hidden && G && G.phase === 'play' && canControl()) pause(); });
 // keyboard: type a letter to tap it
 addEventListener('keydown', (e) => {
-  if (!G || $('game').hidden || e.target.tagName === 'INPUT') return;
+  if (!G || $('game').hidden || e.target.tagName === 'INPUT' || !$('ov').hidden) return;
   const L = e.key.toUpperCase();
   if (/^[A-Z]$/.test(L) && G.letters.includes(L)) tapLetter(L);
 });
+
+// ── online play: everyone on their own device ──
+// The host's browser runs the game (the same G as on one device) and sends it to the others over PeerJS,
+// like the other online games (see letter-dash/net.js). The others only send their letter taps. People talk
+// over the 🎤 mic and 📷 camera (Pinochle's media.js), and the host has the 👥 players panel (hosttools.js).
+const MAX_ONLINE = 8;
+const NET = { mode: null, seat: 0, code: '', peer: null, net: null, lobby: null, opts: null, msg: '', busy: false, lost: false, media: null };
+const canControl = () => NET.mode !== 'client';   // this device runs the game (on one device, or as the host)
+if (!localStorage.getItem(KEY_TOKEN)) localStorage.setItem(KEY_TOKEN, Math.random().toString(36).slice(2) + Date.now().toString(36));
+const myToken = localStorage.getItem(KEY_TOKEN);
+let onlineForm = { name: localStorage.getItem(KEY_NAME) || '', code: '' };
+const myName = () => ((signedIn() && signedIn().name) || onlineForm.name || '').trim().slice(0, 14);
+const mediaTags = (x) => (x && x.mic ? ' 🎤' : '') + (x && x.cam ? ' 📷' : '');
+const freeFace = (list) => FACES.find((f) => !list.some((x) => x && x.e === f)) || FACES[list.length % FACES.length];
+let awayT = 0, tools = null;
+
+// What each setting means, for the ❓ pop-ups in the room.
+const OPT_HELP = {
+  time: 'How many seconds each player gets to say a word and tap its letter. Too slow and you’re out for the round. Every time all the letters are used, everyone gets 2 seconds less (never under 3).',
+  target: 'How many rounds a player has to win to win the whole game. The last player left in a round wins a ⭐.',
+  letters: '“20 easy” leaves out the hard letters Q, U, V, X, Y and Z. “All 26” uses every letter.',
+  cats: 'Which topics come up: 🧸 easy ones like Animals or Foods, 🧠 tricky ones like Countries or Science words, or 🎲 a mix of both.',
+};
+const OPT_NAMES = { time: '⏱️ Time', target: '⭐ To win', letters: '🔤 Letters', cats: '🏷️ Topics' };
+
+// The online box on the start screen: your name, start a room, or join one.
+function renderOnline() {
+  const box = $('onlineBox');
+  if (!A.createPeer) {
+    box.innerHTML = '<p class="center">⏳ Getting online play ready… If this stays, check the internet, or play on this device with 📱 Play here.</p>';
+    return;
+  }
+  const u = signedIn();
+  box.innerHTML = `<div class="join">
+    ${u ? `<p>Playing as <b>${esc(u.name)}</b></p>` : `<label for="oName">Your name</label><input id="oName" maxlength="14" placeholder="Name" value="${esc(onlineForm.name)}" autocomplete="nickname">`}
+    <button class="big" data-o="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button>
+    <p class="small">Then share the code or the link. 2 to ${MAX_ONLINE} players, each on their own device.</p>
+    <p>…or join someone’s room:</p>
+    <div class="row"><input id="oCode" maxlength="5" placeholder="CODE" value="${esc(onlineForm.code)}" autocapitalize="characters" autocomplete="off" aria-label="Room code"><button class="alt big" data-o="join" style="font-size:20px;padding:0 18px" ${NET.busy ? 'disabled' : ''}>🔑 Join</button></div>
+    ${NET.msg ? `<p class="msg">${esc(NET.msg)}</p>` : ''}</div>`;
+}
+$('onlineBox').addEventListener('input', (e) => {
+  if (e.target.id === 'oName') { onlineForm.name = e.target.value; localStorage.setItem(KEY_NAME, onlineForm.name.trim()); }
+  else if (e.target.id === 'oCode') onlineForm.code = e.target.value.toUpperCase();
+});
+$('onlineBox').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-o]'); if (!b || NET.busy) return;
+  if (b.dataset.o === 'host') hostRoom();
+  else joinRoom(onlineForm.code);
+});
+$('onlineBox').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'oCode') joinRoom(onlineForm.code); });
+
+// ── the room (waiting for everyone) ──
+function showRoom() {
+  cancelAnimationFrame(raf); clearTimeout(awayT);
+  if ($('ovCard').dataset.kind === 'phase') hideCard();
+  $('start').hidden = true; $('game').hidden = true; $('room').hidden = false;
+  $('plist').innerHTML = ''; $('plist').dataset.g = ''; delete $('hubE').dataset.vid;
+  renderRoom();
+}
+function renderRoom() {
+  if ($('room').hidden) return;
+  const L = NET.lobby || [], host = NET.mode === 'host', o = NET.opts || setup.online;
+  A.wantAvatars(L.map((x) => x.userId).filter(Boolean));
+  const rows = L.map((x, i) => `<div class="lobrow"><span class="av" data-vid="${i}">${x.userId ? A.avatarHTML(x.userId, x.e, '52px') : x.e}</span>
+    <span class="nm">${esc(x.name)}${x.host ? '<span class="tag">host</span>' : ''}${i === NET.seat ? '<span class="tag">you</span>' : ''}${mediaTags(x)}</span></div>`).join('');
+  const m = NET.media;
+  const media = m ? `<div class="mrow"><button class="${m.mic ? 'on' : ''}" data-r="mic">${m.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="${m.cam ? 'on' : ''}" data-r="cam">${m.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>
+    <p class="small center">🗣️ Turn on your mic so everyone hears your words!</p>` : '';
+  const optRows = ['time', 'target', 'letters', 'cats'];
+  const settings = host
+    ? `<div class="panel opts room-opts" style="margin-top:12px">${optRows.map((k) => `<div class="opt"><b>${A.tip(OPT_NAMES[k], OPT_HELP[k])}</b><div class="seg">${OPTS[k].vals.map((v, i) => `<button data-ropt="${k}" data-i="${i}" aria-pressed="${o[k] === v}">${OPTS[k].label(v)}</button>`).join('')}</div></div>`).join('')}</div>`
+    : A.settingsList(optRows.map((k) => ({ label: OPT_NAMES[k], value: OPTS[k].label(o[k]), text: OPT_HELP[k] })));
+  $('roomBox').innerHTML = `<div class="panel center">
+      <h2>🌐 Room code</h2><div class="roomcode">${esc(NET.code)}</div>
+      <p class="small">Others open <b>James Games → Letter Dash → 🌐 Play online</b> and type this code, or open the link.</p>
+      <div class="mrow"><button data-r="share">📤 Share link</button></div></div>
+    <div class="panel"><h2>👫 Players (${L.length}/${MAX_ONLINE})</h2>${rows}${media}</div>
+    ${settings}
+    <div class="center" style="margin:14px 0">
+      ${host ? `<button class="big" data-r="start" ${L.length < 2 ? 'disabled' : ''}>▶ Start!</button>${L.length < 2 ? '<p class="small">You need at least 2 people. Share the code!</p>' : ''}`
+        : '<p>⏳ Waiting for the host to start…</p>'}
+      ${A.lobbyHelpButton('help', '', 'Say it, tap it, pass it on')}
+      <div class="mrow"><button data-r="leave">🚪 Leave</button></div>
+    </div>`;
+  renderMedia(); renderHostTools();
+}
+$('roomBox').addEventListener('click', async (e) => {
+  const help = e.target.closest('[data-a="help"]'); if (help) { showHow(); return; }
+  const b = e.target.closest('[data-r],[data-ropt]'); if (!b) return;
+  if (b.dataset.ropt) {
+    if (NET.mode !== 'host') return;
+    NET.opts[b.dataset.ropt] = OPTS[b.dataset.ropt].vals[+b.dataset.i];
+    setup.online = { ...NET.opts }; save(KEY_SETUP, setup);
+    broadcast(); return;
+  }
+  const r = b.dataset.r;
+  if (r === 'mic' || r === 'cam') toggleMedia(r);
+  else if (r === 'leave') askLeave();
+  else if (r === 'start') { if (NET.mode === 'host' && NET.lobby.length >= 2) newOnlineGame(NET.lobby); }
+  else if (r === 'share') {
+    const link = shareLink();
+    try {
+      if (navigator.share) await navigator.share({ title: 'Letter Dash', text: `Join my Letter Dash game! Room code ${NET.code}`, url: link });
+      else { await navigator.clipboard.writeText(link); toast('Link copied! 📋'); }
+    } catch (err) { /* closed the share sheet */ }
+  }
+});
+$('roomMenu').onclick = askLeave;
+function askLeave() {
+  const host = NET.mode === 'host';
+  if (G && G.online && host && G.phase === 'play') pause();
+  showCard(`<div class="em">🚪</div><h2>${host ? 'Close the room?' : 'Leave the game?'}</h2>
+    <p>${host ? 'Everyone in the room will have to stop.' : 'You can come back with the room code.'}</p>
+    <div class="btns"><button class="big" data-act="stayOnline">${G ? '▶ Keep playing' : '↩️ Stay'}</button>
+    ${host && G && G.online ? '<button class="soft" data-act="backToRoom">🌐 End this game, back to the room</button>' : ''}
+    <button class="soft" data-act="leaveRoom" style="color:#c2255c">🚪 ${host ? 'Close the room' : 'Leave'}</button></div>`);
+}
+function showHow() {
+  showCard(`<div class="em">📖</div><h2>How to play</h2><ul class="how" style="text-align:left;color:#2a1660">
+    <li style="background:#f4efff">🏷️ A <b>topic</b> pops up, like <i>Animals</i>.</li>
+    <li style="background:#f4efff">🗣️ On your turn, <b>say</b> something in that topic out loud. It has to start with a letter that’s still lit up. <i>“Zebra!”</i></li>
+    <li style="background:#f4efff">👆 <b>Tap</b> that letter. That passes the turn to the next player.</li>
+    <li style="background:#f4efff">⏰ Too slow? You’re <b>out</b> this round. The last player left wins a ⭐.</li>
+    <li style="background:#f4efff">⚡ All the letters gone? They all come back and the timer gets faster!</li>
+    <li style="background:#f4efff">🌐 Online: turn on your 🎤 mic so everyone hears you. Only the player whose turn it is can tap. If everyone agrees a word didn’t count, the host taps ↩️ Undo.</li></ul>
+    <div class="btns"><button class="big" data-act="close">👍 Got it</button></div>`);
+}
+
+// ── host ──
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function hostRoom(resume) {
+  if (!resume && !myName()) { NET.msg = 'Type your name first.'; renderOnline(); $('oName') && $('oName').focus(); return; }
+  NET.busy = true; NET.msg = resume ? `Opening room ${resume.code} again…` : 'Making a room…'; renderOnline();
+  try {
+    let peer = null, code = resume ? resume.code : '';
+    for (let i = 0; i < (resume ? 8 : 4) && !peer; i++) {
+      if (!resume) code = A.randomCode();
+      try { peer = await A.createPeer(A.hostPeerId(code)); } catch (e) {
+        if (e.type !== 'unavailable-id') throw e;
+        if (resume) await sleep(3000);   // the old page may still hold the code for a moment
+      }
+    }
+    if (!peer) throw new Error('Could not open the room. Try again in a minute.');
+    leaveOnline(true);
+    Object.assign(NET, { mode: 'host', code, peer, msg: '', lost: false });
+    NET.net = new A.NetHost(peer, code, { onJoin: hostOnJoin, onJoined: hostChanged, onMessage: hostOnMessage, onLeave: hostOnLeave });
+    setupMedia(peer);
+    NET.opts = { ...setup.online };
+    setURL({ host: code });
+    if (resume) {
+      G = resume.G; NET.lobby = null;
+      NET.seat = Math.max(0, G.players.findIndex((p) => p.host));
+      G.players.forEach((p, k) => {
+        p.cam = false; p.mic = false;
+        if (k === NET.seat) Object.assign(p, { peerId: peer.id, away: false, token: myToken });
+        else Object.assign(p, { away: true, peerId: null });
+      });
+      if (G.phase === 'play') { G.phase = 'paused'; G.left = resume.left; }
+      if (G.phase === 'out' && G.outBy == null) G.phase = 'paused';
+      showGame(); phaseCard(); persist();
+    } else {
+      G = null; NET.seat = 0;
+      NET.lobby = [{ name: myName(), host: true, token: myToken, userId: (signedIn() && signedIn().id) || null, peerId: peer.id, cam: false, mic: false, e: (setup.players[0] && setup.players[0].e) || FACES[0] }];
+      showRoom();
+    }
+  } catch (e) {
+    NET.msg = e.message || String(e);
+    if (resume) setURL({});
+  } finally { NET.busy = false; renderOnline(); }
+}
+function hostChanged() { if (G && G.online) { persist(); render(); } else { broadcast(); } }
+function cleanJoin(msg) {
+  return {
+    name: String(msg.name || 'Player').trim().slice(0, 14) || 'Player',
+    token: typeof msg.token === 'string' ? msg.token.slice(0, 40) : null,
+    userId: typeof msg.userId === 'string' && /^[0-9a-f-]{36}$/i.test(msg.userId) ? msg.userId : null,
+  };
+}
+function hostOnJoin(conn, msg) {
+  const { name, token, userId } = cleanJoin(msg);
+  if (!G || !G.online) {   // still in the room
+    const L = NET.lobby; if (!L) return { error: 'This room is closed.' };
+    let i = L.findIndex((x) => token && x.token === token && !x.host);
+    if (i < 0) {
+      if (L.length >= MAX_ONLINE) return { error: `This room is full (${MAX_ONLINE} players).` };
+      L.push({ e: freeFace(L) }); i = L.length - 1;
+    }
+    L[i] = { name, token, userId, peerId: conn.peer, host: false, cam: false, mic: false, e: L[i].e || freeFace(L) };
+    return { seat: i };
+  }
+  // the same device (or the same family account) coming back
+  let k = G.players.findIndex((p) => token && p.token === token && !p.host);
+  if (k < 0) k = G.players.findIndex((p) => userId && p.userId === userId && !p.host && p.away);
+  if (k < 0) return { error: 'This game has already started. Ask the host to go back to the room, then join.' };
+  Object.assign(G.players[k], { name, userId, token, peerId: conn.peer, away: false, out: false, cam: false, mic: false });
+  toast(`👋 ${esc(name)} is back!`);
+  return { seat: k };
+}
+function hostOnMessage(seat, msg) {
+  if (!msg) return;
+  if (msg.t === 'act' && G && G.online && msg.a && msg.a.k === 'tap' && typeof msg.a.L === 'string') tapLetter(msg.a.L, seat);
+  else if (msg.t === 'media') {
+    const x = G && G.online ? G.players[seat] : NET.lobby && NET.lobby[seat];
+    if (x) { x.cam = !!msg.cam; x.mic = !!msg.mic; hostChanged(); }
+  }
+}
+function shiftConns(from, delta) { for (const [c, s] of NET.net.conns) if (s >= from) NET.net.conns.set(c, s + delta); }
+function hostOnLeave(seat) {
+  if (!G || !G.online) {
+    if (!NET.lobby || !NET.lobby[seat]) return;
+    NET.lobby.splice(seat, 1); shiftConns(seat + 1, -1);
+    if (NET.seat > seat) NET.seat--;
+    broadcast(); return;
+  }
+  const p = G.players[seat]; if (!p) return;
+  Object.assign(p, { away: true, peerId: null, cam: false, mic: false });
+  toast(`💤 ${esc(p.name)} left`);
+  checkAway(); persist(); render();
+}
+// Online, a player who has left or was taken out can't tap: when it's their turn, they're out of the round.
+function checkAway() {
+  clearTimeout(awayT);
+  if (!G || !G.online || NET.mode !== 'host' || G.phase !== 'play') return;
+  const p = G.players[G.turn];
+  if (!p.away && !p.out) return;
+  const key = [G.round, G.turn, G.letterCount, G.history.length].join(':');
+  awayT = setTimeout(() => { if (G && G.online && G.phase === 'play' && [G.round, G.turn, G.letterCount, G.history.length].join(':') === key) timeUp(); }, 1500);
+}
+function newOnlineGame(list) {
+  const id = newId();
+  G = { id, startedAt: Date.now(), online: { code: NET.code },
+    players: list.map((x, i) => ({ name: x.name, e: x.e || FACES[i % FACES.length], stars: 0, letters: 0, userId: x.userId || null,
+      token: x.token || null, peerId: x.peerId || null, host: !!x.host, away: !!x.away, out: !!x.out, cam: !!x.cam, mic: !!x.mic })),
+    opts: { ...NET.opts }, round: 0, recent: [], first: -1, phase: 'ready' };
+  NET.lobby = null;
+  NET.seat = Math.max(0, G.players.findIndex((p) => p.host));
+  usageOnce(id, 'start');
+  hideCard(); newRound();
+}
+// After a game: back to the room with the same people, to change the settings or let new people in.
+function backToLobby() {
+  if (NET.mode !== 'host' || !G) return;
+  NET.lobby = G.players.filter((p) => !p.away || p.host).map((p) => ({ name: p.name, host: !!p.host, token: p.token, userId: p.userId, peerId: p.peerId, cam: !!p.cam, mic: !!p.mic, e: p.e }));
+  for (const [c] of NET.net.conns) {   // the connections' seat numbers follow the room's order
+    const i = NET.lobby.findIndex((x) => x.peerId === c.peer);
+    if (i >= 0) NET.net.conns.set(c, i); else NET.net.conns.delete(c);
+  }
+  NET.seat = NET.lobby.findIndex((x) => x.host);
+  G = null; localStorage.removeItem(KEY_ONLINE); hideCard();
+  showRoom(); broadcast();
+}
+function saveOnline() {
+  const left = G.phase === 'play' ? Math.max(0, deadline - performance.now()) : G.left;
+  save(KEY_ONLINE, { code: NET.code, G, left });
+}
+function stateFor(seat) {
+  const left = G.phase === 'play' ? Math.max(0, deadline - performance.now()) : G.left;
+  const g = JSON.parse(JSON.stringify(G));
+  g.players.forEach((p) => { delete p.token; });
+  return { t: 'state', seat, G: g, left, code: NET.code };
+}
+function lobbyView() { return NET.lobby.map(({ name, host, peerId, userId, cam, mic, e }) => ({ name, host, peerId, userId, cam, mic, e })); }
+function broadcast() {
+  if (NET.mode !== 'host' || !NET.net) return;
+  if (G && G.online) NET.net.broadcast((seat) => stateFor(seat));
+  else if (NET.lobby) { const l = lobbyView(); NET.net.broadcast((seat) => ({ t: 'lobby', seat, lobby: l, opts: NET.opts, code: NET.code })); renderRoom(); }
+}
+
+// ── joining someone's room ──
+let retryT = 0, retries = 0;
+async function joinRoom(code, again) {
+  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!myName()) { NET.msg = 'Type your name first.'; renderOnline(); $('oName') && $('oName').focus(); return; }
+  if (!/^[A-Z0-9]{5}$/.test(code)) { NET.msg = 'The room code has 5 letters and numbers.'; renderOnline(); return; }
+  if (!A.createPeer) return;
+  NET.busy = true; if (!again) { NET.msg = `Joining ${code}…`; renderOnline(); }
+  let peer = null;
+  try {
+    peer = await A.createPeer();
+    const client = new A.NetClient(peer, code, {
+      name: myName(), token: myToken, userId: (signedIn() && signedIn().id) || null,
+      onMessage: clientOnMessage,
+      onClose: () => { if (NET.mode === 'client' && NET.net === client) { NET.lost = true; retries = 0; showLost(); autoReconnect(); } },
+    });
+    await client.connect();
+    leaveOnline(true);
+    Object.assign(NET, { mode: 'client', code, peer, net: client, msg: '', lost: false, seat: 0 });
+    onlineForm.code = code;
+    setupMedia(peer);
+    setURL({ join: code });
+  } catch (e) {
+    try { peer && peer.destroy(); } catch (x) { /* */ }
+    NET.msg = e.message || String(e);
+  } finally { NET.busy = false; renderOnline(); }
+}
+function showLost() {
+  showCard(`<div class="em">📡</div><h2>Lost the connection</h2><p>Trying to get back in…</p>
+    <div class="btns"><button class="soft" data-act="leaveRoom">🚪 Leave</button></div>`, 'phase');
+}
+function autoReconnect() {
+  clearTimeout(retryT);
+  if (!NET.lost || retries >= 40) return;
+  retryT = setTimeout(async () => {
+    if (!NET.lost) return;
+    retries++;
+    await joinRoom(NET.code, true);
+    if (NET.lost) autoReconnect(); else retries = 0;
+  }, 4000);
+}
+function clientOnMessage(msg) {
+  if (!msg) return;
+  if (msg.t === 'welcome') NET.seat = msg.seat;
+  else if (msg.t === 'lobby') {
+    NET.seat = msg.seat; NET.code = msg.code; NET.lobby = msg.lobby; NET.opts = msg.opts || setup.online;
+    if (G) { cancelAnimationFrame(raf); G = null; }
+    if ($('room').hidden) showRoom(); else renderRoom();
+  } else if (msg.t === 'state') clientState(msg);
+  else if (msg.t === 'error') {
+    toast(esc(msg.error));
+    if (msg.fatal) { leaveOnline(); setup.mode = 'online'; NET.msg = msg.error; renderSetup(); }
+  }
+}
+// A new copy of the game from the host: draw it, and play the sounds for what just happened.
+function clientState(msg) {
+  const prev = G, was = prev && prev.id === msg.G.id ? prev : null;
+  NET.seat = msg.seat; NET.code = msg.code; NET.lobby = null;
+  G = msg.G;
+  usageOnce(G.id, 'join');
+  if ($('game').hidden) showGame();
+  else if ([...$('wheel').querySelectorAll('.key')].map((k) => k.dataset.l).join('') !== G.letters.join('')) buildWheel();
+  if (was) {
+    if (G.letterCount > was.letterCount && G.history.length) {
+      sTap();
+      const L = G.history[G.history.length - 1].L, k = document.querySelector(`.key[data-l="${L}"]`);
+      if (k) { k.classList.add('pop'); setTimeout(() => k.classList.remove('pop'), 400); }
+      if (G.speed > was.speed) toast(`🎉 All letters used!<br>⚡ Faster now: ${Math.max(3, G.opts.time - G.speed * 2)} s`);
+    } else if (G.history.length < was.history.length && G.round === was.round) toast(`↩️ ${esc(G.players[G.turn].name)}, try again!`);
+    if (G.phase === 'out' && was.phase !== 'out') sBuzz();
+    if ((G.phase === 'roundEnd' || G.phase === 'over') && was.phase !== G.phase) {
+      sWin(); confetti();
+      if (was.phase === 'out') sBuzz();
+      const w = G.players[G.winner];
+      if (w) speak(w.name + (G.phase === 'over' ? ' wins the game!' : ' wins the round!'));
+    }
+    if (G.phase === 'ready' && (was.phase !== 'ready' || was.topic.n !== G.topic.n)) speak(G.topic.n);
+  } else if (G.phase === 'ready') speak(G.topic.n);
+  if (G.phase === 'play' && G.turn === NET.seat && (!was || was.phase !== 'play' || was.turn !== G.turn)) sTurn();
+  // stats: each signed-in player's own device saves the finished game (the first one in counts for everyone)
+  if (G.phase === 'over' && (!was || was.phase !== 'over')) queueReport(gameReport(), 12000);
+  if (was && was.phase === 'over' && G.phase !== 'over') unqueueReport(G.id);
+  if (G.phase === 'play') {
+    const left = msg.left != null ? msg.left : turnTime();
+    deadline = performance.now() + left; lastTick = Math.ceil(left / 1000) + 1;
+    if ($('ovCard').dataset.kind === 'phase') hideCard();
+    render(); loop();
+  } else {
+    cancelAnimationFrame(raf);
+    G.left = msg.left;
+    render(); phaseCard();
+  }
+}
+const usageSeen = new Set();
+function usageOnce(id, kind) {
+  if (!id || usageSeen.has(id)) return;
+  usageSeen.add(id);
+  if (A.usageGame) A.usageGame(id, kind); else if (window.jgUsage) window.jgUsage[kind === 'join' ? 'join' : 'start']();
+}
+
+// Stop being online. quiet = about to connect again, so leave the screens alone.
+function leaveOnline(quiet) {
+  clearTimeout(retryT); clearTimeout(awayT);
+  if (NET.media) {
+    mediaWant = quiet && (NET.media.cam || NET.media.mic) ? { cam: NET.media.cam, mic: NET.media.mic } : null;
+    NET.media.stopAll(); NET.media = null;
+  }
+  try { NET.net && NET.net.close(); } catch (e) { /* */ }
+  try { NET.peer && NET.peer.destroy(); } catch (e) { /* */ }
+  const was = NET.mode;
+  Object.assign(NET, { mode: null, seat: 0, code: '', peer: null, net: null, lobby: null, lost: false });
+  if (quiet) return;
+  if (was === 'host') localStorage.removeItem(KEY_ONLINE);
+  setURL({});
+  flushReports();
+  if (G && G.online) { cancelAnimationFrame(raf); G = null; }
+  showStart();
+}
+function setURL(params) {
+  const u = new URL(location.href); u.search = '';
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  for (const k of ['peerHost', 'peerPort', 'peerPath', 'peerSecure']) { const v = new URLSearchParams(location.search).get(k); if (v) u.searchParams.set(k, v); }
+  history.replaceState(null, '', u);
+}
+function shareLink() {
+  const u = new URL(location.href); u.search = '';
+  u.searchParams.set('join', NET.code);
+  for (const k of ['peerHost', 'peerPort', 'peerPath', 'peerSecure']) { const v = new URLSearchParams(location.search).get(k); if (v) u.searchParams.set(k, v); }
+  return u.toString();
+}
+
+// ── camera and microphone (Pinochle's peer-to-peer Media: each person calls every other person) ──
+let mediaWant = null;   // camera/mic that were on before a reconnect, to turn back on
+function setupMedia(peer) {
+  if (!A.Media) return;
+  NET.media = new A.Media(() => { if (G && G.online) render(); else renderRoom(); });
+  NET.media.attach(peer);
+  if (mediaWant) { const w = mediaWant; mediaWant = null; NET.media.set(w).then(reportMedia, () => reportMedia()); }
+}
+function mediaPeople() {
+  if (G && G.online) return G.players.map((p, k) => ({ k, peerId: !p.away ? p.peerId : null, cam: p.cam, mic: p.mic }));
+  return (NET.lobby || []).map((x, k) => ({ k, peerId: x.peerId, cam: x.cam, mic: x.mic }));
+}
+function reportMedia() {
+  const cam = !!(NET.media && NET.media.cam), mic = !!(NET.media && NET.media.mic);
+  if (NET.mode === 'client') NET.net && NET.net.send({ t: 'media', cam, mic });
+  else if (NET.mode === 'host') { const x = G && G.online ? G.players[NET.seat] : NET.lobby && NET.lobby[NET.seat]; if (x) { x.cam = cam; x.mic = mic; } hostChanged(); }
+  if (G && G.online) render(); else renderRoom();
+}
+// Taps are done one after another, so tapping 🎤 and 📷 quickly can't undo each other.
+let mediaQueue = Promise.resolve();
+function toggleMedia(kind) {
+  mediaQueue = mediaQueue.then(async () => {
+    const m = NET.media; if (!m) return;
+    try { await m.set({ cam: m.cam, mic: m.mic, [kind]: !m[kind] }); } catch (e) { toast(esc(e.message)); }
+    if (NET.media === m) reportMedia();
+  });
+  return mediaQueue;
+}
+$('micG').onclick = $('micR').onclick = () => toggleMedia('mic');
+$('camG').onclick = $('camR').onclick = () => toggleMedia('cam');
+// Puts each person's camera picture where their face is (any element with data-vid="<seat>"),
+// and plays everyone's sound through hidden <audio> elements.
+const vids = new Map();   // seat -> <video>
+function renderMedia() {
+  const m = NET.media, people = NET.mode && m ? mediaPeople() : [];
+  if (m) m.setTargets(people.map((x) => x.peerId).filter(Boolean));
+  for (const x of people) {
+    const mine = x.k === NET.seat;
+    const stream = mine ? (m.cam ? m.local : null) : (x.cam && x.peerId ? m.remote.get(x.peerId) : null);
+    const spot = stream && stream.getVideoTracks().length ? document.querySelector(`[data-vid="${x.k}"]`) : null;
+    let v = vids.get(x.k);
+    if (!spot) { if (v) { v.parentElement && v.parentElement.classList.remove('has-video'); v.srcObject = null; v.remove(); vids.delete(x.k); } continue; }
+    if (!v) { v = document.createElement('video'); v.autoplay = true; v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.className = 'cam'; vids.set(x.k, v); }
+    v.classList.toggle('mirror', mine);
+    if (v.srcObject !== stream) v.srcObject = stream;
+    if (v.parentElement !== spot) { v.parentElement && v.parentElement.classList.remove('has-video'); spot.append(v); spot.classList.add('has-video'); }
+    v.play().catch(() => {});
+  }
+  for (const [k, v] of vids) if (!people.some((x) => x.k === k)) { v.parentElement && v.parentElement.classList.remove('has-video'); v.srcObject = null; v.remove(); vids.delete(k); }
+  const box = $('audio');
+  const want = new Map(m ? [...m.remote].filter(([id, st]) => st.getAudioTracks().length && people.some((x) => x.peerId === id && x.mic)) : []);
+  for (const el of [...box.children]) { if (!want.has(el.dataset.peer) || el.srcObject !== want.get(el.dataset.peer)) el.remove(); else want.delete(el.dataset.peer); }
+  for (const [id, stream] of want) {
+    const a = document.createElement('audio');
+    a.autoplay = true; a.setAttribute('playsinline', ''); a.dataset.peer = id; a.srcObject = stream;
+    box.append(a); a.play().catch(() => {});
+  }
+  for (const [mic, cam] of [['micG', 'camG'], ['micR', 'camR']]) {
+    $(mic).hidden = $(cam).hidden = !m;
+    $(mic).textContent = m && m.mic ? '🎤' : '🔇'; $(cam).textContent = m && m.cam ? '📷' : '🚫';
+    $(mic).classList.toggle('on', !!(m && m.mic)); $(cam).classList.toggle('on', !!(m && m.cam));
+  }
+}
+
+// ── host tools: the 👥 players panel ──
+function makeTools() {
+  if (tools || !A.HostTools) return;
+  tools = new A.HostTools({
+    before: $('menu'),
+    code: () => NET.code,
+    rows: toolRows,
+    note: 'If someone is stuck or has left, put them out of this round or take them out. Taken-out players sit out until you let them back in or they come back with the code.',
+    kickText: () => (G && G.online ? 'They sit out every round until you let them back in or they come back with the code.' : 'They leave the room.'),
+    onKick: kick,
+    onAction: (id, k) => {
+      if (!G || !G.online || NET.mode !== 'host') return;
+      if (id === 'skip' && G.phase === 'play' && G.turn === k) timeUp();
+      else if (id === 'more' && G.phase === 'play' && G.turn === k) { deadline += 10000; lastTick = Math.ceil((deadline - performance.now()) / 1000) + 1; persist(); }
+      else if (id === 'back' && G.players[k]) { G.players[k].out = false; toast(`👋 ${esc(G.players[k].name)} can play from the next round`); persist(); render(); }
+    },
+  });
+}
+function toolRows() {
+  if (G && G.online) {
+    return G.players.map((p, k) => [p, k]).filter(([, k]) => k !== NET.seat).map(([p, k]) => {
+      const waiting = G.phase === 'play' && G.turn === k;
+      const actions = [];
+      if (waiting) actions.push({ id: 'skip', label: '⏰ Out this round' }, { id: 'more', label: '➕ 10 s' });
+      if (p.out && !p.away) actions.push({ id: 'back', label: '↩️ Let back in', kind: 'go' });
+      return { seat: k, name: p.name, avatar: p.userId ? A.avatarHTML(p.userId, p.e, '28px') : p.e,
+        status: p.out ? '🚫 taken out: sits out until let back in' : p.away ? '💤 left: out when it’s their turn' : waiting ? '👉 it’s their turn' : '🙂 here',
+        canKick: !p.out, actions };
+    });
+  }
+  return (NET.lobby || []).map((x, i) => [x, i]).filter(([x]) => !x.host).map(([x, i]) => ({ seat: i, name: x.name, avatar: x.userId ? A.avatarHTML(x.userId, x.e, '28px') : x.e, status: 'in the room', canKick: true }));
+}
+function kick(k) {
+  if (NET.mode !== 'host' || k === NET.seat) return;
+  const bye = { t: 'error', fatal: true, error: 'The host took you out of this game. You can join again with the code.' };
+  if (!G || !G.online) {
+    const L = NET.lobby; if (!L || !L[k] || L[k].host) return;
+    NET.net.kick(k, bye);
+    L.splice(k, 1); shiftConns(k + 1, -1);
+    if (NET.seat > k) NET.seat--;
+    broadcast(); return;
+  }
+  const p = G.players[k]; if (!p) return;
+  NET.net.kick(k, bye);
+  Object.assign(p, { away: true, out: true, peerId: null, cam: false, mic: false });
+  toast(`🚫 ${esc(p.name)} was taken out`);
+  if (G.phase === 'play' && G.turn === k) timeUp(); else { persist(); render(); }
+}
+function renderHostTools() {
+  if (!tools) return;
+  // the 👥 button sits in the top bar of whichever screen is showing
+  const before = $('room').hidden ? $('menu') : $('roomMenu');
+  if (tools.btn.nextSibling !== before) before.parentNode.insertBefore(tools.btn, before);
+  tools.show(NET.mode === 'host' && !!((G && G.online) || NET.lobby));
+  tools.refresh();
+}
 
 // ── family accounts and stats (shared with the other games: pinochle/js/account.js) ──
 // The module script at the bottom fills in A; until then (or if it can't load) the game works without stats.
@@ -874,11 +1528,17 @@ $('acctBox').addEventListener('click', async (e) => {
 $('acctBox').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'fPin') $('acctBox').querySelector('[data-acct=in]')?.click(); });
 
 // A finished game waits a few seconds before it is sent, so an "Oops, they said one in time" can still take it back.
+// Whose stats this device saves: on one device, the player marked 🔑; online, this device's own seat.
+function reportMe() {
+  if (!G) return null;
+  if (G.online) { const p = G.players[NET.seat]; return p && p.userId ? p : null; }
+  return G.players.find((p) => p.userId) || null;
+}
 function gameReport() {
-  const me = G.players.find((p) => p.userId);
+  const me = reportMe();
   if (!me) return null;
   return { kind: 'game', uid: me.userId, name: me.name, g: {
-    id: G.id, rounds: G.round, target: G.opts.target, time: G.opts.time, letters: G.opts.letters, topics: G.opts.cats, startedAt: G.startedAt,
+    id: G.id, mode: G.online ? 'online' : 'local', rounds: G.round, target: G.opts.target, time: G.opts.time, letters: G.opts.letters, topics: G.opts.cats, startedAt: G.startedAt,
     players: G.players.map((p) => ({ userId: p.userId || null, name: p.name, stars: p.stars, letters: p.letters || 0,
       place: 1 + G.players.filter((q) => q.stars > p.stars).length })) } };
 }
@@ -895,7 +1555,7 @@ function unqueueReport(id) {
   save(KEY_PENDING, load(KEY_PENDING, []).filter((x) => x.g.id !== id));
 }
 function statNote() {
-  const me = G && G.players.find((p) => p.userId);
+  const me = reportMe();
   if (!me) return A.account.enabled && !signedIn() ? '<p class="note">🔑 Sign in on the start screen to keep stats.</p>' : '';
   const t = { waiting: `📊 Saving to ${esc(me.name)}’s stats…`, sent: `📊 Saved to ${esc(me.name)}’s stats!`,
     later: '📊 Couldn’t save the stats right now. It will try again later.', signin: `📊 Will save when ${esc(me.name)} signs in again.` }[reportState] || '';
@@ -916,7 +1576,7 @@ async function flushReports() {
       if (error) throw error;
       if (G && r.g.id === G.id) reportState = 'sent';
     } catch (e) {
-      if (!/Bad game|Need 2|only report|Only your own/i.test(e?.message || '')) keep.push(r);
+      if (!/Bad game|Need 2|only report|Only your own|Unknown player/i.test(e?.message || '')) keep.push(r);
       if (G && r.g.id === G.id) reportState = 'later';
     }
   }
@@ -963,9 +1623,23 @@ async function showStats() {
 function accountReady() {
   A = window.LD_ACCT;
   if (signedIn()) A.wantAvatars([A.account.user.id]);
-  if (A.onAvatars) A.onAvatars(() => { if (!$('start').hidden) renderSetup(); });
+  if (A.onAvatars) A.onAvatars(() => { if (!$('start').hidden) renderSetup(); else if (!$('room').hidden) renderRoom(); else if (G) { $('plist').dataset.g = ''; $('hubE').dataset.k = ''; render(); } });
+  makeTools();
   renderSetup();
-  A.verify().then(() => { renderSetup(); flushReports(); }).catch(() => {});
+  startFromURL();
+  A.verify().then(() => { if (!$('start').hidden) renderSetup(); flushReports(); }).catch(() => {});
+}
+// A link with ?join=CODE joins that room; ?host=CODE is the host's own page after a reload, which opens the room again.
+let urlDone = false;
+function startFromURL() {
+  if (urlDone || !A.createPeer) return;
+  urlDone = true;
+  const q = new URLSearchParams(location.search), saved = load(KEY_ONLINE, null);
+  if (q.get('host') && saved && saved.code === q.get('host') && saved.G && saved.G.phase !== 'over') { setup.mode = 'online'; renderSetup(); hostRoom(saved); }
+  else if (q.get('join')) {
+    setup.mode = 'online'; onlineForm.code = q.get('join').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); renderSetup();
+    if (myName()) joinRoom(onlineForm.code); else { NET.msg = 'Type your name, then tap 🔑 Join.'; renderOnline(); }
+  } else if (q.get('host')) setURL({});
 }
 if (window.LD_ACCT) accountReady(); else addEventListener('ld-account', accountReady, { once: true });
 
@@ -975,7 +1649,14 @@ renderSound(); renderSetup();
 // Family accounts, avatars and the Supabase client shared with the other games.
 import { account, signIn, signOut, verify, supabaseClient } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
-window.LD_ACCT = { account, signIn, signOut, verify, sb: supabaseClient, avatarHTML, wantAvatars, onAvatars, openAvatarBuilder };
+// online play: rooms (net.js), camera and mic, the host's 👥 panel and the waiting room's ❓ help
+import { NetHost, NetClient, createPeer, randomCode, hostPeerId } from './net.js';
+import { Media } from '../pinochle/js/media.js';
+import { HostTools } from '../pinochle/js/hosttools.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { usageGame } from '../pinochle/js/usage.js';
+window.LD_ACCT = { account, signIn, signOut, verify, sb: supabaseClient, avatarHTML, wantAvatars, onAvatars, openAvatarBuilder,
+  NetHost, NetClient, createPeer, randomCode, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, usageGame };
 window.dispatchEvent(new Event('ld-account'));
 </script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
