@@ -12,6 +12,7 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
@@ -252,6 +253,7 @@ async function resumeFromList(id) {
   Object.assign(st.players[k], { token: myToken, out: false });
   st.online = { ...st.online, code, hostSeat: k };
   st.resumeId = id; st.holdFrom = st.pausedAt || Date.now();
+  st.wasPaused = true;   // its clock includes the pause, so its length isn't sent for the ⏱ time guess
   delete st.pause; delete st.pausedAt;
   hostGame(st);
 }
@@ -468,7 +470,7 @@ function startOnline() {
   try { S = E.newGame({ players: L.map((x) => ({ name: x.name, kind: 'human' })), cfg: c, custom: customList }); } catch (e) { toast(e.message); return; }
   S.players.forEach((p, k) => Object.assign(p, { token: L[k].token, userId: L[k].userId, peerId: L[k].peerId, cam: L[k].cam, mic: L[k].mic, away: false }));
   S.online = { code: NET.code };
-  S.timers = { check: c.checkTime || 0, next: c.nextTime || 0 }; timerKey = '';
+  S.timers = { check: c.checkTime || 0, next: c.nextTime || 0, write: c.time }; timerKey = '';   // write: the writing time it started with (➕ adds to S.cfg.time), for the ⏱ guess
   E.startRound(S);
   saveCfg(c); Object.assign(cfg, c);
   NET.lobby = null; lastReport = '';
@@ -818,6 +820,8 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 
 function render() {
   usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
+  if (isHost() && S?.phase === 'over') logGameLength('letter-lists', S.id, lengthGuess({ ...S.cfg, time: S.timers?.write || S.cfg.time, checkTime: S.timers?.check || 0, nextTime: S.timers?.next || 0 }, S.players.length), S.startedAt, { skip: !!S.wasPaused });
   renderTop();
   renderBar();
   renderPlayers();
@@ -1253,6 +1257,26 @@ function setupHTML() {
     <div class="row sticky"><button class="btn gray" data-a="menu">↩️ Back</button><button class="btn go" data-a="startLocal">▶️ Start!</button></div>`;
 }
 
+// ⏱ How long a game takes with these settings (pinochle/js/gametime.js learns from real games and fixes this guess).
+// A round: 3.5 s for the letter, writing (people use about 80% of the time), checking everyone's answers (more
+// categories and players take longer, capped by the check time), then the scores (next-round time, or about 20 s).
+// Rounds: as set, or the points to win ÷ the leader's points a round (about 60% good answers, fewer when same answers cancel).
+function lengthGuess(c, players) {
+  const n = Math.max(2, players), count = c.count || 6, match = c.mode === 'match';
+  const writeSec = 3.5 + (c.time || 120) * 0.8 + 1.5;
+  const checkSec = c.checkTime ? Math.min(10 + count * n * 1.2, c.checkTime * 0.8) : 10 + count * n * 1.2;
+  const roundMin = (writeSec + checkSec + (c.nextTime || 20)) / 60;
+  const byPoints = c.endType === 'points';
+  const perRound = match ? count * 0.6 * Math.min(0.7, 0.2 * (n - 1))
+    : count * 0.6 * (c.cancel !== false ? 1 - Math.min(0.4, 0.08 * (n - 1)) : 1) * (c.bonus ? 1.2 : 1);
+  const rounds = byPoints ? Math.max(2, Math.ceil((c.endValue || 20) / Math.max(0.5, perRound * 1.25))) : Math.max(1, c.endValue || 5);
+  return {
+    minutes: rounds * roundMin, players: n,
+    key: `cats=${count}|time=${c.time || 0}|check=${c.checkTime || 0}|next=${c.nextTime || 0}|end=${byPoints ? 'points' : 'rounds'}|to=${c.endValue || 0}`
+      + (byPoints ? `|mode=${match ? 'match' : 'classic'}${match ? '' : `|cancel=${c.cancel !== false ? 1 : 0}|bonus=${c.bonus ? 1 : 0}`}` : ''),
+    how: `About ${rounds} rounds of about ${Math.max(1, Math.round(roundMin * 2) / 2)} min each with ${n} players, counting writing, checking and the scores.${byPoints ? ' A bigger "Points to win" number means more rounds.' : ''}`,
+  };
+}
 function lobbyHTML() {
   const L = NET.lobby, host = isHost(), c = NET.cfg;
   wantAvatars(L.map((x) => x.userId));
@@ -1264,6 +1288,7 @@ function lobbyHTML() {
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     <div class="step"><span>${tip('👶 Easy mode for me', CFG_HELP.easy)}</span>${seg([[0, 'Off'], [1, 'On']], easyOn ? 1 : 0, 'easySet')}</div>
     ${lobbyHelpButton()}${inviteButton(NET.code)}
+    ${timeEstimate('letter-lists', lengthGuess(c, L.length))}
     ${modeHTML(c, host, L.length)}
     ${settingsHTML(c, host, host ? customList.length : c.customCount || 0)}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${L.length >= 2 ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}

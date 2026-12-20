@@ -11,6 +11,7 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
@@ -234,6 +235,7 @@ async function resumeFromList(id) {
   Object.assign(st.players[k], { token: myToken, ai: false, sub: false });
   st.online = { ...st.online, code, hostSeat: k };
   st.resumeId = id;
+  st.resumed = true;   // ⏱ this game's clock includes the pause, so its length isn't sent
   delete st.pause;
   hostGame(st);
 }
@@ -790,7 +792,11 @@ function landedAt(key) {
 }
 let popped = -1;
 
-function render() { renderMain(); renderMedia(); renderHostTools(); usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); } // the usageGame call counts this game once for the 📈 Usage page
+function render() {
+  renderMain(); renderMedia(); renderHostTools(); usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // the usageGame call counts this game once for the 📈 Usage page
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
+  if (NET.mode === 'host' && S?.phase === 'over') logGameLength('chinese-patience', S.id, lengthGuess(S.opts || DEFAULTS, S.players.length, S.turnTime || 0), S.startedAt, { skip: !!S.resumed });
+}
 function renderMain() {
   renderHeader();
   if (!S) {
@@ -1035,6 +1041,19 @@ function accountHTML() {
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="row" style="margin-top:6px"><button class="btn gray small" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn gray small" data-a="signIn" data-v="1">New account</button></div></div>`;
 }
+// ⏱ How long a game takes (pinochle/js/gametime.js learns from real games and fixes this guess).
+// From computer games: about 50 − 4 × players turns in all (fewer with "same number"), and about 4 moves a turn
+// (fewer with the deck card always showing). A person takes about 4 seconds a move, and a turn can't go past the turn timer.
+function lengthGuess(o, players, turnTime) {
+  const turns = Math.max(15, (50 - 4 * players) * (o.equal ? 1 - 0.1 * (players - 1) : 1));
+  const movesPerTurn = o.peek ? 2.6 : 4.3;
+  const turnSec = Math.min(movesPerTurn * 4 + 3, turnTime ? turnTime * 0.7 : Infinity);
+  return {
+    minutes: turns * turnSec / 60, players,
+    key: `equal=${o.equal ? 1 : 0}|must=${o.must || 'stock'}|peek=${o.peek ? 1 : 0}|own=${o.ownFit ? 1 : 0}|turn=${turnTime || 0}`,
+    how: `About ${Math.round(turns)} turns in all with ${players} players, about ${Math.round(turnSec)} seconds each. More players or "Same number on piles" makes it a bit shorter.`,
+  };
+}
 function lobbyHTML() {
   const L = NET.lobby, host = NET.mode === 'host';
   wantAvatars(L.map((x) => x.userId));
@@ -1044,6 +1063,7 @@ function lobbyHTML() {
     <p>Others open <b>James Games → Chinese Patience → 🌐 Play online</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${rows}</div>${media}
+    ${timeEstimate('chinese-patience', lengthGuess(NET.opts, Math.max(2, L.length), NET.turnTime || 0))}
     ${turnTimeHTML(host)}
     ${L.length < MAX_PLAYERS ? `<p class="soft">Room for ${MAX_PLAYERS - L.length} more.</p>` : '<p class="soft">The room is full.</p>'}
     ${host ? `<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">You need at least 2 people.</p>' : ''}`
