@@ -29,6 +29,7 @@
     'yaniv': 'yaniv, yanive, yanniv, yanif, janiv, yaneev, assaf, asaf, low hand, cards, card game',
     'pinochle': 'pinochle, pinocle, pinockle, pinnocle, pinocchle, penuckle, pinuckle, pinnacle, clabyosh, klabyosh, clobyosh, klobyosh, klaberjass, kalabriasz, klob, clob, bezique, bidding, meld, trump, tricks, trick taking, partners, cards, card game',
     'chinese-patience': 'patience, solitaire, solitare, solataire, soliter, competitive solitaire, double solitaire, racing demon, nerts, pounce, dutch blitz, russian bank, spit, speed, klondike, chinese, cards, card game',
+    'dogdoku-race': 'dogdoku, dog doku, sudoku race, sudoku, queens, queens puzzle, meowdoku, star battle, logic puzzle, puzzle race, race, racing, versus, online, multiplayer, dog, dogs, puppy',
     'dogdoku': 'sudoku, suduko, soduku, sudoko, sodoku, queens, queens puzzle, meowdoku, star battle, logic puzzle, logic, puzzle, puzzles, brain, dog, dogs, puppy, puppies',
     'pocket-pet': 'tamagotchi, tamagochi, tamagotchie, tomagotchi, tamogotchi, virtual pet, pet, pets, nintendogs, talking tom, my talking tom, pou, neopets, webkinz, hatch, egg, animal, animals, look after, kids',
     'franchise-frenzy': 'adventure capitalist, adventure capitolist, adventure capitalists, idle, idle game, clicker, cookie clicker, tapper, tycoon, sports, sport, team, football, basketball, baseball, hockey, soccer, stadium, money, coins, business, kids',

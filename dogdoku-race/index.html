@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#3d7a3a">
+<title>Dogdoku Race</title>
+<meta name="claude:search" content="Dogdoku Race is the online, 2 to 8 player race version of Dogdoku, the dog logic puzzle (a queens-style puzzle). Everyone gets the same random puzzle at the same moment, after a 3-2-1 count, each on their own device, and races to find every hidden dog: one in every row, column and color pen, and dogs never touch. The first to finish gets 3 bones, the second 2, anyone else who finishes 1. The host picks the size (Easy 5×5, Medium 7×7, Hard 8×8 or Mixed), 1, 3 or 5 puzzles, how many sniff hints each player gets (none, 1 or 2), whether wrong taps are allowed (not at all: one wrong tap and you're out of that puzzle; 3 hearts; or any number, but each wrong tap freezes you for 5 seconds) and a time limit for each puzzle. Next to the board everyone sees how many dogs each racer has found. Room codes, a share link, 📨 invites to friends, 🎤 microphone and 📷 camera, ⏸️ Finish later, host tools (add time, end the puzzle, take a stuck player out), friends button at the end, and stats, Leaderboard and medals for signed-in players.">
+<link rel="icon" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../icon-512.png">
+<style>
+:root{--ink:#1f3320;--bg1:#8fd17a;--bg2:#4f9a49;--card:#fffdf5;--accent:#ff8a3d;--accent2:#3f8cff;--red:#ff4d5e;--gold:#ffc83d;--line:#2f4a2c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(circle at 15% 0%,#c5f0a8 0,transparent 45%),linear-gradient(170deg,var(--bg1),var(--bg2));color:var(--ink);
+  font:18px/1.3 ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,-apple-system,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overflow:hidden;touch-action:manipulation}
+input{-webkit-user-select:text;user-select:text;font:inherit;padding:10px 12px;border-radius:12px;border:2px solid #b8c9b0;min-height:48px;width:100%}
+button{font:inherit;color:inherit;border:0;cursor:pointer;border-radius:16px;background:none}
+button:disabled{opacity:.4;cursor:default}
+#app{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;flex:none}
+header h1{margin:0;flex:1;text-align:center;font-size:26px;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header h1 small{font-size:16px;opacity:.85;font-weight:700}
+@media (max-width:500px){header h1{font-size:21px}header h1 small{display:none}}
+.icon{min-width:54px;height:54px;display:grid;place-items:center;font-size:26px;background:rgba(255,255,255,.35);border-radius:16px;text-decoration:none;color:#000;flex:none;padding:0 8px}
+.icon:active{transform:scale(.92)}
+#view{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+.wrap{max-width:900px;margin:0 auto;padding:4px 14px 30px}
+.card{background:var(--card);border-radius:26px;padding:16px 18px;margin:0 0 16px;box-shadow:0 6px 0 rgba(0,0,0,.15)}
+.card h2{margin:0 0 8px;font-size:26px}
+.soft{color:#5b6b58}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{min-height:56px;padding:0 20px;background:var(--accent);color:#fff;font-weight:800;font-size:20px;border-radius:18px;box-shadow:0 5px 0 rgba(0,0,0,.22);display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.22)}
+.btn.blue{background:var(--accent2)}.btn.green{background:#2f9e44}.btn.gray{background:#8a9787}.btn.white{background:#fff;color:var(--ink)}
+.btn.small{min-height:46px;font-size:17px;padding:0 14px}
+.btn.huge{min-height:84px;font-size:28px;padding:0 30px;border-radius:24px;width:100%}
+.hero{text-align:center;color:#fff;margin:2px 0 12px}
+.hero .title{font-size:clamp(50px,11vw,84px);font-weight:900;letter-spacing:1px;text-shadow:0 4px 0 rgba(0,0,0,.22);margin:0;line-height:1}
+.hero .dogs{display:flex;justify-content:center;gap:6px;margin-top:6px}
+.hero .dogs svg{width:78px;height:78px;animation:hop 1.6s ease-in-out infinite}
+.hero .dogs svg:nth-child(2){animation-delay:.25s}.hero .dogs svg:nth-child(3){animation-delay:.5s}.hero .dogs svg:nth-child(4){animation-delay:.75s}
+@keyframes hop{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-14px) rotate(-4deg)}}
+.acct{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.avbtn{width:54px;height:54px;border-radius:50%;overflow:hidden;background:#eee;display:grid;place-items:center;font-size:30px;padding:0}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.chip{background:#eef6e8;border-radius:14px;padding:8px 12px;font-weight:800;font-size:17px}
+.chip b{font-size:20px}
+.trail{display:flex;align-items:center;justify-content:center;gap:4px;margin:6px 0 14px;overflow:hidden}
+.node{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:19px;background:#d9e8d2;color:#6b7c68;flex:none;position:relative}
+.node.done{background:#ffe9a8;color:#7a5600}
+.node.done i{position:absolute;bottom:-9px;font-style:normal;font-size:11px;white-space:nowrap}
+.node.cur{width:76px;height:76px;background:var(--accent);color:#fff;font-size:28px;box-shadow:0 0 0 6px rgba(255,138,61,.3);animation:hop 1.4s ease-in-out infinite}
+.trail .dash{width:14px;height:5px;border-radius:3px;background:#cbdcc3;flex:none}
+.diffs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.diffs button{min-height:96px;border-radius:20px;font-weight:900;font-size:22px;color:#fff;box-shadow:0 5px 0 rgba(0,0,0,.2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.diffs button small{font-size:15px;font-weight:700;opacity:.9}
+.diffs button:active{transform:translateY(3px)}
+.menugrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.menugrid .btn{width:100%}
+.note{background:#fff3c4;border-radius:14px;padding:10px 12px;font-size:16px;margin:8px 0}
+.bar{height:14px;border-radius:7px;background:#e3ecdd;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#ffb52e,#ff7a3d);border-radius:7px}
+
+/* ── play screen */
+.play{height:100%;display:flex;flex-direction:column;align-items:center;gap:8px;padding:0 10px 10px}
+.side{display:flex;flex-direction:column;gap:10px;align-items:center;width:100%;max-width:640px}
+.status{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.hearts{font-size:34px;letter-spacing:2px;line-height:1;display:flex;gap:2px}
+.hearts span{display:inline-block}
+.hearts .gone{filter:grayscale(1);opacity:.35}
+.hearts .breaking{animation:heartbreak .8s ease-in forwards}
+@keyframes heartbreak{0%{transform:scale(1)}20%{transform:scale(1.5) rotate(-12deg)}40%{transform:scale(1.3) rotate(12deg)}100%{transform:scale(1);filter:grayscale(1);opacity:.35}}
+.pill{background:rgba(255,255,255,.85);border-radius:14px;padding:6px 12px;font-weight:900;font-size:19px;white-space:nowrap}
+.tip{background:rgba(255,255,255,.9);border-radius:14px;padding:8px 12px;font-size:16px;text-align:center;max-width:560px}
+.boardbox{--bs:min(94vw,calc(100dvh - 330px));width:var(--bs);height:var(--bs);flex:none;position:relative}
+#board{display:grid;width:100%;height:100%;border-radius:18px;overflow:hidden;border:4px solid var(--line);box-shadow:0 8px 0 rgba(0,0,0,.2);background:var(--line);touch-action:none}
+.cell{position:relative;display:grid;place-items:center;min-width:0;min-height:0;border-style:solid;border-color:var(--line);overflow:visible;cursor:pointer}
+.cell .mk{position:absolute;inset:0;display:grid;place-items:center;font-weight:900;pointer-events:none;font-size:calc(var(--cs) * .42)}
+.cell.x .mk::before{content:"✖";color:rgba(40,50,40,.55)}
+.cell.auto .mk::before{content:"🐾";opacity:.38;font-size:calc(var(--cs) * .36);animation:pawIn .35s ease-out both;animation-delay:var(--ad,0s)}
+@keyframes pawIn{from{transform:scale(0) rotate(-40deg);opacity:0}}
+.cell.bad .mk::before{content:"✖";color:var(--red);font-size:calc(var(--cs) * .5);text-shadow:0 1px 0 #fff}
+.cell .dog{width:92%;height:92%;position:relative;z-index:2;overflow:visible}
+.cell.hint{animation:hintGlow 1s ease-in-out infinite}
+@keyframes hintGlow{50%{box-shadow:inset 0 0 0 calc(var(--cs) * .1) #fff,inset 0 0 calc(var(--cs) * .4) #ffe066}}
+.cell.wiggle{animation:wiggle .35s}
+@keyframes wiggle{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.cell.ripple{animation:ripple .7s ease-out both;animation-delay:var(--rd,0s)}
+@keyframes ripple{40%{filter:brightness(1.3) saturate(1.5)}}
+.cell.done-pen{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.28) 0 7%,transparent 7% 14%)}
+.cell .cat{position:absolute;inset:4%;z-index:3;animation:catPop 1.4s ease-in-out forwards}
+@keyframes catPop{0%{transform:scale(0) translateY(40%)}18%{transform:scale(1.2)}26%{transform:scale(.95) rotate(-6deg)}36%{transform:scale(1.05) rotate(6deg)}46%{transform:rotate(0)}80%{opacity:1}100%{opacity:0;transform:scale(.4)}}
+.shake{animation:shake .4s}
+@keyframes shake{20%{transform:translate(-6px,2px)}40%{transform:translate(6px,-2px)}60%{transform:translate(-4px,0)}80%{transform:translate(4px,0)}}
+.lineup{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.slot{width:58px;height:58px;border-radius:16px;display:grid;place-items:center;border:3px solid rgba(0,0,0,.18);position:relative;padding:0}
+.slot svg{width:90%;height:90%}
+.slot .q{position:absolute;font-weight:900;font-size:22px;color:rgba(0,0,0,.4)}
+.slot.got{animation:slotGot .6s ease-out}
+@keyframes slotGot{30%{transform:scale(1.35) rotate(-8deg)}60%{transform:scale(.9) rotate(4deg)}}
+.tools{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.seg{display:inline-flex;background:rgba(255,255,255,.55);border-radius:20px;padding:4px;gap:4px}
+.seg button{min-height:60px;min-width:96px;border-radius:16px;font-weight:900;font-size:20px;padding:0 12px}
+.seg button.on{background:#fff;box-shadow:0 3px 0 rgba(0,0,0,.18)}
+.tbtn{min-height:68px;min-width:68px;border-radius:20px;background:#fff;font-weight:900;font-size:19px;padding:0 14px;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+.tbtn:active{transform:translateY(3px)}
+.tbtn .n{background:var(--gold);border-radius:10px;padding:0 7px;margin-left:4px}
+@media (orientation:landscape) and (min-aspect-ratio:5/4){
+  .play{flex-direction:row;justify-content:center;align-items:center;gap:22px;padding:0 16px 12px}
+  .boardbox{--bs:min(calc(100dvh - 110px),calc(100vw - 420px))}
+  .side{width:330px;flex:none}
+  .lineup{max-width:300px}
+}
+
+/* ── dogs (dogs.js draws them) */
+.dog{overflow:visible}
+.dog .tongue{display:none}
+.dog.tongue-out .tongue,.dog.happy .tongue{display:inline}
+.dog .eyes{transform-box:fill-box;transform-origin:center;animation:blink 5s infinite;animation-delay:var(--d,0s)}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+.dog .tail{transform-box:view-box;transform-origin:70px 78px;animation:wag .45s ease-in-out infinite alternate;animation-delay:var(--d,0s)}
+@keyframes wag{from{transform:rotate(-14deg)}to{transform:rotate(16deg)}}
+.dog.still .tail,.dog.still .eyes{animation:none}
+.dog.happy .tail{animation-duration:.14s}
+.dog.happy .ears{animation:earflap .18s 6 alternate}
+@keyframes earflap{to{transform:translateY(-4px)}}
+.dog.pop{animation:dogPop .75s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes dogPop{0%{transform:translateY(45%) scale(.1) rotate(-25deg)}55%{transform:translateY(-14%) scale(1.3) rotate(6deg)}100%{transform:none}}
+.dog.dance{animation:dance .5s ease-in-out 4 alternate;animation-delay:var(--dd,0s)}
+@keyframes dance{0%{transform:translateY(0) rotate(0)}50%{transform:translateY(-22%) rotate(-10deg) scale(1.1)}100%{transform:translateY(0) rotate(10deg)}}
+
+/* ── effects */
+#fx{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden}
+.pt{position:absolute;font-size:26px;animation:fly .9s ease-out forwards}
+@keyframes fly{0%{transform:translate(-50%,-50%) scale(.3);opacity:1}100%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.2) rotate(var(--rot));opacity:0}}
+.bubble{position:absolute;transform:translate(-50%,-100%);background:#fff;border-radius:18px;padding:8px 14px;font-weight:900;font-size:20px;max-width:86vw;text-align:center;box-shadow:0 4px 0 rgba(0,0,0,.2);animation:bub 1.9s ease-out forwards;z-index:2}
+.bubble::after{content:"";position:absolute;left:50%;bottom:-10px;margin-left:-10px;border:10px solid transparent;border-top-color:#fff;border-bottom:0}
+.bubble.cat{background:#ffe3e6;color:#b4232f}.bubble.cat::after{border-top-color:#ffe3e6}
+.bubble.sniff{background:#fff6c4}.bubble.sniff::after{border-top-color:#fff6c4}
+@keyframes bub{0%{transform:translate(-50%,-60%) scale(.3);opacity:0}12%{transform:translate(-50%,-110%) scale(1.08);opacity:1}20%{transform:translate(-50%,-100%) scale(1)}85%{opacity:1}100%{transform:translate(-50%,-125%);opacity:0}}
+.conf{position:absolute;top:-40px;font-size:28px;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(var(--rot))}}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1f3320;color:#fff;padding:12px 18px;border-radius:16px;font-weight:800;z-index:80;opacity:0;transition:opacity .25s;pointer-events:none;max-width:92vw;text-align:center}
+#toast.on{opacity:1}
+
+/* ── overlays */
+#ov{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;background:rgba(20,40,20,.55);padding:16px}
+#ov.on{display:flex}
+.panel{background:var(--card);border-radius:28px;padding:20px 20px 18px;width:min(560px,100%);max-height:92dvh;overflow:auto;text-align:center;box-shadow:0 10px 0 rgba(0,0,0,.2);animation:panelIn .35s cubic-bezier(.2,1.4,.4,1)}
+@keyframes panelIn{from{transform:scale(.6);opacity:0}}
+.panel h2{margin:4px 0 8px;font-size:32px}
+.panel .row{justify-content:center;margin-top:14px}
+.stars{font-size:58px;letter-spacing:4px;margin:4px 0}
+.stars span{display:inline-block;animation:starIn .5s cubic-bezier(.2,1.8,.4,1) both}
+.stars span.off{filter:grayscale(1);opacity:.25}
+@keyframes starIn{from{transform:scale(0) rotate(-90deg)}}
+.dancers{display:flex;justify-content:center;flex-wrap:wrap;gap:2px;margin:6px 0}
+.dancers svg{width:58px;height:58px}
+.big1{font-size:22px;font-weight:900;margin:6px 0}
+.streakline{font-size:20px;font-weight:800;margin:4px 0}
+.medals{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:10px 0}
+.medal{width:118px;text-align:center;font-size:14px;font-weight:800}
+.medal .disc{width:96px;height:96px;margin:0 auto 4px;border-radius:50%;display:grid;place-items:center;font-size:44px;position:relative;
+  background:radial-gradient(circle at 35% 30%,#fff8 0 18%,transparent 19%),var(--m,#ffc83d);box-shadow:inset 0 -6px 0 rgba(0,0,0,.18),0 4px 0 rgba(0,0,0,.2);border:5px solid rgba(255,255,255,.7)}
+.medal .disc b{position:absolute;bottom:-6px;right:-4px;background:#1f3320;color:#fff;border-radius:12px;padding:1px 7px;font-size:16px}
+.medal.locked .disc{filter:grayscale(1);opacity:.35}
+.medal.locked{color:#7d8a79}
+.medal.new .disc{animation:medalIn .9s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes medalIn{0%{transform:scale(0) rotate(-200deg)}100%{transform:none}}
+.medal small{display:block;font-weight:600;color:#6b7a68;font-size:12px}
+.book{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.bk{background:#fff;border-radius:20px;padding:8px 6px;text-align:center;box-shadow:0 4px 0 rgba(0,0,0,.12);font-weight:800;font-size:15px}
+.bk svg{width:96px;height:96px}
+.bk small{display:block;color:#6b7a68;font-weight:600}
+.bk.locked{background:#eef2ea;color:#7d8a79}
+.helpgrid{display:grid;gap:10px}
+.rule{display:flex;gap:12px;align-items:center;background:#fff;border-radius:18px;padding:10px 12px;text-align:left;font-size:18px}
+.rule .ico{font-size:36px;flex:none;width:48px;text-align:center}
+.mini{display:grid;width:min(300px,80vw);aspect-ratio:1;margin:8px auto;border:3px solid var(--line);border-radius:12px;overflow:hidden;background:var(--line)}
+.mini .cell{--cs:56px}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border-radius:16px;padding:10px 14px;margin:8px 0;text-align:left;font-weight:800;width:100%;min-height:64px}
+.toggle .sw{width:62px;height:36px;border-radius:18px;background:#c9d3c5;position:relative;flex:none;transition:background .2s}
+.toggle .sw::after{content:"";position:absolute;top:4px;left:4px;width:28px;height:28px;border-radius:50%;background:#fff;transition:left .2s}
+.toggle.on .sw{background:#2f9e44}.toggle.on .sw::after{left:30px}
+
+/* ───────── Dogdoku Race (the rest above is Dogdoku's own look) */
+header{gap:6px;padding:8px 10px}
+.icon.on{background:#2f9e44;color:#fff}
+@media (max-width:640px){header .icon{min-width:44px;height:44px;font-size:21px;padding:0 4px;border-radius:13px}header{gap:4px;padding:6px 6px}}
+@media (max-width:430px){header h1{font-size:17px}}
+.code{font-size:54px;font-weight:900;letter-spacing:8px;text-align:center;color:var(--ink);margin:4px 0}
+.prow{display:flex;gap:10px;align-items:center;margin:8px 0}
+.prow input{flex:1}
+.lob{background:#fff;border-radius:16px;padding:6px 12px;min-height:58px}
+.lob .nm2{font-weight:800;font-size:19px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.you{background:#e3f1dc;border-radius:10px;padding:2px 8px;font-size:14px;font-weight:800;margin-left:4px}
+.av{width:46px;height:46px;border-radius:50%;overflow:hidden;display:grid;place-items:center;font-size:28px;flex:none;background:#eef6e8;position:relative}
+.av video.cam,.rav video.cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+video.cam.mirror{transform:scaleX(-1)}
+.settings .step{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:10px 0}
+.settings .seg{flex-wrap:wrap;background:#e7efe2}
+.settings .seg button{min-height:52px;min-width:70px;font-size:17px}
+.big{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:84px;width:100%;border-radius:22px;background:var(--accent2);color:#fff;font-weight:900;font-size:24px;box-shadow:0 5px 0 rgba(0,0,0,.2)}
+.big.go{background:#2f9e44}
+.big small{font-size:15px;font-weight:700;opacity:.9}
+.big:active{transform:translateY(3px)}
+/* the racers next to the board */
+.racers{display:flex;flex-direction:column;gap:6px;width:100%}
+.racer{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.88);border-radius:16px;padding:5px 10px;min-height:52px}
+.racer.me{box-shadow:0 0 0 3px var(--accent)}
+.racer.gone{opacity:.55}
+.rav{width:42px;height:42px;border-radius:50%;overflow:hidden;display:grid;place-items:center;font-size:26px;flex:none;background:#eef6e8;position:relative}
+.rinfo{flex:1;min-width:0}
+.rname{font-weight:900;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rbar{height:10px;border-radius:5px;background:#e3ecdd;overflow:hidden;margin-top:3px}
+.rbar i{display:block;height:100%;background:linear-gradient(90deg,#8fd17a,#2f9e44);border-radius:5px;transition:width .3s}
+.rstat{font-weight:900;font-size:15px;white-space:nowrap;text-align:right}
+.rstat small{display:block;font-weight:700;font-size:12px;color:#5b6b58}
+@media (orientation:portrait),(max-aspect-ratio:5/4){
+  .racers{flex-direction:row;flex-wrap:wrap;justify-content:center;gap:5px}
+  .racer{flex:1 1 140px;max-width:220px;padding:3px 8px;min-height:44px;gap:6px}
+  .rav{width:34px;height:34px;font-size:20px}
+  .rname{font-size:14px}
+  .rstat{font-size:13px}
+  .boardbox{--bs:min(94vw,calc(100dvh - 400px))}
+}
+.racebar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center}
+.clockpill{background:rgba(255,255,255,.9);border-radius:14px;padding:6px 12px;font-weight:900;font-size:20px;font-variant-numeric:tabular-nums}
+.clockpill.low{background:var(--red);color:#fff;animation:heartbreak 1s infinite alternate}
+.banner{background:#fffdf5;border-radius:16px;padding:8px 14px;font-weight:900;font-size:18px;text-align:center;box-shadow:0 4px 0 rgba(0,0,0,.12)}
+.cover{position:absolute;inset:0;z-index:5;display:grid;place-items:center;border-radius:18px;background:rgba(31,51,32,.78);color:#fff;font-weight:900;text-align:center;
+  font-size:clamp(26px,6vw,44px);padding:16px;text-shadow:0 3px 0 rgba(0,0,0,.3)}
+.cover[hidden]{display:none}
+.cover.light{background:rgba(255,255,255,.35);color:var(--ink);text-shadow:none;font-size:clamp(22px,4.5vw,34px)}
+.cover .n{font-size:clamp(90px,24vw,170px);line-height:1;animation:countIn .9s ease-out}
+@keyframes countIn{from{transform:scale(2.2);opacity:0}to{transform:scale(1);opacity:1}}
+.cell .dog.reveal{opacity:.45;filter:grayscale(.4)}
+.results{text-align:left;margin:10px 0}
+.res{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:6px 10px;margin:6px 0;font-size:18px}
+.res .pl{font-size:26px;width:36px;text-align:center;flex:none}
+.res .nm{flex:1;font-weight:800;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.res .nm small{display:block;font-weight:600;color:#5b6b58;font-size:14px;white-space:normal}
+.res .pt{font-weight:900;white-space:nowrap}
+.res.win{background:#fff3c4}
+h3{margin:12px 0 4px}
+.panel .gn-tag{color:var(--ink)}
+.soft14{font-size:14px;color:#5b6b58}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <a class="icon" href="../" aria-label="All games">🏠</a>
+    <button class="icon" id="menuBtn" aria-label="Menu">☰</button>
+    <h1 id="title">🏁 Dogdoku Race</h1>
+    <button class="icon" id="micBtn" aria-label="Microphone" style="display:none">🔇</button>
+    <button class="icon" id="camBtn" aria-label="Camera" style="display:none">🚫</button>
+    <button class="icon" id="helpBtn" aria-label="How to play">❓</button>
+  </header>
+  <main id="view"></main>
+</div>
+<div id="ov"></div>
+<div id="fx"></div>
+<div id="toast"></div>
+<div id="audio" hidden></div>
+<script src="../pinochle/vendor/peerjs.min.js"></script>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script src="../dogdoku/engine.js"></script>
+<script src="./rules.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>
