@@ -1,5 +1,5 @@
 // Dogdoku: find the hidden dogs. Puzzles and progress sums are in engine.js, the dog pictures in dogs.js.
-// Sign-in and avatars use Pinochle's shared code, so one family account works in every game.
+// Sign-in and avatars use Pinochle's shared code, so one account works in every game.
 // Dog Path progress is saved on this device and sent to Supabase (dogdoku/supabase/dogdoku.sql).
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
@@ -444,7 +444,7 @@ function winLevel() {
       <p class="soft" style="margin:4px 0">${[nextGoal('streak'), nextGoal('perfect')].filter(Boolean).map(esc).join('<br>')}</p>`;
     if (G.solvedBefore != null) {
       const n = G.solvedBefore + 1;
-      extra = `<div class="big1">${n === 1 ? `🥇 You're the first in the family to beat Level ${G.level}!` : `🏅 You're the ${ordinal(n)} player to beat Level ${G.level}!`}</div>` + extra;
+      extra = `<div class="big1">${n === 1 ? `🥇 You're the first player to beat Level ${G.level}!` : `🏅 You're the ${ordinal(n)} player to beat Level ${G.level}!`}</div>` + extra;
     }
     levelInfo.delete(G.level); levelInfo.delete(progress.level);
   } else if (mode === 'practice') { noteSeen(); store(playKey('practice'), null); }
@@ -552,7 +552,7 @@ function pathCard() {
   const going = saved && saved.level === L && (saved.found?.length || saved.bad?.length);
   const nBadges = D.earnedBadges(progress).length;
   const goals = [nextGoal('streak'), nextGoal('perfect')].filter(Boolean);
-  const note = serverState === 'missing' ? '<p class="note">💾 Your Dog Path is saved on this device. (Grown-ups: run <code>dogdoku/supabase/dogdoku.sql</code> in Supabase to save it to the family account.)</p>' : '';
+  const note = serverState === 'missing' ? '<p class="note">💾 Your Dog Path is saved on this device. (Grown-ups: run <code>dogdoku/supabase/dogdoku.sql</code> in Supabase to save it to the account.)</p>' : '';
   return `<div class="card"><h2>🐾 Dog Path</h2>
     <div class="trail">${trail}</div>
     <button class="btn huge" data-a="path">${going ? '▶ Keep going: ' : '▶ Play '}Level ${L}</button>
@@ -567,11 +567,11 @@ function pathCard() {
 }
 const form = { signName: '', pin: '', showSignIn: false, msg: '' };
 function accountHTML() {
-  if (!account.enabled) return '<p class="soft" style="margin:0">Family accounts aren’t available right now. You can still play Quick play!</p>';
+  if (!account.enabled) return '<p class="soft" style="margin:0">Accounts aren’t available right now. You can still play Quick play!</p>';
   if (account.user) return `<div class="acct"><button class="avbtn" data-a="avatar" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button>
     <span>Playing as <b>${esc(account.user.name)}</b></span><button class="btn small gray" data-a="avatar">🎨 Avatar</button><button class="btn small gray" data-a="signOut">Sign out</button></div>`;
   if (!form.showSignIn) return '<div class="acct"><button class="btn" data-a="showSignIn">🔑 Sign in</button><span class="soft">Same name and PIN as Pinochle.</span></div>';
-  return `<p style="margin:0 0 8px;font-weight:800">🔑 Sign in with your family games account</p>
+  return `<p style="margin:0 0 8px;font-weight:800">🔑 Sign in with your James Games account</p>
     <div class="row" style="flex-wrap:nowrap"><input data-f="signName" value="${esc(form.signName)}" maxlength="20" placeholder="Name" autocomplete="username"><input data-f="pin" type="password" inputmode="numeric" value="${esc(form.pin)}" placeholder="PIN" autocomplete="current-password"></div>
     ${form.msg ? `<p class="note">${esc(form.msg)}</p>` : ''}
     <div class="row" style="margin-top:8px"><button class="btn small gray" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn small blue" data-a="signIn" data-v="1">New account</button></div>`;
@@ -693,7 +693,7 @@ async function fetchLevelInfo(L, fresh = false) {
 }
 function levelInfoText(L, info) {
   if (!info) return '';
-  if (!info.solved) return `🌟 Nobody in the family has beaten Level ${L} yet. Be the first!`;
+  if (!info.solved) return `🌟 Nobody has beaten Level ${L} yet. Be the first!`;
   return `🐾 ${info.solved} of ${info.players} player${info.players === 1 ? '' : 's'} ${info.solved === 1 ? 'has' : 'have'} beaten Level ${L}.`;
 }
 // Fill in the line under the hearts once the count arrives.
@@ -713,7 +713,7 @@ function rankLine() {
   return `<p class="note" style="background:#e7f5ff">🏆 You're <b>#${place}</b> of ${Math.max(info.players, place)} on the Dog Path${place === 1 ? ' — the furthest of anyone!' : `. ${info.solved} player${info.solved === 1 ? ' is' : 's are'} further along.`}</p>`;
 }
 
-/* ───────── the family account: send results, fetch progress ───────── */
+/* ───────── the account: send results, fetch progress ───────── */
 const missingFn = (e) => /PGRST202|could not find the function|does not exist|schema cache/i.test(`${e?.code} ${e?.message}`);
 let flushing = false;
 async function flushPending() {

@@ -1,5 +1,5 @@
 // Franchise Frenzy: the screen. The rules live in engine.js (window.FF).
-// Sign-in and avatars use Pinochle's shared code, so one family account works in every game.
+// Sign-in and avatars use Pinochle's shared code, so one account works in every game.
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 
@@ -549,7 +549,7 @@ function howSheet() {
     <div class="shoprow"><span class="se">💎</span><div><b>Gems</b><small>Buy boxes, a Time Warp, or one of today's 3 athlete deals in the 🛒 Shop.</small></div></div>
     <div class="shoprow"><span class="se">🎉</span><div><b>Events</b><small>From level 3 there's always an event, 3½ days each on the same schedule for everyone, with its own stadium, 30 prizes, a legend to win, and its own leaderboard.</small></div></div>
     <div class="shoprow"><span class="se">📣</span><div><b>Hype</b><small>Double money for 1 hour, every 4 hours. No ads, ever.</small></div></div>
-    <div class="shoprow"><span class="se">🔑</span><div><b>Sign in</b><small>Save your franchise to your family account, play on any device, and get on the 🏆 leaderboard.</small></div></div>
+    <div class="shoprow"><span class="se">🔑</span><div><b>Sign in</b><small>Save your franchise to your account, play on any device, and get on the 🏆 leaderboard.</small></div></div>
     <p>The first levels are quick. Later ones take days, so check in often! 🏆</p>
     <button class="btn gold" data-close>👍 Got it</button>`);
 }
@@ -639,14 +639,14 @@ function resetGame() {
 
 /* ───────── start screen ───────── */
 function accountHTML() {
-  if (!account.enabled) return '<p class="soft2">Family accounts aren\'t available right now. Your franchise saves on this device.</p>';
+  if (!account.enabled) return '<p class="soft2">Accounts aren\'t available right now. Your franchise saves on this device.</p>';
   if (account.user) {
     const note = cloud.state === 'ok' ? '☁️ Saved to your account' : cloud.state === 'missing' ? '💾 Saved on this device (a grown-up needs to run franchise-frenzy/supabase/franchise_frenzy.sql in Supabase)' : cloud.state === 'offline' ? '📴 Offline: saved on this device for now' : '⏳ Checking your account…';
     return `<div class="acct"><button class="avbtn" id="avatarBtn" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button>
       <div><b>${esc(account.user.name)}</b><small>${esc(note)}</small></div><button class="btn small grey" id="signOutBtn">Sign out</button></div>`;
   }
-  if (!form.show) return '<div class="acct"><button class="btn small" id="showSignIn">🔑 Sign in</button><small>Save to your family account and get on the leaderboard. Same name and PIN as Pinochle.</small></div>';
-  return `<div class="signin"><b>🔑 Sign in with your family games account</b>
+  if (!form.show) return '<div class="acct"><button class="btn small" id="showSignIn">🔑 Sign in</button><small>Save to your account and get on the leaderboard. Same name and PIN as Pinochle.</small></div>';
+  return `<div class="signin"><b>🔑 Sign in with your James Games account</b>
     <div class="namerow"><input id="acName" maxlength="20" placeholder="Name" autocomplete="username" value="${esc(form.name)}"><input id="acPin" type="password" inputmode="numeric" placeholder="PIN" autocomplete="current-password" value="${esc(form.pin)}"></div>
     ${form.msg ? `<p class="soft2">${esc(form.msg)}</p>` : ''}
     <div><button class="btn small grey" id="hideSignIn">Cancel</button><button class="btn small" id="signInBtn">Sign in</button><button class="btn small green" id="newAccountBtn">New account</button></div></div>`;

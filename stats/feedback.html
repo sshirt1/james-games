@@ -89,7 +89,7 @@ let items = [], show = 'open';
 
 async function load() {
   $('out').innerHTML = '<div class="msg">⏳ Loading…</div>';
-  if (!sb) { $('out').innerHTML = '<div class="msg">😕 The family account system didn’t load. Check the internet and tap 🔄.</div>'; return; }
+  if (!sb) { $('out').innerHTML = '<div class="msg">😕 The account system didn’t load. Check the internet and tap 🔄.</div>'; return; }
   if (!account.user) { $('out').innerHTML = '<div class="msg">🔑 Sign in as the site owner (in any game, with your name and PIN), then come back here.</div>'; return; }
   const { data, error } = await sb.rpc('jg_feedback_list');
   if (error) {

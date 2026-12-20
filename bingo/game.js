@@ -4,7 +4,7 @@
 // Every device gets the whole game from the host: `st` (calls, winners…) and `ro` (roster, settings, history).
 // Cards are built from the round's seed, so the host can check every card ("👀 who has bingo?"), and any
 // device can take over as host if the host's device drops: the backup host does it on its own.
-// Sign-in, avatars and camera/mic use Pinochle's shared code, so one family account works in every game.
+// Sign-in, avatars and camera/mic use Pinochle's shared code, so one account works in every game.
 import { Room, randomCode } from './net.js';
 import * as E from './engine.js';
 import { THEMES } from './themes.js';
@@ -13,7 +13,7 @@ import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinoc
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { Media } from '../pinochle/js/media.js';
 import { usageGame } from '../pinochle/js/usage.js';
-import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 const GAME_TAG = gameNameTag('🎱 Bingo'); // shown at the top of the ☰ menu (and its leave check) and of the waiting room
 
@@ -53,7 +53,7 @@ const medal = (n) => ['', '🥇', '🥈', '🥉'][n] || '🏅';
 if (!localStorage.getItem(K.pid)) localStorage.setItem(K.pid, randId());
 const PID = q.get('pid') || localStorage.getItem(K.pid);
 const cfgSaved = Object.assign({ ...DEFAULTS }, loadJSON(K.cfg) || {});
-const form = { name: localStorage.getItem(K.name) || '', code: (q.get('room') || '').toUpperCase().slice(0, 5), pin: '', signName: '', showSignIn: false, search: '' };
+const form = { name: localStorage.getItem(K.name) || '', code: (q.get('room') || q.get('join') || '').toUpperCase().slice(0, 5), pin: '', signName: '', showSignIn: false, search: '' };
 
 // role: 'off' (menu), 'host', 'player' or 'screen' (a big screen that only shows the calls). 'demo' is ?demo=1.
 const NET = { role: 'off', code: '', room: null, msg: '', busy: false, status: 'ok', media: null, peer: null };
@@ -288,7 +288,7 @@ async function connect(code) {
 const listenFor = (ms) => new Promise((res) => setTimeout(() => res(R.st), ms));
 
 async function hostGame(resume) {
-  if (!sb) { NET.msg = 'Online rooms need the family games server, which didn’t load. Check your internet.'; render(); return; }
+  if (!sb) { NET.msg = 'Online rooms need the James Games server, which didn’t load. Check your internet.'; render(); return; }
   if (!resume && !cleanName(account.user?.name || form.name)) { NET.msg = 'Type your name first.'; render(); return; }
   if (!resume) localStorage.setItem(K.name, cleanName(form.name));
   NET.busy = true; NET.msg = resume ? `Re-opening room ${resume.code}…` : 'Making a room…'; render();
@@ -323,7 +323,7 @@ async function hostGame(resume) {
 async function joinGame(code, screen = false) {
   code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code.length !== 5) { NET.msg = 'Type the 5-letter room code.'; render(); return; }
-  if (!sb) { NET.msg = 'Online rooms need the family games server, which didn’t load. Check your internet.'; render(); return; }
+  if (!sb) { NET.msg = 'Online rooms need the James Games server, which didn’t load. Check your internet.'; render(); return; }
   if (!screen && !cleanName(account.user?.name || form.name)) { NET.msg = 'Type your name first.'; render(); return; }
   if (!screen) localStorage.setItem(K.name, cleanName(form.name));
   NET.busy = true; NET.msg = `Looking for room ${code}…`; R.st = R.ro = null; render();
@@ -624,7 +624,7 @@ function renderMedia() {
 }
 const mediaTags = (x) => (x?.mic ? ' 🎤' : '') + (x?.cam ? ' 📷' : '');
 
-/* ───────── stats (family accounts) ───────── */
+/* ───────── stats (accounts) ───────── */
 let lastReport = '';
 function maybeReport() {
   const ro = R.ro;
@@ -640,14 +640,14 @@ function maybeReport() {
   sendReport({ id: ro.gid, rounds: ro.hist.length, players: ro.players.filter((x) => x.c > 0 && !x.o).length, startedAt: ro.started, accounts: players });
 }
 async function rpc(fn, args) {
-  if (!sb) throw new Error('Stats need the family games server, which didn’t load. Check your internet.');
+  if (!sb) throw new Error('Stats need the James Games server, which didn’t load. Check your internet.');
   const { data, error } = await sb.rpc(fn, args);
   if (error) throw error;
   return data;
 }
 function statsError(e) {
   const m = e?.message || String(e);
-  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run bingo/supabase/bingo.sql in the family Supabase project.)';
+  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run bingo/supabase/bingo.sql in the Supabase project.)';
   if (/failed to fetch|network|load failed/i.test(m)) return 'Could not reach the stats server. Check your internet.';
   return m;
 }
@@ -794,7 +794,7 @@ function accountHTML() {
   if (!account.enabled) return '';
   if (account.user) return `<div class="acct"><button class="avbtn" data-a="avatar" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button> Playing as <b>${esc(account.user.name)}</b> <button class="btn gray small" data-a="avatar">🎨 Avatar</button> <button class="btn gray small" data-a="signOut">Sign out</button></div>`;
   if (!form.showSignIn) return '<div class="acct"><button class="btn small" data-a="showSignIn">🔑 Sign in to keep your stats</button><div class="soft" style="font-size:14px;margin-top:4px">Optional. Same name and PIN as Pinochle. Guests can play too.</div></div>';
-  return `<div class="acct"><p style="margin:0 0 6px">🔑 Sign in with your family games account (the same one as Pinochle)</p>
+  return `<div class="acct"><p style="margin:0 0 6px">🔑 Sign in with your James Games account (the same one in every game)</p>
     <div class="prow"><input data-f="signName" value="${esc(form.signName)}" maxlength="20" placeholder="Name"><input data-f="pin" type="password" inputmode="numeric" value="${esc(form.pin)}" placeholder="PIN"></div>
     <div class="row" style="margin-top:6px"><button class="btn gray small" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn gray small" data-a="signIn" data-v="1">New account</button></div></div>`;
 }
@@ -843,7 +843,7 @@ function lobbyHTML() {
       <p class="soft">${esc(patInfo(c.pattern).desc)}</p>
       ${c.marks === 'choose' ? `<div class="row"><span>${tip('Marking:', CFG_HELP.myMarks, 'Marking')}</span>${seg([['auto', '🤖 Auto-mark'], ['tap', '✋ I’ll tap']], markMode(), 'myMarks')}</div>` : ''}
       <p class="soft">⏳ Waiting for the host to start…</p>
-      ${lobbyHelpButton('open', 'help')}
+      ${lobbyHelpButton('open', 'help')}${inviteButton(NET.code)}
       ${settingsList([
         { label: '🎨 Theme', value: `${th.emoji} ${esc(th.name)}`, text: CFG_HELP.theme },
         th.cols.some((col) => col.items.length > 15) && { label: '🎯 Teams per column', value: labelOf(POOLS, c.pool), text: CFG_HELP.pool },
@@ -860,7 +860,7 @@ function lobbyHTML() {
       ])}
       <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div></div>`;
   }
-  return head + `<div class="panel">${lobbyHelpButton('open', 'help')}${settingsHTML(false)}
+  return head + `<div class="panel">${lobbyHelpButton('open', 'help')}${inviteButton(NET.code)}${settingsHTML(false)}
     <div class="row"><button class="btn go big1" data-a="start">▶️ Start!</button></div>
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Close the room</button></div></div>`;
 }
@@ -1011,6 +1011,7 @@ function finalHTML() {
   const top = [...tally.entries()].sort((a, b) => b[1].firsts - a[1].firsts || b[1].bingos - a[1].bingos).slice(0, 10);
   return `<div class="panel center"><h2>🎉 Game over!</h2><p class="soft">${plural(h.length, 'round')} · ${plural(roster().length, 'player')}</p>
     ${top.length ? `<div class="podium">${top.map(([p, t], i) => `<div class="pod">${i < 3 ? medal(i + 1) : '🎫'} <b>${esc(p === PID ? 'You' : t.nm)}</b> <span class="soft">${plural(t.firsts, 'win')}${t.bingos > t.firsts ? `, ${plural(t.bingos, 'bingo')} in all` : ''}</span></div>`).join('')}</div>` : '<p>No winners this time.</p>'}
+    ${friendButton(roster().filter((x) => x.u).map((x) => ({ userId: x.u, name: x.n })))}
     ${reportNote()}
     <div class="row"><button class="btn go" data-a="open" data-v="report">📄 Winners report</button></div>
     <div class="row">${isHost() ? '<button class="btn" data-a="newGame">🔄 New game, same room</button>' : ''}<button class="btn gray" data-a="leave">🚪 Leave</button></div></div>`;

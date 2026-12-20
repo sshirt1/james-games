@@ -11,7 +11,7 @@ import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../p
 import { usageGame } from '../pinochle/js/usage.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
-import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 const { RES, RES_EMOJI, COST, CARDS } = IB;
 const GAME_LABEL = '🏝️ Island Builders';
@@ -267,7 +267,7 @@ function pauseAction(seat, ok, leave = false) {
   if (S.phase === 'over') return 'The game is over.';
   if (S.pause?.agreed && !S.pause.failed) return null;
   if (leave) { if (seat !== NET.seat) { kick(seat); if (S.pause?.by === seat) S.pause = null; pump(); } return null; }
-  if (ok && !S.pause && !canPause()) return 'To finish later, the host needs to sign in with a family account.';
+  if (ok && !S.pause && !canPause()) return 'To finish later, the host needs to sign in with an account.';
   if (S.pause?.failed) S.pause = null;
   const r = pauseVote(S, seat, ok, pauseVoters());
   if (r === 'no') setTimeout(() => { if (S?.pause?.no != null) { S.pause = null; pump(); } }, 20000);
@@ -305,7 +305,7 @@ function closePaused() {
 // Open a paused game from the home page's ⏸️ list (?resume=<id>): this device becomes the host.
 async function resumeFromList(id) {
   await verify().catch(() => {});
-  if (!account.user) { ui = 'online'; NET.msg = 'Sign in with your family account to finish a paused game.'; render(); return; }
+  if (!account.user) { ui = 'online'; NET.msg = 'Sign in with your account to finish a paused game.'; render(); return; }
   NET.busy = true; NET.msg = 'Opening your paused game…'; ui = 'online'; render();
   const code = randomCode();
   let row;
@@ -449,7 +449,7 @@ function hostOnJoin(conn, msg) {
     L[i] = lobbySeat({ name, token, userId, peerId: conn.peer });
     return { seat: i };
   }
-  // the same device, or (after ⏸️ finish later) the same family account on any device
+  // the same device, or (after ⏸️ finish later) the same account on any device
   let k = S.players.findIndex((p) => token && p.token === token && !p.host);
   if (k < 0) k = S.players.findIndex((p) => userId && p.userId === userId && !p.host);
   if (k < 0) return { error: 'This game has already started. Ask the host to start a new one.' };
@@ -693,7 +693,7 @@ function beep(freq, len, when = 0) {
 document.addEventListener('pointerdown', () => { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) { /* */ } });
 function ding() { beep(880, 0.15); beep(1320, 0.2, 0.12); }
 
-/* ───────── stats (family accounts, like Yaniv) ───────── */
+/* ───────── stats (accounts, like Yaniv) ───────── */
 function places() {
   const pts = S.players.map((_, k) => IB.points(S, k));
   const order = S.players.map((_, k) => k).sort((a, b) => (a === S.winner ? -1 : b === S.winner ? 1 : pts[b] - pts[a]));
@@ -730,14 +730,14 @@ function maybeReport() {
   sendReport(g);
 }
 async function rpc(fn, args) {
-  if (!sb) throw new Error('Stats need the family games account system, which didn’t load. Check your internet.');
+  if (!sb) throw new Error('Stats need the James Games account system, which didn’t load. Check your internet.');
   const { data, error } = await sb.rpc(fn, args);
   if (error) throw error;
   return data;
 }
 function statsError(e) {
   const m = e?.message || String(e);
-  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run island-builders/supabase/island_builders.sql in the family Supabase project.)';
+  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run island-builders/supabase/island_builders.sql in the Supabase project.)';
   if (/failed to fetch|network|load failed/i.test(m)) return 'Could not reach the stats server. Check your internet.';
   return m;
 }
@@ -1062,7 +1062,7 @@ function modalHTML(k) {
       let h = `<div style="font-size:64px">🏝️</div><h2 class="title">Island Builders</h2><p class="soft">Build roads, houses and castles. Trade and grow your island!</p>${accountHTML()}`;
       if (saved) h += `<button class="big green" data-a="continue" style="margin-top:10px">▶️ Keep playing<small>Round ${saved.round || 1} · ${saved.players.map((p) => esc(p.name)).join(', ')}</small></button>`;
       h += `<div class="menugrid"><button class="big go" data-a="newgame">🤖 Play here<small>Computers, or pass the iPad</small></button>
-        <button class="big" data-a="go" data-v="online">🌐 Play online<small>Family on their own devices</small></button>
+        <button class="big" data-a="go" data-v="online">🌐 Play online<small>Everyone on their own device</small></button>
         <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
         <button class="big" data-a="help">❓ How to play<small>Quick rules</small></button></div>`;
       h += `<div class="row"><a class="btn small gray" href="../">🏠 All games</a></div>`;
@@ -1124,6 +1124,7 @@ function modalHTML(k) {
       let h = `<div style="font-size:64px">🏆</div><h2>${w === me() ? 'You win!' : nm(w) + ' wins!'}</h2><table class="score"><tr><th></th><th>⭐</th><th>🏠</th><th>🏰</th><th>🛤️</th><th>🛡️</th><th>🌟</th></tr>`;
       for (const r of rows) h += `<tr><td style="text-align:left;font-weight:800">${faceHTML(r.i)} ${nm(r.i)}</td><td><b>${r.pts}</b></td><td>${r.houses}</td><td>${r.castles}</td><td>${S.longest === r.i ? '+2' : ''}</td><td>${S.army === r.i ? '+2' : ''}</td><td>${r.stars || ''}</td></tr>`;
       h += `</table>${reportNote()}`;
+      h += friendButton(S.players);   // 👥 ask the other players to be friends
       if (NET.mode === 'client') h += '<p class="soft">⏳ The host can start another game.</p><div class="row"><button class="btn gray" data-a="seeIsland">🗺️ See island</button><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>';
       else if (NET.mode === 'host') h += '<div class="row"><button class="btn gray" data-a="seeIsland">🗺️ See island</button><button class="btn gray" data-a="askLeave">🚪 End</button><button class="btn go" data-a="lobbyAgain">🔁 Play again</button></div>';
       else h += '<div class="row"><button class="btn gray" data-a="seeIsland">🗺️ See island</button><button class="btn go" data-a="again">🔁 Play again</button><button class="btn" data-a="go" data-v="setup">🆕 New players</button></div>';
@@ -1167,7 +1168,7 @@ function accountHTML() {
   if (!account.enabled) return '';
   if (account.user) return `<div class="acct"><button class="avbtn" data-a="avatar" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button> Signed in as <b>${esc(account.user.name)}</b> <button class="btn gray small" data-a="avatar">🎨 Avatar</button> <button class="btn gray small" data-a="signOut">Sign out</button></div>`;
   if (!form.showSignIn) return `<div class="acct"><button class="btn small" data-a="showSignIn">🔑 Sign in to keep your stats</button><div class="soft" style="font-size:14px;margin-top:4px">Same name and PIN as Pinochle.</div></div>`;
-  return `<div class="acct"><p style="margin:0 0 6px">🔑 Sign in with your family games account (the same one as Pinochle)</p>
+  return `<div class="acct"><p style="margin:0 0 6px">🔑 Sign in with your James Games account (the same one in every game)</p>
     <div class="prow"><input class="txt" data-f="signName" value="${esc(form.signName)}" maxlength="20" placeholder="Name"><input class="txt" data-f="pin" type="password" inputmode="numeric" value="${esc(form.pin)}" placeholder="PIN"></div>
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="row" style="margin-top:6px"><button class="btn gray small" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn gray small" data-a="signIn" data-v="1">New account</button></div></div>`;
@@ -1202,7 +1203,7 @@ function lobbyHTML() {
     <div style="margin:12px 0;text-align:left">${rows}</div>
     ${host && L.length < MAX ? '<div class="row"><button class="btn small" data-a="botAdd">➕ Add a computer</button></div>' : ''}
     ${media}
-    ${lobbyHelpButton()}
+    ${lobbyHelpButton()}${inviteButton(NET.code)}
     ${optionsHTML(NET.opts, host, 'onlineOpt')}
     ${turnTimeHTML(host)}
     ${L.length < MAX ? `<p class="soft">Room for ${MAX - L.length} more.</p>` : '<p class="soft">The room is full.</p>'}

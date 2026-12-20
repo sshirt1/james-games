@@ -30,6 +30,8 @@ const CSS = `
   box-shadow:0 5px 0 #c9a227;font:inherit;font-weight:900;font-size:20px;cursor:pointer;line-height:1.15}
 .lh-help small{display:block;font-weight:700;font-size:14px;opacity:.8}
 .lh-help:active{transform:translateY(4px);box-shadow:0 1px 0 #c9a227}
+.lh-inv{background:#74c0fc;box-shadow:0 4px 0 #3b8ed6}
+.lh-inv:active{box-shadow:0 1px 0 #3b8ed6}
 .lh-ov{position:fixed;inset:0;z-index:90;background:rgba(5,10,25,.6);display:grid;place-items:center;padding:16px;
   font:18px/1.35 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;color:#fff}
 .lh-ov[hidden]{display:none}
@@ -65,6 +67,20 @@ function setup() {
     showTip(el.dataset.lhT, el.dataset.lhD, el.dataset.lhV);
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ov && !ov.hidden) closeTip(); });
+  // 📨 Invite friends (inviteButton below): the friends pop-up is loaded only when someone taps it
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest?.('[data-jg-invite]');
+    if (!el) return;
+    e.preventDefault(); e.stopPropagation();
+    import('./friends.js').then((m) => m.openInvite({ code: el.dataset.jgInvite })).catch(() => {});
+  }, true);
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest?.('[data-jg-befriend]');
+    if (!el) return;
+    e.preventDefault(); e.stopPropagation();
+    let list = []; try { list = JSON.parse(el.dataset.jgBefriend); } catch (x) { /* */ }
+    import('./friends.js').then((m) => m.openAddFromGame(list)).catch(() => {});
+  }, true);
 }
 if (typeof document !== 'undefined') {
   if (document.body) setup();
@@ -108,6 +124,33 @@ export function settingsList(rows, heading = '⚙️ The host’s settings') {
 // The big "❓ How to play" button for the waiting room. It uses the game's own action (default data-a="help").
 export function lobbyHelpButton(action = 'help', value = '', sub = 'How the game works') {
   return `<button type="button" class="lh-help" data-a="${esc(action)}"${value ? ` data-v="${esc(value)}"` : ''}>❓ How to play${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+}
+
+// The "📨 Invite friends" button for an online game's waiting room: friends get a 🔔 notification and an invite on the
+// home page that opens this room (pinochle/js/friends.js). Shown only on a device that's signed in to an account.
+export function inviteButton(code) {
+  let signedIn = false;
+  try { signedIn = !!JSON.parse(localStorage.getItem('pinochle.account') || 'null'); } catch (e) { /* */ }
+  if (!code || !signedIn) return '';
+  return `<button type="button" class="lh-help lh-inv" data-jg-invite="${esc(code)}">📨 Invite friends<small>They get a notification</small></button>`;
+}
+
+// The "👥 Add friends" button for a game's end screen: the other signed-in players in the game, to ask to be friends
+// (pinochle/js/friends.js). players: the game's players or seats, each with userId (or id) and name. Shown only when
+// this device is signed in and someone else in the game has an account.
+export function friendButton(players) {
+  let me = null;
+  try { me = JSON.parse(localStorage.getItem('pinochle.account') || 'null'); } catch (e) { /* */ }
+  if (!me?.id) return '';
+  const seen = new Set([me.id]), list = [];
+  for (const p of players || []) {
+    const id = p?.userId || p?.id;
+    if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id) || seen.has(id)) continue;
+    seen.add(id); list.push({ id, name: String(p.name || '').replace(/ 🤖$/, '').slice(0, 30) });
+    if (list.length >= 30) break;
+  }
+  if (!list.length) return '';
+  return `<button type="button" class="lh-help lh-inv" data-jg-befriend="${esc(JSON.stringify(list))}">👥 Add friends from this game<small>Then you can invite each other to play</small></button>`;
 }
 
 // What the shared turn time limit (hosttools.js TURN_TIMES) means, for the turn-taking games.

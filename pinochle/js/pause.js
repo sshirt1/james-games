@@ -15,7 +15,7 @@ import { account, supabaseClient as sb } from './account.js';
 import { pageGameTag } from './gamename.js';
 
 async function rpc(fn, args) {
-  if (!sb) throw new Error('Family accounts aren’t available right now.');
+  if (!sb) throw new Error('Accounts aren’t available right now.');
   const { data, error } = await sb.rpc(fn, args);
   if (error) {
     const m = error.message || '';
@@ -53,7 +53,7 @@ export function pauseHTML(P, me, nameOf, esc = (s) => s, opts = {}) {
 }
 function pauseBox(P, me, nameOf, esc, opts) {
   if (P.saved) return `<h2>⏸️ Paused!</h2><p>The game is saved. To finish it, tap <b>▶️ Resume</b> in <b>⏸️ Paused games</b> at the top of the
-    home page${P.guests ? ' (people without a family account can join with the room code once it’s open again)' : ''}.</p>
+    home page${P.guests ? ' (people without an account can join with the room code once it’s open again)' : ''}.</p>
     <div class="row"><a class="btn go" href="../">🏠 Home page</a></div>`;
   if (P.failed) return `<h2>😕 Couldn’t pause</h2><p>${esc(P.failed)}</p><div class="row"><button class="btn go" data-a="pauseNo">▶️ Keep playing</button></div>`;
   if (P.no != null) {

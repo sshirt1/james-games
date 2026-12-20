@@ -21,7 +21,7 @@ function friendly(error) {
   return e;
 }
 async function rpc(fn, args) {
-  if (!sb) throw new Error('Family accounts aren’t available right now.');
+  if (!sb) throw new Error('Accounts aren’t available right now.');
   const { data, error } = await sb.rpc(fn, args);
   if (error) throw friendly(error);
   return data;
@@ -33,8 +33,10 @@ export const asyncReady = () => !!sb && !!account.user;
 export const listGames = (game = null) => rpc('jg_async_list', { p_game: game });
 export const getGame = (id) => rpc('jg_async_get', { p_id: id });
 export const yourMoveCount = () => rpc('jg_async_count');
-// Family accounts to play with (not you): [{ id, name }]
-export const familyPeople = () => rpc('jg_async_people');
+// Accounts to play with (not you): [{ id, name }]
+// The people you can start a game with: your 👥 friends (jg_async_people, stats/supabase/friends.sql).
+export const friendPeople = () => rpc('jg_async_people');
+export const familyPeople = friendPeople;   // the old name
 export const hideGame = (id) => rpc('jg_async_hide', { p_id: id });
 
 // Start a game. players: account ids in turn order (you included); turn: who moves first.

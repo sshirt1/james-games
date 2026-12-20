@@ -256,11 +256,14 @@ if (!pg) {
   const mine = row();
   assert.equal(mine.sick, false); assert.equal(mine.paused_at, null); assert.equal(mine.extra, 'glasses'); assert.ok(mine.streak >= 3, `streak ${mine.streak}`);
 
-  // family and hearts
+  // friends' pets and hearts
   assert.match(asUser(GRAN, `select pocket_pet_send_heart(${q(ME)})`).ok.ok ? 'ok' : 'no', /ok/);
   assert.equal(asUser(GRAN, `select pocket_pet_send_heart(${q(ME)})`).ok.already, true);
   assert.match(asUser(ME, `select pocket_pet_send_heart(${q(ME)})`).err, /own pet/);
   assert.match(asUser(ME, `select pocket_pet_send_heart(${q(GRAN)})`).err, /hatched/);
+  // only friends' pets are shown (jg_friends comes from stats/supabase/friends.sql)
+  assert.equal(asUser(GRAN, `select pocket_pet_family('UTC')`).ok.length, 0);
+  run(`create table if not exists public.jg_friends (a uuid, b uuid, status text); insert into public.jg_friends values (${q(GRAN)}, ${q(ME)}, 'friends')`);
   const fam = asUser(GRAN, `select pocket_pet_family('UTC')`).ok;
   assert.equal(fam.length, 1); assert.equal(fam[0].owner_name, 'James'); assert.equal(fam[0].sent_today, true); assert.equal(fam[0].hearts_got, 1);
   const got = asUser(ME, `select pocket_pet_get('UTC')`).ok;

@@ -1,4 +1,4 @@
-// Build-your-own cartoon avatars for family accounts, shared by every James Games game that has
+// Build-your-own cartoon avatars for accounts, shared by every James Games game that has
 // sign-in (Pinochle, Tile Tycoon, Yaniv, Casino, Chinese Patience) and the Leaderboard page.
 // An avatar is a small object of numbers, e.g. { skin: 2, hair: 3, hc: 1, eyes: 0, ... }, saved on the
 // account (pinochle_players.avatar) and drawn here as an SVG. Each number picks one option from the
@@ -280,7 +280,9 @@ export function wantAvatars(ids) {
   batch = setTimeout(async () => {
     const list = [...pending]; pending = new Set(); batch = 0;
     try {
-      const { data, error } = await sb.from('pinochle_players').select('id, avatar').in('id', list);
+      // jg_people (stats/supabase/friends.sql) gives just these accounts; the table itself only shows your own row
+      let { data, error } = await sb.rpc('jg_people', { p_ids: list });
+      if (error && /jg_people|schema cache|Could not find the function/i.test(error.message || '')) ({ data, error } = await sb.from('pinochle_players').select('id, avatar').in('id', list));
       if (error) throw error;
       let any = false;
       for (const r of data || []) {
