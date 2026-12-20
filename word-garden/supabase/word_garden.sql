@@ -138,13 +138,13 @@ $$;
 create or replace function public.word_garden_stats(p uuid)
 returns jsonb
 language sql stable security definer set search_path = public as $$
-  select case when not exists (select 1 from pinochle_players where id = p) then null else jsonb_build_object(
+  select case when not exists (select 1 from pinochle_players where id = p) or jg_hidden_from_me(p) then null else jsonb_build_object(
     'user', (select jsonb_build_object('id', id, 'name', name) from pinochle_players where id = p),
     'summary', word_garden_summary(p),
     'recent', coalesce((
       select jsonb_agg(x order by x.ended_at desc) from (
         select g.id, g.ended_at, g.mode, g.layout, me.won, me.score, me.best_word, me.best_pts,
-          (select jsonb_agg(jsonb_build_object('name', q.name, 'score', q.score, 'won', q.won) order by q.seat)
+          (select jsonb_agg(jsonb_build_object('name', case when jg_hidden_from_me(q.player_id) then '🙈 Hidden' else q.name end, 'score', q.score, 'won', q.won) order by q.seat)
              from word_garden_game_players q where q.game_id = g.id) as players
         from word_garden_game_players me join word_garden_games g on g.id = me.game_id
         where me.player_id = p
@@ -161,7 +161,7 @@ language sql stable security definer set search_path = public as $$
   from (
     select jsonb_build_object('id', pl.id, 'name', pl.name) || word_garden_summary(pl.id) as x
     from pinochle_players pl
-    where exists (select 1 from word_garden_game_players gp where gp.player_id = pl.id)
+    where (not pl.hidden or pl.id = auth.uid()) and (exists (select 1 from word_garden_game_players gp where gp.player_id = pl.id))
   ) s;
 $$;
 

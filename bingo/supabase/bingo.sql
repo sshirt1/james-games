@@ -110,7 +110,7 @@ $$;
 create or replace function public.bingo_stats(p uuid)
 returns jsonb
 language sql stable security definer set search_path = public as $$
-  select case when not exists (select 1 from pinochle_players where id = p) then null else jsonb_build_object(
+  select case when not exists (select 1 from pinochle_players where id = p) or jg_hidden_from_me(p) then null else jsonb_build_object(
     'user', (select jsonb_build_object('id', id, 'name', name) from pinochle_players where id = p),
     'summary', bingo_summary(p),
     'recent', coalesce((
@@ -130,7 +130,7 @@ language sql stable security definer set search_path = public as $$
   from (
     select jsonb_build_object('id', pl.id, 'name', pl.name) || bingo_summary(pl.id) as x
     from pinochle_players pl
-    where exists (select 1 from bingo_game_players gp where gp.player_id = pl.id)
+    where (not pl.hidden or pl.id = auth.uid()) and (exists (select 1 from bingo_game_players gp where gp.player_id = pl.id))
   ) s;
 $$;
 

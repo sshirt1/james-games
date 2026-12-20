@@ -10,6 +10,34 @@ create table if not exists public.pinochle_players (
 );
 create unique index if not exists pinochle_players_name_key on public.pinochle_players (lower(name));
 
+-- 🙈 "Hide me from the Leaderboard": a player can keep their name off the Leaderboard and other people's 📊 Stats.
+alter table public.pinochle_players add column if not exists hidden boolean not null default false;
+-- True when p asked to be hidden and isn't the signed-in player (who always sees themselves).
+create or replace function public.jg_hidden_from_me(p uuid)
+returns boolean
+language sql stable security definer set search_path = public as $$
+  select p is not null and p is distinct from auth.uid() and coalesce((select hidden from pinochle_players where id = p), false);
+$$;
+create or replace function public.jg_set_hidden(p_hidden boolean)
+returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Not signed in.'; end if;
+  update pinochle_players set hidden = coalesce(p_hidden, false) where id = auth.uid();
+  return coalesce(p_hidden, false);
+end;
+$$;
+create or replace function public.jg_my_hidden()
+returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select hidden from pinochle_players where id = auth.uid()), false);
+$$;
+revoke all on function public.jg_set_hidden(boolean) from public, anon;
+revoke all on function public.jg_my_hidden() from public, anon;
+grant execute on function public.jg_hidden_from_me(uuid) to anon, authenticated;
+grant execute on function public.jg_set_hidden(boolean) to authenticated;
+grant execute on function public.jg_my_hidden() to authenticated;
+
 create table if not exists public.pinochle_games (
   id text primary key,
   mode text not null check (mode in ('solo', 'online')),
@@ -189,13 +217,13 @@ $$;
 create or replace function public.pinochle_stats(p uuid)
 returns jsonb
 language sql stable security definer set search_path = public as $$
-  select case when not exists (select 1 from pinochle_players where id = p) then null else jsonb_build_object(
+  select case when not exists (select 1 from pinochle_players where id = p) or jg_hidden_from_me(p) then null else jsonb_build_object(
     'user', (select jsonb_build_object('id', id, 'name', name, 'created_at', created_at) from pinochle_players where id = p),
     'summary', pinochle_summary(p),
     'partners', coalesce((
       select jsonb_agg(x order by x.games desc) from (
         select p2.player_id as user_id,
-          coalesce(pl.name, case when bool_or(p2.is_bot) then 'Computer partner' else 'Guest' end) as name,
+          case when jg_hidden_from_me(p2.player_id) then '🙈 Hidden' else coalesce(pl.name, case when bool_or(p2.is_bot) then 'Computer partner' else 'Guest' end) end as name,
           count(*) as games,
           count(*) filter (where me.team = g.winner_team) as wins,
           count(*) filter (where me.team <> g.winner_team) as losses,
@@ -217,7 +245,7 @@ language sql stable security definer set search_path = public as $$
         from pinochle_game_players me
         join pinochle_game_players o on o.game_id = me.game_id and o.team <> me.team and o.player_id is not null
         join pinochle_games g on g.id = me.game_id
-        join pinochle_players pl on pl.id = o.player_id
+        join pinochle_players pl on pl.id = o.player_id and (not pl.hidden or pl.id = auth.uid())
         where me.player_id = p
         group by o.player_id, pl.name
       ) x), '[]'::jsonb),
@@ -243,7 +271,7 @@ create or replace function public.pinochle_leaderboard()
 returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(x order by (x ->> 'wins')::int desc, coalesce((x ->> 'winPct')::numeric, 0) desc), '[]'::jsonb)
-  from (select jsonb_build_object('id', id, 'name', name) || pinochle_summary(id) as x from pinochle_players) s;
+  from (select jsonb_build_object('id', id, 'name', name) || pinochle_summary(id) as x from pinochle_players where not hidden or id = auth.uid()) s;
 $$;
 
 -- ---------------------------------------------------------------- avatars

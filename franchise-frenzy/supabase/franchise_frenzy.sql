@@ -101,6 +101,7 @@ language sql stable security definer set search_path = public as $$
       'athletes', s.athletes, 'events', s.events, 'eventPrizes', s.event_prizes,
       'franchise', s.franchise, 'updatedAt', s.updated_at) as x
     from franchise_frenzy_saves s join pinochle_players pl on pl.id = s.player_id
+    where (not pl.hidden or pl.id = auth.uid())
   ) t;
 $$;
 
@@ -114,7 +115,7 @@ language sql stable security definer set search_path = public as $$
   from franchise_frenzy_event_scores e
   join pinochle_players pl on pl.id = e.player_id
   left join franchise_frenzy_saves s on s.player_id = e.player_id
-  where e.slot = p_slot;
+  where e.slot = p_slot and (not pl.hidden or pl.id = auth.uid());
 $$;
 
 revoke all on function public.franchise_frenzy_load() from public, anon;
