@@ -98,7 +98,7 @@ function groupHTML(g) {
   const members = g.members.filter((m) => m.status === 'member'), waiting = g.members.filter((m) => m.status === 'invited');
   const nights = groupNights(g);
   let h = `<div class="card"><h2>${esc(g.emoji)} ${esc(g.name)}</h2><p class="soft">${members.length} ${members.length === 1 ? 'person' : 'people'} · ${g.isOwner ? 'you made it' : `${esc(g.ownerName)} made it`}</p>${say()}
-    <div class="btns"><a class="btn go" href="../night/?new=1&group=${esc(g.id)}">📅 Plan a game night</a><a class="btn yel" href="../stats/?group=${esc(g.id)}">🏆 Standings</a>
+    <div class="btns" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))"><a class="btn go" href="../night/?new=1&group=${esc(g.id)}">📅 Plan a game night</a><a class="btn yel" href="../stats/?group=${esc(g.id)}">🏆 Standings</a>
     <button class="btn" data-a="share">🔗 Invite link</button><button class="btn" data-a="add">➕ Add friends</button></div></div>`;
   if (st.adding) h += addHTML(g);
   if (nights.length) {
