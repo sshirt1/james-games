@@ -48,7 +48,7 @@ with games (game, fn, title) as (values
   ('letterlists', 'letter_lists_leaderboard', 'Letter Lists'), ('gemhunt', 'gem_hunt_leaderboard', 'Gem Hunt'), ('mindmatch', 'mind_match_leaderboard', 'Mind Match'),
   ('tiletycoon', 'tiletycoon_leaderboard', 'Tile Tycoon'), ('drawguess', 'draw_guess_leaderboard', 'Draw & Guess'),
   ('twotruths', 'two_truths_leaderboard', 'Two Truths'), ('islandbuilders', 'island_builders_leaderboard', 'Island Builders'),
-  ('bingo', 'bingo_leaderboard', 'Bingo')),
+  ('bingo', 'bingo_leaderboard', 'Bingo'), ('doodletelephone', 'doodle_telephone_leaderboard', 'Doodle Telephone')),
 common (field, min, name, ico, need, tier, sort) as (values
   ('wins', 1, 'First Win', '🏆', 'Win a game of %s', 1, 1),
   ('wins', 5, 'High Five', '🖐️', 'Win 5 games of %s', 1, 2),
@@ -111,6 +111,12 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('bingo', 'bingos', 50, 'Bingo Legend', '🌟', 'Get 50 bingos (any place)', 3, 21),
   ('bingo', 'blackouts', 1, 'Blackout!', '⬛', 'Win a place in a Blackout round', 2, 22),
   ('bingo', 'blackouts', 10, 'Lights Out', '🌑', 'Win a place in 10 Blackout rounds', 3, 23),
+  ('doodletelephone', 'favs', 10, 'Fan Art', '🖼️', 'Get 10 favorite-drawing votes', 1, 20),
+  ('doodletelephone', 'favs', 50, 'Gallery Star', '🌟', 'Get 50 favorite-drawing votes', 3, 21),
+  ('doodletelephone', 'drawGot', 25, 'Clear Doodler', '✏️', 'Have 25 drawings guessed right', 1, 22),
+  ('doodletelephone', 'homes', 1, 'Back Home', '🏠', 'Have your chain come back home', 1, 23),
+  ('doodletelephone', 'homes', 10, 'Homing Pigeon', '🕊️', 'Have 10 of your chains come back home', 3, 24),
+  ('doodletelephone', 'perfect', 1, 'Perfect Chain', '🌈', 'Be in a perfect chain', 2, 25),
   -- Dogdoku (the Dog Path)
   ('dogdoku', 'bestStreak', 3, 'Good Pup', '🔥', 'Win 3 levels in a row', 1, 1),
   ('dogdoku', 'bestStreak', 5, 'Fetch Fan', '🔥', 'Win 5 levels in a row', 1, 2),
@@ -223,7 +229,7 @@ begin
     ('letterlists', 'letter_lists_game_players'), ('gemhunt', 'gem_hunt_game_players'), ('mindmatch', 'mind_match_game_players'),
     ('tiletycoon', 'tiletycoon_game_players'), ('drawguess', 'draw_guess_game_players'),
     ('twotruths', 'two_truths_game_players'), ('islandbuilders', 'island_builders_game_players'),
-    ('bingo', 'bingo_game_players'),
+    ('bingo', 'bingo_game_players'), ('doodletelephone', 'doodle_telephone_game_players'),
     ('dogdoku', 'dogdoku_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
   loop
     if to_regclass('public.' || t.tbl) is null then continue; end if;
