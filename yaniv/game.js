@@ -12,7 +12,7 @@ import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../p
 
 import { usageGame } from '../pinochle/js/usage.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
-import { pauseVote, pauseHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
+import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, TURN_TIME_TEXT } from '../pinochle/js/lobbyhelp.js';
 const KEY = 'yaniv.v1', ONLINE_KEY = 'yaniv.online.v1', SETUP_KEY = 'yaniv.setup';
 const DONE_KEY = 'yaniv.reported', PENDING_KEY = 'yaniv.pendingReports';
@@ -63,6 +63,7 @@ const turnClock = new TurnClock({
 });
 function turnTimeUp() {
   if (NET.mode !== 'host' || !S || S.phase !== 'play') return;
+  if (holding()) return;
   const k = S.cur, p = S.players[k];
   if (p.ai) return;
   for (let i = 0; i < 200 && S.phase === 'play' && S.cur === k; i++) {   // finish their turn
@@ -149,8 +150,8 @@ const canNext = () => NET.mode !== 'client';
 /* ───────── running the game ───────── */
 function pump() {
   clearTimeout(timer);
-  if (NET.mode === 'host' && S) { S.turnEnds = turnClock.update(); turnUntil = S.turnEnds; checkAllBack(); }
-  if (S && S.phase === 'play' && NET.mode !== 'client' && computerPlays(S.cur)) {
+  if (NET.mode === 'host' && S) { checkAllBack(); S.turnEnds = holding() ? (turnClock.reset(), 0) : turnClock.update(); turnUntil = S.turnEnds; }
+  if (S && S.phase === 'play' && NET.mode !== 'client' && computerPlays(S.cur) && !holding()) {
     const wait = Math.max(DELAYS[speed], shoutUntil - Date.now());
     timer = setTimeout(() => {
       if (!S || S.phase !== 'play' || !computerPlays(S.cur)) return;
@@ -169,7 +170,7 @@ function pump() {
 // Apply one move for a seat. Returns an error message, or null when it worked.
 function applyAction(seat, a) {
   if (!S) return 'No game.';
-  if (a?.t === 'pause') return pauseAction(seat, !!a.ok);
+  if (a?.t === 'pause') return pauseAction(seat, !!a.ok, !!a.leave);
   if (a?.t === 'next' && NET.mode === 'host' && seat !== mySeat()) return 'The host starts the next round.';
   const err = YV.apply(S, seat, a);
   if (!err) { moves++; pump(); }
@@ -179,14 +180,15 @@ function applyAction(seat, a) {
 // The people who must say OK: everyone in the room (not computers, and not anyone who's away).
 const pauseVoters = () => S.players.map((p, k) => k).filter((k) => !S.players[k].ai && !S.players[k].away);
 let pausedGuests = false, pauseNoSeen = 0;
-function pauseAction(seat, ok) {
+function pauseAction(seat, ok, leave = false) {
   if (NET.mode !== 'host') return 'Only online games can be paused.';
   if (S.phase === 'over') return 'The game is over.';
   if (S.pause?.agreed && !S.pause.failed) return null;
+  if (leave) { if (seat !== NET.seat) { kick(seat); if (S.pause?.by === seat) S.pause = null; pump(); } return null; }
   if (ok && !S.pause && !canPause()) return 'To finish later, the host needs to sign in with a family account.';
   if (S.pause?.failed) S.pause = null;
   const r = pauseVote(S, seat, ok, pauseVoters());
-  if (r === 'no') setTimeout(() => { if (S?.pause?.no != null) { S.pause = null; pump(); } }, 5000);
+  if (r === 'no') setTimeout(() => { if (S?.pause?.no != null) { S.pause = null; pump(); } }, 20000);
   if (r === 'agreed') savePause();
   pump();
   return null;
@@ -238,11 +240,15 @@ async function resumeFromList(id) {
   shownResult = st.id + ':' + st.round;
   hostGame(st);
 }
+// A paused game that was just resumed waits for everyone (no computer moves, no turn timer) until they're back,
+// or until the host taps ▶️ Play now.
+const awayPerson = (p) => (!p.ai || p.sub) && p.away;
+const holding = () => NET.mode !== 'offline' && !!S?.resumeId && !S.goNow && S.players.some(awayPerson);
 // When everyone is back, the game comes off the home page's ⏸️ list.
 function checkAllBack() {
   if (NET.mode !== 'host' || !S?.resumeId) return;
-  if (S.players.every((p) => (p.ai && !p.sub) || !p.away)) {
-    donePaused(S.resumeId); delete S.resumeId;
+  if (!S.players.some(awayPerson)) {
+    donePaused(S.resumeId); delete S.resumeId; delete S.goNow;
     YVlog('Everyone is back! 🎉');
   }
 }
@@ -858,7 +864,8 @@ function renderHeader() {
 function renderModal() {
   let h = '', wide = false;
   if (ui === 'paused') h = pauseHTML({ saved: true, guests: pausedGuests }, null, () => '', esc);
-  else if (S?.pause && online() && !(S.pause.no != null && pauseNoSeen === S.pause.at)) h = pauseHTML(S.pause, mySeat(), (k) => S.players[k]?.name || '', esc);
+  else if (S?.pause && online() && !(S.pause.no != null && pauseNoSeen === S.pause.at)) h = pauseHTML(S.pause, mySeat(), (k) => S.players[k]?.name || '', esc, { leave: 'bot', host: NET.mode === 'host' });
+  else if (S && holding()) h = waitHTML(S.players.filter((p) => (!p.ai || p.sub)).map((p) => ({ name: p.name, back: !p.away })), NET.code, NET.mode === 'host', esc);
   else if (NET.lost && online()) {
     h = `<h2>📡 Lost the connection</h2><p>Trying to get back into room <b>${esc(NET.code)}</b>…</p>
       <div class="row"><button class="btn go" data-a="reconnect">🔄 Try now</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
@@ -1142,6 +1149,10 @@ async function act(a, v) {
     case 'pauseNo':
       if (NET.mode === 'host' && S?.pause?.failed) { S.pause = null; pump(); return; }
       doAction({ t: 'pause', ok: false }); return;
+    case 'goNow': if (NET.mode === 'host' && S) { S.goNow = true; pump(); } return;
+    case 'pauseLeave':
+      if (NET.mode === 'client') { doAction({ t: 'pause', leave: true }); setTimeout(() => { clearTimeout(retryTimer); leaveOnline(); }, 300); } else { ui = null; leaveOnline(); }
+      return;
     case 'pauseOk': pauseNoSeen = S?.pause?.at || 0; render(); return;
     case 'leave': ui = null; clearTimeout(retryTimer); leaveOnline(); return;
     case 'share': {

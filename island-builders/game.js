@@ -9,6 +9,8 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+// ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
+import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 const { RES, RES_EMOJI, COST, CARDS } = IB;
 const KEY = 'islandBuilders.v1', ONLINE_KEY = 'islandBuilders.online.v1', SETUP_KEY = 'islandBuilders.setup';
@@ -110,6 +112,7 @@ function clockKey() {
 const turnClock = new TurnClock({ key: clockKey, seconds: () => S?.turnTime || 0, onTimeUp: turnTimeUp });
 function turnTimeUp() {
   if (NET.mode !== 'host' || !S || S.phase === 'over') return;
+  if (holding()) return;
   if (S.phase === 'discard') {
     for (const p of Object.keys(S.discard).map(Number)) if (isHuman(p)) { IB.apply(S, { type: 'discard', p, cards: IB.botDiscard(S, p) }); S.seq++; }
     S.log.push('⏱️ Time’s up! The computer gave back cards.');
@@ -176,11 +179,11 @@ function renderHostTools() {
 function pump() {
   clearTimeout(botTimer);
   if (S && NET.mode !== 'client') {
-    if (S.phase === 'discard') {  // computers give back cards right away
+    if (S.phase === 'discard' && !holding()) {  // computers give back cards right away
       for (const p of Object.keys(S.discard).map(Number)) if (!isHuman(p) && S.phase === 'discard' && S.discard[p]) { IB.apply(S, { type: 'discard', p, cards: IB.botDiscard(S, p) }); S.seq++; }
     }
-    if (NET.mode === 'host') { S.turnEnds = turnClock.update(); turnUntil = S.turnEnds; }
-    if (S.phase !== 'over' && S.phase !== 'discard' && !isHuman(S.turn)) {
+    if (NET.mode === 'host') { checkAllBack(); S.turnEnds = holding() ? (turnClock.reset(), 0) : turnClock.update(); turnUntil = S.turnEnds; }
+    if (S.phase !== 'over' && S.phase !== 'discard' && !isHuman(S.turn) && !holding()) {
       const wait = S.phase === 'setupHouse' || S.phase === 'setupRoad' ? 650 : S.phase === 'roll' ? 900 : 850;
       botTimer = setTimeout(botStep, wait);
     }
@@ -205,6 +208,7 @@ const cleanHand = (h) => { const o = zero(); for (const r of RES) o[r] = Math.ma
 // Apply one move. seat = the online seat that sent it, or null for this device (offline, or the host's computers).
 // Returns an error message, or null when it worked.
 function applyAction(seat, a) {
+  if (a?.t === 'pause') return pauseAction(seat, !!a.ok, !!a.leave);
   if (!S || !a) return 'No game.';
   const local = seat == null;
   switch (a.type) {
@@ -251,6 +255,83 @@ function applyAction(seat, a) {
   pump();
   return null;
 }
+/* ───────── ⏸️ finish later (online) ───────── */
+// The people who must say OK: everyone in the room (not computers, and not anyone who's away).
+const pauseVoters = () => S.players.map((p, k) => k).filter((k) => S.players[k].kind === 'human' && !S.players[k].away);
+let pausedGuests = false, pauseNoSeen = 0;
+function pauseAction(seat, ok, leave = false) {
+  if (!S) return 'No game.';
+  if (NET.mode !== 'host') return 'Only online games can be paused.';
+  if (S.phase === 'over') return 'The game is over.';
+  if (S.pause?.agreed && !S.pause.failed) return null;
+  if (leave) { if (seat !== NET.seat) { kick(seat); if (S.pause?.by === seat) S.pause = null; pump(); } return null; }
+  if (ok && !S.pause && !canPause()) return 'To finish later, the host needs to sign in with a family account.';
+  if (S.pause?.failed) S.pause = null;
+  const r = pauseVote(S, seat, ok, pauseVoters());
+  if (r === 'no') setTimeout(() => { if (S?.pause?.no != null) { S.pause = null; pump(); } }, 20000);
+  if (r === 'agreed') savePause();
+  pump();
+  return null;
+}
+async function savePause() {
+  const state = JSON.parse(JSON.stringify(S));
+  delete state.pause; delete state.resumeId;
+  const people = S.players.map((p) => ({ userId: p.kind === 'human' || p.sub ? p.userId : null, name: p.name }));
+  try {
+    await savePaused({ game: 'island-builders', label: '🏝️ Island Builders', state, players: people,
+      summary: `Round ${S.round}: ` + S.players.map((p) => p.name).join(', ') });
+    if (S.resumeId) donePaused(S.resumeId);   // it was already a resumed game: the new save takes its place
+    S.pause = { ...S.pause, saved: true, guests: S.players.some((p) => p.kind === 'human' && !p.userId) };
+    pump();
+    setTimeout(closePaused, 1500);   // let the others see "Paused!" before the room closes
+  } catch (e) {
+    S.pause = { ...S.pause, agreed: false, failed: e.message };
+    pump();
+  }
+}
+// The game is saved: close the room on this device and show where to find it.
+function closePaused() {
+  if (!S?.pause?.saved) return;
+  pausedGuests = !!S.pause.guests;
+  if (NET.mode === 'host') localStorage.removeItem(ONLINE_KEY);
+  clearTimeout(retryTimer);
+  leaveOnline(true);
+  setURL({});
+  S = null; ui = 'paused';
+  render();
+}
+// Open a paused game from the home page's ⏸️ list (?resume=<id>): this device becomes the host.
+async function resumeFromList(id) {
+  await verify().catch(() => {});
+  if (!account.user) { ui = 'online'; NET.msg = 'Sign in with your family account to finish a paused game.'; render(); return; }
+  NET.busy = true; NET.msg = 'Opening your paused game…'; ui = 'online'; render();
+  const code = randomCode();
+  let row;
+  try { row = await resumePaused(id, code); } catch (e) { NET.busy = false; NET.msg = e.message; render(); return; }
+  NET.busy = false;
+  if (!row.state) { form.code = row.code; NET.msg = `${row.hostName || 'Someone'} already opened it. Joining…`; joinGame(row.code); return; }
+  const st = row.state, k = st.players.findIndex((p) => p.userId === account.user.id);
+  if (k < 0) { NET.msg = 'You aren’t in that game.'; render(); return; }
+  st.players.forEach((p, i) => { p.host = i === k; });
+  Object.assign(st.players[k], { token: myToken, kind: 'human', sub: false });
+  st.online = { ...st.online, code, hostSeat: k };
+  st.resumeId = id;
+  delete st.pause;
+  hostGame(st);
+}
+// A paused game that was just resumed waits for everyone (no computer moves, no turn timer) until they're back,
+// or until the host taps ▶️ Play now.
+const awayPerson = (p) => (p.kind === 'human' || p.sub) && p.away;
+const holding = () => NET.mode !== 'offline' && !!S?.resumeId && !S.goNow && S.players.some(awayPerson);
+// When everyone is back, the game comes off the home page's ⏸️ list.
+function checkAllBack() {
+  if (NET.mode !== 'host' || !S?.resumeId) return;
+  if (!S.players.some(awayPerson)) {
+    donePaused(S.resumeId); delete S.resumeId; delete S.goNow;
+    S.log.push('Everyone is back! 🎉');
+  }
+}
+
 function doAction(a) {
   if (NET.mode === 'client') { NET.net.send({ t: 'act', a }); return true; }
   const err = applyAction(online() ? NET.seat : null, a);
@@ -366,10 +447,12 @@ function hostOnJoin(conn, msg) {
     L[i] = lobbySeat({ name, token, userId, peerId: conn.peer });
     return { seat: i };
   }
-  const k = S.players.findIndex((p) => token && p.token === token && !p.host);
+  // the same device, or (after ⏸️ finish later) the same family account on any device
+  let k = S.players.findIndex((p) => token && p.token === token && !p.host);
+  if (k < 0) k = S.players.findIndex((p) => userId && p.userId === userId && !p.host);
   if (k < 0) return { error: 'This game has already started. Ask the host to start a new one.' };
   const p = S.players[k];
-  Object.assign(p, { name, userId, peerId: conn.peer, away: false, cam: false, mic: false });
+  Object.assign(p, { name, userId, token, peerId: conn.peer, away: false, cam: false, mic: false });
   if (p.sub) { p.kind = 'human'; p.sub = false; }
   S.log.push(`${name} is back!`);
   return { seat: k };
@@ -482,6 +565,7 @@ function clientOnMessage(msg) {
       if (ui === 'menu' || ui === 'online') ui = null;
       if (!S || S.id !== msg.S.id) { resetLocal(); seenSeq = msg.S.seq; }
       S = msg.S;
+      if (S.pause?.saved) { render(); setTimeout(closePaused, 1200); break; }
       turnUntil = S.turnLeft ? Date.now() + S.turnLeft : 0;
       if (mode && !canAct()) mode = null;
       render(); maybeReport();
@@ -508,7 +592,10 @@ function leaveOnline(quiet) {
   Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false });
   turnUntil = 0; turnClock.reset();
   if (quiet) return;
-  if (was === 'host') localStorage.removeItem(ONLINE_KEY);
+  if (was === 'host') {
+    localStorage.removeItem(ONLINE_KEY);
+    if (S?.resumeId && S.phase !== 'over') { const st = JSON.parse(JSON.stringify(S)); delete st.resumeId; delete st.pause; releasePaused(S.resumeId, st); }
+  }
   setURL({});
   S = savedGame(); resetLocal(); seenSeq = S ? S.seq : null;
   ui = 'menu';
@@ -945,6 +1032,9 @@ function resPicker(a, opts) {
 }
 // Which pop-up to show now: one picked by a tap, or one the game needs.
 function currentModal() {
+  if (ui === 'paused') return 'paused';
+  if (S?.pause && online() && !(S.pause.no != null && pauseNoSeen === S.pause.at)) return 'pause';
+  if (S && holding()) return 'wait';
   if (NET.lost && online()) return 'lost';
   if ((ui === 'trade' || ui === 'card') && !(S && me() != null)) ui = null;
   if (ui === 'trade' && !canAct()) { ui = null; T.asking = null; }
@@ -960,6 +1050,9 @@ function currentModal() {
 }
 function modalHTML(k) {
   switch (k) {
+    case 'paused': return pauseHTML({ saved: true, guests: pausedGuests }, null, () => '', esc);
+    case 'pause': return pauseHTML(S.pause, me(), (i) => S.players[i]?.name || '', esc, { leave: 'bot', host: NET.mode === 'host' });
+    case 'wait': return waitHTML(S.players.filter((p) => (p.kind === 'human' || p.sub)).map((p) => ({ name: p.name, back: !p.away })), NET.code, NET.mode === 'host', esc);
     case 'lost': return `<h2>📡 Lost the connection</h2><p>Trying to get back into room <b>${esc(NET.code)}</b>…</p>
       <div class="row"><button class="btn go" data-a="reconnect">🔄 Try now</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
     case 'menu': {
@@ -993,7 +1086,7 @@ function modalHTML(k) {
     case 'lobby': return lobbyHTML();
     case 'stats': return statsHTML();
     case 'confirmNew': return `<h2>Start a new island?</h2><p>The game you’re playing now will be lost.</p><div class="row"><button class="btn gray" data-a="go" data-v="menu">⬅️ No, go back</button><button class="btn red" data-a="go" data-v="setup">🆕 Yes, new game</button></div>`;
-    case 'confirmLeave': return `<h2>Leave the online game?</h2><p>${NET.mode === 'host' ? 'You are the host: the game ends for everyone.' : 'You can come back with the same room code.'}</p><div class="row"><button class="btn gray" data-a="close">↩️ Stay</button><button class="btn go" data-a="leave">🚪 Leave</button></div>`;
+    case 'confirmLeave': return `<h2>Leave the online game?</h2><p>${NET.mode === 'host' ? 'You are the host: the game ends for everyone.' : 'You can come back with the same room code.'}</p>${S && S.phase !== 'over' ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn go" data-a="leave">🚪 Leave</button></div>`;
     case 'gameMenu': return `<h2>☰ Menu</h2><p class="soft">Your game is saved. You can keep playing later.</p><div class="menugrid">
       <button class="big green" data-a="close">▶️ Keep playing</button><button class="big" data-a="go" data-v="menu">🏝️ Start screen</button></div>
       <div class="row"><button class="btn small gray" data-a="help">❓ How to play</button><a class="btn small gray" href="../">🏠 All games</a></div>`;
@@ -1275,6 +1368,15 @@ async function act(a, v) {
     case 'join': rememberName(); joinGame(form.code); return;
     case 'reconnect': retries = 0; clearTimeout(retryTimer); joinGame(NET.code || new URLSearchParams(location.search).get('join')); return;
     case 'askLeave': ui = 'confirmLeave'; render(); return;
+    case 'pauseAsk': case 'pauseYes': ui = null; doAction({ t: 'pause', ok: true }); render(); return;
+    case 'pauseNo':
+      if (NET.mode === 'host' && S?.pause?.failed) { S.pause = null; pump(); return; }
+      doAction({ t: 'pause', ok: false }); return;
+    case 'goNow': if (NET.mode === 'host' && S) { S.goNow = true; pump(); } return;
+    case 'pauseLeave':
+      if (NET.mode === 'client') { doAction({ t: 'pause', leave: true }); setTimeout(() => { clearTimeout(retryTimer); leaveOnline(); }, 300); } else { ui = null; leaveOnline(); }
+      return;
+    case 'pauseOk': pauseNoSeen = S?.pause?.at || 0; render(); return;
     case 'leave': ui = null; clearTimeout(retryTimer); leaveOnline(); return;
     case 'share': {
       const link = shareLink();
@@ -1373,6 +1475,9 @@ const q = new URLSearchParams(location.search);
 const savedOnline = loadJSON(ONLINE_KEY);
 if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') && savedOnline.phase !== 'over') {
   hostGame(savedOnline);
+} else if (q.get('resume')) {
+  ui = 'online'; render();
+  resumeFromList(q.get('resume'));
 } else if (q.get('join')) {
   ui = 'online'; form.code = q.get('join').toUpperCase();
   if (myName()) joinGame(form.code); else { NET.msg = 'Type your name, then tap Join.'; render(); }

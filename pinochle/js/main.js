@@ -12,6 +12,8 @@ import { usageGame } from './usage.js';
 // Host tools: a turn time limit and the 👥 players panel (shared with the other online games).
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from './hosttools.js';
 import { tip, settingsList, lobbyHelpButton } from './lobbyhelp.js';
+// ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
+import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from './pause.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -67,8 +69,11 @@ function myName() {
 function initHome() {
   $('#nameInput').value = store.get('name', '');
   const q = new URLSearchParams(location.search);
-  if (q.get('room')) $('#codeInput').value = q.get('room').toUpperCase();
+  if (q.get('room') || q.get('join')) $('#codeInput').value = (q.get('room') || q.get('join')).toUpperCase();
   $('#soloBtn').onclick = startSolo;
+  $('#keepBtn').onclick = resumeSolo;
+  $('#keepBtn').classList.toggle('hidden', !soloSave());
+  if (soloSave()) $('#soloBtn').firstChild.textContent = 'New solo game';
   $('#tutorialBtn').onclick = startTutorial;
   $('#hostBtn').onclick = startHost;
   $('#joinBtn').onclick = () => startClient($('#codeInput').value.trim().toUpperCase());
@@ -78,6 +83,7 @@ function initHome() {
 
 // ====================================================================== solo
 function startSolo() {
+  store.set('solo', null);
   app.mode = 'solo';
   app.seat = 0;
   document.body.classList.add('is-host');
@@ -85,6 +91,25 @@ function startSolo() {
   app.host.setSeat(0, { type: 'human', name: myName(), token: store.get('token'), connected: true, userId: account.user?.id || null });
   app.host.fillBots();
   app.host.start();
+  show('game');
+}
+
+// A solo game is saved on this device as you play (pinochle.solo), so ▶️ Keep playing picks it up after a reload,
+// or from the ▶️ Keep playing list on the site's home page.
+function saveSolo(s) {
+  if (s.phase === 'lobby' || (s.phase === 'gameOver' && s.series?.outcome)) { store.set('solo', null); return; }
+  store.set('solo', s);
+}
+const soloSave = () => { const s = store.get('solo', null); return s && s.phase && s.phase !== 'lobby' && Array.isArray(s.seats) ? s : null; };
+function resumeSolo() {
+  const s = soloSave(); if (!s) { startSolo(); return; }
+  app.mode = 'solo';
+  app.seat = 0;
+  document.body.classList.add('is-host');
+  app.host = new GameHost({ onChange: () => hostChanged() });
+  Object.assign(s.seats[0], { token: store.get('token'), connected: true });
+  app.host.s = s;
+  app.host.changed();
   show('game');
 }
 
@@ -161,6 +186,8 @@ function hostOnJoin(conn, msg) {
   const name = String(msg.name || 'Player').slice(0, 16);
   const userId = typeof msg.userId === 'string' && /^[0-9a-f-]{36}$/i.test(msg.userId) ? msg.userId : null;
   let seat = g.seatOfToken(msg.token);
+  // Coming back on another device (or to a resumed ⏸️ game): the same family account, or the same guest name.
+  if (seat < 0 && g.s.phase !== 'lobby' && !msg.watch) seat = g.s.seats.findIndex((x) => x.type === 'human' && !x.connected && (userId ? x.userId === userId : !x.userId && x.name === name));
   const free = g.s.phase === 'lobby'
     ? [g.s.seats.findIndex((x) => x.type === 'open'), g.s.seats.findIndex((x) => x.type === 'bot')].find((i) => i >= 0)
     : g.s.seats.findIndex((x) => x.type === 'bot');
@@ -173,7 +200,7 @@ function hostOnJoin(conn, msg) {
     return { seat: id };
   }
   if (seat >= 0) {
-    g.setSeat(seat, { connected: true, name, userId: userId || g.s.seats[seat].userId || null });
+    g.setSeat(seat, { connected: true, name, token: msg.token, userId: userId || g.s.seats[seat].userId || null });
   } else {
     seat = free; // an open seat in the lobby, or take over a computer player
     g.setSeat(seat, { type: 'human', name, token: msg.token, connected: true, userId });
@@ -235,6 +262,11 @@ function hostOnMessage(seat, msg, conn) {
     case 'chat':
       addChat({ seat, name: g.s.seats[seat].name, text: String(msg.text || '').slice(0, 200) });
       break;
+    case 'pause': {
+      const err = pauseAction(seat, !!msg.ok, !!msg.leave);
+      if (err) app.net.sendConn(conn, { t: 'error', error: err });
+      break;
+    }
     default:
   }
 }
@@ -296,6 +328,7 @@ let clockEnds = { move: 0, ready: 0 };   // this device's clock times when thing
 const leftOf = (t) => (t ? Math.max(0, t - Date.now()) : 0);
 function updateClocks() {
   if (app.mode !== 'host') return;
+  if (holding()) { resetClocks(); return; }
   clockEnds = { move: moveClock.update(), ready: readyClock.update() };
 }
 function resetClocks() { moveClock.reset(); readyClock.reset(); clockEnds = { move: 0, ready: 0 }; }
@@ -357,11 +390,13 @@ function sysChat(text) { addChat({ sys: true, text }); }
 
 function hostChanged() {
   const g = app.host;
+  if (app.mode === 'host') { checkAllBack(); app.hold = holding() ? holdPeople() : null; }
+  if (app.mode === 'solo' && !app.tutorial) saveSolo(g.s);
   updateClocks();
   if (app.mode === 'host' && app.net) {
     const watchers = app.watchers.map(({ id, name, peerId, cam, mic }) => ({ id, name, peerId, cam, mic }));
     const clocks = { move: leftOf(clockEnds.move), ready: leftOf(clockEnds.ready) };
-    app.net.broadcast((seat) => ({ t: 'state', seat, view: g.view(seat), roster: app.roster, watchers, code: app.code, clocks }));
+    app.net.broadcast((seat) => ({ t: 'state', seat, view: g.view(seat), roster: app.roster, watchers, code: app.code, clocks, pause: app.pause || null, hold: app.hold || null }));
   }
   app.view = g.view(app.seat);
   usageGame(app.view?.gameId, 'start'); // counts each game once for the 📈 Usage page
@@ -381,7 +416,7 @@ async function startClient(code, { watch = false } = {}) {
     app.net = new NetClient(peer, code, {
       name: myName(), token: store.get('token'), userId: account.user?.id || null, watch,
       onMessage: clientOnMessage,
-      onClose: () => { if (app.mode === 'client') { toast('Lost connection to the host.', 8000); showLobbyMsg('Disconnected from the host. Reload the page and rejoin with the same code to get your seat back.'); } },
+      onClose: () => { if (app.pause?.saved) { closePaused(); return; } if (app.mode === 'client') { toast('Lost connection to the host.', 8000); showLobbyMsg('Disconnected from the host. Reload the page and rejoin with the same code to get your seat back.'); } },
     });
     await app.net.connect();
     setupMedia(peer);
@@ -401,6 +436,8 @@ function clientOnMessage(msg) {
       app.seat = msg.seat; app.view = msg.view; app.roster = msg.roster; app.watchers = msg.watchers || []; app.code = msg.code;
       usageGame(app.view?.gameId, 'join');
       { const c = msg.clocks || {}, at = (ms) => (ms ? Date.now() + ms : 0); clockEnds = { move: at(c.move), ready: at(c.ready) }; }
+      app.pause = msg.pause || null; app.hold = msg.hold || null;
+      if (app.pause?.saved) setTimeout(closePaused, 1200);
       render();
       break;
     case 'error':
@@ -549,6 +586,7 @@ function render() {
   renderCoach(v);
   renderOverlay(v);
   renderVideos();
+  renderPause();
 }
 
 function seatName(v, seat) { return v.seats[seat]?.name || SEAT_DIRS[seat]; }
@@ -1040,10 +1078,14 @@ function initEvents() {
   $$('[data-media]').forEach((b) => (b.onclick = () => toggleMedia(b.dataset.media)));
   $$('[data-open]').forEach((b) => (b.onclick = () => { $('#menuDlg').close(); $('#' + b.dataset.open).showModal(); }));
   $('#menuBtn').onclick = () => $('#menuDlg').showModal();
+  $('#pauseBtn').onclick = () => { $('#menuDlg').close?.(); pauseSend({ ok: true }); };
+  $('#pauseBox').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) pauseClick(b.dataset.a); });
   $('#quitBtn').onclick = (e) => confirmTap(e.currentTarget, 'Tap again to leave', leave);
   $('#allGamesBtn').onclick = (e) => confirmTap(e.currentTarget, 'Tap again to leave this game', () => {
-    try { app.host?.stop(); app.media?.stopAll(); app.net?.close(); } catch { /* */ }
-    location.href = '../';
+    releaseResumed().then(() => {
+      try { app.host?.stop(); app.media?.stopAll(); app.net?.close(); } catch { /* */ }
+      location.href = '../';
+    });
   });
   $('#newGameBtn').onclick = (e) => confirmTap(e.currentTarget, 'Tap again to restart', () => { app.host.start(); $('#menuDlg').close(); });
   const toggleLast = (force) => {
@@ -1104,11 +1146,142 @@ function endTutorial() {
 }
 
 function leave() {
+  if (app.resumeId && !app.leaving) { app.leaving = true; releaseResumed().then(leave); return; }
   try { app.host?.stop(); } catch { /* */ }
   try { app.media?.stopAll(); } catch { /* */ }
   try { app.net?.close(); } catch { /* */ }
-  const url = new URL(location.href); url.searchParams.delete('room'); history.replaceState(null, '', url);
+  const url = new URL(location.href); url.searchParams.delete('room'); url.searchParams.delete('join'); url.searchParams.delete('resume'); history.replaceState(null, '', url);
   location.reload();
+}
+
+// ====================================================================== ⏸️ finish later (online)
+// Anyone at the table can ask to stop and finish later (☰ Menu → ⏸️ Finish later). When everyone at the table says OK,
+// the host saves the game in Supabase and it shows in ⏸️ Paused games at the top of the site's home page. If someone
+// says no, the one who asked can keep playing or leave; then the computer plays their seat until they come back.
+// After ▶️ Resume the game waits for everyone (no computer moves, no turn timer) unless the host taps ▶️ Play now.
+const pauseVoters = () => app.host.s.seats.map((x, i) => i).filter((i) => app.host.s.seats[i].type === 'human' && app.host.s.seats[i].connected);
+const pausable = (phase) => phase && !['lobby', 'gameOver'].includes(phase);
+function pauseAction(seat, ok, leave) {
+  const g = app.host;
+  if (app.mode !== 'host' || !g) return 'Only online games can be paused.';
+  if (!pausable(g.s.phase)) return 'There is no game to pause right now.';
+  if (app.pause?.agreed && !app.pause.failed) return null;
+  if (leave) { if (seat !== app.seat) { kick(seat); if (app.pause?.by === seat) app.pause = null; hostChanged(); } return null; }
+  if (ok && !app.pause && !canPause()) return 'To finish later, the host needs to sign in with a family account.';
+  if (app.pause?.failed) app.pause = null;
+  const r = pauseVote(app, seat, ok, pauseVoters());
+  if (r === 'no') { const at = app.pause?.at; setTimeout(() => { if (app.pause?.no != null && app.pause.at === at) { app.pause = null; hostChanged(); } }, 20000); }
+  if (r === 'agreed') savePause();
+  hostChanged();
+  return null;
+}
+function pauseState() {
+  const st = JSON.parse(JSON.stringify(app.host.s));
+  st.seats.forEach((x) => { x.token = null; x.connected = x.type === 'bot'; });
+  return st;
+}
+function pauseSummary() {
+  const s = app.host.s;
+  return `${s.series ? `Game ${s.series.game} of 2 · ` : ''}Hand ${s.round} · ${s.scores[0]} to ${s.scores[1]}`;
+}
+async function savePause() {
+  const g = app.host;
+  const people = g.s.seats.map((x) => ({ userId: x.type === 'human' ? x.userId || null : null, name: x.name }));
+  try {
+    await savePaused({ game: 'pinochle', label: '♠️ Pinochle', state: pauseState(), players: people, summary: pauseSummary() });
+    if (app.resumeId) { donePaused(app.resumeId); app.resumeId = null; }   // it was already a resumed game: the new save takes its place
+    app.pause = { ...app.pause, saved: true, guests: g.s.seats.some((x) => x.type === 'human' && !x.userId) };
+    hostChanged();
+    setTimeout(closePaused, 1500);   // let the others see "Paused!" before the room closes
+  } catch (e) {
+    app.pause = { ...app.pause, agreed: false, failed: e.message };
+    hostChanged();
+  }
+}
+// The game is saved: close the room on this device and show where to find it.
+function closePaused() {
+  if (!app.pause?.saved || app.pausedDone) return;
+  app.pausedDone = true; app.pausedGuests = !!app.pause.guests;
+  const wasClient = app.mode === 'client';
+  app.mode = null;
+  try { app.host?.stop(); app.media?.stopAll(); app.net?.close(); } catch { /* */ }
+  if (wasClient) { /* the host closes the room */ }
+  renderPause();
+}
+function pauseSend(m) {
+  if (app.mode === 'client') { app.net.send({ t: 'pause', ...m }); return; }
+  const e = pauseAction(app.seat, !!m.ok, !!m.leave);
+  if (e) toast(e, 4500);
+}
+function pauseClick(a) {
+  switch (a) {
+    case 'pauseYes': pauseSend({ ok: true }); break;
+    case 'pauseNo':
+      if (app.mode === 'host' && app.pause?.failed) { app.pause = null; hostChanged(); break; }
+      pauseSend({ ok: false }); break;
+    case 'goNow': if (app.mode === 'host') { app.goNow = true; app.host.changed(); } break;
+    case 'pauseLeave':
+      if (app.mode === 'client') { pauseSend({ leave: true }); setTimeout(leave, 300); } else leave();
+      break;
+    case 'pauseOk': app.pauseNoSeen = app.pause?.at || 0; render(); break;
+  }
+}
+function renderPause() {
+  const box = $('#pauseBox'), v = app.view;
+  let h = '';
+  if (app.pausedDone) h = pauseHTML({ saved: true, guests: app.pausedGuests }, null, () => '', esc);
+  else if (v && (app.mode === 'host' || app.mode === 'client') && !isWatching() && pausable(v.phase)) {
+    const P = app.pause;
+    if (P && !(P.no != null && app.pauseNoSeen === P.at)) h = pauseHTML(P, app.seat, (k) => seatName(v, k), esc, { leave: 'bot', host: app.mode === 'host' });
+    else if (app.hold) h = waitHTML(app.hold, app.code, app.mode === 'host', esc);
+  }
+  if (h) h = `<div class="ocard pausecard">${h.replace(/class="row"/g, 'class="actions"').replace(/btn go/g, 'btn primary').replace(/btn gray/g, 'btn')}</div>`;
+  box.classList.toggle('hidden', !h);
+  if (box.dataset.html !== h) { box.innerHTML = h; box.dataset.html = h; }
+  $('#pauseBtn').classList.toggle('hidden', !(v && (app.mode === 'host' || app.mode === 'client') && !isWatching() && pausable(v.phase)));
+}
+// Open a paused game from the home page's ⏸️ list (?resume=<id>): this device becomes the host with a new code.
+async function resumeFromList(id) {
+  const say = (t) => { $('#homeMsg').textContent = t; };
+  await verify().catch(() => {});
+  if (!account.user) { say('Sign in with your family account to finish a paused game.'); return; }
+  say('Opening your paused game…');
+  const code = randomCode();
+  let row;
+  try { row = await resumePaused(id, code); } catch (e) { say(e.message || String(e)); return; }
+  if (!row.state) { say(`${row.hostName || 'Someone'} already opened it. Joining…`); $('#codeInput').value = row.code; startClient(row.code); return; }
+  const s = row.state, k = s.seats.findIndex((x) => x.type === 'human' && x.userId === account.user.id);
+  if (k < 0) { say('You aren’t in that game.'); releasePaused(id); return; }
+  let peer;
+  try { peer = await createPeer(hostPeerId(code)); } catch (e) { say(e.message || String(e)); releasePaused(id); return; }
+  say('');
+  app.mode = 'host'; app.seat = k; app.peer = peer; app.code = code; app.resumeId = id;
+  document.body.classList.add('is-host');
+  app.host = new GameHost({ onChange: () => hostChanged() });
+  app.host.hold = holding;
+  s.seats.forEach((x, i) => { if (x.type === 'human') Object.assign(x, i === k ? { connected: true, token: store.get('token') } : { connected: false }); });
+  app.host.s = s;
+  resetClocks();
+  app.roster = [null, null, null, null];
+  app.roster[k] = { peerId: peer.id, cam: false, mic: false };
+  app.net = new NetHost(peer, code, { onJoin: hostOnJoin, onJoined: () => hostChanged(), onMessage: hostOnMessage, onLeave: hostOnLeave });
+  setupMedia(peer);
+  sysChat(`⏸️ The paused game is open again (code ${code}). It goes on when everyone is back.`);
+  app.host.changed();
+}
+// Leaving a resumed game before everyone is back puts it back on everyone's ⏸️ list, as it is now.
+function releaseResumed() {
+  if (app.mode !== 'host' || !app.resumeId || app.pause?.saved || !pausable(app.host?.s.phase)) return Promise.resolve();
+  const id = app.resumeId; app.resumeId = null;
+  return Promise.race([releasePaused(id, pauseState(), pauseSummary()), new Promise((r) => setTimeout(r, 3000))]);
+}
+const awayPerson = (x) => x.type === 'human' && !x.connected;
+function holding() { return app.mode === 'host' && !!app.resumeId && !app.goNow && pausable(app.host?.s.phase) && app.host.s.seats.some(awayPerson); }
+const holdPeople = () => app.host.s.seats.filter((x) => x.type === 'human').map((x) => ({ name: x.name, back: x.connected }));
+// When everyone is back (or the game is over), the game comes off the home page's ⏸️ list.
+function checkAllBack() {
+  if (!app.resumeId || !app.host) return;
+  if (!app.host.s.seats.some(awayPerson) || app.host.s.phase === 'gameOver') { donePaused(app.resumeId); app.resumeId = null; app.goNow = false; }
 }
 
 // ====================================================================== updates
@@ -1197,6 +1370,12 @@ initEvents();
 initAccount();
 initUpdates();
 renderMediaButtons();
+{
+  const q = new URLSearchParams(location.search);
+  if (q.get('resume')) resumeFromList(q.get('resume'));
+  // From the home page's ⏸️ Paused games: someone already opened it, so join their room straight away.
+  else if (q.get('join')) verify().catch(() => {}).then(() => { if (!$('#nameInput').value && account.user) $('#nameInput').value = account.user.name.slice(0, 16); startClient(q.get('join').toUpperCase()); });
+}
 // Auto-join if opened with an invite link and a saved name.
 if (new URLSearchParams(location.search).get('room') && store.get('name', '')) {
   $('#homeMsg').style.color = '#1e7a4f';
