@@ -198,7 +198,11 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
   .menugrid{grid-template-columns:1fr}
   #news{position:fixed;top:auto;bottom:10px;left:10px;right:10px;max-width:none}
   .ht-clock{position:fixed;bottom:auto;top:calc(env(safe-area-inset-top) + 62px)!important;left:50%!important}
+  body.jgw-pad #news{bottom:62px}
 }
+/* 👀 room for the watch pill (bottom left), so it never covers the action buttons or the turn text */
+body.jgw-pad #bar{padding-left:86px}
+body.jgw-me #bar{padding-left:176px}
 </style>
 </head>
 <body>

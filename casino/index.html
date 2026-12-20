@@ -84,6 +84,7 @@ header h1{margin:0;font-size:24px;white-space:nowrap}
 #hand{display:flex;gap:calc(var(--cw)*.14);padding-top:12px}
 #hand .item{cursor:pointer}
 #hand .item.off{filter:brightness(.8)}
+#hand .watchnote{margin:0;align-self:center;font-size:22px;font-weight:800;opacity:.85} /* 👀 a watcher has no hand */
 /* overlay */
 #overlay{position:fixed;inset:0;background:rgba(3,20,12,.72);display:none;place-items:center;z-index:10;padding:16px}
 #overlay.show{display:grid}
@@ -163,6 +164,8 @@ table.stable td,table.stable th{padding:4px;border-bottom:1px solid rgba(255,255
   #felt{min-height:calc(var(--cw)*3.4);margin:6px}
   #me{gap:6px;padding-bottom:8px}
   #myPanel{flex-basis:100%;order:2}
+  /* 👀 when people are watching, keep the 👀 pill (bottom left) off your name and score */
+  body:has(#jgw-pill:not([hidden])) #me{padding-bottom:58px}
   .btn{min-height:54px;font-size:18px;padding:0 14px}
   .menugrid{grid-template-columns:1fr}
 }

@@ -59,6 +59,7 @@ header h1{margin:0;font-size:24px;white-space:nowrap}
 .mebox{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.22);border-radius:18px;padding:6px 14px;font-size:17px;line-height:1.15}
 .mebox .left{font-size:24px}
 .btns{display:flex;flex-direction:column;gap:8px}
+.watchnote{font-weight:800;font-size:18px;opacity:.85;white-space:nowrap} /* 👀 a watcher has no buttons */
 
 /* cards and spots */
 .card{width:var(--cw);height:calc(var(--cw)*1.4);border-radius:calc(var(--cw)*.11);background:#fff;color:#1b1b1b;position:relative;flex:none;
@@ -192,6 +193,9 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
   .lab{font-size:11px}
   #me{gap:8px}
   .mebox{padding:4px 8px;font-size:14px;flex-direction:column;gap:0;text-align:center}
+  /* 👀 on small screens the purple 👀 pill says it; keep it off the bottom row */
+  #me .watchnote{display:none}
+  body:has(#jgw-pill:not([hidden])) #me{padding-bottom:54px}
   .btn{min-height:54px;font-size:18px;padding:0 14px}
   #feed{font-size:13px}
   #msg{font-size:15px}

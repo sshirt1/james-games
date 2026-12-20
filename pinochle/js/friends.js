@@ -78,6 +78,7 @@ const CSS = `
 .fr-nm{flex:1;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fr-b{font:inherit;font-weight:800;font-size:17px;border:0;border-radius:14px;min-height:48px;padding:0 14px;cursor:pointer;color:#fff;background:#4c6ef5;
   box-shadow:0 3px 0 #364fc7;flex:none}
+a.fr-b{display:inline-flex;align-items:center;text-decoration:none}
 .fr-b:active{transform:translateY(2px);box-shadow:none}
 .fr-b.go{background:#2bb673;box-shadow:0 3px 0 #1d7f50}
 .fr-b.no{background:#868e96;box-shadow:0 3px 0 #5c636a}
@@ -111,6 +112,8 @@ function setup() {
   onAvatars(() => { if (!ov.hidden) draw(); });
 }
 function close() { if (ov) ov.hidden = true; view = null; const f = onClosed; onClosed = null; if (f) try { f(); } catch (e) { /* */ } }
+// 👤 a friend's profile page (profile/index.html)
+const profileUrl = (id) => new URL(`../../profile/?u=${encodeURIComponent(id)}`, import.meta.url).href;
 const face = (p) => `<span class="fr-av">${avatarHTML(p.id, '🙂', '40px')}</span>`;
 const nameList = (names) => (names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
@@ -162,6 +165,7 @@ function friendsHTML(v) {
   }
   h += `<h3>⭐ Your friends${L.friends.length ? ` (${L.friends.length})` : ''}</h3>`;
   h += L.friends.length ? L.friends.map((p) => `<div class="fr-row">${face(p)}<span class="fr-nm">${esc(p.name)}</span>
+      ${v.confirm === p.id ? '' : `<a class="fr-b" href="${esc(profileUrl(p.id))}" aria-label="${esc(p.name)}’s profile">👤</a>`}
       ${v.confirm === p.id ? `<button class="fr-b red" data-fr="remove" data-id="${esc(p.id)}">🗑️ Remove</button><button class="fr-b no" data-fr="keep">↩️ Keep</button>`
         : `<button class="fr-b no" data-fr="askRemove" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">🗑️</button>`}</div>`).join('')
     : '<p class="fr-soft">No friends yet. Ask someone above!</p>';
