@@ -13,7 +13,7 @@ trivia games, with its own name, look and questions).
   finishing that round themselves (in a live game they already have). Yes also counts the same answer from anyone else.
 
 ## Ways to play
-- **🌐 Live** (`?join=ABCDE`, a 5-letter room code): everyone online at once over PeerJS, like Gem Hunt. 2–12 players,
+- **🌐 Live** (`?join=ABCDE`, a 5-letter room code): everyone online at once over PeerJS, like Gem Hunt. 2–12 players, 👀 watchers (`?watch=ABCDE`),
   1–5 rounds back to back with standings between rounds, 🎤/📷, host tools (stop the timer, ➕ time, ✋ wait, 👥 take
   someone out), ⏸️ finish later, How to play and tappable settings in the waiting room, ⏱ time estimate, invites.
 - **📅 Take your time** (`?t=ABC123`, a 6-letter code; `?join=ABC123` works too, for invites): one round that stays
