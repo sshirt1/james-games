@@ -10,6 +10,7 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 const E = window.TwoTruthsEngine;
 const ONLINE_KEY = 'twoTruths.online.v1', CFG_KEY = 'twoTruths.setup', DRAFT_KEY = 'twoTruths.draft';
 const DONE_KEY = 'twoTruths.reported', PENDING_KEY = 'twoTruths.pendingReports', NAME_KEY = 'twoTruths.name', TOKEN_KEY = 'twoTruths.token';
@@ -894,6 +895,15 @@ function accountHTML() {
 const seg = (opts, cur, a) => `<div class="seg">${opts.map(([v, label]) => `<button class="${v === cur ? 'on' : ''}" data-a="${a}" data-v="${v}">${label}</button>`).join('')}</div>`;
 const labelOf = (opts, v) => (opts.find((o) => o[0] === v) || [, '?'])[1];
 
+// What each waiting-room setting means, for the pop-up when someone taps it.
+const CFG_HELP = {
+  mode: 'How each round is made.\n🎯 Classic: each round shows one person’s 2 truths and a lie. That person just watches.\n🔀 Mixed Up: each round mixes one person’s lie with two other people’s truths, and shows who wrote each one. It needs 4 or more players.',
+  sets: 'How many times the game goes around. Everyone writes that many sets of 2 truths and a lie at the start, so 3 rounds means 6 truths and 3 lies.',
+  write: 'How long everyone has to write their sentences. With more rounds, this time is for each set, so you get more time in all. When the time runs out, the guessing starts with the sentences that are finished. “∞ None” means no time limit.',
+  guess: 'How long everyone has to pick the lie in each round. When the time runs out, the answer is shown. “∞ None” means no time limit.',
+  next: 'How long the answer stays on the screen before the next round starts by itself. “👆 Host taps” means the next round only starts when the host taps ▶️ Next round.',
+};
+
 function lobbyHTML() {
   const L = NET.lobby, host = isHost(), c = NET.cfg;
   wantAvatars(L.map((x) => x.userId));
@@ -901,24 +911,31 @@ function lobbyHTML() {
     + (host && !x.host ? `<button class="kick" data-a="askKick" data-v="${i}" aria-label="Take ${esc(x.name)} out">✖</button>` : '') + '</div>';
   const mixedNote = c.mode === 'mixed' && L.length < 4 ? '<p class="note">🔀 Mixed Up needs 4 or more players. With fewer, it plays 🎯 Classic.</p>' : '';
   const settings = host ? `
-    <div class="step"><span>🎮 Game</span>${seg([['classic', '🎯 Classic'], ['mixed', '🔀 Mixed Up']], c.mode, 'cfgMode')}</div>
+    <div class="step"><span>${tip('🎮 Game', CFG_HELP.mode)}</span>${seg([['classic', '🎯 Classic'], ['mixed', '🔀 Mixed Up']], c.mode, 'cfgMode')}</div>
     <p class="soft" style="font-size:15px;margin-top:0">${c.mode === 'mixed' ? '🔀 Each round: one person’s lie + two other people’s truths.' : '🎯 Each round: one person’s 2 truths and a lie.'}</p>
     ${mixedNote}
-    <div class="step"><span>🔁 Rounds</span>${seg(SET_COUNTS, c.sets || 1, 'cfgSets')}</div>
+    <div class="step"><span>${tip('🔁 Rounds', CFG_HELP.sets)}</span>${seg(SET_COUNTS, c.sets || 1, 'cfgSets')}</div>
     <p class="soft" style="font-size:15px;margin-top:0">${(c.sets || 1) > 1 ? `🔁 Everyone writes ${c.sets} sets at the start (${c.sets * 2} truths + ${c.sets} lies), then the game goes around ${c.sets} times.` : '🔁 Everyone writes 1 set, and the game goes around once.'}</p>
     <h4>⏱️ Time limits (so nobody gets stuck)</h4>
-    <div class="step"><span>✏️ Writing${(c.sets || 1) > 1 ? ' (each set)' : ''}</span>${seg(WRITE_TIMES, c.write, 'cfgWrite')}</div>
+    <div class="step"><span>${tip(`✏️ Writing${(c.sets || 1) > 1 ? ' (each set)' : ''}`, CFG_HELP.write, '✏️ Writing')}</span>${seg(WRITE_TIMES, c.write, 'cfgWrite')}</div>
     ${(c.sets || 1) > 1 && c.write ? `<p class="soft" style="font-size:14px;margin-top:0">✏️ ${c.sets} sets × ${labelOf(WRITE_TIMES, c.write)} = ${c.sets * c.write / 60} minutes to write.</p>` : ''}
-    <div class="step"><span>🤔 Guessing</span>${seg(GUESS_TIMES, c.guess, 'cfgGuess')}</div>
-    <div class="step"><span>⏭️ Next round</span>${seg(NEXT_TIMES, c.next, 'cfgNext')}</div>
+    <div class="step"><span>${tip('🤔 Guessing', CFG_HELP.guess)}</span>${seg(GUESS_TIMES, c.guess, 'cfgGuess')}</div>
+    <div class="step"><span>${tip('⏭️ Next round', CFG_HELP.next)}</span>${seg(NEXT_TIMES, c.next, 'cfgNext')}</div>
     <p class="soft" style="font-size:14px">You can always skip waiting, add time, or take someone out during the game.</p>`
-    : `<p class="soft">${c.mode === 'mixed' ? '🔀 Mixed Up' : '🎯 Classic'} · 🔁 ${c.sets || 1} round${(c.sets || 1) > 1 ? `s (write ${c.sets} sets)` : ''} · ✏️ ${(c.sets || 1) > 1 && c.write ? `${c.sets * c.write / 60} min` : labelOf(WRITE_TIMES, c.write)} to write · 🤔 ${labelOf(GUESS_TIMES, c.guess)} to guess</p>${mixedNote}`;
+    : settingsList([
+      { label: '🎮 Game', value: c.mode === 'mixed' ? '🔀 Mixed Up' : '🎯 Classic', text: CFG_HELP.mode },
+      { label: '🔁 Rounds', value: `${c.sets || 1}`, text: CFG_HELP.sets },
+      { label: `✏️ Writing${(c.sets || 1) > 1 ? ' (all sets)' : ''}`, value: (c.sets || 1) > 1 && c.write ? `${c.sets * c.write / 60} min` : labelOf(WRITE_TIMES, c.write), text: CFG_HELP.write },
+      { label: '🤔 Guessing', value: labelOf(GUESS_TIMES, c.guess), text: CFG_HELP.guess },
+      { label: '⏭️ Next round', value: labelOf(NEXT_TIMES, c.next), text: CFG_HELP.next },
+    ]) + mixedNote;
   return `<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
     <p>Others open <b>James Games → Two Truths</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${L.map(person).join('')}</div>
     <p class="soft" style="font-size:14px">${L.length} of up to ${MAX_PLAYERS} players. People can also join after the game starts.</p>
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
+    ${lobbyHelpButton()}
     ${settings}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${L.length >= 2 ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;

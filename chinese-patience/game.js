@@ -11,6 +11,7 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 const KEY = 'chinesePatience.v1', ONLINE_KEY = 'chinesePatience.online.v1', SETUP_KEY = 'chinesePatience.setup';
 const DONE_KEY = 'chinesePatience.reported', PENDING_KEY = 'chinesePatience.pendingReports';
 const NAME_KEY = 'chinesePatience.name', TOKEN_KEY = 'chinesePatience.token';
@@ -110,10 +111,11 @@ function renderHostTools() {
   const on = online() && S && S.phase === 'play' && turnUntil && !S.players[S.cur].ai;
   tools.clock(on ? turnUntil : 0, on ? (S.cur === mySeat() ? 'Your turn' : S.players[S.cur].name) : '');
 }
+const TURN_HELP = 'How long each player gets for a turn. When the time runs out, the computer finishes that turn for them, so nobody is left waiting. “∞ None” means there is no time limit.';
+const turnLabel = () => (TURN_TIMES.find((o) => o[0] === NET.turnTime) || [, '?'])[1];
 function turnTimeHTML(host) {
-  const label = (TURN_TIMES.find((o) => o[0] === NET.turnTime) || [, '?'])[1];
-  if (!host) return `<p class="soft" style="font-size:15px">⏱️ Time for each turn: ${label}</p>`;
-  return `<div class="opt"><span class="ol">⏱️ Time for each turn</span>${TURN_TIMES.map(([v, t]) => `<button class="chip ${NET.turnTime === v ? 'on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
+  if (!host) return '';
+  return `<div class="opt"><span class="ol">${tip('⏱️ Time for each turn', TURN_HELP)}</span>${TURN_TIMES.map(([v, t]) => `<button class="chip ${NET.turnTime === v ? 'on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
     <p class="soft" style="font-size:14px">When time runs out, the computer plays that turn. 👥 lets you take out someone who’s stuck.</p>`;
 }
 
@@ -894,11 +896,19 @@ const OPTS = [
   ['peek', '👀 Deck card always showing', [[true, 'On'], [false, 'Off']]],
   ['ownFit', '♻️ Fits my pile = keep going', [[true, 'On'], [false, 'Off']]],
 ];
+// What each rule means, for the pop-up when someone taps it (in the waiting room and when setting up).
+const OPT_HELP = {
+  equal: 'When this is On, you can also give a card to another player’s pile if it has the same number as their top card, even if the suit is different. When it’s Off, it has to be the same suit and one up or one down.',
+  must: 'Deck card: when you turn over a deck card that fits on an Ace pile, it has to go there.\nAny card: every card that fits on an Ace pile has to go there, even from your pile or a row.\nNever: you can always choose where a card goes.',
+  peek: 'When this is On, your next deck card is always turned over, and you can play it whenever you like. When it’s Off, you only turn it over when you tap your deck.',
+  ownFit: 'When this is On, a turned card that fits on your own pile (same suit, one up or one down) goes there and you keep playing. When it’s Off, putting a card on your own pile ends your turn.',
+};
+const optValue = (k, v) => (OPTS.find((o) => o[0] === k)?.[2].find((c) => c[0] === v) || [, '?'])[1];
 function rulesHTML(opts, editable, action) {
   if (!editable) {
     return `Rules: same number on piles ${opts.equal ? 'on' : 'off'} · must go on Ace pile: ${{ stock: 'deck card', all: 'any card', never: 'never' }[opts.must]} · deck card always showing ${opts.peek ? 'on' : 'off'} · fits my pile = keep going ${opts.ownFit ? 'on' : 'off'}.`;
   }
-  return '<h4>📏 Rules <button class="link" data-a="help">what do these mean?</button></h4>' + OPTS.map(([k, label, ch]) => `<div class="opt"><span class="ol">${label}</span>
+  return '<h4>📏 Rules <button class="link" data-a="help">what do these mean?</button></h4>' + OPTS.map(([k, label, ch]) => `<div class="opt"><span class="ol">${tip(label, OPT_HELP[k])}</span>
     ${ch.map(([v, t]) => `<button class="chip ${opts[k] === v ? 'on' : ''}" data-a="${action}" data-v="${k}:${v}">${t}</button>`).join('')}</div>`).join('');
 }
 function offlineHTML() {
@@ -948,13 +958,15 @@ function lobbyHTML() {
     ${L.length < MAX_PLAYERS ? `<p class="soft">Room for ${MAX_PLAYERS - L.length} more.</p>` : '<p class="soft">The room is full.</p>'}
     ${host ? `<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">You need at least 2 people.</p>' : ''}`
       : '<p class="soft">⏳ Waiting for the host to start…</p><div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>'}
-    ${host ? rulesHTML(NET.opts, true, 'onlineOpt') : `<p class="soft" style="font-size:15px">${rulesHTML(NET.opts, false)}</p>`}</div>`;
+    ${lobbyHelpButton()}
+    ${host ? rulesHTML(NET.opts, true, 'onlineOpt') : settingsList([{ label: '⏱️ Time for each turn', value: turnLabel(), text: TURN_HELP },
+      ...OPTS.map(([k, label]) => ({ label, value: optValue(k, NET.opts[k]), text: OPT_HELP[k] }))], '📏 Rules')}</div>`;
 }
 
 function helpHTML() {
   const c = (r, s) => s * 13 + r - 1; // s: 0 ♠ 1 ♥ 2 ♦ 3 ♣
   const ex = (cards, after = '') => `<div class="ex">${cards.map((x) => (typeof x === 'string' ? `<span class="arrow">${x}</span>` : cardHTML(x))).join('')}${after}</div>`;
-  const o = S ? S.opts : setup.opts;
+  const o = S ? S.opts : NET.lobby ? NET.opts : setup.opts;
   return `<div class="help"><h2 style="text-align:center">❓ How to play Chinese Patience</h2>
     <h3>🎯 The goal</h3>
     <p>Everyone gets a face-down <b>deck</b> of cards. Be the <b>first to get rid of all your cards</b>: your deck and your own pile.</p>
@@ -1070,7 +1082,7 @@ async function act(a, v) {
     case 'mic': return toggleMedia('mic');
     case 'cam': return toggleMedia('cam');
     case 'avatar': if (await openAvatarBuilder()) render(); return;
-    case 'close': ui = ui === 'help' && ['menu', 'offline', 'online'].includes(uiBack) ? uiBack : (!S && !NET.lobby ? 'menu' : null); render(); return;
+    case 'close': ui = ui === 'help' && !NET.lobby && ['menu', 'offline', 'online'].includes(uiBack) ? uiBack : (!S && !NET.lobby ? 'menu' : null); render(); return;
     case 'go': if (v !== 'menu' && online()) { ui = 'confirmLeave'; render(); return; } ui = v; NET.msg = ''; render(); return;
     case 'continue': ui = null; render(); return;
     case 'stats': openStats(account.user?.id || null); return;

@@ -9,6 +9,7 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 const E = window.FamilyGameEngine;
 const ONLINE_KEY = 'familyGame.online.v1', CFG_KEY = 'familyGame.setup', NAME_KEY = 'familyGame.name', TOKEN_KEY = 'familyGame.token';
 const DONE_KEY = 'familyGame.reported', PENDING_KEY = 'familyGame.pendingReports';
@@ -906,19 +907,30 @@ function accountHTML() {
 const seg = (opts, cur, a) => `<div class="seg">${opts.map(([v, label]) => `<button class="${String(v) === String(cur) ? 'on' : ''}" data-a="${a}" data-v="${v}">${label}</button>`).join('')}</div>`;
 const secs = (s) => (!s ? 'no limit' : s < 60 ? `${s} sec` : s % 60 ? `${Math.floor(s / 60)}½ min` : `${s / 60} min`);
 
+// What each host setting means, for the pop-up when someone taps it in the waiting room.
+const CFG_HELP = {
+  pickTime: 'How long the picker has to choose the question for everyone. When time runs out, a question is picked for them. “No limit” means the game waits.',
+  writeTime: 'How long everyone has to write an answer. When time runs out, whatever you typed is sent. No answer at all costs you 1 point. “No limit” means the host goes on when ready.',
+  voteTime: 'How long everyone has to vote for the best answer. If you sent an answer but don’t vote in time, you lose 1 point. “No limit” means the host goes on when ready.',
+  laps: 'How many times everyone gets a turn to pick the question. More times around means more questions and a longer game.',
+};
 // The host's choices in the lobby (everyone else sees them).
 function settingsHTML(c, edit, people) {
   const qs = people * c.laps;
   if (!edit) {
-    return `<div class="settings"><p class="soft">🎯 ${secs(c.pickTime)} to pick · ✍️ ${secs(c.writeTime)} to write · 🗳️ ${secs(c.voteTime)} to vote<br>
-      🔁 ${c.laps === 1 ? 'Everyone picks once' : `Everyone picks ${c.laps} times`} (${qs} questions)</p></div>`;
+    return `<div class="settings">${settingsList([
+      { label: '🎯 Time to pick a question', value: secs(c.pickTime), text: CFG_HELP.pickTime },
+      { label: '✍️ Time to write', value: secs(c.writeTime), text: CFG_HELP.writeTime },
+      { label: '🗳️ Time to vote', value: secs(c.voteTime), text: CFG_HELP.voteTime },
+      { label: '🔁 Times around', value: `${c.laps} (${qs} questions)`, text: CFG_HELP.laps },
+    ])}</div>`;
   }
   return `<div class="settings">
-    <div class="step"><span>🎯 Time to pick a question</span>${seg([30, 45, 60, 90, 0].map((v) => [v, v ? secs(v) : '∞ No limit']), c.pickTime, 'cfgPick')}</div>
-    <div class="step"><span>✍️ Time to write</span>${seg([60, 90, 120, 180, 0].map((v) => [v, v ? secs(v) : '∞ No limit']), c.writeTime, 'cfgWrite')}</div>
-    <div class="step"><span>🗳️ Time to vote</span>${seg([30, 45, 60, 90, 0].map((v) => [v, v ? secs(v) : '∞ No limit']), c.voteTime, 'cfgVote')}</div>
+    <div class="step"><span>${tip('🎯 Time to pick a question', CFG_HELP.pickTime)}</span>${seg([30, 45, 60, 90, 0].map((v) => [v, v ? secs(v) : '∞ No limit']), c.pickTime, 'cfgPick')}</div>
+    <div class="step"><span>${tip('✍️ Time to write', CFG_HELP.writeTime)}</span>${seg([60, 90, 120, 180, 0].map((v) => [v, v ? secs(v) : '∞ No limit']), c.writeTime, 'cfgWrite')}</div>
+    <div class="step"><span>${tip('🗳️ Time to vote', CFG_HELP.voteTime)}</span>${seg([30, 45, 60, 90, 0].map((v) => [v, v ? secs(v) : '∞ No limit']), c.voteTime, 'cfgVote')}</div>
     <p class="soft" style="font-size:14px">During the game you can always ⏭️ go on without waiting, ➕ add time, or take someone out from 👥.</p>
-    <div class="step"><span>🔁 Times around</span>${seg([[1, '1'], [2, '2'], [3, '3']], c.laps, 'cfgLaps')}<span class="soft">= ${qs} questions</span></div>
+    <div class="step"><span>${tip('🔁 Times around', CFG_HELP.laps)}</span>${seg([[1, '1'], [2, '2'], [3, '3']], c.laps, 'cfgLaps')}<span class="soft">= ${qs} questions</span></div>
   </div>`;
 }
 
@@ -939,6 +951,7 @@ function lobbyHTML() {
       <p class="soft" style="font-size:15px">They’re mixed in with the game’s questions, just for this game. When it’s your turn, you pick one!</p>
       <div class="prow"><input data-f="newQ" value="${esc(form.newQ)}" maxlength="${E.MAX_Q}" placeholder="The best thing about Grandpa is ___." autocomplete="off" enterkeyhint="send"><button class="btn go" data-a="addQ">➕ Add</button></div>
       <div class="sentlist">${sent || '<p class="soft" style="font-size:15px">None yet.</p>'}</div></div>
+    ${lobbyHelpButton()}
     ${settingsHTML(c, host, L.length)}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${L.length >= 2 ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;

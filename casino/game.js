@@ -10,6 +10,7 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton, TURN_TIME_TEXT } from '../pinochle/js/lobbyhelp.js';
 const E = window.CasinoEngine;
 const KEY = 'casino.v1', ONLINE_KEY = 'casino.online.v1', SETUP_KEY = 'casino.setup';
 const DONE_KEY = 'casino.reported', PENDING_KEY = 'casino.pendingReports', NAME_KEY = 'casino.name', TOKEN_KEY = 'casino.token';
@@ -95,10 +96,12 @@ function renderHostTools() {
   const on = online() && S && S.phase === 'play' && turnUntil && !S.preview && !botPlays(S.turn);
   tools.clock(on ? turnUntil : 0, on ? (S.turn === mySeat() ? 'Your turn' : S.players[S.turn].name) : '');
 }
+// What the host's settings mean, for the pop-up when someone taps one.
+const TARGET_HELP = 'Hands keep going until someone has this many points. The first to get there wins. A bigger number makes a longer game. If two players tie at the top, you play another hand.';
+const turnLabel = () => (TURN_TIMES.find((o) => o[0] === NET.turnTime) || [, '?'])[1];
 function turnTimeHTML(host) {
-  const label = (TURN_TIMES.find((o) => o[0] === NET.turnTime) || [, '?'])[1];
-  if (!host) return `<p class="soft">⏱️ Time for each turn: ${label}</p>`;
-  return `<div class="step"><span>⏱️ Turn time</span><div class="seg">${TURN_TIMES.map(([v, t]) => `<button class="${NET.turnTime === v ? 'on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div></div>
+  if (!host) return '';
+  return `<div class="step"><span>${tip('⏱️ Turn time', TURN_TIME_TEXT)}</span><div class="seg">${TURN_TIMES.map(([v, t]) => `<button class="${NET.turnTime === v ? 'on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div></div>
     <p class="soft" style="font-size:14px">When time runs out, the computer plays that turn. 👥 lets you take out someone who’s stuck.</p>`;
 }
 
@@ -760,7 +763,7 @@ function offlineHTML() {
     <div class="step"><span>🤖 Computers</span><button data-a="bots" data-v="-1" aria-label="Fewer">−</button><span class="v">${setup.bots.length}</span><button data-a="bots" data-v="1" aria-label="More">+</button></div>
     ${rows}
     ${setup.bots.length === 3 ? '<p class="soft" style="font-size:15px">👥 4 players play as 2 teams. Your partner sits across from you, and you share your cards and score.</p>' : ''}
-    <div class="step"><span>🎯 Points to win</span>${targetSeg(setup.target, 'target')}</div>
+    <div class="step"><span>${tip('🎯 Points to win', TARGET_HELP)}</span>${targetSeg(setup.target, 'target')}</div>
     ${account.user ? `<p class="soft" style="font-size:15px">📊 This game will count in ${esc(account.user.name)}’s stats.</p>` : ''}
     <div class="row">${backBtn}<button class="btn go" data-a="start">▶️ ${inProgress() ? 'Start a new game' : 'Start!'}</button></div></div>`;
 }
@@ -796,10 +799,14 @@ function lobbyHTML() {
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${L.length === 4 ? '<p class="soft" style="font-size:15px">👥 4 players: Team 1 and Team 2. Partners sit across from each other and share cards and score.</p>' : ''}
     ${turnTimeHTML(host)}
-    ${host ? `<div class="step"><span>🎯 Points to win</span>${targetSeg(NET.target, 'onlineTarget')}</div>
+    ${host ? `<div class="step"><span>${tip('🎯 Points to win', TARGET_HELP)}</span>${targetSeg(NET.target, 'onlineTarget')}</div>
       <div class="row"><button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>
       ${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}`
-      : `<p class="soft">🎯 First to ${NET.target} wins.</p><p class="soft">⏳ Waiting for the host to start…</p>`}
+      : `${settingsList([
+        { label: '⏱️ Time for each turn', value: turnLabel(), text: TURN_TIME_TEXT },
+        { label: '🎯 Points to win', value: NET.target, text: TARGET_HELP },
+      ])}<p class="soft">⏳ Waiting for the host to start…</p>`}
+    ${lobbyHelpButton('help', '', 'How Casino works')}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;
 }
 

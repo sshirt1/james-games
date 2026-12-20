@@ -11,6 +11,7 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton, TURN_TIME_TEXT } from '../pinochle/js/lobbyhelp.js';
 const KEY = 'yaniv.v1', ONLINE_KEY = 'yaniv.online.v1', SETUP_KEY = 'yaniv.setup';
 const DONE_KEY = 'yaniv.reported', PENDING_KEY = 'yaniv.pendingReports';
 const NAME_KEY = 'yaniv.name', TOKEN_KEY = 'yaniv.token';
@@ -112,8 +113,8 @@ function renderHostTools() {
 }
 function turnTimeHTML(host) {
   const label = (TURN_TIMES.find((o) => o[0] === NET.turnTime) || [, '?'])[1];
-  if (!host) return `<p class="soft" style="font-size:15px">⏱️ Time for each turn: ${label}</p>`;
-  return `<div class="opt"><span class="ol">⏱️ Time for each turn</span>${TURN_TIMES.map(([v, t]) => `<button class="chip ${NET.turnTime === v ? 'on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
+  if (!host) return settingsList([{ label: '⏱️ Time for each turn', value: label, text: TURN_TIME_TEXT }], '');
+  return `<div class="opt"><span class="ol">${tip('⏱️ Time for each turn', TURN_TIME_TEXT)}</span>${TURN_TIMES.map(([v, t]) => `<button class="chip ${NET.turnTime === v ? 'on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
     <p class="soft" style="font-size:14px">When time runs out, the computer plays that turn. 👥 lets you take out someone who’s stuck.</p>`;
 }
 
@@ -831,13 +832,23 @@ const fmt = {
   limit: (v) => `${v}`, assaf: (v) => (v ? `+${v}` : 'none'), hand: (v) => `${v}`, jokers: (v) => (v ? `${v} 🃏` : 'none'), out: (v) => `${v}`,
 };
 const OPT_LABELS = { limit: '📣 Call Yaniv at', assaf: '💥 Assaf penalty', hand: '🂠 Cards each', jokers: '🃏 Jokers', out: '👋 Out over' };
+// What each rule means, for the pop-up when someone taps it (in the waiting room and when setting up).
+const OPT_HELP = {
+  limit: 'You can shout YANIV on your turn once the cards in your hand add up to this many points or fewer. A smaller number makes it harder to call.',
+  assaf: 'If you call Yaniv but someone has the same or fewer points than you, that’s an ASSAF. You get your points plus this many extra. “none” means no extra points.',
+  hand: 'How many cards everyone gets at the start of each round. More cards means more points to get rid of.',
+  jokers: 'How many Jokers are in the deck. A Joker is worth 0 points and can fill a gap in a run, so it’s the best card to have.',
+  out: 'Your score keeps adding up each round. Go over this number and you’re out of the game. The last player left wins.',
+  halve: 'When this is On, if your score lands exactly on 50, 100, 150 or 200, it gets cut in half. When it’s Off, nothing special happens.',
+};
 function rulesHTML(opts, editable, action) {
   if (!editable) {
-    return `<p class="soft" style="font-size:15px">Yaniv at ${opts.limit} or less · Assaf ${fmt.assaf(opts.assaf)} · ${opts.hand} cards · ${fmt.jokers(opts.jokers)} Jokers · out over ${opts.out} · halving ${opts.halve ? 'on' : 'off'}</p>`;
+    return settingsList([...Object.keys(OPT_LABELS).map((k) => ({ label: OPT_LABELS[k], value: fmt[k](opts[k]), text: OPT_HELP[k] })),
+      { label: '✂️ Land on 50s = half', value: opts.halve ? 'On' : 'Off', text: OPT_HELP.halve }], '📏 Rules');
   }
-  return `<h4>📏 Rules</h4>` + Object.keys(OPT_LABELS).map((k) => `<div class="opt"><span class="ol">${OPT_LABELS[k]}</span>
+  return `<h4>📏 Rules</h4>` + Object.keys(OPT_LABELS).map((k) => `<div class="opt"><span class="ol">${tip(OPT_LABELS[k], OPT_HELP[k])}</span>
     ${CHOICES[k].map((v) => `<button class="chip ${opts[k] === v ? 'on' : ''}" data-a="${action}" data-v="${k}:${v}">${fmt[k](v)}</button>`).join('')}</div>`).join('')
-    + `<div class="opt"><span class="ol">✂️ Land on 50s = half</span>
+    + `<div class="opt"><span class="ol">${tip('✂️ Land on 50s = half', OPT_HELP.halve)}</span>
       <button class="chip ${opts.halve ? 'on' : ''}" data-a="${action}" data-v="halve:1">On</button><button class="chip ${!opts.halve ? 'on' : ''}" data-a="${action}" data-v="halve:0">Off</button></div>`;
 }
 function offlineHTML() {
@@ -887,13 +898,14 @@ function lobbyHTML() {
     ${L.length < MAX_PLAYERS ? `<p class="soft">Room for ${MAX_PLAYERS - L.length} more.</p>` : '<p class="soft">The room is full.</p>'}
     ${host ? `<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">You need at least 2 people.</p>' : ''}`
       : '<p class="soft">⏳ Waiting for the host to start…</p><div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>'}
+    ${lobbyHelpButton()}
     ${rulesHTML(NET.opts, host, 'onlineOpt')}</div>`;
 }
 
 function helpHTML() {
   const c = (r, s) => s * 13 + r - 1, J = 52;
   const ex = (cards, after = '') => `<div class="ex">${cards.map((x) => cardHTML(x)).join('')}${after}</div>`;
-  const lim = S ? S.opts.limit : setup.opts.limit, pen = S ? S.opts.assaf : setup.opts.assaf, out = S ? S.opts.out : setup.opts.out;
+  const o = S ? S.opts : NET.lobby ? NET.opts : setup.opts, lim = o.limit, pen = o.assaf, out = o.out;
   return `<div class="help"><h2 style="text-align:center">❓ How to play Yaniv</h2>
     <h3>🎯 The goal</h3>
     <p>Get the cards in your hand to add up to as <b>few points</b> as you can, then shout <b>YANIV!</b></p>

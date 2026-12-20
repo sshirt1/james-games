@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="James Games">
 <meta name="theme-color" content="#1b2a4a">
 <title>James Games</title>
-<meta name="claude:search" content="James Games is a home page for a family collection of small touch games made for kids on iPad, with a big tile for each game: Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right and bottom of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private inbox (stats/feedback.html); a game can open it pre-set with a link to ../#feedback=<folder>. A 🏆 Leaderboard button opens a scoreboard across the card and board games, with a toggle to see just your own stats. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
+<meta name="claude:search" content="James Games is a home page for a family collection of small touch games made for kids on iPad, with a big tile for each game: Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right and bottom of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private inbox (stats/feedback.html); a game can open it pre-set with a link to ../#feedback=<folder>. A 🏆 Leaderboard button at the top of the page, above the sections, opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in three sections, in this order: Board Games, Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-512.png">
@@ -32,6 +32,9 @@ section .secsub{margin:0 0 18px;opacity:.8;font-size:17px}
 .seclink{display:inline-flex;align-items:center;min-height:64px;padding:0 22px;margin-bottom:18px;border-radius:20px;background:#ffd43b;color:#1b2a4a;
   font-weight:800;font-size:22px;text-decoration:none;box-shadow:0 6px 0 rgba(0,0,0,.25)}
 .seclink:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.lbbar{max-width:1140px;margin:0 auto 30px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 18px;font-size:18px}
+.lbbar .seclink{margin:0}
+.lbbar span{opacity:.85}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:24px;}
 .game{display:block;text-decoration:none;color:inherit;background:#fff;border-radius:26px;overflow:hidden;
   box-shadow:0 10px 0 rgba(0,0,0,.25),0 14px 30px rgba(0,0,0,.3);transition:transform .12s}
@@ -118,9 +121,8 @@ dialog.fb::backdrop{background:rgba(10,18,40,.7)}
 //    Use `emoji` for the little badge, or `icon` for an image instead.
 //    `section` puts the game in one of the SECTIONS below: 'card', 'board' or 'kids'.
 const SECTIONS = [
-  { id: 'card',  title: '🃏 Card Games',  sub: 'Card games to play against the computer or with family.',
-    link: { href: 'stats/', label: '🏆 Leaderboard' } },
   { id: 'board', title: '🎲 Board Games', sub: 'Strategy board games to play against the computer or with family.' },
+  { id: 'card',  title: '🃏 Card Games',  sub: 'Card games to play against the computer or with family.' },
   { id: 'kids',  title: '🧸 Kids Games',  sub: 'Quick, fun games to tap and play.' },
 ];
 const GAMES = [
@@ -197,14 +199,15 @@ function section(cls, title, sub, link, games, empty) {
 const main = document.getElementById('games');
 function render() {
   const favGames = GAMES.filter((g) => favs.has(g.folder)).sort(byName);
-  let h = favGames.length ? section('fav', '⭐ My Favorites', 'Your games, right at the top. Tap ⭐ to take one off.', null, favGames)
+  // The 🏆 Leaderboard covers the board and card games, so it sits above all the sections, in no section.
+  let h = '<div class="lbbar"><a class="seclink" href="stats/">🏆 Leaderboard</a><span>See who’s winning the board and card games.</span></div>';
+  h += favGames.length ? section('fav', '⭐ My Favorites', 'Your games, right at the top. Tap ⭐ to take one off.', null, favGames)
     : '<p class="hint">Tip: tap ☆ on a game to pin it to the top.</p>';
   for (const sec of SECTIONS) {
-    const all = GAMES.filter((g) => (g.section || 'kids') === sec.id);
     // A–Z inside each section, so a game is easy to find.
-    const games = all.filter((g) => !favs.has(g.folder)).sort(byName);
-    if (!all.length || (!games.length && !sec.link)) continue;
-    h += section('', sec.title, sec.sub, sec.link, games, 'All of these are in ⭐ My Favorites.');
+    const games = GAMES.filter((g) => (g.section || 'kids') === sec.id && !favs.has(g.folder)).sort(byName);
+    if (!games.length) continue;
+    h += section('', sec.title, sec.sub, null, games);
   }
   main.innerHTML = h;
 }
