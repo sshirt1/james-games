@@ -644,6 +644,10 @@ async function startTurns() {
   window.acBoxRender?.();   // the saved sign-in may have run out (or the name changed): redraw the 🔑 / 👋 box
   if (!account.user) return;
   const box = document.getElementById('turns');
+  const esc0 = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // these don't wait for the 🔔 Your move list (its notification check can take a while)
+  startInvites(account, esc0).catch(() => {});
+  startNights(account, esc0).catch(() => {});
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let showWaiting = false, push = 'off', pushErr = '';
   const item = (g, mine) => {
@@ -700,8 +704,6 @@ async function startTurns() {
   push = await A.notifications.status().catch(() => 'off');
   await draw();
   A.watchGames(draw);
-  startInvites(account, esc).catch(() => {});
-  startNights(account, esc).catch(() => {});
 }
 // 📅 Game nights coming up, and 👥 groups someone added you to (pinochle/js/groups.js, stats/supabase/game_nights.sql)
 async function startNights(account, esc) {
