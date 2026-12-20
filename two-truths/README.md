@@ -10,6 +10,10 @@ A party game for 2–16 players, played online. Each person uses their own devic
 - **🔀 Mixed Up:** each round mixes **one player's lie with two other players' truths**, and shows who wrote each one, so you're comparing people: who is most likely to be fibbing? Every sentence is still used exactly once (each player's lie goes in one round and their two truths in two others). The 3 writers of a round sit it out. If someone picks your *truth* as the lie, you fooled them too, so you also get +1. Mixed Up needs at least 3 people who wrote and 4 players, so someone is left to guess every round. With fewer, the game says so and plays Classic.
 - **Joining late:** people can join after the game starts. During writing they can write too; after that they just guess.
 
+## 🔁 Rounds (going around more than once)
+
+In the lobby the host picks **🔁 Rounds: 1, 2, 3 or 4**. With 3 rounds, everyone writes **3 sets** at the start (6 truths and 3 lies), each set being 2 truths and a lie. Tabs at the top switch between sets, and **✏️ Change** fixes one later. The writing time limit is per set, so 3 sets at 3 min gives 9 minutes. Then the game plays every set without stopping: round 1 goes through everyone's first set, round 2 everyone's second, and so on. The top bar shows "Round 2 of 3". In Classic each set is shown together as one turn; in Mixed Up each round's sets are mixed as usual. Someone who only finished some of their sets plays just those.
+
 ## Host tools (so nobody gets stuck)
 
 - **Time limits** (lobby): ✏️ writing 3/5/10 minutes or none (3 minutes to start), 🤔 guessing 1 minute/90 seconds/2 minutes or none (1 minute to start), and ⏭️ next round after 8/15/30 seconds or when the host taps. The timer shows on everyone's screen. When it runs out the game goes on: writing starts the rounds with the sentences that are in, guessing shows the answer, and the answer moves to the next round.

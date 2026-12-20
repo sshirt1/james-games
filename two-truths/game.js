@@ -18,6 +18,8 @@ const MAX_PLAYERS = 16;
 const WRITE_TIMES = [[180, '3 min'], [300, '5 min'], [600, '10 min'], [0, '∞ None']];
 const GUESS_TIMES = [[60, '1 min'], [90, '90 s'], [120, '2 min'], [0, '∞ None']];
 const NEXT_TIMES = [[0, '👆 Host taps'], [8, '8 s'], [15, '15 s'], [30, '30 s']];
+// Rounds = times around: everyone writes one set of 2 truths + 1 lie per round, all at the start.
+const SET_COUNTS = [[1, '1'], [2, '2'], [3, '3'], [4, '4']];
 const IDEAS = ['I have been to ', 'I once ate ', 'I can ', 'My favorite food is ', 'I have a pet ', 'I was born in ', 'I am scared of ',
   'I once met ', 'I know how to ', 'I broke my ', 'I have never ', 'When I was little, I '];
 const PLACEHOLDERS = ['Like: I have a pet fish', 'Like: I have been to Paris', 'Like: I can do a cartwheel'];
@@ -28,15 +30,19 @@ let ui = 'menu';         // screen on top: 'menu' | 'stats' | 'help' | 'people' 
 let uiBack = 'menu';
 let statsView = null;
 let kickSeat = -1;
-const DEFAULTS = { mode: 'classic', write: 180, guess: 60, next: 15 };
+const DEFAULTS = { mode: 'classic', write: 180, guess: 60, next: 15, sets: 1 };
 const cfg = Object.assign({ ...DEFAULTS }, loadJSON(CFG_KEY) || {});
 // A time saved from an older version that isn't offered anymore goes back to the default.
-for (const [k, opts] of [['write', WRITE_TIMES], ['guess', GUESS_TIMES], ['next', NEXT_TIMES]]) if (!opts.some((o) => o[0] === cfg[k])) cfg[k] = DEFAULTS[k];
+for (const [k, opts] of [['write', WRITE_TIMES], ['guess', GUESS_TIMES], ['next', NEXT_TIMES], ['sets', SET_COUNTS]]) if (!opts.some((o) => o[0] === cfg[k])) cfg[k] = DEFAULTS[k];
 const form = { name: localStorage.getItem(NAME_KEY) || '', code: '', pin: '', signName: '', showSignIn: false };
 if (!localStorage.getItem(TOKEN_KEY)) localStorage.setItem(TOKEN_KEY, Math.random().toString(36).slice(2) + Date.now().toString(36));
 const myToken = localStorage.getItem(TOKEN_KEY);
-// My sentences while I write them (kept on the device so a reload doesn't lose them).
-let draft = Object.assign({ gid: '', items: ['', '', ''], lie: -1 }, loadJSON(DRAFT_KEY) || {});
+// My sentences while I write them (kept on the device so a reload doesn't lose them): one draft per set,
+// and cur = the set I'm working on.
+const blankSet = () => ({ items: ['', '', ''], lie: -1 });
+let draft = loadJSON(DRAFT_KEY);
+if (!draft || !Array.isArray(draft.sets)) draft = { gid: '', sets: [blankSet()], cur: 0 };
+const D = () => { const i = Math.max(0, draft.cur); return draft.sets[i] || (draft.sets[i] = blankSet()); };
 let lastFocus = 0;
 
 // mode: 'offline' (not in a room), 'host' or 'client'.
@@ -76,7 +82,7 @@ function armTimer() {
   const key = S.phase === 'over' ? '' : `${S.id}:${S.phase}:${S.round}:${S.rounds.length}`;
   if (key === timerKey) return;
   timerKey = key;
-  const secs = { write: S.timers.write, guess: S.timers.guess, reveal: S.timers.next }[S.phase] || 0;
+  const secs = { write: S.timers.write * (S.sets || 1), guess: S.timers.guess, reveal: S.timers.next }[S.phase] || 0;
   S.deadline = secs ? Date.now() + secs * 1000 : 0;
 }
 
@@ -104,8 +110,8 @@ function handle(seat, msg) {
   if (!S) return 'The game hasn’t started.';
   const host = seat === 0;
   switch (msg.t) {
-    case 'write': return E.submitSet(S, seat, Array.isArray(msg.items) ? msg.items.slice(0, 3).map(String) : [], msg.lie) || (pump(), null);
-    case 'unwrite': return E.unsubmit(S, seat) || (pump(), null);
+    case 'write': return E.submitSet(S, seat, Array.isArray(msg.items) ? msg.items.slice(0, 3).map(String) : [], msg.lie, msg.i == null ? null : msg.i | 0) || (pump(), null);
+    case 'unwrite': return E.unsubmit(S, seat, msg.i | 0) || (pump(), null);
     case 'guess': return E.guess(S, seat, msg.i) || (pump(), null);
     case 'skip':
       if (!host) return 'Only the host can do that.';
@@ -150,7 +156,7 @@ async function hostGame(resume) {
     setupMedia(peer);
     timerKey = '';
     if (resume) {
-      S = resume; NET.lobby = null;
+      S = E.upgrade(resume); NET.lobby = null;
       S.players.forEach((p, k) => {
         Object.assign(p, { cam: false, mic: false });
         if (k === 0) p.peerId = peer.id;
@@ -249,7 +255,7 @@ function startOnline() {
   try {
     S = E.newGame({
       players: L.map((x) => ({ name: x.name, token: x.token, userId: x.userId, peerId: x.peerId, cam: x.cam, mic: x.mic, away: false })),
-      mode: c.mode, timers: { write: c.write, guess: c.guess, next: c.next },
+      mode: c.mode, sets: c.sets || 1, timers: { write: c.write, guess: c.guess, next: c.next },
     });
   } catch (e) { toast(e.message); return; }
   S.online = { code: NET.code };
@@ -270,8 +276,13 @@ function backToLobby() {
 // saying which is the lie until the answer), and only their own guess.
 function viewFor(seat) {
   const v = JSON.parse(JSON.stringify(S));
-  v.players.forEach((p, k) => { delete p.token; p.hasSet = !!p.set; if (k !== seat) delete p.set; });
+  v.players.forEach((p, k) => {
+    delete p.token;
+    p.nDone = E.filled(p).length; p.hasSet = E.allWritten(p);
+    if (k !== seat) delete p.sets;
+  });
   const R = E.current(S);
+  v.lap = R ? R.lap || 0 : 0;
   v.nRounds = S.rounds.length;
   delete v.rounds;
   v.cur = R && S.phase === 'guess' ? { owner: R.owner, items: R.items.map((x) => ({ text: x.text, author: x.author })) } : null;
@@ -439,22 +450,26 @@ function shareLink() { const u = new URL(location.href); u.search = ''; u.search
 // A new game starts a fresh draft; once sent, the draft follows what the host has.
 function syncDraft() {
   if (!V) return;
-  if (draft.gid !== V.id) { draft = { gid: V.id, items: ['', '', ''], lie: -1 }; saveDraft(); }
+  const n = V.sets || 1;
+  if (draft.gid !== V.id) { draft = { gid: V.id, sets: [], cur: 0 }; }
+  while (draft.sets.length < n) draft.sets.push(blankSet());
   const p = mySeat() != null ? V.players[mySeat()] : null;
-  if (p?.set) { draft.items = p.set.items.slice(); draft.lie = p.set.lie; saveDraft(); }
+  (p?.sets || []).forEach((x, i) => { if (x) draft.sets[i] = { items: x.items.slice(), lie: x.lie }; });
+  if (draft.cur >= n) draft.cur = 0;
+  saveDraft();
 }
 function readDraft() {
-  document.querySelectorAll('[data-f^="s"]').forEach((el) => { draft.items[+el.dataset.f.slice(1)] = el.value; });
+  document.querySelectorAll('[data-f^="s"]').forEach((el) => { D().items[+el.dataset.f.slice(1)] = el.value; });
   saveDraft();
 }
 function insertIdea(text) {
   readDraft();
   const boxes = [...document.querySelectorAll('[data-f^="s"]')];
   if (!boxes.length) return;
-  let i = draft.items.findIndex((x) => !x.trim());
+  let i = D().items.findIndex((x) => !x.trim());
   if (i < 0) i = lastFocus;
   const el = boxes[i];
-  el.value = text; draft.items[i] = text; saveDraft();
+  el.value = text; D().items[i] = text; saveDraft();
   el.focus();
   try { el.setSelectionRange(text.length, text.length); } catch (e) { /* */ }
 }
@@ -610,9 +625,10 @@ function renderTop() {
   if (V) {
     const me = mySeat();
     const wait = V.waiting.filter((k) => k !== me);
-    if (V.phase === 'write') t = V.players[me]?.hasSet ? (wait.length ? `⏳ Waiting for ${wait.length} more` : '🎉 Everyone’s done!') : '✏️ Write 2 truths and a lie';
-    else if (V.phase === 'guess') t = `🤔 Find the lie! · ${V.round + 1} of ${V.nRounds}`;
-    else if (V.phase === 'reveal') t = `🎉 The answer · ${V.round + 1} of ${V.nRounds}`;
+    const where = V.laps > 1 ? `Round ${V.lap + 1} of ${V.laps} · ${V.round + 1}/${V.nRounds}` : `${V.round + 1} of ${V.nRounds}`;
+    if (V.phase === 'write') t = V.players[me]?.hasSet ? (wait.length ? `⏳ Waiting for ${wait.length} more` : '🎉 Everyone’s done!') : (V.sets > 1 ? `✏️ Write ${V.sets} sets of 2 truths and a lie` : '✏️ Write 2 truths and a lie');
+    else if (V.phase === 'guess') t = `🤔 Find the lie! · ${where}`;
+    else if (V.phase === 'reveal') t = `🎉 The answer · ${where}`;
     else t = `🏆 ${esc(winnersText())}`;
   } else if (NET.lobby) t = `🌐 Room ${esc(NET.code)}`;
   $('turnBox').innerHTML = t;
@@ -642,9 +658,9 @@ function renderPlayers() {
   const st = (k) => {
     const p = V.players[k];
     if (p.away) return '💤';
-    if (V.phase === 'write') return p.hasSet ? '✅' : '✏️';
+    if (V.phase === 'write') return p.hasSet ? '✅' : V.sets > 1 ? `✏️ ${p.nDone}/${V.sets}` : '✏️';
     if (V.phase === 'guess') {
-      if (V.sitting.includes(k)) return V.mode === 'classic' ? '🗣️' : '✍️';
+      if (V.sitting.includes(k)) return V.cur?.owner != null ? '🗣️' : '✍️';
       return V.guessed.includes(k) ? '✅' : '🤔';
     }
     if (V.phase === 'reveal' && V.last?.gains[k]) return `+${V.last.gains[k]}`;
@@ -663,6 +679,7 @@ const waitingLine = () => {
   return w.length ? `<p class="soft">⏳ Waiting for ${w.map((k) => esc(V.players[k].name)).join(', ')}</p>` : '';
 };
 
+let wantTop = false;   // scroll back up (a new set to write, so its title and tabs show)
 function renderStage() {
   if (!V) { paint($('stage'), ''); paint($('status'), ''); return; }
   let stage = { html: '' }, status = '';
@@ -672,6 +689,7 @@ function renderStage() {
   else [stage, status] = overStage();
   paint($('stage'), stage.html, stage.key ?? stage.html);
   paint($('status'), status);
+  if (wantTop) { wantTop = false; $('mainWrap').scrollTop = 0; }
 }
 
 function writeStage() {
@@ -682,24 +700,39 @@ function writeStage() {
     timed ? '<button class="btn gray small" data-a="more">➕ 1 min</button>' : '',
   ].filter(Boolean));
   if (!p || p.out) return [{ html: '<p class="bigq">✏️ Everyone is writing…</p><p class="sub">You’ll get to guess when it starts.</p>' }, waitingLine() + hb];
-  if (p.set) {
-    const list = p.set.items.map((x, i) => `<div>${i === p.set.lie ? '🤥' : '✅'} ${esc(x)}</div>`).join('');
-    return [{ html: `<p class="bigq">✅ Done!</p><p class="sub">Shh! Only you can see this.</p><div class="mine">${list}</div><div class="row"><button class="btn gray small" data-a="change">✏️ Change</button></div>` }, waitingLine() + hb];
+  const n = V.sets || 1, sets = p.sets || [null];
+  // The set on screen: the one picked, or else the first one not written yet.
+  if (!(draft.cur >= 0 && draft.cur < n)) { draft.cur = Math.max(0, sets.findIndex((x) => !x)); }
+  const cur = draft.cur;
+  const mineHTML = (x) => `<div class="mine">${x.items.map((t, i) => `<div>${i === x.lie ? '🤥' : '✅'} ${esc(t)}</div>`).join('')}</div>`;
+  // Several sets: a tab for each (✅ when it's in), so you can write them in any order and go back to change one.
+  const tabs = n > 1 ? `<div class="settabs">${sets.map((x, i) => `<button class="settab ${i === cur ? 'on' : ''} ${x ? 'done' : ''}" data-a="setTab" data-v="${i}">${x ? '✅' : '✏️'} Set ${i + 1}</button>`).join('')}</div>` : '';
+  if (sets.every(Boolean)) {
+    const list = n === 1 ? mineHTML(sets[0])
+      : sets.map((x, i) => `<h4 class="sethead">Set ${i + 1} <button class="btn gray small" data-a="change" data-v="${i}">✏️ Change</button></h4>${mineHTML(x)}`).join('');
+    return [{ html: `<p class="bigq">✅ Done!</p><p class="sub">Shh! Only you can see ${n === 1 ? 'this' : 'these'}.${n > 1 ? (V.chose === 'mixed' ? ' In 🔀 Mixed Up, your lies and truths get mixed with other people’s.' : ' Each set is shown together in its own round.') : ''}</p>${list}${n === 1 ? '<div class="row"><button class="btn gray small" data-a="change" data-v="0">✏️ Change</button></div>' : ''}` }, waitingLine() + hb];
   }
-  const rows = [0, 1, 2].map((i) => `<div class="wrow ${draft.lie === i ? 'islie' : ''}" data-row="${i}"><span class="wnum">${i + 1}</span>
-    <textarea data-f="s${i}" maxlength="${E.MAX_LEN}" rows="2" placeholder="${esc(PLACEHOLDERS[i])}" autocomplete="off" enterkeyhint="next">${esc(draft.items[i] || '')}</textarea>
+  if (sets[cur]) {
+    return [{ html: `${tabs}<p class="bigq">✅ Set ${cur + 1} is in!</p><p class="sub">Shh! Only you can see this.</p>${mineHTML(sets[cur])}<div class="row"><button class="btn gray small" data-a="change" data-v="${cur}">✏️ Change</button>${sets.some((x) => !x) ? '<button class="btn go" data-a="nextSet">✏️ Next set</button>' : ''}</div>`, key: `write-done:${V.id}:${cur}:${sets.map(Boolean).join()}` }, waitingLine() + hb];
+  }
+  const d = draft.sets[cur] || blankSet();
+  const rows = [0, 1, 2].map((i) => `<div class="wrow ${d.lie === i ? 'islie' : ''}" data-row="${i}"><span class="wnum">${i + 1}</span>
+    <textarea data-f="s${i}" maxlength="${E.MAX_LEN}" rows="2" placeholder="${esc(PLACEHOLDERS[i])}" autocomplete="off" enterkeyhint="next">${esc(d.items[i] || '')}</textarea>
     <button class="liebtn" data-a="lie" data-v="${i}" aria-label="This one is the lie"><span class="l1">🤥<small>Lie?</small></span><span class="l2">🤥<small>LIE!</small></span></button></div>`).join('');
-  const html = `<p class="bigq">✏️ Write about YOU!</p><p class="sub">2 things that are <b>true</b> and 1 that is a <b>lie</b>. Then tap 🤥 next to the lie.</p>
+  const head = n > 1
+    ? `<p class="bigq">✏️ Set ${cur + 1} of ${n}: about YOU!</p><p class="sub">${n} rounds, so write ${n} sets. ${V.chose === 'mixed' ? '2 <b>true</b> and 1 <b>lie</b>.' : 'These 3 are shown <b>together</b> in one round: 2 <b>true</b> and 1 <b>lie</b>.'} Tap 🤥 next to the lie.</p>`
+    : '<p class="bigq">✏️ Write about YOU!</p><p class="sub">2 things that are <b>true</b> and 1 that is a <b>lie</b>. Then tap 🤥 next to the lie.</p>';
+  const html = `${tabs}${head}
     ${rows}
     <p class="sub" style="margin-top:12px">💡 Need an idea? Tap one:</p><div class="ideas">${IDEAS.map((x) => `<button class="chip" data-a="idea" data-v="${esc(x)}">${esc(x.trim())}…</button>`).join('')}</div>
-    <div class="row"><button class="btn go" data-a="submit">✅ Done</button></div>`;
-  return [{ html, key: `write-form:${V.id}` }, waitingLine() + hb];
+    <div class="row"><button class="btn go" data-a="submit">✅ ${n > 1 ? `Set ${cur + 1} done` : 'Done'}</button></div>`;
+  return [{ html, key: `write-form:${V.id}:${cur}` }, waitingLine() + hb];
 }
 
 function sayBtn(text) { return `<span class="say" data-a="say" data-v="${esc(text)}" role="button" aria-label="Read it to me">🔊</span>`; }
 function byHTML(k) { return `<span class="by"><span class="av">${pAvatar(V.players[k] || {})}</span>${esc(nameOf(k))}</span>`; }
 function roundHead(owner, what) {
-  if (V.mode === 'classic' && owner != null) {
+  if (owner != null) {
     const p = V.players[owner] || {};
     const mine = owner === mySeat();
     return `<div class="who"><span class="av" data-vidbig="${owner}">${pAvatar(p)}</span><div><div class="bigq">${mine ? 'Your turn!' : `${esc(p.name)}’s turn!`}</div><p class="sub">${what}</p></div></div>`;
@@ -711,7 +744,7 @@ function guessStage() {
   const me = mySeat(), C = V.cur;
   const can = me != null && V.guessers.includes(me);
   const pick = V.guesses[me];
-  const mixed = V.mode === 'mixed';
+  const mixed = C.owner == null;
   let html = roundHead(C.owner, 'Which one is the lie?');
   if (V.fellBack && V.round === 0) html += '<p class="sub note">Not enough people wrote for 🔀 Mixed Up, so this game is 🎯 Classic.</p>';
   html += '<div class="stmts">' + C.items.map((x, i) => {
@@ -720,7 +753,7 @@ function guessStage() {
   }).join('') + '</div>';
   let status = '';
   if (me == null || V.players[me].out) status = '<div class="sitout">👀 You’re watching this one.</div>';
-  else if (!can) status = `<div class="sitout">${V.mode === 'classic' ? '🤫 These are YOUR sentences. Keep a straight face! 😐' : '✍️ You wrote one of these, so you sit this one out. 🤫 Don’t tell!'}</div>`;
+  else if (!can) status = `<div class="sitout">${!mixed ? '🤫 These are YOUR sentences. Keep a straight face! 😐' : '✍️ You wrote one of these, so you sit this one out. 🤫 Don’t tell!'}</div>`;
   else if (pick == null) status = '<div class="sitout">👆 Tap the one you think is the <b>LIE</b>.</div>';
   else status = '<div class="sitout">✅ Got it! You can still change your mind.</div>';
   status += waitingLine();
@@ -732,7 +765,7 @@ function guessStage() {
 }
 
 function answerHTML(L) {
-  const mixed = V.mode === 'mixed';
+  const mixed = L.owner == null;
   const who = (k) => `<span><span class="av">${pAvatar(V.players[k] || {})}</span>${esc(nameOf(k))}</span>`;
   let h = roundHead(L.owner, mixed ? 'The lie was…' : 'Here’s the lie!');
   h += '<div class="stmts">' + L.items.map((x, i) => {
@@ -789,7 +822,7 @@ function statusOf(k) {
   const p = S.players[k];
   if (p.out) return '🚫 taken out';
   if (p.away) return '💤 away';
-  if (S.phase === 'write') return p.set ? '✅ done writing' : '✏️ still writing';
+  if (S.phase === 'write') return E.allWritten(p) ? '✅ done writing' : S.sets > 1 ? `✏️ still writing (${E.filled(p).length} of ${S.sets} sets)` : '✏️ still writing';
   if (S.phase === 'guess') {
     if (E.sittingOut(S).includes(k)) return '✍️ sitting out';
     return k in S.guesses ? '✅ guessed' : '🤔 still guessing';
@@ -825,6 +858,8 @@ function helpHTML() {
   <p>Each round is one person’s 3 sentences. That person just watches (and keeps a straight face!).</p>
   <h3>🔀 Mixed Up</h3>
   <p>Each round mixes <b>one person’s lie</b> with <b>two other people’s truths</b>, and shows who wrote each one. Who is most likely to be fibbing? The 3 writers sit that round out. If someone picks your <b>truth</b> as the lie, you fooled them too: +1! (Needs 4 or more players.)</p>
+  <h3>🔁 More rounds</h3>
+  <p>The host can pick 2, 3 or 4 rounds. Then everyone writes that many <b>sets</b> at the start (3 rounds = 6 truths and 3 lies), and the game goes around once for each set. In 🎯 Classic, each set of 3 is shown together, so you choose which ones go together.</p>
   <h3>🏁 The end</h3>
   <p>When every sentence has been played, the most points wins!</p>
   <h3>⭐ For the host</h3>
@@ -869,12 +904,15 @@ function lobbyHTML() {
     <div class="step"><span>🎮 Game</span>${seg([['classic', '🎯 Classic'], ['mixed', '🔀 Mixed Up']], c.mode, 'cfgMode')}</div>
     <p class="soft" style="font-size:15px;margin-top:0">${c.mode === 'mixed' ? '🔀 Each round: one person’s lie + two other people’s truths.' : '🎯 Each round: one person’s 2 truths and a lie.'}</p>
     ${mixedNote}
+    <div class="step"><span>🔁 Rounds</span>${seg(SET_COUNTS, c.sets || 1, 'cfgSets')}</div>
+    <p class="soft" style="font-size:15px;margin-top:0">${(c.sets || 1) > 1 ? `🔁 Everyone writes ${c.sets} sets at the start (${c.sets * 2} truths + ${c.sets} lies), then the game goes around ${c.sets} times.` : '🔁 Everyone writes 1 set, and the game goes around once.'}</p>
     <h4>⏱️ Time limits (so nobody gets stuck)</h4>
-    <div class="step"><span>✏️ Writing</span>${seg(WRITE_TIMES, c.write, 'cfgWrite')}</div>
+    <div class="step"><span>✏️ Writing${(c.sets || 1) > 1 ? ' (each set)' : ''}</span>${seg(WRITE_TIMES, c.write, 'cfgWrite')}</div>
+    ${(c.sets || 1) > 1 && c.write ? `<p class="soft" style="font-size:14px;margin-top:0">✏️ ${c.sets} sets × ${labelOf(WRITE_TIMES, c.write)} = ${c.sets * c.write / 60} minutes to write.</p>` : ''}
     <div class="step"><span>🤔 Guessing</span>${seg(GUESS_TIMES, c.guess, 'cfgGuess')}</div>
     <div class="step"><span>⏭️ Next round</span>${seg(NEXT_TIMES, c.next, 'cfgNext')}</div>
     <p class="soft" style="font-size:14px">You can always skip waiting, add time, or take someone out during the game.</p>`
-    : `<p class="soft">${c.mode === 'mixed' ? '🔀 Mixed Up' : '🎯 Classic'} · ✏️ ${labelOf(WRITE_TIMES, c.write)} to write · 🤔 ${labelOf(GUESS_TIMES, c.guess)} to guess</p>${mixedNote}`;
+    : `<p class="soft">${c.mode === 'mixed' ? '🔀 Mixed Up' : '🎯 Classic'} · 🔁 ${c.sets || 1} round${(c.sets || 1) > 1 ? `s (write ${c.sets} sets)` : ''} · ✏️ ${(c.sets || 1) > 1 && c.write ? `${c.sets * c.write / 60} min` : labelOf(WRITE_TIMES, c.write)} to write · 🤔 ${labelOf(GUESS_TIMES, c.guess)} to guess</p>${mixedNote}`;
   return `<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
     <p>Others open <b>James Games → Two Truths</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
@@ -891,18 +929,25 @@ async function act(a, v) {
   const n = +v;
   switch (a) {
     case 'lie':
-      draft.lie = draft.lie === n ? -1 : n; readDraft();
-      document.querySelectorAll('.wrow').forEach((r) => r.classList.toggle('islie', +r.dataset.row === draft.lie));
+      readDraft(); D().lie = D().lie === n ? -1 : n; saveDraft();
+      document.querySelectorAll('.wrow').forEach((r) => r.classList.toggle('islie', +r.dataset.row === D().lie));
       return;
     case 'idea': insertIdea(v); return;
     case 'submit': {
       readDraft();
-      const err = E.checkSet(draft.items, draft.lie);
+      const d = D(), err = E.checkSet(d.items, d.lie);
       if (err) { toast(err); return; }
-      send({ t: 'write', items: draft.items.map((x) => x.trim()), lie: draft.lie });
+      const i = draft.cur;
+      send({ t: 'write', items: d.items.map((x) => x.trim()), lie: d.lie, i });
+      // Go on to the next set still to write (or the summary when they're all in).
+      const mine = V?.players[mySeat()]?.sets || [];
+      const next = mine.findIndex((x, j) => !x && j !== i);
+      draft.cur = next >= 0 ? next : -1; saveDraft(); wantTop = true;
       return;
     }
-    case 'change': send({ t: 'unwrite' }); return;
+    case 'change': draft.cur = n || 0; saveDraft(); wantTop = true; send({ t: 'unwrite', i: n || 0 }); return;
+    case 'setTab': readDraft(); draft.cur = n; saveDraft(); wantTop = true; render(); return;
+    case 'nextSet': { const j = (V?.players[mySeat()]?.sets || []).findIndex((x) => !x); if (j >= 0) { draft.cur = j; saveDraft(); wantTop = true; render(); } return; }
     case 'guess': send({ t: 'guess', i: n }); return;
     case 'say': speak(v); return;
     case 'skip': send({ t: 'skip' }); return;
@@ -936,6 +981,7 @@ async function act(a, v) {
     }
     // lobby settings (host)
     case 'cfgMode': if (isHost()) { NET.cfg.mode = v; pump(); } return;
+    case 'cfgSets': if (isHost() && SET_COUNTS.some((o) => o[0] === n)) { NET.cfg.sets = n; pump(); } return;
     case 'cfgWrite': if (isHost()) { NET.cfg.write = n; pump(); } return;
     case 'cfgGuess': if (isHost()) { NET.cfg.guess = n; pump(); } return;
     case 'cfgNext': if (isHost()) { NET.cfg.next = n; pump(); } return;
@@ -960,7 +1006,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => {
   const f = e.target.dataset.f;
   if (!f) return;
-  if (/^s[012]$/.test(f)) { draft.items[+f.slice(1)] = e.target.value; saveDraft(); return; }
+  if (/^s[012]$/.test(f)) { D().items[+f.slice(1)] = e.target.value; saveDraft(); return; }
   form[f] = f === 'code' ? e.target.value.toUpperCase() : e.target.value;
 });
 document.addEventListener('focusin', (e) => {
