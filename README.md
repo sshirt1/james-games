@@ -5,6 +5,7 @@
 A collection of small touch games for kids, made for iPad (Safari) and working in any modern browser. The site is plain HTML and JavaScript with no build step, served by GitHub Pages from the `main` branch.
 
 - **Home page:** `index.html` shows a big tile for every game, split into three sections: 🎲 Board Games, 🃏 Card Games and 🧸 Kids Games (in that order), with the 🏆 Leaderboard button above them all.
+- **🔍 Find a game:** a search box at the top of the home page ([`search.js`](search.js)) filters the games as you type. It knows each game's name plus hidden search words: the names of the well-known games ours are like (Scrabble finds Word Garden, Boggle finds Word Shake), other names people use, common misspellings and plain words like cards, drawing or words. Results only show our own game names and pictures.
 - **Each game lives in its own folder.**
 
 | Game | Section | Folder | What it is |
