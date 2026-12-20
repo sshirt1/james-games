@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="James Games">
 <meta name="theme-color" content="#1b2a4a">
 <title>James Games</title>
-<meta name="claude:search" content="James Games is a home page for a collection of small touch games made for kids on iPad, with a big tile for each game: Word Garden (a take-your-time crossword tile word game: make words with letter tiles in a garden, against the computer or with family online, each player moving whenever they can), Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right and bottom of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private inbox (stats/feedback.html); a game can open it pre-set with a link to ../#feedback=<folder>. Guests see a 🔑 Make your free account box near the top (and a button at the bottom) that makes an account with a name and a PIN in a pop-up, without going into a game, and signs that device in for every game; Not now hides it for a week, and signed-in players see a hello instead. Signed-in family players see a 🔔 Your move list at the top with the take-your-time games (like Word Garden) waiting for them to play, and can turn on notifications for when it's their move. A 🏆 Leaderboard button at the top of the page, above the sections, opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in three sections, in this order: Board Games, Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
+<meta name="claude:search" content="James Games is a home page for a collection of small touch games made for kids on iPad, with a big tile for each game: Word Garden (a take-your-time crossword tile word game: make words with letter tiles in a garden, against the computer or with family online, each player moving whenever they can), Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private inbox (stats/feedback.html); a game can open it pre-set with a link to ../#feedback=<folder>. Guests see a 🔑 Make your free account box near the top (and a button at the bottom) that makes an account with a name and a PIN in a pop-up, without going into a game, and signs that device in for every game; Not now hides it for a week, and signed-in players see a hello instead. Signed-in family players see a 🔔 Your move list at the top with the take-your-time games (like Word Garden) waiting for them to play, and can turn on notifications for when it's their move. A 🏆 Leaderboard button at the top of the page, above the sections, opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in three sections, in this order: Board Games, Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-512.png">
@@ -57,12 +57,12 @@ footer{text-align:center;opacity:.6;font-size:14px;margin-top:36px}
 section.fav{background:rgba(255,212,59,.14);outline:3px solid rgba(255,212,59,.45)}
 .hint{text-align:center;margin:-16px 0 24px;opacity:.75;font-size:17px}
 .allfav{opacity:.75;font-size:17px;margin:0}
-/* 💬 Feedback: a button at the top and bottom of the page opens a 3-step box (what kind → which game → tell us) */
+/* 💬 Feedback: the button at the top of the page opens a 3-step box (what kind → which game → tell us) */
 .fbtop{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right))}
 .fbbtn{display:inline-flex;align-items:center;gap:8px;min-height:60px;padding:0 20px;border:0;border-radius:20px;background:rgba(255,255,255,.16);color:#fff;
   font:inherit;font-size:20px;font-weight:800;cursor:pointer}
 .fbbtn:active{transform:scale(.95)}
-.fbfoot{margin:0 auto 14px;background:#ffd43b;color:#1b2a4a;box-shadow:0 6px 0 rgba(0,0,0,.25)}
+.fbbtn[hidden]{display:none}
 dialog.fb{width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:28px;padding:0;background:#fff;color:#1b2a4a;
   box-shadow:0 20px 60px rgba(0,0,0,.5);-webkit-user-select:text;user-select:text}
 dialog.fb::backdrop{background:rgba(10,18,40,.7)}
@@ -127,7 +127,8 @@ section.turns{background:rgba(64,192,87,.18);outline:3px solid rgba(105,219,124,
 .acct button.ghost{background:rgba(255,255,255,.55);color:#1b2a4a;box-shadow:none}
 .acct button:active{transform:translateY(3px)}
 .acct.in{background:rgba(255,255,255,.1);color:#fff;box-shadow:none;padding:10px 20px;justify-content:center;font-size:19px}
-.acctfoot{margin:0 auto 14px}
+.acctfoot{display:flex;margin:0 auto 14px;background:#ffd43b;color:#1b2a4a;box-shadow:0 6px 0 rgba(0,0,0,.25)}
+.acctfoot[hidden]{display:none}
 .acct.in .frbtn{min-height:52px;font-size:18px;background:#fff;color:#1b2a4a;position:relative}
 .frbadge{position:absolute;top:-8px;right:-8px;min-width:26px;height:26px;border-radius:13px;background:#e03131;color:#fff;font-size:15px;display:grid;place-items:center;padding:0 6px}
 .frbadge[hidden]{display:none}
@@ -171,7 +172,7 @@ body.searching #acct,body.searching .turns,body.searching #games{display:none!im
 <section class="turns" id="inprog" hidden></section>
 <section class="turns" id="turns" hidden></section>
 <main id="games"></main>
-<footer><button class="fbbtn fbfoot" data-feedback>💬 Found a problem? Have an idea?</button><br><button class="fbbtn acctfoot" id="acctFoot" hidden data-acct="create">🔑 Make a free account</button><br>Tip: tap Share ⬆️ then “Add to Home Screen” to keep James Games on your iPad.</footer>
+<footer><button class="fbbtn acctfoot" id="acctFoot" hidden data-acct="create">🔑 Make a free account</button>Tip: tap Share ⬆️ then “Add to Home Screen” to keep James Games on your iPad.</footer>
 <dialog class="fb" id="ac" aria-labelledby="acTitle">
   <div class="fbhead">
     <span style="width:56px"></span>
@@ -608,6 +609,7 @@ if (saved) {
 async function startTurns() {
   const [A, P, { account, verify }] = await Promise.all([import('./pinochle/js/async.js'), import('./pinochle/js/pause.js'), import('./pinochle/js/account.js')]);
   await verify().catch(() => {});
+  window.acBoxRender?.();   // the saved sign-in may have run out (or the name changed): redraw the 🔑 / 👋 box
   if (!account.user) return;
   const box = document.getElementById('turns');
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
