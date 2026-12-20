@@ -143,7 +143,7 @@ language sql stable security definer set search_path = public as $$
           count(*) filter (where me.place > o.place) as behind
         from tiletycoon_game_players me
         join tiletycoon_game_players o on o.game_id = me.game_id and o.seat <> me.seat and o.player_id is not null and o.player_id <> me.player_id
-        join pinochle_players pl on pl.id = o.player_id and (not pl.hidden or pl.id = auth.uid())
+        join pinochle_players pl on pl.id = o.player_id and not jg_hidden_from_me(pl.id)
         where me.player_id = p
         group by o.player_id, pl.name
       ) x), '[]'::jsonb),

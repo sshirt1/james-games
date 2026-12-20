@@ -12,12 +12,23 @@ create unique index if not exists pinochle_players_name_key on public.pinochle_p
 
 -- 🙈 "Hide me from the Leaderboard": a player can keep their name off the Leaderboard and other people's 📊 Stats.
 alter table public.pinochle_players add column if not exists hidden boolean not null default false;
--- True when p asked to be hidden and isn't the signed-in player (who always sees themselves).
+-- True when p asked to be hidden and the signed-in player is neither p nor one of p's 👥 friends.
+-- "Hide me" only keeps you off the public 🌟 trophies and out of strangers' 📊 Stats: friends always see you.
 create or replace function public.jg_hidden_from_me(p uuid)
 returns boolean
-language sql stable security definer set search_path = public as $$
-  select p is not null and p is distinct from auth.uid() and coalesce((select hidden from pinochle_players where id = p), false);
-$$;
+language plpgsql stable security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  fr boolean := false;
+begin
+  if p is null or p = me or not coalesce((select hidden from pinochle_players where id = p), false) then return false; end if;
+  if me is null then return true; end if;
+  begin
+    select exists (select 1 from jg_friends where status = 'friends' and ((a = p and b = me) or (a = me and b = p))) into fr;
+  exception when undefined_table then fr := false;   -- friends.sql not run yet
+  end;
+  return not fr;
+end $$;
 create or replace function public.jg_set_hidden(p_hidden boolean)
 returns boolean
 language plpgsql security definer set search_path = public as $$
@@ -38,8 +49,8 @@ grant execute on function public.jg_hidden_from_me(uuid) to anon, authenticated;
 grant execute on function public.jg_set_hidden(boolean) to authenticated;
 grant execute on function public.jg_my_hidden() to authenticated;
 
--- 👥 Who can see p's standings and 📊 Stats: yourself, and your friends (stats/supabase/friends.sql) unless they hid
--- themselves. Everyone else only shows up in the public 🌟 trophies (jg_trophies() in stats/supabase/medals.sql).
+-- 👥 Who can see p's standings and 📊 Stats: yourself and your friends (stats/supabase/friends.sql), always, even if p
+-- turned on 🙈 Hide me. Everyone else only shows up in the public 🌟 trophies (jg_trophies() in stats/supabase/medals.sql).
 create or replace function public.jg_can_see(p uuid)
 returns boolean
 language plpgsql stable security definer set search_path = public as $$
@@ -49,7 +60,6 @@ declare
 begin
   if p is null or me is null then return false; end if;
   if p = me then return true; end if;
-  if coalesce((select hidden from pinochle_players where id = p), false) then return false; end if;
   begin
     select exists (select 1 from jg_friends where status = 'friends' and ((a = p and b = me) or (a = me and b = p))) into ok;
   exception when undefined_table then ok := false;   -- friends.sql not run yet
@@ -266,7 +276,7 @@ language sql stable security definer set search_path = public as $$
         from pinochle_game_players me
         join pinochle_game_players o on o.game_id = me.game_id and o.team <> me.team and o.player_id is not null
         join pinochle_games g on g.id = me.game_id
-        join pinochle_players pl on pl.id = o.player_id and (not pl.hidden or pl.id = auth.uid())
+        join pinochle_players pl on pl.id = o.player_id and not jg_hidden_from_me(pl.id)
         where me.player_id = p
         group by o.player_id, pl.name
       ) x), '[]'::jsonb),
