@@ -501,13 +501,13 @@ document.addEventListener('click', (e) => { if (e.target.closest('[data-friends]
 function friendsFromHash() { if (location.hash === '#friends' && acUser()) { history.replaceState(null, '', location.pathname + location.search); openFriendsPanel(); } }
 addEventListener('hashchange', friendsFromHash);
 setTimeout(friendsFromHash, 0);
-// ⚙️ Account settings: 🙈 hide me from the Leaderboard (stats/supabase/hide_me.sql), and sign out.
+// ⚙️ Account settings: 🙈 hide me from the public trophies (stats/supabase/hide_me.sql), and sign out.
 async function acSettings() {
   const u = acUser(); if (!u?.name) return acOpen('signin');
   document.getElementById('acTitle').textContent = '⚙️ Your account';
   acBody.innerHTML = `<p style="font-size:20px;margin:4px 0">Signed in as <b>${acEsc(u.name)}</b></p>
-    <label class="acset"><input type="checkbox" id="acHide" disabled><span>🙈 Hide me from the Leaderboard
-      <small>Other players won’t see your name on the 🏆 Leaderboard or in their 📊 Stats. You still see yourself, and your wins and 🏅 medals still count.</small></span></label>
+    <label class="acset"><input type="checkbox" id="acHide" disabled><span>🙈 Hide me from the public trophies
+      <small>Your name stays off the 🌟 trophy leaders that everyone sees. Your 👥 friends still see your stats, and your wins and 🏅 medals still count.</small></span></label>
     <p class="fberr" id="acErr" hidden></p>
     <button class="fbsend" id="acDone">✅ Done</button>
     <button type="button" class="acswitch" id="acOut">🚪 Sign out on this device</button>`;

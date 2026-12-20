@@ -145,7 +145,7 @@ language sql stable security definer set search_path = public as $$
         join mind_match_games g on g.id = me.game_id and g.mode = 'teams'
         join mind_match_game_players o on o.game_id = me.game_id and o.seat <> me.seat and o.team = me.team
           and o.player_id is not null and o.player_id <> me.player_id
-        join pinochle_players pl on pl.id = o.player_id and (not pl.hidden or pl.id = auth.uid())
+        join pinochle_players pl on pl.id = o.player_id and not jg_hidden_from_me(pl.id)
         where me.player_id = p
         group by o.player_id, pl.name
       ) x), '[]'::jsonb),
