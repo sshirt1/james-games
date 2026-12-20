@@ -1,0 +1,18 @@
+<!DOCTYPE html><meta charset="utf-8"><title>test</title>
+<script>
+// TEST ONLY (removed before merging). _test/harness.html?page=night/index.html%3Fid%3Dn1[&reset][&guest]
+(async () => {
+  const q = new URLSearchParams(location.search);
+  const page = q.get('page') || 'index.html';
+  const [path, qs] = page.split('?');
+  const extra = ['reset', 'guest'].filter((k) => q.has(k));
+  let html = await (await fetch('../' + path)).text();
+  const dir = path.includes('/') ? '../' : '';
+  html = html.replace(`<script src="${dir}pinochle/vendor/supabase.js"></script>`, `<script src="${dir}_test/mock.js"></script>`)
+    .replace(/sc\.src = 'pinochle\/vendor\/supabase\.js'/g, "sc.src = '_test/mock.js'")
+    .replace(/<script type="module" src="[^"]*usage\.js"><\/script>/, '');
+  const sp = new URLSearchParams(qs || ''); extra.forEach((k) => sp.set(k, ''));
+  history.replaceState(null, '', '../' + path + (sp.toString() ? '?' + sp : ''));
+  document.open(); document.write(html); document.close();
+})();
+</script>

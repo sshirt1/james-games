@@ -129,10 +129,23 @@ export function lobbyHelpButton(action = 'help', value = '', sub = 'How the game
 // The "📨 Invite friends" button for an online game's waiting room: friends get a 🔔 notification and an invite on the
 // home page that opens this room (pinochle/js/friends.js). Shown only on a device that's signed in to an account.
 export function inviteButton(code) {
+  nightRoomShown(code);
   let signedIn = false;
   try { signedIn = !!JSON.parse(localStorage.getItem('pinochle.account') || 'null'); } catch (e) { /* */ }
   if (!code || !signedIn) return '';
   return `<button type="button" class="lh-help lh-inv" data-jg-invite="${esc(code)}">📨 Invite friends<small>They get a notification</small></button>`;
+}
+
+// 📅 This tab came from "Open the room" on a game night's page (pinochle/js/groups.js startNightRoom): the room is
+// made, so save its code on the game night and tell everyone it's open. Once.
+function nightRoomShown(code) {
+  let n = null;
+  try { n = JSON.parse(sessionStorage.getItem('jg.nightOpen') || 'null'); } catch (e) { return; }
+  if (!n || !code) return;
+  if (!(n.until > Date.now())) { try { sessionStorage.removeItem('jg.nightOpen'); } catch (e) { /* */ } return; }
+  if (!location.pathname.includes(`/${n.game}/`)) return;
+  try { sessionStorage.removeItem('jg.nightOpen'); } catch (e) { /* */ }
+  import('./groups.js').then((m) => m.nightRoomMade(n.id, String(code).toUpperCase())).catch(() => {});
 }
 
 // The "👥 Add friends" button for a game's end screen: the other signed-in players in the game, to ask to be friends

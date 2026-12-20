@@ -6,6 +6,12 @@
 const PREFIX = 'yaniv-';
 
 export function randomCode() {
+  // 📅 A game night's room: "Open the room" on its page (night/, pinochle/js/groups.js) saved the code planned for it. Used once.
+  try {
+    const n = JSON.parse(sessionStorage.getItem('jg.nightRoom') || 'null');
+    sessionStorage.removeItem('jg.nightRoom');
+    if (n && n.until > Date.now() && location.pathname.includes(`/${n.game}/`) && /^[A-Z0-9]{5}$/.test(n.code)) return n.code;
+  } catch (e) { /* */ }
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let s = '';
   for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)];

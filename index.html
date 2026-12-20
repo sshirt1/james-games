@@ -129,7 +129,8 @@ section.turns{background:rgba(64,192,87,.18);outline:3px solid rgba(105,219,124,
 .acct.in{background:rgba(255,255,255,.1);color:#fff;box-shadow:none;padding:10px 20px;justify-content:center;font-size:19px}
 .acctfoot{display:flex;margin:0 auto 14px;background:#ffd43b;color:#1b2a4a;box-shadow:0 6px 0 rgba(0,0,0,.25)}
 .acctfoot[hidden]{display:none}
-.acct.in .frbtn{min-height:52px;font-size:18px;background:#fff;color:#1b2a4a;position:relative}
+.acct.in .frbtn{min-height:52px;font-size:18px;background:#fff;color:#1b2a4a;position:relative;display:inline-flex;align-items:center;padding:0 18px;border-radius:20px;
+  font-weight:800;text-decoration:none;box-shadow:0 5px 0 rgba(0,0,0,.25)}
 .frbadge{position:absolute;top:-8px;right:-8px;min-width:26px;height:26px;border-radius:13px;background:#e03131;color:#fff;font-size:15px;display:grid;place-items:center;padding:0 6px}
 .frbadge[hidden]{display:none}
 .acset{display:flex;align-items:center;gap:14px;margin:14px 0 4px;padding:14px 16px;border-radius:20px;background:#f1f3f9;cursor:pointer;font-size:20px;font-weight:800}
@@ -170,6 +171,7 @@ body.searching #acct,body.searching .turns,body.searching #games{display:none!im
 <div class="acct" id="acct" hidden></div>
 <button class="fbbtn fbtop" data-feedback aria-label="Feedback: report a problem or send an idea">💬<span class="t"> Feedback</span></button>
 <section class="turns" id="invites" hidden></section>
+<section class="turns" id="nights" hidden></section>
 <section class="turns" id="inprog" hidden></section>
 <section class="turns" id="turns" hidden></section>
 <main id="games"></main>
@@ -433,6 +435,8 @@ function acBoxRender() {
     acBox.className = 'acct in'; acBox.hidden = false;
     acBox.innerHTML = `<span>👋 Hi, <b>${acEsc(u.name)}</b>! Your wins and 🏅 medals are saved in every game.</span>
       <button class="frbtn" data-friends>👥 Friends<span class="frbadge" id="frBadge" hidden></span></button>
+      <a class="frbtn" href="groups/">🏘️ Groups<span class="frbadge" id="grBadge" hidden></span></a>
+      <a class="frbtn" href="night/?new=1">📅 Game night</a>
       <button class="frbtn" data-acct="settings" aria-label="Account settings">⚙️ Account</button>`;
     return;
   }
@@ -697,6 +701,42 @@ async function startTurns() {
   await draw();
   A.watchGames(draw);
   startInvites(account, esc).catch(() => {});
+  startNights(account, esc).catch(() => {});
+}
+// 📅 Game nights coming up, and 👥 groups someone added you to (pinochle/js/groups.js, stats/supabase/game_nights.sql)
+async function startNights(account, esc) {
+  const N = await import('./pinochle/js/groups.js');
+  const box = document.getElementById('nights');
+  N.remindersDue();   // ⏰ sends any reminders that are due (game_nights_cron.sql does it too, every 5 minutes)
+  async function draw() {
+    let nights = [], groups = [];
+    const [a, b] = await Promise.allSettled([N.myNights(), N.myGroups()]);
+    if (a.status === 'fulfilled') nights = (a.value || []).filter((n) => !n.cancelled || Date.parse(n.startsAt) > Date.now());
+    if (b.status === 'fulfilled') groups = (b.value || []).filter((g) => g.status === 'invited');
+    const badge = document.getElementById('grBadge');
+    if (badge) { badge.hidden = !groups.length; badge.textContent = groups.length; }
+    if (!nights.length && !groups.length) { box.hidden = true; box.innerHTML = ''; return; }
+    const rows = nights.slice(0, 6).map((n) => {
+      const label = n.label || n.game, emoji = label.split(' ')[0], name = label.split(' ').slice(1).join(' ') || label;
+      const open = N.roomOpen(n) && !n.cancelled;
+      const href = open ? `${n.game}/?join=${encodeURIComponent(n.room || n.code)}` : `night/?id=${n.id}`;
+      const who = n.groupName ? `${n.groupEmoji} ${n.groupName}` : n.isHost ? 'you planned it' : n.hostName;
+      const go = n.cancelled ? '❌ Cancelled' : open ? '▶️ Join' : n.me === 'yes' ? '👍 Coming' : n.me === 'no' ? '👎 Not coming' : '🙋 Coming?';
+      return `<a class="titem${open ? '' : ' invite'}" href="${esc(href)}"><span class="e">${esc(emoji)}</span><span class="w"><b>${esc(name)}</b>
+        <span>${open ? '🎉 The room is open!' : `📅 ${esc(N.whenText(n.startsAt, { weekday: 'short' }))}`}</span><span>${esc(who)}</span></span>
+        <span class="go"${open ? '' : n.cancelled ? ' style="background:#adb5bd"' : ' style="background:#4c6ef5"'}>${go}</span></a>`;
+    }).join('');
+    const grRows = groups.map((g) => `<a class="titem invite" href="groups/?id=${esc(g.id)}"><span class="e">${esc(g.emoji)}</span><span class="w"><b>${esc(g.name)}</b>
+      <span>🏘️ ${esc(g.addedBy || g.ownerName)} added you to the group</span></span><span class="go">✅ Answer</span></a>`).join('');
+    box.innerHTML = `<div class="sechead"><div><h2 class="sec">${nights.length ? '📅 Game nights' : '🏘️ Groups'}</h2>
+      <p class="secsub">${nights.length ? 'Coming up with your groups and friends. Tap one to see who’s coming.' : 'Someone added you to a group.'}</p></div>
+      <a class="seclink" href="night/?new=1" style="min-height:56px;font-size:19px">➕ Plan one</a></div>
+      <div class="tlist">${rows}${grRows}</div>`;
+    box.hidden = false;
+  }
+  await draw();
+  setInterval(() => { if (document.visibilityState === 'visible') { N.remindersDue(); draw().catch(() => {}); } }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') draw().catch(() => {}); });
 }
 // 📨 Invites to live games from friends, and 🙋 friend requests (pinochle/js/friends.js, stats/supabase/friends.sql)
 async function startInvites(account, esc) {
