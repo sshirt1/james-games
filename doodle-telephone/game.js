@@ -16,6 +16,7 @@ import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinoc
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { Media } from '../pinochle/js/media.js';
 import { usageGame } from '../pinochle/js/usage.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
@@ -229,6 +230,7 @@ async function resumeFromList(id) {
   Object.assign(st.players[k], { token: myToken, out: false });
   st.online = { ...st.online, code, hostSeat: k };
   st.resumeId = id; st.holdFrom = st.pausedAt || Date.now();
+  st.resumed = true;   // ⏱ its clock includes the pause, so its length isn't sent
   delete st.pause; delete st.pausedAt;
   hostGame(st);
 }
@@ -931,6 +933,10 @@ function paint(el, html, key = html) { if (!el || el._key === key) return false;
 
 function render() {
   usageGame(V?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
+  if (isHost() && S?.phase === 'over') {
+    logGameLength('doodle-telephone', S.id, lengthGuess({ start: S.start, judge: S.judge, ...S.timers }, S.chains.length), S.startedAt, { skip: !!S.resumed });
+  }
   if (V) wantAvatars(V.players.map((p) => p.userId));
   renderTop();
   renderPlayers();
@@ -1346,6 +1352,22 @@ const CFG_HELP = {
   draw: 'How long you have to draw each picture. When time runs out, whatever you drew so far is handed in. “∞ None” means no time limit.',
   guess: 'How long you have to type each guess (and to pick a start word). When time runs out, whatever you typed so far is handed in. “∞ None” means no time limit.',
 };
+// ⏱ How long a game takes with these settings (pinochle/js/gametime.js learns from real games and fixes this guess).
+// Everyone works at once: a start word, then one page per player (one less with an odd number), half drawing and half
+// guessing, each waiting for the slowest (about 70% of the time limit). Then the show: every chain, page by page.
+function lengthGuess(o, players) {
+  const n = Math.max(3, players), pages = n % 2 ? n - 1 : n;
+  const word = Math.min(o.start === 'pick' ? 15 : o.start === 'write' ? 30 : 20, o.guess ? o.guess * 0.7 : 99);
+  const draw = o.draw ? Math.min(150, o.draw * 0.7) : 100;
+  const guess = o.guess ? Math.min(40, o.guess * 0.7) : 30;
+  const show = pages * (o.judge === 'auto' ? 5 : 7) + 15;   // ▶ each page, ✅/❌ checks, ❤️ favorite, the points
+  const sec = word + (pages / 2) * (draw + guess) + pages * 2 + n * show;
+  return {
+    minutes: sec / 60, players,
+    key: `start=${o.start}|judge=${o.judge}|draw=${o.draw}|guess=${o.guess}`,
+    how: `${pages / 2} ${pages === 2 ? 'turn' : 'turns'} to draw (about ${Math.round(draw)} seconds) and ${pages / 2} to guess (about ${Math.round(guess)} seconds) with ${n} players, then about ${Math.max(1, Math.round(show / 60))} min to show each of the ${n} chains.`,
+  };
+}
 function lobbyHTML() {
   const L = NET.lobby, host = isHost(), c = NET.cfg, me = NET.seat;
   wantAvatars(L.map((x) => x.userId));
@@ -1381,6 +1403,7 @@ function lobbyHTML() {
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     ${people}
     <p class="soft" style="font-size:14px">${L.length} of up to ${MAX_PLAYERS} players (at least ${MIN_PLAYERS}). ${chainText(L.length)}</p>
+    ${timeEstimate('doodle-telephone', lengthGuess(c, Math.max(MIN_PLAYERS, L.length)))}
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${canStart ? '' : 'disabled'}>▶️ Start!</button></div>${canStart ? '' : `<p class="soft">⏳ Waiting for ${MIN_PLAYERS - L.length} more ${MIN_PLAYERS - L.length === 1 ? 'person' : 'people'} to join…</p>`}`
       : '<p class="soft">⏳ Waiting for the host to start…</p>'}

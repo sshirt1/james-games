@@ -9,6 +9,7 @@ import { coach, mulberry32, TUTORIAL_SEED, TUTORIAL_DEALER } from './tutorial.js
 import { account, signIn, signOut, verify, reportGame, renderStats } from './account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from './avatar.js';
 import { usageGame } from './usage.js';
+import { timeEstimate, logGameLength } from './gametime.js';
 // Host tools: a turn time limit and the 👥 players panel (shared with the other online games).
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from './hosttools.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from './lobbyhelp.js';
@@ -577,6 +578,11 @@ function render() {
     (app.reported ||= new Set()).add(v.gameId);
     reportGame(v, app.mode === 'solo' ? 'solo' : 'online').then((ok) => { if (ok) toast('Game saved to your stats.'); });
   }
+  // ⏱ the host sends how long the online game took (one game to the target), so the waiting room's time guess learns.
+  // A resumed ⏸️ game's clock includes the time it was paused, so that one isn't sent.
+  if (app.mode === 'host' && v.phase === 'gameOver' && v.gameId) {
+    logGameLength('pinochle', v.gameId, lengthGuess(v.settings, v.seats.filter((x) => x.type === 'human').length), v.startedAt, { skip: v.gameId === app.resumedGame });
+  }
   renderTop(v);
   renderPlates(v);
   renderTrick(v);
@@ -599,6 +605,22 @@ function shareUrl() {
   const q = new URLSearchParams(location.search);
   for (const k of ['peerHost', 'peerPort', 'peerPath', 'peerSecure']) if (q.get(k)) u.searchParams.set(k, q.get(k));
   return u.toString();
+}
+
+// ⏱ How long one game (to the target score) takes (pinochle/js/gametime.js learns from real games and fixes this guess).
+// A hand: bidding, meld, 12 tricks (each person plays 12 cards at about 7 seconds, less with a short turn timer;
+// computers about 1 second), plus the meld and score screens. A game to 100 takes about 6 hands (a team gets about 20 a hand).
+function lengthGuess(settings, people) {
+  const turn = settings?.turnTime || 0, target = settings?.target || 100;
+  const playSec = turn ? Math.min(7, turn / 4) : 7;
+  const handSec = people * (12 + 2) * playSec + (4 - people) * (12 + 2) * 1 + 12 * 1.6 + 40;
+  const hands = Math.max(2, target / 17);
+  const handMin = handSec / 60;
+  return {
+    minutes: hands * handMin, players: 4,
+    key: `people=${people}|target=${target}|turn=${turn}`,
+    how: `One game to ${target} is about ${Math.round(hands)} hands of about ${Math.max(1, Math.round(handMin))} min each with ${people} ${people === 1 ? 'person' : 'people'} and ${4 - people} ${4 - people === 1 ? 'computer' : 'computers'}. A match is two games, so a whole match takes about twice as long.`,
+  };
 }
 
 function renderLobby(v) {
@@ -629,6 +651,9 @@ function renderLobby(v) {
   });
   const help = $('#lobbyHelp');
   if (help && !help.innerHTML) help.innerHTML = lobbyHelpButton() + inviteButton(app.code);
+  // open seats are counted as people (the host is waiting for friends); computer seats play fast
+  const tm = $('#lobbyTime');
+  if (tm) tm.innerHTML = timeEstimate('pinochle', lengthGuess(v.settings, v.seats.filter((x) => x.type !== 'bot').length));
   renderTurnTime(v);
   const full = v.seats.every((x) => x.type !== 'open');
   $('#startGame').disabled = !full;
@@ -1258,6 +1283,7 @@ async function resumeFromList(id) {
   try { peer = await createPeer(hostPeerId(code)); } catch (e) { say(e.message || String(e)); releasePaused(id); return; }
   say('');
   app.mode = 'host'; app.seat = k; app.peer = peer; app.code = code; app.resumeId = id;
+  app.resumedGame = s.gameId;   // ⏱ this game's clock includes the pause, so its length isn't sent
   document.body.classList.add('is-host');
   app.host = new GameHost({ onChange: () => hostChanged() });
   app.host.hold = holding;

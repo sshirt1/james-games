@@ -11,6 +11,7 @@ import { Media } from '../pinochle/js/media.js';
 // Host tools: the 👥 players panel and the countdown pill (shared by the online games).
 import { HostTools } from '../pinochle/js/hosttools.js';
 import { usageGame } from '../pinochle/js/usage.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
@@ -264,6 +265,7 @@ async function resumeFromList(id) {
   Object.assign(st.players[k], { token: myToken, out: false });
   st.online = { ...st.online, code, hostSeat: k };
   st.resumeId = id; st.holdFrom = st.pausedAt || Date.now();
+  st.wasPaused = true;   // its clock includes the pause, so its length isn't sent for the ⏱ time guess
   delete st.pause; delete st.pausedAt;
   hostGame(st);
 }
@@ -489,7 +491,7 @@ function startOnline() {
   try { S = E.newGame({ players: L.map((x) => ({ name: x.name, kind: 'human' })), cfg: c, avoid: recentQs() }); } catch (e) { toast(e.message); return; }
   S.players.forEach((p, k) => Object.assign(p, { token: L[k].token, userId: L[k].userId, peerId: L[k].peerId, cam: L[k].cam, mic: L[k].mic, away: false }));
   S.online = { code: NET.code };
-  S.timers = { check: c.checkTime || 0, next: c.nextTime || 0 }; timerKey = '';
+  S.timers = { check: c.checkTime || 0, next: c.nextTime || 0, write: c.time }; timerKey = '';   // write: the answer time it started with (➕ adds to S.cfg.time), for the ⏱ guess
   E.startRound(S);
   saveCfg(c); Object.assign(cfg, c);
   NET.lobby = null; lastReport = '';
@@ -801,6 +803,8 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 
 function render() {
   usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
+  if (isHost() && S?.phase === 'over') logGameLength('gem-hunt', S.id, lengthGuess({ ...S.cfg, time: S.timers?.write || S.cfg.time, checkTime: S.timers?.check || 0, nextTime: S.timers?.next || 0 }, S.players.length), S.startedAt, { skip: !!S.wasPaused });
   if (S?.prompt && S.prompt.id !== lastNoted) { lastNoted = S.prompt.id; noteRecent(S); }
   renderTop();
   renderBar();
@@ -1105,6 +1109,21 @@ function setupHTML() {
     <div class="row sticky"><button class="btn gray" data-a="menu">↩️ Back</button><button class="btn go" data-a="startLocal">▶️ Start!</button></div>`;
 }
 
+// ⏱ How long a game takes with these settings (pinochle/js/gametime.js learns from real games and fixes this guess).
+// A question: 3 s to read it, typing (people use about 70% of the time), sometimes a vote on an answer the game
+// doesn't know (about 25 s, less with a short vote time), then the scores (the next-question time, or about 15 s until the host taps).
+function lengthGuess(c, players) {
+  const n = Math.max(2, players);
+  const writeSec = 3 + (c.time || 30) * 0.7 + 1.5;
+  const voteSec = Math.min(0.8, 0.15 * n) * (c.checkTime ? Math.min(25, c.checkTime * 0.7) : 25);
+  const roundMin = (writeSec + voteSec + (c.nextTime || 15)) / 60;
+  const rounds = c.rounds || 7;
+  return {
+    minutes: rounds * roundMin, players: n,
+    key: `rounds=${rounds}|time=${c.time || 0}|vote=${c.checkTime || 0}|next=${c.nextTime || 0}`,
+    how: `${rounds} questions of about ${Math.max(1, Math.round(roundMin * 2) / 2)} min each with ${n} players, counting typing, voting and looking at the scores.`,
+  };
+}
 function lobbyHTML() {
   const L = NET.lobby, host = isHost(), c = NET.cfg;
   wantAvatars(L.map((x) => x.userId));
@@ -1116,6 +1135,7 @@ function lobbyHTML() {
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${lobbyHelpButton()}${inviteButton(NET.code)}
     <div class="step"><span>${tip('👶 Easy mode for me', CFG_HELP.easy)}</span>${seg([[0, 'Off'], [1, 'On']], easyOn ? 1 : 0, 'easySet')}</div>
+    ${timeEstimate('gem-hunt', lengthGuess(c, L.length))}
     ${settingsHTML(c, host, Math.max(2, L.length))}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${L.length >= 2 ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;
