@@ -815,7 +815,9 @@ const params = new URLSearchParams(location.search);
 if (account.user) wantAvatars([account.user.id]);
 render();
 verify().catch(() => {}).then(() => {
-  const g = params.get('g');
+  const g = params.get('g'), w = params.get('with');
   if (g && account.user) openOnline(g);
+  // ?with=<id> (a friend's 👤 profile, "Play with"): start a new game with that friend already picked
+  else if (w && account.user && /^[0-9a-f-]{36}$/i.test(w)) { online.pick = [w]; history.replaceState(null, '', location.pathname); toNew(); }
   else toMenu();
 });

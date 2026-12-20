@@ -43,7 +43,40 @@ const CSS = `
 .lh-ok{font:inherit;font-weight:900;font-size:20px;color:#fff;border:0;border-radius:16px;min-height:56px;min-width:140px;margin-top:10px;
   padding:0 20px;cursor:pointer;background:#2bb673;box-shadow:0 4px 0 #1d7f50}
 .lh-ok:active{transform:translateY(3px);box-shadow:none}
+.lh-toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:95;max-width:min(520px,calc(100% - 24px));
+  padding:12px 18px;border-radius:18px;background:#1b2a4a;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.4);text-align:center;
+  font:800 18px/1.3 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;pointer-events:none}
 `;
+
+let toastEl = null, toastT = 0;
+function toast(text, ms = 4500) {
+  if (typeof document === 'undefined' || !document.body) return;
+  if (!toastEl) { toastEl = document.createElement('div'); toastEl.className = 'lh-toast'; toastEl.setAttribute('role', 'status'); document.body.append(toastEl); }
+  toastEl.textContent = text; toastEl.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { toastEl.hidden = true; }, ms);
+}
+
+// 📨 "Play with …" on a profile (profile/index.html) picks a game and opens it. The invite waits here (30 minutes, this
+// device) and goes out to those friends as soon as this game's waiting room shows its room code (inviteButton below).
+export const PENDING_INVITE = 'jamesGames.pendingInvite';
+function pendingInvite() {
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(PENDING_INVITE) || 'null'); } catch (e) { return null; }
+  if (!p || !Array.isArray(p.ids) || !p.ids.length || !(Date.now() < p.until)) {
+    if (p) try { localStorage.removeItem(PENDING_INVITE); } catch (e) { /* */ }
+    return null;
+  }
+  return typeof location !== 'undefined' && location.pathname.includes(`/${p.game}/`) ? p : null;
+}
+function sendPending(code) {
+  const p = pendingInvite();
+  if (!p) return;
+  try { localStorage.removeItem(PENDING_INVITE); } catch (e) { /* */ }
+  import('./friends.js')
+    .then((m) => m.sendInvites(p.ids, { game: p.game, code }))
+    .then((r) => toast(r?.ids?.length ? `📨 Invited ${p.names || 'your friend'} to this room!` : `😕 Couldn’t invite ${p.names || 'them'}. Try 📨 Invite friends.`))
+    .catch(() => toast('😕 That invite didn’t go out. Try 📨 Invite friends.'));
+}
 
 let ov = null;
 function setup() {
@@ -81,6 +114,8 @@ function setup() {
     let list = []; try { list = JSON.parse(el.dataset.jgBefriend); } catch (x) { /* */ }
     import('./friends.js').then((m) => m.openAddFromGame(list)).catch(() => {});
   }, true);
+  const p = pendingInvite();
+  if (p) toast(`📨 Start an online game here, and ${p.names || 'your friend'} will be invited as soon as your room is ready.`, 7000);
 }
 if (typeof document !== 'undefined') {
   if (document.body) setup();
@@ -98,6 +133,7 @@ export function showTip(title, text, value) {
   box.querySelector('.lh-ok').focus({ preventScroll: true });
 }
 export function closeTip() { if (ov) ov.hidden = true; }
+
 
 const attrs = (title, text, value) => `data-lh-t="${esc(title)}" data-lh-d="${esc(text)}"${value != null && value !== '' ? ` data-lh-v="${esc(value)}"` : ''}`;
 const plain = (html) => String(html ?? '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
@@ -133,6 +169,7 @@ export function inviteButton(code) {
   let signedIn = false;
   try { signedIn = !!JSON.parse(localStorage.getItem('pinochle.account') || 'null'); } catch (e) { /* */ }
   if (!code || !signedIn) return '';
+  setTimeout(() => sendPending(String(code).toUpperCase()), 0);
   return `<button type="button" class="lh-help lh-inv" data-jg-invite="${esc(code)}">📨 Invite friends<small>They get a notification</small></button>`;
 }
 

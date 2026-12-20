@@ -2,10 +2,11 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v71';
+const CACHE = PREFIX + 'v72';
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js',
+  './profile/', './profile/index.html',
   './casino/', './casino/index.html', './casino/engine.js', './casino/game.js', './casino/net.js', './casino/thumb.jpg',
   './charge-rush/', './charge-rush/index.html', './charge-rush/thumb.jpg',
   './letter-dash/', './letter-dash/index.html', './letter-dash/net.js', './letter-dash/thumb.jpg',
