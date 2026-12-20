@@ -121,6 +121,7 @@
   .big.primary { background: var(--accent); color: #fff; }
   .big.go { background: var(--play); color: #fff; }
   .big.danger { background: #ff4d6d; color: #fff; }
+  .sheetText { font-size: 20px; font-weight: 700; margin: 0 0 14px; }
   #mixChips { display: flex; gap: 6px; min-height: 44px; align-items: center; flex-wrap: wrap; }
   #mixChips span { width: 36px; height: 36px; border-radius: 10px; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.15); }
   .help li { font-size: 18px; margin: 8px 0; line-height: 1.35; }
@@ -271,7 +272,7 @@
       <button class="big" id="menuPhotoBtn">📸 Take a photo</button>
       <button class="big primary" id="exampleBtn">🎁 Show me an example</button>
       <button class="big" id="helpBtn">❓ How to play</button>
-      <button class="big danger" id="clearBtn">🗑️ Start over</button>
+      <button class="big danger" id="clearBtn">🆕 New build</button>
       <button class="big" id="grownBtn">⚙️ Grown-ups (hold)</button>
       <button class="big" id="homeBtn" onclick="location.href='../'">🏠 All games</button>
     </div>
@@ -328,6 +329,19 @@
   </div>
 </div>
 
+<!-- 🆕 new build: clears the dominoes (and the save, so it leaves "Keep playing" on the home page) -->
+<div class="sheetWrap" id="newSheet">
+  <div class="sheet">
+    <h2>🆕 Start a new build?</h2>
+    <p class="sheetText" id="newText">This clears all your dominoes so you can start fresh.</p>
+    <div class="row">
+      <button class="big go" id="newSaveBtn">💾 Save it, then start new</button>
+      <button class="big danger" id="newClearBtn">🗑️ Clear it</button>
+      <button class="big" data-close>Keep building</button>
+    </div>
+  </div>
+</div>
+
 <!-- grown-up settings -->
 <div class="sheetWrap" id="grownSheet">
   <div class="sheet">
@@ -351,6 +365,7 @@
     <button class="big go" id="finReplay">🔁 Watch again</button>
     <button class="big" id="finPhoto">📸 Photo</button>
     <button class="big primary" id="finBuild">🔨 Build more</button>
+    <button class="big" id="finNew">🆕 New build</button>
   </div>
 </div>
 

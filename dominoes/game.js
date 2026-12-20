@@ -1450,13 +1450,24 @@ $('#finBuild').addEventListener('click', () => setMode('build'));
 $('#soundBtn').addEventListener('click', (e) => { sfx.unlock(); sfx.setMuted(!sfx.muted); e.currentTarget.textContent = sfx.muted ? '🔇' : '🔊'; });
 $('#menuBtn').addEventListener('click', () => openSheet('#menuSheet'));
 $('#helpBtn').addEventListener('click', () => { closeSheets(); openSheet('#helpSheet'); });
-let clearArmed = 0;
-$('#clearBtn').addEventListener('click', (e) => {
-  if (performance.now() - clearArmed > 3000) { clearArmed = performance.now(); e.currentTarget.textContent = '🗑️ Tap again to clear!'; return; }
-  e.currentTarget.textContent = '🗑️ Start over';
-  snapshot(); pieces.clear(); endId = null; currentSlot = null; resetSimState(); rebuildInstances(); scheduleSave(); closeSheets(); setMode('build');
-  showHint('Fresh start! Tap to build ✨');
-});
+// 🆕 New build (☰ menu and the 🎉 finish screen): asks first, can save to 💾 My builds, then clears the
+// dominoes and removes the autosave, so Domino Rally no longer shows under "Keep playing" on the home page.
+function askNewBuild() {
+  hideFinish(); closeSheets();
+  if (!pieces.size) { setMode('build'); showHint('Tap the ground to put down a domino! ☝️', 3000); return; }
+  $('#newText').textContent = `This clears all ${pieces.size} dominoes so you can start fresh.`;
+  openSheet('#newSheet');
+}
+function newBuild() {
+  snapshot(); pieces.clear(); endId = null; currentSlot = null; resetSimState(); rebuildInstances();
+  clearTimeout(saveTimer); try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+  closeSheets(); setMode('build');
+  showHint('Fresh start! Tap to build ✨ (↩️ Undo brings it back)', 3000);
+}
+$('#clearBtn').addEventListener('click', () => { sfx.blip(); askNewBuild(); });
+$('#finNew').addEventListener('click', () => { sfx.blip(); askNewBuild(); });
+$('#newClearBtn').addEventListener('click', () => newBuild());
+$('#newSaveBtn').addEventListener('click', async () => { if (await saveBuild(currentSlot ? false : true)) newBuild(); });
 $('#exampleBtn').addEventListener('click', () => { closeSheets(); currentSlot = null; buildExample(); });
 
 // camera buttons
@@ -1732,6 +1743,7 @@ async function saveBuild(asNew) {
   currentSlot = rec.id; sfx.blip();
   showHint(`Saved: ${rec.name} 💾`, 2200);
   renderBuilds();
+  return true;
 }
 $('#photoBtn').addEventListener('click', () => { sfx.unlock(); takePhoto(); });
 $('#menuPhotoBtn').addEventListener('click', () => { closeSheets(); takePhoto(); });
