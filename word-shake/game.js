@@ -28,8 +28,12 @@ const ROUNDS = [[1, '1'], [3, '3'], [5, '5']];
 const NEXT_TIMES = [[0, '👆 Host taps'], [15, '15 s'], [30, '30 s'], [60, '1 min']];
 
 function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
-const DEFAULT_CFG = { size: 4, time: 120, rounds: 3, minLen: 3, words: 'everyday', cancel: true, nextTime: 30 };
+const DEFAULT_CFG = { size: 4, time: 120, rounds: 3, minLen: 3, words: 'everyday', same: 'cross', cancel: true, nextTime: 30 };
 const cfg = Object.assign({}, DEFAULT_CFG, loadJSON(CFG_KEY) || {});
+cfg.same = E.sameOf(loadJSON(CFG_KEY) || cfg); cfg.cancel = cfg.same === 'cross';
+// The host's "👯 Same words" choice (see engine.js): crossed out, both score, or both score and only-you words ×2.
+const SAME_OPTS = [['cross', '❌ Crossed out'], ['both', '👯 Both score'], ['double', '✨ Only-you ×2']];
+const sameNow = () => E.sameOf(S?.cfg);
 if (!NEXT_TIMES.some((o) => o[0] === cfg.nextTime)) cfg.nextTime = DEFAULT_CFG.nextTime;
 let bots = loadJSON(BOTS_KEY) || [{ level: 'medium' }];
 const form = { name: localStorage.getItem(NAME_KEY) || '', code: '', pin: '', signName: '', showSignIn: false };
@@ -650,7 +654,7 @@ function maybeReport() {
   const done = loadJSON(DONE_KEY) || [];
   if (done.includes(S.id)) { lastReport = lastReport || 'sent'; return; }
   const g = {
-    id: S.id, online: !S.local, size: S.cfg.size, seconds: S.cfg.time, rounds: S.round, minLen: S.cfg.minLen, words: S.cfg.words, cancel: S.cfg.cancel, startedAt: S.startedAt,
+    id: S.id, online: !S.local, size: S.cfg.size, seconds: S.cfg.time, rounds: S.round, minLen: S.cfg.minLen, words: S.cfg.words, cancel: S.cfg.cancel, same: E.sameOf(S.cfg), startedAt: S.startedAt,
     players: S.players.map((p, k) => ({
       userId: p.kind === 'bot' ? null : p.userId || null, name: p.name, isBot: p.kind === 'bot', level: p.kind === 'bot' ? p.level : null,
       score: S.scores[k], words: p.stats.words, unique: p.stats.unique, longest: p.stats.longest, best: p.stats.best,
@@ -896,7 +900,8 @@ function renderMine() {
   if (!S) return;
   const list = myWords();
   $('mineHead').textContent = `📝 My words: ${list.length}`;
-  $('mineSub').textContent = list.length ? `${list.reduce((s, w) => s + E.points(w), 0)} points if nobody else finds them` : '';
+  const sum = list.reduce((s, w) => s + E.points(w), 0), same = sameNow();
+  $('mineSub').textContent = !list.length ? '' : same === 'double' ? `${sum} points, ${sum * 2} if nobody else finds them` : same === 'both' ? `${sum} points` : `${sum} points if nobody else finds them`;
   $('mine').innerHTML = list.slice().reverse().map((w) => `<span class="wd ${w === lastNew ? 'new' : ''}">${esc(up(w))}<small>+${E.points(w)}</small></span>`).join('')
     || `<span class="soft">${S.phase === 'play' ? 'Words you find go here.' : 'No words this round.'}</span>`;
   lastNew = '';
@@ -948,7 +953,11 @@ function resultsHTML() {
   const sel = (w, k) => (showWord && showWord.w === w && showWord.k === k ? 'sel' : '');
   let h = pillRoom + `<h2>${final ? '🏆 Game over!' : `⭐ Round ${S.round} of ${S.cfg.rounds}`}</h2>`;
   h += `<div class="rtop">${miniGrid()}<div style="flex:1;min-width:240px">
-    <p style="margin-top:0">✨ <b>Green</b> words: only that player found them, so they score.<br>👯 <s>Crossed out</s>: ${S.cfg.cancel ? 'someone else found it too, so nobody scores it.' : 'someone else found it too (both still score).'}</p>
+    <p style="margin-top:0">${{
+      cross: '✨ <b>Green</b> words: only that player found them, so they score.<br>👯 <s>Crossed out</s>: someone else found it too, so nobody scores it.',
+      both: '✨ <b>Green</b> words: only that player found them.<br>👯 <b>Blue</b> words: someone else found it too. Both still score.',
+      double: '✨ <b>Green</b> words: only that player found them, so they score <b>double</b> (×2)!<br>👯 <b>Blue</b> words: someone else found it too, so they score the normal points.',
+    }[sameNow()]}</p>
     <p class="soft" style="font-size:15px">👆 Tap a word to see it on the grid. 3 letters = 1 point, 4 = 2, 5 = 3…</p>
     ${L.missed.length ? `<h4 style="margin-top:6px">🔍 Words nobody found</h4><div class="chips">${L.missed.map((w) => `<button class="wb miss ${sel(w, -1)}" data-a="see" data-v="${esc(w)}|-1">${esc(up(w))}</button>`).join('')}</div>` : ''}
   </div></div>`;
@@ -958,7 +967,7 @@ function resultsHTML() {
     const chips = list.map((x) => {
       const others = x.by.map((j) => nameOf(j)).join(', ');
       if (x.by.length && !x.pts) return `<button class="wb x ${sel(x.w, k)}" data-a="see" data-v="${esc(x.w)}|${k}" title="Also: ${esc(others)}"><s>${esc(up(x.w))}</s> <small>👯 ${esc(others)}</small></button>`;
-      return `<button class="wb ${x.by.length ? 'both' : ''} ${sel(x.w, k)}" data-a="see" data-v="${esc(x.w)}|${k}">${esc(up(x.w))} <small>+${x.pts}${x.by.length ? ' 👯' : ''}</small></button>`;
+      return `<button class="wb ${x.by.length ? 'both' : ''} ${sel(x.w, k)}" data-a="see" data-v="${esc(x.w)}|${k}" ${x.by.length ? `title="Also: ${esc(others)}"` : ''}>${esc(up(x.w))} <small>+${x.pts}${x.double ? ' ✨×2' : ''}${x.by.length ? ` 👯 ${esc(others)}` : ''}</small></button>`;
     }).join('') || '<span class="soft">No words.</span>';
     const only = list.filter((x) => !x.by.length).length;
     return `<div class="col"><div class="ch"><span class="av">${pAvatar(p)}</span>${esc(nameOf(k))}<span class="pts">+${L.roundPts[k]}</span></div>
@@ -1020,7 +1029,7 @@ const CFG_HELP = {
   rounds: 'How many rounds to play. Each round shakes a new grid. The most points after the last round wins.',
   words: 'Which words count. 🗣️ Everyday words: common words people really use, like CAT, JUMP and HAPPY. 📚 All words: every word in the big word list, even odd ones like QI, ZA and XU.',
   minLen: 'The shortest word that counts. 3 letters lets words like CAT and DOG count. 4 letters makes it harder.',
-  cancel: 'What happens when two people find the same word. Crossed out: nobody scores it, so look for words nobody else will find! Both score: everyone who found it gets the points.',
+  cancel: 'What happens when two people find the same word. ❌ Crossed out: nobody scores it, so look for words nobody else will find! 👯 Both score: everyone who found it gets the points. ✨ Only-you ×2: everyone who found it gets the points, and words that only you found score double.',
   nextTime: 'How long the round’s scores stay on the screen before the next round starts by itself. “👆 Host taps” means the next round only starts when the host taps 🎲 Shake a new grid.',
 };
 const optName = (list, v) => (list.find((o) => String(o[0]) === String(v)) || [, '?'])[1];
@@ -1032,7 +1041,7 @@ function settingsHTML(c, edit) {
       { label: '🔁 Rounds', value: `${c.rounds}`, text: CFG_HELP.rounds },
       { label: '📚 Words', value: E.WORD_LISTS[c.words]?.label || '', text: CFG_HELP.words },
       { label: '✋ Shortest word', value: `${c.minLen} letters`, text: CFG_HELP.minLen },
-      { label: '👯 Same words', value: c.cancel ? 'Crossed out' : 'Both score', text: CFG_HELP.cancel },
+      { label: '👯 Same words', value: optName(SAME_OPTS, E.sameOf(c)), text: CFG_HELP.cancel },
       online() ? { label: '⏭️ Next round', value: optName(NEXT_TIMES, c.nextTime ?? 0), text: CFG_HELP.nextTime } : null,
     ])}</div>`;
   }
@@ -1042,7 +1051,7 @@ function settingsHTML(c, edit) {
     <div class="step"><span>${tip('🔁 Rounds', CFG_HELP.rounds)}</span>${seg(ROUNDS, c.rounds, 'cfgRounds')}</div>
     <div class="step"><span>${tip('📚 Words', CFG_HELP.words)}</span>${seg([['everyday', E.WORD_LISTS.everyday.label], ['all', E.WORD_LISTS.all.label]], c.words, 'cfgWords')}</div>
     <div class="step"><span>${tip('✋ Shortest word', CFG_HELP.minLen)}</span>${seg([[3, '3 letters'], [4, '4 letters']], c.minLen, 'cfgMinLen')}</div>
-    <div class="step"><span>${tip('👯 Same words', CFG_HELP.cancel)}</span>${seg([[1, 'Crossed out'], [0, 'Both score']], c.cancel ? 1 : 0, 'cfgCancel')}</div>
+    <div class="step"><span>${tip('👯 Same words', CFG_HELP.cancel)}</span>${seg(SAME_OPTS, E.sameOf(c), 'cfgSame')}</div>
     ${online() ? `<div class="step"><span>${tip('⏭️ Next round', CFG_HELP.nextTime)}</span>${seg(NEXT_TIMES, c.nextTime ?? 0, 'cfgNextTime')}</div>
     <p class="soft" style="font-size:14px">During a round you can ➕ add time or ⏹️ end it. 👥 lets you take out someone who’s stuck.</p>` : ''}
   </div>`;
@@ -1052,7 +1061,7 @@ const editCfg = () => (online() ? NET.cfg : cfg);
 function setupHTML() {
   const rows = bots.map((b, i) => `<div class="botrow"><span class="av">🤖</span><span class="nm2">${BOT_NAMES[i]}</span>${seg(LEVELS, b.level, `botLevel${i}`)}<button class="btn gray small" data-a="botRemove" data-v="${i}" ${bots.length <= 1 ? 'disabled' : ''} aria-label="Remove">❌</button></div>`).join('');
   return `<h2>🤖 Play vs computers</h2>
-    <p class="soft" style="font-size:15px">Computers find words too, so a word you both find is crossed out!</p>
+    <p class="soft" style="font-size:15px">Computers find words too, so they can cross out your words (or stop them scoring double)!</p>
     <h3>Computer players</h3>${rows}
     ${bots.length < MAX_PLAYERS - 1 ? '<div class="row" style="margin-top:6px"><button class="btn gray small" data-a="botAdd">➕ Add a computer</button></div>' : ''}
     ${settingsHTML(cfg, true)}
@@ -1083,7 +1092,10 @@ function helpHTML() {
   <h3>👯 The twist: find words nobody else finds!</h3>
   <p>When time’s up, any word that <b>two or more</b> players found is <s>crossed out</s>, and nobody gets its points. So look for the words the others will miss!</p>
   <div class="ex">You: <b>CAT</b>, <b>CATS</b> · Mom: <b>CAT</b>, <b>DOC</b><br><s>CAT</s> 👯 crossed out · <b>CATS</b> +2 for you · <b>DOC</b> +1 for Mom</div>
-  <p>(The host can choose <b>Both score</b> instead, so shared words still count.)</p>
+  <p>The host can choose another way for <b>👯 Same words</b>:</p>
+  <p>👯 <b>Both score</b>: shared words still count for everyone who found them.</p>
+  <p>✨ <b>Only-you ×2</b>: shared words still count, and words that <b>only you</b> found score <b>double</b>!</p>
+  <div class="ex">✨ Only-you ×2 · You: <b>CAT</b>, <b>CATS</b> · Mom: <b>CAT</b><br><b>CAT</b> 👯 +1 each · <b>CATS</b> +2 ×2 = <b>+4</b> for you</div>
   <h3>🔍 After each round</h3>
   <p>See everyone’s words and the longest words <b>nobody</b> found. Tap any word to see it on the grid.</p>
   <h3>🏁 The end</h3>
@@ -1154,7 +1166,7 @@ async function act(a, v) {
     }
     // settings (the computer setup screen, or the host in the lobby)
     case 'cfgNextTime': if (isHost() && NEXT_TIMES.some((o) => o[0] === n)) { NET.cfg.nextTime = n; pump(); } return;
-    case 'cfgSize': case 'cfgTime': case 'cfgRounds': case 'cfgWords': case 'cfgMinLen': case 'cfgCancel': {
+    case 'cfgSize': case 'cfgTime': case 'cfgRounds': case 'cfgWords': case 'cfgMinLen': case 'cfgSame': {
       if (online() && !isHost()) return;
       const c = editCfg();
       if (a === 'cfgSize' && SIZES.some((o) => o[0] === n)) c.size = n;
@@ -1162,7 +1174,7 @@ async function act(a, v) {
       else if (a === 'cfgRounds' && ROUNDS.some((o) => o[0] === n)) c.rounds = n;
       else if (a === 'cfgWords' && E.WORD_LISTS[v]) { c.words = v; loadDict(v).catch(() => {}); }
       else if (a === 'cfgMinLen') c.minLen = n === 4 ? 4 : 3;
-      else if (a === 'cfgCancel') c.cancel = !!n;
+      else if (a === 'cfgSame' && E.SAME.includes(v)) { c.same = v; c.cancel = v === 'cross'; }
       if (!online()) saveCfg(cfg);
       if (isHost()) pump(); else render();
       return;

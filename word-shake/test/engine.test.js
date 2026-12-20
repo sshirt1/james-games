@@ -76,4 +76,18 @@ E.addWord(S2, 0, w2, everyday); E.addWord(S2, 1, w2, everyday);
 E.score(S2, everyday);
 assert.strictEqual(S2.last.roundPts[0], E.points(w2));
 assert.strictEqual(S2.phase, 'over');
+// "only-you ×2": shared words score normally, words only one player found score double
+const S3 = E.newGame({ players: [{ name: 'A' }, { name: 'B' }], cfg: { same: 'double', rounds: 1 } });
+assert.strictEqual(S3.cfg.same, 'double'); assert.strictEqual(S3.cfg.cancel, false);
+E.startRound(S3, { list: everyday }, 0);
+const w3 = [...E.solve(S3.grid, 4, everyday).keys()];
+E.addWord(S3, 0, w3[0], everyday); E.addWord(S3, 1, w3[0], everyday); E.addWord(S3, 0, w3[1], everyday);
+E.score(S3, everyday);
+assert.strictEqual(S3.last.roundPts[0], E.points(w3[0]) + 2 * E.points(w3[1]));
+assert.strictEqual(S3.last.roundPts[1], E.points(w3[0]));
+assert(S3.last.words[0].find((x) => x.w === w3[1]).double);
+// older settings with only `cancel`
+assert.strictEqual(E.cleanCfg({ cancel: false }).same, 'both');
+assert.strictEqual(E.cleanCfg({ cancel: true }).same, 'cross');
+assert.strictEqual(E.cleanCfg({ same: 'nope' }).same, 'cross');
 console.log('All Word Shake rules checks passed ✅');
