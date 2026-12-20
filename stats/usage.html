@@ -235,7 +235,7 @@ function render(d) {
     <div class="charts" style="margin-top:16px">
       <div class="card"><h3>How many people in each game</h3><p class="sub">Devices playing the same game together. 1 = on their own, against the computer or passing one iPad.</p>
         <div class="hbars">${sizes.map((c, i) => `<div class="hb"><span class="hl">${sizeLabels[i]}</span><span class="ht"><i style="width:${(100 * n(c)) / sizeMax}%"></i></span><b>${n(c)}</b></div>`).join('')}</div>
-        <p class="sub" style="margin-top:8px">Counted since this was added in December 2026, and only for games that keep a game number (Dogdoku, Charge Rush, Letter Dash, Franchise Frenzy and Capture the Flag don’t).</p></div>
+        <p class="sub" style="margin-top:8px">Counted since this was added in December 2026, and only for games that keep a game number (Dogdoku, Charge Rush, Letter Dash, Franchise Frenzy, Capture the Flag and Word Garden don’t).</p></div>
     </div>
     <div class="tablewrap" style="margin-top:16px"><table>
       <thead><tr><th>Game</th><th>People</th><th>Games</th><th>Online<br>games</th><th>People<br>who joined</th><th>People<br>per game</th></tr></thead>
