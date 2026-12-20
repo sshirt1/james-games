@@ -72,8 +72,22 @@ header h1{margin:0;font-size:24px;white-space:nowrap}
 .prompt small{display:block;font-size:15px;font-weight:600;color:var(--muted);margin-top:2px}
 .srow{display:flex;align-items:center;justify-content:center;gap:12px}
 .srow .prompt{flex:1}
-.dice{display:flex;gap:6px;justify-content:center;margin:2px 0;flex:none}
-.die{width:54px;height:54px;border-radius:12px;background:#fff;color:#222;display:grid;place-items:center;font-size:30px;font-weight:900;box-shadow:0 4px 0 rgba(0,0,0,.3)}
+.dice{display:flex;gap:8px;justify-content:center;align-items:center;margin:2px 0;flex:none}
+.die{width:64px;height:64px;border-radius:14px;background:#fff;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:9px;gap:3px;box-shadow:0 4px 0 rgba(0,0,0,.3);flex:none}
+.die i{border-radius:50%}
+.die i.on{background:#222}
+.dice .tot{min-width:64px;height:64px;border-radius:50%;background:var(--gold);color:#3b2a00;display:grid;place-items:center;font-size:40px;font-weight:900;box-shadow:0 4px 0 rgba(0,0,0,.3)}
+.tot.seven,.rfTot.seven{background:#e03131;color:#fff}
+.gain{display:block;width:max-content;max-width:100%;overflow:hidden;font-size:14px;font-weight:800;background:rgba(64,192,87,.35);border-radius:8px;padding:0 6px;margin-top:2px;animation:pop .5s ease-out}
+@keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.15)}100%{transform:none;opacity:1}}
+#rollFx{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.6);opacity:0;pointer-events:none;background:rgba(10,30,50,.88);border:4px solid var(--gold);border-radius:24px;padding:16px 22px;text-align:center;color:#fff;box-shadow:0 12px 40px rgba(0,0,0,.5);max-width:92%;z-index:5}
+#rollFx.show{animation:rfx 3.2s ease-out forwards}
+@keyframes rfx{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}10%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}16%{transform:translate(-50%,-50%) scale(1)}85%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(.9)}}
+.rfDice{display:flex;gap:12px;align-items:center;justify-content:center}
+.die.lg{width:92px;height:92px;padding:13px;gap:5px;border-radius:18px}
+.rfTot{min-width:100px;height:100px;border-radius:50%;background:var(--gold);color:#3b2a00;display:grid;place-items:center;font-size:62px;font-weight:900}
+.rfLine{font-size:20px;font-weight:800;margin-top:8px;display:flex;align-items:center;justify-content:center;gap:8px}
+.rfLine .dot{width:16px;height:16px;border-radius:50%;flex:none;border:2px solid #fff}
 .die.roll{animation:roll .5s ease-out}
 @keyframes roll{0%{transform:rotate(-200deg) scale(.4)}100%{transform:none}}
 .hand{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
@@ -164,6 +178,11 @@ table.score th{color:var(--muted);font-size:14px}
 #main.port .plr .st{gap:5px;font-size:14px}
 #main.port .plr .st .vp{font-size:16px}
 #main.port .prompt{font-size:17px}
+#main.port .die{width:50px;height:50px;padding:7px}
+#main.port .dice .tot{min-width:50px;height:50px;font-size:30px}
+#main.port .die.lg{width:64px;height:64px;padding:9px}
+#main.port .rfTot{min-width:70px;height:70px;font-size:42px}
+#main.port .rfLine{font-size:16px;margin-top:5px}
 /* online, sign-in, stats */
 #roomTag{font-weight:800;color:var(--gold);white-space:nowrap}
 .icon.on{background:#2bb673}
@@ -224,7 +243,7 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
     <button class="icon" id="menuBtn" aria-label="Menu">☰</button>
   </header>
   <div id="main">
-    <div id="boardWrap"><svg id="board" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div id="boardWrap"><svg id="board" xmlns="http://www.w3.org/2000/svg"></svg><div id="rollFx" aria-live="polite"></div></div>
     <div id="side"></div>
   </div>
 </div>

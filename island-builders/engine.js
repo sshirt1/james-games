@@ -440,9 +440,10 @@ function apply(s, a) {
       s.dice = d; s.rolled = true;
       const n = d[0] + d[1];
       log(s, `🎲 ${pl.name} rolled ${n}.`);
+      s.lastGains = null; // what everyone got from the last roll, shown until the next one
       if (n === 7) { log(s, '🦝 A 7! The raccoon wakes up.'); afterSeven(s); return { ok: true }; }
       const g = produce(s, n);
-      s.gains = g;
+      s.gains = g; s.lastGains = g;
       g.forEach((h, i) => { if (count(h)) log(s, `${nm(s, i)} got ${fmt(h)}`); });
       s.phase = 'main';
       return { ok: true };

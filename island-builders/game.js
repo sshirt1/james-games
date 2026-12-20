@@ -258,6 +258,24 @@ function doAction(a) {
   return true;
 }
 
+/* ───────── dice with dots ───────── */
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+const dieHTML = (n, cls) => `<div class="die ${cls || ''}" aria-label="${n}">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => `<i${PIPS[n].includes(k) ? ' class="on"' : ''}></i>`).join('')}</div>`;
+// the big roll on top of the board: both dice, the total, and who got what
+let fxTimer = 0;
+function rollFx() {
+  const box = $('rollFx'); if (!box || !S.dice) return;
+  const n = S.dice[0] + S.dice[1], g = S.lastGains;
+  let h = `<div class="rfDice">${dieHTML(S.dice[0], 'lg roll')}${dieHTML(S.dice[1], 'lg roll')}<div class="rfTot${n === 7 ? ' seven' : ''}">${n}</div></div>`;
+  if (n === 7) h += '<div class="rfLine">🦝 The raccoon wakes up!</div>';
+  else {
+    const lines = g ? S.players.map((o, i) => (IB.count(g[i]) ? `<div class="rfLine"><span class="dot" style="background:${o.color}"></span>${nm(i)} <b>+${IB.fmt(g[i])}</b></div>` : '')).join('') : '';
+    h += lines || '<div class="rfLine soft">Nobody gets anything.</div>';
+  }
+  box.innerHTML = h; box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
+  clearTimeout(fxTimer); fxTimer = setTimeout(() => box.classList.remove('show'), 3200);
+}
+
 /* ───────── what just happened (dice, cards gained, steals) ───────── */
 function effects() {
   if (!S || S.seq === seenSeq) return;
@@ -271,11 +289,11 @@ function effects() {
     clearTimeout(hotTimer); hotTimer = setTimeout(() => { hot = null; render(); }, 2400);
     setTimeout(() => { rolling = false; }, 600);
     beep(520, 0.08); beep(700, 0.08, 0.08);
-    if (n === 7) toast('🦝 A 7! The raccoon wakes up!');
+    rollFx();
   }
   if (m != null && ev.gains && ev.gains[m] && IB.count(ev.gains[m])) {
     flash = ev.gains[m];
-    toast(`${humans().length > 1 && !online() ? nm(m) : 'You'} got ${IB.fmt(ev.gains[m])}`);
+    if (ev.type !== 'roll') toast(`${humans().length > 1 && !online() ? nm(m) : 'You'} got ${IB.fmt(ev.gains[m])}`);
   }
   if (ev.stolen && m != null) {
     const st = ev.stolen;
@@ -860,14 +878,14 @@ function sideHTML() {
     const vp = i === v || S.phase === 'over' ? IB.points(S, i) : IB.shownPoints(S, i);
     const tag = o.sub ? ' <small class="soft">🤖 for now</small>' : o.kind === 'bot' ? ` <small class="soft">${o.level === 'easy' ? '🐣' : '🦉'}</small>` : '';
     h += `<div class="plr${i === p && S.phase !== 'over' ? ' turn' : ''}"><div class="face" data-vid="${i}" style="border-color:${o.color};background:${o.color}">${faceHTML(i)}</div>
-      <div class="pn">${esc(o.name)}${tag}${online() ? mediaTags(o) : ''}</div>
+      <div class="pn">${esc(o.name)}${tag}${online() ? mediaTags(o) : ''}${S.lastGains && S.lastGains[i] && IB.count(S.lastGains[i]) && S.phase !== 'over' ? `<span class="gain">+${IB.fmt(S.lastGains[i])}</span>` : ''}</div>
       <div class="st"><span class="vp">⭐${vp}</span><span title="cards">🃏${IB.count(o.hand)}</span>${o.cards.length ? `<span title="surprise cards">🎁${o.cards.length}</span>` : ''}
       ${S.longest === i ? '<span class="badge">🛤️+2</span>' : ''}${S.army === i ? '<span class="badge">🛡️+2</span>' : ''}</div></div>`;
   });
   h += `</div><div class="soft" style="text-align:center;font-size:14px;margin-top:4px">First to ${S.target} ⭐ wins</div></div>`;
 
   h += '<div class="box"><div class="srow">';
-  if (S.dice) h += `<div class="dice"><div class="die${rolling ? ' roll' : ''}">${S.dice[0]}</div><div class="die${rolling ? ' roll' : ''}">${S.dice[1]}</div></div>`;
+  if (S.dice) h += `<div class="dice">${dieHTML(S.dice[0], rolling ? 'roll' : '')}${dieHTML(S.dice[1], rolling ? 'roll' : '')}<div class="tot${S.dice[0] + S.dice[1] === 7 ? ' seven' : ''}">${S.dice[0] + S.dice[1]}</div></div>`;
   h += `<div class="prompt">${statusText()}</div></div>`;
   if (act) {
     if (S.phase === 'roll') h += `<div class="acts" style="margin-top:6px"><button class="act go wide" data-a="roll"><span class="e">🎲</span>Roll</button></div>`;
@@ -1161,7 +1179,7 @@ function helpHTML() {
     <b>🏠 House</b><span>${costHTML(COST.house)} · on your road, never right next to another house</span>
     <b>🏰 Castle</b><span>${costHTML(COST.castle)} · turns a house into a castle</span>
     <b>🎁 Surprise</b><span>${costHTML(COST.card)}</span></div>
-  <h3>🎁 Surprise cards</h3><p>${Object.values(CARDS).map((c) => `${c.emoji} <b>${c.name}</b>: ${c.text}`).join('<br>')}</p>
+  <h3>🎁 Surprise cards</h3><p>The pile has ${Object.values(IB.CARD_COUNTS).reduce((t, x) => t + x, 0)} cards, shuffled fresh every game. More than half are Rangers, so you’ll get lots of those!</p><p>${Object.entries(CARDS).map(([k, c]) => `${c.emoji} <b>${c.name}</b> ×${IB.CARD_COUNTS[k]}: ${c.text}`).join('<br>')}</p>
   <h3>🔄 Trade</h3><p>Trade 4 of the same card to the bank for 1 you want. Houses on a harbor ⛵ trade cheaper: 3:1, or 2:1 for that card. You can also trade with the other players.</p>
   <h3>🦝 The raccoon</h3><p>Roll a 7 and the raccoon wakes up! Anyone with more than 7 cards gives half back. Then move the raccoon to a tile: it stops that tile giving cards, and you take a card from someone who lives there.</p>
   <h3>⭐ Bonus points</h3><p>🛤️ <b>Longest Road</b> (5 or more in a row): +2 ⭐. 🛡️ <b>Biggest Ranger Team</b> (3 or more Rangers played): +2 ⭐.</p>
