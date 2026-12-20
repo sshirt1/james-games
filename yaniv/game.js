@@ -768,7 +768,7 @@ function renderHeader() {
   $('roomTag').textContent = online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
   $('scoreBtn').style.display = S ? '' : 'none';
   $('movesBtn').style.display = S ? '' : 'none';
-  $('speedBtn').style.display = NET.mode === 'client' ? 'none' : '';
+  $('speedBtn').style.display = online() ? 'none' : '';
   $('speedBtn').textContent = speed === 'slow' ? '🐢' : '🐇';
   $('speedBtn').setAttribute('aria-label', speed === 'slow' ? 'Computers play slowly. Tap to speed up.' : 'Computers play fast. Tap to slow down.');
 }
