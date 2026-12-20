@@ -15,6 +15,9 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
+// 👀 Watch mode: people who join only to watch (no seat, no turn, nobody's tiles). Not the same as a 📺 board screen:
+// a watcher is a person, with a name, 🎤 and 📷.
+import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 const KEY = 'tileTycoon.v1', ONLINE_KEY = 'tileTycoon.online.v1', SETUP_KEY = 'tileTycoon.solo';
@@ -49,15 +52,15 @@ const isScreen = () => online() && NET.seat >= WATCH;
 // A board screen (a TV) shows everyone's reactions but has no 😀 button, and isn't part of Play again: when the
 // room moves to a new host it just reconnects to the same code by itself.
 const reacts = new Reactions({
-  active: () => online() && !NET.lost && !isScreen(),
+  active: () => !watching() && online() && !NET.lost && !isScreen(),
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
   nameOf: (k) => (S ? S.players[k]?.name : NET.lobby?.[k]?.name),
   toHost: (m) => NET.net?.send(m),
-  toAll: (m) => NET.net?.broadcast(m),
+  toAll: (m) => { NET.net?.broadcast(m); NET.watch?.toWatchers(m); },
 });
 const again = new Rematch({
-  phase: () => (!online() || (NET.mode === 'client' && isScreen()) ? '' : S ? (S.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''),
+  phase: () => watching() ? '' : (!online() || (NET.mode === 'client' && isScreen()) ? '' : S ? (S.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''),
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
   // computer players stay in the next game; a person the computer covers (p.away) has gone
@@ -359,6 +362,7 @@ async function hostGame(resume, takeOver) {
     leaveOnline(true);
     Object.assign(NET, { mode: 'host', code, peer, msg: '', lost: false, watchers: [] });
     NET.net = new NetHost(peer, code, { onJoin: hostOnJoin, onJoined: () => pump(), onMessage: hostOnMessage, onLeave: hostOnLeave });
+    NET.watch = new WatchHost(NET.net, { view: watchView, seatFree: () => !S && !!NET.lobby && (NET.lobby.length < MAX_PLAYERS || NET.lobby.some((x) => x.ai)), onChange: pump });
     setupMedia(peer);
     if (resume) {
       S = resume; NET.lobby = null;
@@ -494,16 +498,32 @@ function viewFor(seat) {
 }
 function lobbyView() { return NET.lobby.map(({ name, ai, host, mic, cam, screen, peerId, userId }) => ({ name, ai, host, mic, cam, screen, peerId, userId })); }
 function screensCount() { return NET.watchers.length + (NET.mode === 'host' && NET.seat >= WATCH ? 1 : 0); }
+// 👀 What a watcher gets: nobody's tiles (seat -1 is nobody's), and with 🙈 secret share counts only which companies
+// each player owns (what the other players see), with the shares left in the bank sent on their own.
+function watchView() {
+  if (S) {
+    const v = viewFor(-1);
+    if (!S.opts?.show && S.phase !== 'over') {
+      v.bankLeft = CHAINS.map((_, c) => TT.bank(S, c));
+      v.players.forEach((p) => { p.shares = p.shares.map((n) => (n ? 1 : 0)); });
+    }
+    return { t: 'state', seat: -1, S: v, code: NET.code, screens: NET.screens };
+  }
+  if (NET.lobby) return { t: 'lobby', seat: -1, lobby: lobbyView(), opts: NET.opts, code: NET.code, screens: NET.screens };
+  return null;
+}
 function broadcast() {
   if (NET.mode !== 'host' || !NET.net) return;
   NET.screens = screensCount();
   if (S) NET.net.broadcast((seat) => ({ t: 'state', seat, S: viewFor(seat), code: NET.code, screens: NET.screens }));
   else if (NET.lobby) { const l = lobbyView(); NET.net.broadcast((seat) => ({ t: 'lobby', seat, lobby: l, opts: NET.opts, code: NET.code, screens: NET.screens })); }
   updateMediaTargets();
+  NET.watch?.send();
 }
 
 /* ───────── online: joining someone's game ───────── */
-async function joinGame(code, watch) {
+// watch: join as a 📺 board screen. look: join as a 👀 watcher (a person who doesn't play).
+async function joinGame(code, watch, look = false) {
   code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!watch && !myName()) { NET.msg = 'Type your name first.'; render(); return; }
   if (!/^[A-Z0-9]{5}$/.test(code)) { NET.msg = 'The room code has 5 letters and numbers.'; render(); return; }
@@ -512,15 +532,17 @@ async function joinGame(code, watch) {
   try {
     peer = await createPeer();
     const client = new NetClient(peer, code, {
-      name: watch ? 'Board' : myName(), token: myToken, userId: account.user?.id || null, watch: !!watch,
+      name: watch ? 'Board' : myName(), token: myToken, userId: account.user?.id || null, watch: watch ? 'board' : !!look,
       onMessage: clientOnMessage,
       onClose: () => { if (NET.mode === 'client' && NET.net === client) { if (!watch && again.hostGone()) return; NET.lost = true; retries = 0; autoReconnect(); render(); } },
     });
+    // 👀 the watcher list, and the host giving a watcher a seat (they join again as a player). Not for a board screen.
+    if (!watch) watchClient(client, { onChange: () => { updateMediaTargets(); render(); }, onSeat: () => joinGame(code) });
     await client.connect();
     leaveOnline(true); // hang up any old, broken connection
-    Object.assign(NET, { mode: 'client', code, peer, net: client, msg: '', lost: false, seat: watch ? WATCH : 0 });
+    Object.assign(NET, { mode: 'client', code, peer, net: client, msg: '', lost: false, seat: watch ? WATCH : look ? -1 : 0, watching: !watch && !!look });
     if (!watch) setupMedia(peer);
-    setURL(watch ? { board: code } : { join: code });
+    setURL(watch ? { board: code } : look ? { watch: code } : { join: code });
     ui = null;
   } catch (e) {
     try { peer?.destroy(); } catch (x) { /* */ }
@@ -535,7 +557,7 @@ function autoReconnect() {
   retryTimer = setTimeout(async () => {
     if (!NET.lost) return;
     retries++;
-    await joinGame(NET.code, isScreen());
+    await joinGame(NET.code, isScreen(), NET.watching);
     if (NET.lost) autoReconnect(); else retries = 0;
   }, 4000);
 }
@@ -564,7 +586,7 @@ function leaveOnline(quiet) {
   try { NET.net?.close(); } catch (e) { /* */ }
   try { NET.peer?.destroy(); } catch (e) { /* */ }
   const was = NET.mode;
-  Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, media: null, lobby: null, lost: false, watchers: [], screens: 0 });
+  Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, media: null, lobby: null, lost: false, watchers: [], screens: 0, watch: null, watching: quiet ? NET.watching : false });
   turnUntil = 0; turnClock.reset();
   $('audio').innerHTML = ''; $('screens').innerHTML = '';
   if (quiet) return;
@@ -597,7 +619,7 @@ function setupMedia(peer) {
 function updateMediaTargets() {
   if (!NET.media) return;
   const list = S ? S.players.filter((p) => !p.away && !p.ai) : (NET.lobby || []).filter((x) => !x.ai);
-  NET.media.setTargets(isScreen() ? [] : list.map((x) => x.peerId).filter(Boolean));
+  NET.media.setTargets(isScreen() ? [] : [...list.map((x) => x.peerId).filter(Boolean), ...watchPeers()]);
 }
 function reportMedia() {
   const mic = !!NET.media?.mic, cam = !!NET.media?.cam, screen = !!NET.media?.screen;
@@ -624,7 +646,8 @@ function nameOfPeer(id) {
 }
 function renderAudio() {
   const box = $('audio'); if (!NET.media) { box.innerHTML = ''; return; }
-  const want = new Map([...NET.media.remote].filter(([, st]) => st.getAudioTracks().length));
+  const wp = new Set(watchPeers()); // 👀 watchers' sound is played by watchMedia()
+  const want = new Map([...NET.media.remote].filter(([id, st]) => st.getAudioTracks().length && !wp.has(id)));
   for (const el of [...box.children]) { if (!want.has(el.dataset.peer) || el.srcObject !== want.get(el.dataset.peer)) el.remove(); else want.delete(el.dataset.peer); }
   for (const [id, stream] of want) {
     const a = document.createElement('audio');
@@ -669,6 +692,7 @@ function renderCams() {
     v.play().catch(() => {});
   }
   for (const [k, v] of vids) if (!people.some((x) => x.k === k)) { v.parentElement?.classList.remove('has-video'); v.srcObject = null; v.remove(); vids.delete(k); }
+  watchMedia(m); // 👀 watchers' sound and pictures
 }
 // iPads only play sound after a tap, so try again on every tap.
 document.addEventListener('pointerdown', () => { for (const a of document.querySelectorAll('#audio audio, #screens video, video.cam')) if (a.paused) a.play().catch(() => {}); });
@@ -820,13 +844,13 @@ function renderHeader() {
   $('camBtn').style.display = player ? '' : 'none';
   $('camBtn').textContent = NET.media?.cam ? '📷' : '🚫';
   $('camBtn').classList.toggle('on', !!NET.media?.cam);
-  $('shareBtn').style.display = player && Media.canShareScreen() ? '' : 'none';
+  $('shareBtn').style.display = player && !watching() && Media.canShareScreen() ? '' : 'none';
   $('shareBtn').classList.toggle('on', !!NET.media?.screen);
-  $('viewBtn').style.display = S && !scr ? '' : 'none';
+  $('viewBtn').style.display = S && !scr && !watching() ? '' : 'none'; // 👀 a watcher has no tiles to show big
   $('viewBtn').textContent = handView ? '🗺️' : '📋';
   $('roomTag').textContent = online() && NET.code ? '🌐 ' + NET.code : '';
   document.body.classList.toggle('tv', scr && !!S);
-  document.body.classList.toggle('handview', handView && !!S && !scr);
+  document.body.classList.toggle('handview', handView && !!S && !scr && !watching());
 }
 
 // One player's shares: exact numbers if you're allowed to see them, otherwise just which companies.
@@ -837,7 +861,8 @@ function sharesHTML(p, k) {
 }
 
 function render() {
-  renderMain(); renderCams(); renderHostTools(); usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // the usageGame call counts this game once for the 📈 Usage page
+  if (NET.mode === 'client') updateMediaTargets(); // 👀 new watchers join the camera/mic list
+  renderMain(); renderCams(); renderHostTools(); if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // the usageGame call counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
   if (NET.mode === 'host' && S?.phase === 'over') logGameLength('tile-tycoon', S.id, lengthGuess(S.players.length, S.players.filter((p) => !p.ai).length, S.opts?.turnTime || 0), S.startedAt, { skip: !!S.resumed });
 }
@@ -876,13 +901,13 @@ function renderMain() {
   // companies
   $('companies').innerHTML = '<tr><th>Company</th><th>Size</th><th>Price</th><th>Left</th></tr>' + CHAINS.map((c, k) =>
     `<tr class="${z[k] ? '' : 'off'}"><td><span class="dot" style="background:${c.color}"></span>${c.emoji} ${c.name} <span style="color:var(--muted);font-size:12px">${tierTxt(k)}</span></td>
-     <td>${z[k] ? z[k] + (z[k] >= TT.SAFE ? ' 🔒' : '') : '—'}</td><td>${money(TT.priceAt(k, Math.max(2, z[k])))}</td><td>${TT.bank(S, k)}</td></tr>`).join('');
+     <td>${z[k] ? z[k] + (z[k] >= TT.SAFE ? ' 🔒' : '') : '—'}</td><td>${money(TT.priceAt(k, Math.max(2, z[k])))}</td><td>${S.bankLeft?.[k] ?? TT.bank(S, k)}</td></tr>`).join('');
 
   // With hidden shares you have to remember who bought what, so only the latest news is shown.
   $('log').innerHTML = S.log.slice(S.opts?.show ? -30 : -6).reverse().map((l) => `<div>${esc(l)}</div>`).join('');
 
   // my money and shares, and my tiles
-  $('mine').innerHTML = me == null ? '' : `<span class="cash">💵 ${money(S.players[me].cash)}</span> ${S.players[me].shares.some((n) => n) ? sharesHTML(S.players[me], me) : S.phase === 'over' ? '' : '<span style="opacity:.6">no shares yet</span>'}`;
+  $('mine').innerHTML = me == null ? (watching() ? '<span class="watchnote">👀 Watching</span>' : '') : `<span class="cash">💵 ${money(S.players[me].cash)}</span> ${S.players[me].shares.some((n) => n) ? sharesHTML(S.players[me], me) : S.phase === 'over' ? '' : '<span style="opacity:.6">no shares yet</span>'}`;
   $('hand').innerHTML = me == null ? '' : S.players[me].tiles.slice().sort((a, b) => a - b).map((t) => {
     const a = TT.analyze(S, t), bad = !a.ok;
     const mark = a.dead ? '<small>✖</small>' : a.blocked ? '<small>⏳</small>' : '';
@@ -943,7 +968,7 @@ function renderModal() {
   let m = '';
   $('peekBar').classList.remove('show');
   if (ui === 'paused') m = pauseHTML({ saved: true, guests: pausedGuests }, null, () => '', esc);
-  else if (S?.pause && online() && !(S.pause.no != null && pauseNoSeen === S.pause.at)) m = pauseHTML(S.pause, mySeat(), (k) => S.players[k]?.name || '', esc, { leave: 'bot', host: NET.mode === 'host' });
+  else if (S?.pause && online() && (!watching() || S.pause.saved) && !(S.pause.no != null && pauseNoSeen === S.pause.at)) m = pauseHTML(S.pause, mySeat(), (k) => S.players[k]?.name || '', esc, { leave: 'bot', host: NET.mode === 'host' });
   else if (S && holding()) m = waitHTML(S.players.filter((p) => !p.ai).map((p) => ({ name: p.name, back: !p.away })), NET.code, NET.mode === 'host', esc);
   else if (NET.lost) m = again.lostHTML(esc) || `<h2>📡 Lost the connection</h2><p>The host's game isn't answering. They may have closed or reloaded the page.</p><p class="soft">${retries < 40 ? '🔁 Trying to reconnect by itself…' : 'Tap Reconnect when they’re back.'} ${isScreen() ? '' : 'Your seat is saved.'}</p><div class="row"><button class="btn gray" data-a="leave">🚪 Leave</button><button class="btn go" data-a="reconnect">🔁 Reconnect</button></div>`;
   else if (ui === 'help') m = helpHTML();
@@ -952,7 +977,7 @@ function renderModal() {
   else if (ui === 'online') m = onlineHTML();
   else if (ui === 'menu' || (!S && !NET.lobby)) m = menuHTML();
   else if (ui === 'confirmNew') m = `<h2>Start a new game?</h2><p>Your game in progress will be thrown away.</p><div class="row"><button class="btn gray" data-a="go" data-v="offline">↩️ No</button><button class="btn warn" data-a="startNow">🔄 New game</button></div>`;
-  else if (ui === 'confirmLeave') m = `${gameNameTag('🏢 Tile Tycoon')}<h2>🚪 Leave the online game?</h2><p>${NET.mode === 'host' ? again.hostLeaveNote() || 'You are the host: the game ends for everyone.' : isScreen() ? 'This device stops showing the board.' : 'A computer will play for you. You can come back with the same code.'}</p>${S && S.phase !== 'over' && !isScreen() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' && !isScreen() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn warn" data-a="leave">🚪 Leave</button></div>`;
+  else if (ui === 'confirmLeave') m = `${gameNameTag('🏢 Tile Tycoon')}<h2>🚪 Leave the online game?</h2><p>${NET.mode === 'host' ? again.hostLeaveNote() || 'You are the host: the game ends for everyone.' : isScreen() ? 'This device stops showing the board.' : watching() ? 'You stop watching. You can watch again with the same code.' : 'A computer will play for you. You can come back with the same code.'}</p>${S && S.phase !== 'over' && !isScreen() && !watching() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' && !isScreen() && !watching() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn warn" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'confirmEnd') m = `<h2>🏁 End the game?</h2><p>Everyone gets their bonuses and sells all their shares. The richest player wins!</p><div class="row"><button class="btn gray" data-a="close">↩️ Not yet</button><button class="btn warn" data-a="endNow">🏁 End it</button></div>`;
   else if (!S && NET.lobby) m = lobbyHTML();
   else if (S.phase === 'over') m = overHTML();
@@ -1016,7 +1041,7 @@ function overHTML() {
   const ranked = S.players.map((p, k) => ({ p, k })).sort((a, b) => b.p.cash - a.p.cash);
   const top = ranked[0].p.cash;
   const bon = S.final.chains.map((c) => c.bonuses.map((b) => `${CHAINS[c.ch].emoji} ${esc(S.players[b.k].name)} +${money(b.amt)}`).join(' · ')).filter(Boolean).join('<br>');
-  const friendsBtn = friendButton(S.players);   // 👥 ask the other players to be friends
+  const friendsBtn = watching() ? '' : friendButton(S.players);   // 👥 ask the other players to be friends
   const btns = isScreen() && NET.mode === 'client' ? '<p class="soft">⏳ The host can start another game.</p><div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>'
     : NET.mode === 'client' ? again.html(esc) + '<div class="row"><button class="btn gray" data-a="close">👀 See board</button><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>'
     : NET.mode === 'host' ? again.html(esc) + '<div class="row"><button class="btn gray" data-a="close">👀 See board</button><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn gray" data-a="lobbyAgain">⚙️ Change settings</button></div>'
@@ -1024,7 +1049,7 @@ function overHTML() {
   return `<h2>🏆 ${ranked.filter((r) => r.p.cash === top).map((r) => esc(r.p.name)).join(' & ')} win${ranked[1] && ranked[1].p.cash === top ? '' : 's'}!</h2>
     <p class="soft">${esc(S.final.why)} Final bonuses were paid and all shares were sold.</p>
     ${ranked.map((r, i) => `<div class="rank ${r.p.cash === top ? 'win' : ''}"><span>${['🥇', '🥈', '🥉'][i] || '🎖️'} ${pAvatar(r.p)} ${esc(r.p.name)}</span><b>${money(r.p.cash)}</b></div>`).join('')}
-    ${bon ? `<p style="font-size:14px" class="soft">Final bonuses:<br>${bon}</p>` : ''}${reportNote()}${friendsBtn}${btns}`;
+    ${bon ? `<p style="font-size:14px" class="soft">Final bonuses:<br>${bon}</p>` : ''}${watching() ? '' : reportNote()}${friendsBtn}${btns}`;
 }
 
 const shareTip = () => tip('🔢 Share counts', OPT_HELP.show);
@@ -1061,7 +1086,8 @@ function onlineHTML() {
     <div class="row"><button class="btn go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button></div>
     <p style="margin-top:18px">…or join someone's room:</p>
     <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
-      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button></div>
+      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>
+    <p class="soft" style="font-size:14px">👀 Watch: see the game without playing.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="joinBoard" ${NET.busy ? 'disabled' : ''}>📺 Join as the board screen</button></div>
     <p class="soft" style="font-size:14px">📺 Board screen: put a TV or a spare iPad in the middle to show the whole board, while everyone plays from their own device.</p>
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
@@ -1096,13 +1122,15 @@ function lobbyHTML() {
   const rows = L.map((x, i) => `<div class="prow lob"><span class="pic" style="font-size:26px" data-vid="${i}">${x.ai ? '🤖' : avatarHTML(x.userId, '🙂')}</span><span class="nm2">${esc(x.name)}${x.host ? ' <span class="you">host</span>' : ''}${i === NET.seat ? ' <span class="you">you</span>' : ''}${x.mic ? ' 🎤' : ''}${x.cam ? ' 📷' : ''}${x.screen ? ' 🖥️' : ''}</span>
     ${host && x.ai ? `<button class="x" data-a="lobbyRm" data-v="${i}" aria-label="Remove">✖</button>` : ''}</div>`).join('');
   const screens = NET.screens ? `<div class="prow lob"><span style="font-size:26px">📺</span><span class="nm2">${NET.screens} board screen${NET.screens > 1 ? 's' : ''}${isScreen() ? ' <span class="you">this device</span>' : ''}</span></div>` : '';
-  const media = isScreen() ? '' : `<button class="btn ${NET.media?.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media?.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button>`
+  const media = isScreen() ? '' : watching() ? `<button class="btn ${NET.media?.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media?.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button>`
+    + `<button class="btn ${NET.media?.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media?.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button>` : `<button class="btn ${NET.media?.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media?.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button>`
     + `<button class="btn ${NET.media?.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media?.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button>`
     + (Media.canShareScreen() ? `<button class="btn ${NET.media?.screen ? 'go' : 'gray'} small" data-a="screen">${NET.media?.screen ? '🖥️ Sharing screen' : '🖥️ Share screen'}</button>` : '');
   return `${gameNameTag('🏢 Tile Tycoon')}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
     <p>Others open <b>James Games → Tile Tycoon → 🌐 Online</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button>${media}</div>
     <div style="margin:14px 0">${rows}${screens}</div>
+    ${watchLobbyHTML()}
     ${timeEstimate('tile-tycoon', lengthGuess(Math.max(2, L.length), L.filter((x) => !x.ai).length, NET.opts.turnTime || 0))}
     ${turnTimeHTML(host)}
     ${host ? `<div class="row" style="margin-top:0;align-items:center">${shareTip()}${showToggle(NET.opts.show, 'onlineShow')}</div>
@@ -1136,6 +1164,8 @@ function helpHTML() {
 /* ───────── input ───────── */
 async function act(a, v) {
   const n = +v;
+  // 👀 watchers can't play (or share their screen)
+  if (watching() && ['cell', 'tile', 'place', 'buy', 'unbuy', 'done', 'askEnd', 'endNow', 'found', 'surv', 'ackBonus', 'dsp', 'dspDone', 'screen'].includes(a)) return;
   switch (a) {
     case 'cell': if (n === selTile) return act('place'); if (mySeat() != null && S.players[mySeat()].tiles.includes(n)) return act('tile', v); return;
     case 'tile': if (S.phase !== 'play' || !TT.analyze(S, n).ok || !canAct(S.cur)) return; selTile = selTile === n ? null : n; render(); return;
@@ -1180,7 +1210,8 @@ async function act(a, v) {
     case 'host': rememberName(); hostGame(); return;
     case 'join': rememberName(); joinGame(form.code); return;
     case 'joinBoard': joinGame(form.code, true); return;
-    case 'reconnect': { retries = 0; clearTimeout(retryTimer); const q = new URLSearchParams(location.search); joinGame(NET.code || q.get('join') || q.get('board'), isScreen() || !!q.get('board')); return; }
+    case 'watch': rememberName(); joinGame(form.code, false, true); return;
+    case 'reconnect': { retries = 0; clearTimeout(retryTimer); const q = new URLSearchParams(location.search); joinGame(NET.code || q.get('join') || q.get('board') || q.get('watch'), isScreen() || !!q.get('board'), NET.watching || (!NET.code && !!q.get('watch'))); return; }
     case 'askLeave': ui = 'confirmLeave'; render(); return;
     case 'pauseAsk': case 'pauseYes': ui = null; doAction({ t: 'pause', ok: true }); render(); return;
     case 'pauseNo':
@@ -1271,6 +1302,9 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
 } else if (q.get('join')) {
   ui = 'online'; form.code = q.get('join').toUpperCase();
   if (myName()) joinGame(form.code); else { NET.msg = 'Type your name, then tap Join.'; render(); }
+} else if (q.get('watch')) { // 👀 a watch link
+  ui = 'online'; form.code = q.get('watch').toUpperCase();
+  if (myName()) joinGame(form.code, false, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else {
   // Older saved games could have several people on one device; this device now plays the first one.
   if (saved && saved.v === 1 && saved.phase !== 'over') {

@@ -113,6 +113,15 @@ section.turns{background:rgba(64,192,87,.18);outline:3px solid rgba(105,219,124,
 .titem .go{background:#2f9e44;color:#fff;font-weight:800;border-radius:16px;padding:10px 14px;font-size:18px;white-space:nowrap}
 .titem.wait{background:rgba(255,255,255,.75)}
 .titem.wait .go{background:#adb5bd}
+/* the list boxes at the top fold up: tap the heading (foldBoxes below) */
+section.turns h2.sec[data-fold]{cursor:pointer;display:flex;align-items:center;gap:10px;flex-wrap:wrap;-webkit-tap-highlight-color:transparent}
+section.turns h2.sec .fcaret{margin-left:auto;display:inline-grid;place-items:center;min-width:48px;min-height:48px;border-radius:14px;background:rgba(255,255,255,.14);font-size:20px}
+section.turns h2.sec .fcount{font-size:18px;font-weight:800;background:#fff;color:#1b2a4a;border-radius:14px;padding:2px 12px}
+section.turns.folded{padding-bottom:18px}
+section.turns.folded .secsub,section.turns.folded .tlist,section.turns.folded h3,section.turns.folded .tmore,section.turns.folded .seclink,section.turns.folded .showall{display:none!important}
+section.turns.folded h2.sec{margin:0}
+.titem.over{display:none}
+.showall{display:block;margin:14px auto 0;min-height:52px;padding:0 20px;border:0;border-radius:16px;background:#fff;color:#1b2a4a;font:inherit;font-size:18px;font-weight:800;cursor:pointer}
 .tmore{margin:14px 0 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:17px}
 .tmore button{min-height:52px;padding:0 16px;border:0;border-radius:16px;background:#fff;color:#1b2a4a;font:inherit;font-weight:800;cursor:pointer}
 @media (max-width:640px){ .fbtop .t{display:none} .fbtop{padding:0 14px;min-height:52px} h1{margin-top:58px} }
@@ -790,6 +799,56 @@ async function startInvites(account, esc) {
   setInterval(() => { if (document.visibilityState === 'visible') draw().catch(() => {}); }, 30000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') draw().catch(() => {}); });
 }
+</script>
+<script>
+// 🔽 The list boxes at the top (📨 invites, 📅 game nights, ▶️ Keep playing, 🔔 Your move / ⏳ Waiting for others) fold up so
+// they don't take over the page: tap a box's heading to fold or open it (remembered on this device, jamesGames.fold.<box>);
+// a folded box shows how many rows it has. A list with more than FOLD_SHOW rows shows the first few and a "Show all" button.
+// The boxes redraw themselves often, so this runs again after every redraw (a MutationObserver) instead of inside each one.
+(() => {
+  const BOXES = ['invites', 'nights', 'inprog', 'turns'], FOLD_SHOW = 3, KEY = 'jamesGames.fold.';
+  const showAll = {};   // box id → true once "Show all" is tapped (until the page is reloaded)
+  const folded = (id) => { try { return localStorage.getItem(KEY + id) === '1'; } catch (e) { return false; } };
+  function enhance(box) {
+    const h = box.querySelector('.sechead h2.sec');
+    if (!h) return;
+    const isFolded = folded(box.id), n = box.querySelectorAll('.titem').length;
+    box.classList.toggle('folded', isFolded);
+    h.dataset.fold = box.id;
+    h.setAttribute('role', 'button'); h.tabIndex = 0;
+    h.setAttribute('aria-expanded', String(!isFolded));
+    h.querySelectorAll('.fcaret,.fcount').forEach((x) => x.remove());
+    if (isFolded && n) h.insertAdjacentHTML('beforeend', `<span class="fcount">${n}</span>`);
+    h.insertAdjacentHTML('beforeend', `<span class="fcaret" aria-hidden="true">${isFolded ? '▸' : '▾'}</span>`);
+    box.querySelectorAll('.showall').forEach((x) => x.remove());
+    box.querySelectorAll('.tlist').forEach((list) => {
+      const rows = [...list.children].filter((x) => x.classList.contains('titem'));
+      rows.forEach((r, i) => r.classList.toggle('over', !showAll[box.id] && i >= FOLD_SHOW));
+      if (rows.length > FOLD_SHOW) list.insertAdjacentHTML('afterend', `<button class="showall" data-showall="${box.id}">${showAll[box.id] ? '⬆️ Show fewer' : `⬇️ Show all ${rows.length}`}</button>`);
+    });
+  }
+  const watch = new MutationObserver(run);
+  function run() {
+    watch.disconnect();
+    for (const id of BOXES) { const b = document.getElementById(id); if (b) enhance(b); }
+    for (const id of BOXES) { const b = document.getElementById(id); if (b) watch.observe(b, { childList: true }); }
+  }
+  function toggle(id) {
+    try { localStorage.setItem(KEY + id, folded(id) ? '0' : '1'); } catch (e) { /* */ }
+    run();
+  }
+  document.addEventListener('click', (e) => {
+    const s = e.target.closest('[data-showall]');
+    if (s) { e.preventDefault(); showAll[s.dataset.showall] = !showAll[s.dataset.showall]; run(); return; }
+    const h = e.target.closest('h2[data-fold]');
+    if (h && !e.target.closest('a,button:not(.fcaret)')) { e.preventDefault(); toggle(h.dataset.fold); }
+  });
+  document.addEventListener('keydown', (e) => {
+    const h = e.target.closest?.('h2[data-fold]');
+    if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(h.dataset.fold); }
+  });
+  run();
+})();
 </script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
 <script type="module" src="pinochle/js/usage.js"></script>
