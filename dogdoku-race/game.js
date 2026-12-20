@@ -1013,14 +1013,14 @@ function resultRows(results, n) {
     const extra = [r.hints ? `👃 ${r.hints}` : '', r.bad && S.cfg.wrong !== 'out' ? `🐱 ${r.bad}` : ''].filter(Boolean).join(' · ');
     const place = r.ms != null ? placeIcon(results.filter((x) => x.ms != null && x.ms < r.ms).length + 1) : '🐾';
     return `<div class="res${r.first ? ' win' : ''}"><span class="pl">${place}</span><span class="av" data-vid="m${r.seat}">${avatarHTML(p.userId, '🙂')}</span>
-      <span class="nm">${esc(nameOf(r.seat))}<small>${what}${extra ? ' · ' + extra : ''}</small></span><span class="pt">${r.bones ? `+${r.bones} 🦴` : '0 🦴'}</span></div>`;
+      <span class="nm">${esc(nameOf(r.seat))}<small>${what}${extra ? ' · ' + extra : ''}</small></span><span class="bn">${r.bones ? `+${r.bones} 🦴` : "0 🦴"}</span></div>`;
   }).join('');
 }
 function standingsRows() {
   return R.standings(S).map((x) => {
     const p = S.players[x.seat];
     return `<div class="res${x.place === 1 ? ' win' : ''}"><span class="pl">${placeIcon(x.place)}</span><span class="av">${avatarHTML(p.userId, '🙂')}</span>
-      <span class="nm">${esc(nameOf(x.seat))}<small>${p.firsts ? `🥇 first ${p.firsts}×` : ''}${p.firsts && p.solved ? ' · ' : ''}${p.solved ? `🏁 finished ${p.solved}` : ''}</small></span><span class="pt">${p.bones} 🦴</span></div>`;
+      <span class="nm">${esc(nameOf(x.seat))}<small>${p.firsts ? `🥇 first ${p.firsts}×` : ''}${p.firsts && p.solved ? ' · ' : ''}${p.solved ? `🏁 finished ${p.solved}` : ''}</small></span><span class="bn">${p.bones} 🦴</span></div>`;
   }).join('');
 }
 function resultsHTML() {
