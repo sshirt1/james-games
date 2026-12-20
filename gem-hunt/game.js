@@ -803,8 +803,7 @@ function renderList() {
   box.innerHTML = `<div class="q ${wait ? 'wait' : ''}"><div class="qe">${wait ? '❔' : p.emoji}</div><div class="qt">${wait ? 'Get ready…' : esc(p.q)}</div>
       <div class="qs">${iAmDone() ? '✅ Got it! You can still change it.' : 'One answer. The rarer, the better!'}</div>
       <input id="myAns" value="${esc(mine)}" maxlength="40" placeholder="${wait ? '' : 'Type your answer…'}" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" enterkeyhint="done" ${live ? '' : 'readonly'}>${chips}</div>
-    <div class="row" style="margin:0"><button class="btn ${easyOn ? 'go' : 'gray'} small" data-a="easy">👶 Easy${easyOn ? ' ✓' : ''}</button></div>
-    ${LADDER}`;
+    <div class="row" style="margin:0"><button class="btn ${easyOn ? 'go' : 'gray'} small" data-a="easy">👶 Easy${easyOn ? ' ✓' : ''}</button></div>`;
 }
 
 /* ───────── overlay screens ───────── */
