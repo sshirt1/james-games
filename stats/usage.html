@@ -128,14 +128,16 @@ const NAMES = {
 const TYPE_OF = {
   pinochle: 'card', yaniv: 'card', casino: 'card', 'chinese-patience': 'card',
   'tile-tycoon': 'board', 'island-builders': 'board', 'capture-the-flag': 'board', 'germ-patrol': 'board', 'mind-match': 'board',
-  'letter-lists': 'board', 'gem-hunt': 'board', 'two-truths': 'board', 'draw-guess': 'board', 'family-game': 'board',
-  'mind-meter': 'board', bingo: 'board', 'doodle-telephone': 'board', 'word-garden': 'board', 'word-shake': 'board', 'letter-dash': 'board',
+  'gem-hunt': 'board', 'two-truths': 'board', 'draw-guess': 'board', 'family-game': 'board',
+  'mind-meter': 'board', bingo: 'board', 'doodle-telephone': 'board',
+  'word-garden': 'word', 'word-shake': 'word', 'letter-dash': 'word', 'letter-lists': 'word',
   dogdoku: 'kids', 'charge-rush': 'kids', dominoes: 'kids', 'pocket-pet': 'kids', 'franchise-frenzy': 'kids',
 };
 // fixed colors per kind (validated as a set; a kind keeps its color when others are hidden)
 const TYPES = [
   { id: 'card', emoji: '🃏', label: 'Card', color: '#257de0' },
   { id: 'board', emoji: '🎲', label: 'Board', color: '#f47230' },
+  { id: 'word', emoji: '🔤', label: 'Word', color: '#9b5de5' },
   { id: 'kids', emoji: '🧸', label: 'Kids', color: '#00b894' },
   { id: 'other', emoji: '❔', label: 'Other', color: '#8a94a8' },
 ];
@@ -264,10 +266,10 @@ function render(d) {
 const bucketLabel = (b) => (String(b).includes('T') ? hourName(+String(b).slice(11, 13)) : dayLabel(b));
 const axisFor = (series) => (series.length ? [bucketLabel(series[0].b), bucketLabel(series[Math.floor((series.length - 1) / 2)].b), bucketLabel(series[series.length - 1].b)] : []);
 
-// Games played in each bar (hour or day) for each kind (card / board / kids / other), from the per-game counts.
+// Games played in each bar (hour or day) for each kind (card / board / word / kids / other), from the per-game counts.
 // Each play counts once per person: a game started on a device, plus each person who joined it online.
 function typeBars(ch) {
-  const byB = new Map((ch.series || []).map((x) => [x.b, { b: x.b, card: 0, board: 0, kids: 0, other: 0 }]));
+  const byB = new Map((ch.series || []).map((x) => [x.b, { b: x.b, card: 0, board: 0, word: 0, kids: 0, other: 0 }]));
   for (const r of ch.seriesGames || []) {
     const row = byB.get(r.b); if (!row) continue;
     row[TYPE_OF[r.game] || 'other'] += n(r.starts) + n(r.joins);

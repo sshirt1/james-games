@@ -36,7 +36,7 @@
     'charge-rush': 'battery, batteries, charge, charger, charging, phone, phones, gadgets, plug, time management, arcade, drag, quick, kids',
   };
   // Plain words for each section of the home page, so "cards" or "board game" finds them all.
-  const SECTION_WORDS = { board: 'board game, board games', card: 'cards, card game, card games, deck', kids: 'kids, kids game, kid' };
+  const SECTION_WORDS = { board: 'board game, board games', word: 'word game, word games, words, spelling', card: 'cards, card game, card games, deck', kids: 'kids, kids game, kid' };
   // Words that don't help tell games apart ("scrabble game" is the same as "scrabble").
   const SKIP = new Set(['game', 'games', 'the', 'a', 'an', 'of', 'and', 'play', 'playing', 'online', 'app', 'version', 'like', 'one', 'that', 'is']);
 
