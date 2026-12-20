@@ -105,7 +105,7 @@ The color button in the toolbar always shows the current pattern.
 - Big buttons (72–76 px) with emoji icons and one-word labels, so 6-year-olds can use the game without reading.
 - A hint bubble says what the current tool does each time you pick it (for example "Draw a path with your finger ✏️").
 - Taps are forgiving: tapping *near* a domino counts as tapping it.
-- Nothing can be broken by accident. Wiping everything (**Start over**) takes two taps.
+- Nothing can be broken by accident. **🆕 New build** (in ☰ and on the 🎉 finish screen) asks first, can save the build to 💾 My builds before clearing, and ↩️ Undo brings it back. Clearing also removes the autosave, so the build stops showing under ▶️ Keep playing on the home page.
 - **Autosave**: the build is saved on the iPad and is still there next time.
 - **📸 Photos**: the camera button (top bar, the menu, or the finish card) takes a picture of the view. **Save picture** opens the iPad share sheet, where **Save Image** puts it in Photos. Pressing and holding the picture also works.
 - **💾 My builds**: save as many builds as you like. Each one gets a picture thumbnail. Tap one to load it; deleting takes two taps. Saving and loading can be undone.
