@@ -10,6 +10,7 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 
 const { LANDS, PLACES, ROADS, ROLES, EVENTS } = GP;
 const ONLINE_KEY = 'germPatrol.online.v1', SETUP_KEY = 'germPatrol.setup';
@@ -125,11 +126,18 @@ function renderHostTools() {
   const on = online() && S && k != null && turnUntil && !over();
   tools.clock(on ? turnUntil : 0, on ? (k === mySeat() ? (S.phase === 'discard' ? 'Throw away' : 'Your move') : S.players[k].name) : '');
 }
+// What the host's choices mean, for the pop-up when someone taps them in the waiting room.
+const OPT_HELP = {
+  level: `How many 💥 Germ Burst cards are hidden in the deck: Easy has ${GP.LEVELS.easy}, Medium ${GP.LEVELS.medium} and Hard ${GP.LEVELS.hard}. Each Germ Burst puts 3 germs on a new place and makes germs spread faster, so more of them makes the game harder.`,
+  turnTime: 'How long the player whose turn it is gets for each action. The clock starts again after every action. When time runs out, the rest of that turn is skipped (cards are drawn and germs spread), or if they had to throw away cards, cards are picked for them. “∞ None” means there is no time limit.',
+};
 function turnTimeHTML(host) {
   const label = (TURN_TIMES.find((o) => o[0] === NET.turnTime) || [, '?'])[1];
-  if (!host) return `<p class="soft" style="font-size:15px">⏱️ Time for each action: ${label} · ${LEVEL_TXT[NET.level]}</p>`;
-  return `<div class="opt"><span class="ol">🦠 How hard?</span>${Object.keys(GP.LEVELS).map((l) => `<button class="chip ${NET.level === l ? 'on' : ''}" data-a="level" data-v="${l}">${LEVEL_TXT[l]} <small>(${GP.LEVELS[l]} 💥)</small></button>`).join('')}</div>
-    <div class="opt"><span class="ol">⏱️ Time for each action</span>${TURN_TIMES.map(([v, t]) => `<button class="chip ${NET.turnTime === v ? 'on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
+  if (!host) return settingsList([
+    { label: '🦠 How hard?', value: `${LEVEL_TXT[NET.level] || ''} (${GP.LEVELS[NET.level] || '?'} 💥)`, text: OPT_HELP.level },
+    { label: '⏱️ Time for each action', value: label, text: OPT_HELP.turnTime }]);
+  return `<div class="opt"><span class="ol">${tip('🦠 How hard?', OPT_HELP.level)}</span>${Object.keys(GP.LEVELS).map((l) => `<button class="chip ${NET.level === l ? 'on' : ''}" data-a="level" data-v="${l}">${LEVEL_TXT[l]} <small>(${GP.LEVELS[l]} 💥)</small></button>`).join('')}</div>
+    <div class="opt"><span class="ol">${tip('⏱️ Time for each action', OPT_HELP.turnTime)}</span>${TURN_TIMES.map(([v, t]) => `<button class="chip ${NET.turnTime === v ? 'on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
     <p class="soft" style="font-size:14px">When time runs out, the rest of that turn is skipped. 👥 lets you skip a turn, add time, or take out someone who’s stuck.</p>`;
 }
 
@@ -838,6 +846,7 @@ function renderLobby() {
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="shareRoom">📤 Share link</button></div>
     ${media}
     <p class="soft">${L.length} of 4 people here. ${L.length < 2 ? 'You need at least 2.' : ''}</p>
+    ${lobbyHelpButton()}
     ${turnTimeHTML(host)}
     ${host ? `<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>`
       : '<p class="soft">⏳ Waiting for the host to start…</p><div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>'}`;

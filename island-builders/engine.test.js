@@ -75,4 +75,16 @@ assert.strictEqual(IB.geo({}).hexes.length, 19);
   assert(IB.apply(s, { type: 'bank', give: 'wood', get: 'stone' }).ok);
   assert.strictEqual(s.players[0].hand.wood, 0); assert.strictEqual(s.players[0].hand.stone, 1);
 }
+// the surprise-card pile: 14 rangers, 2 road crews, 2 gift boxes, 2 magnets, 5 stars, well shuffled
+{
+  const first = {}, M = 5000;
+  for (let i = 1; i <= M; i++) {
+    const s = IB.newGame({ seed: i * 7919, players: [{}, {}] });
+    const c = {}; s.deck.forEach((t) => (c[t] = (c[t] || 0) + 1));
+    assert.deepStrictEqual(c, { ranger: 14, roads: 2, plenty: 2, grab: 2, star: 5 });
+    const top = s.deck[s.deck.length - 1]; first[top] = (first[top] || 0) + 1;
+  }
+  // the first card bought should be a ranger about 14/25 of the time, a star about 5/25, and so on
+  for (const [k, n] of Object.entries(IB.CARD_COUNTS)) assert(Math.abs(first[k] / M - n / 25) < 0.03, 'first card ' + k + ' ' + first[k] / M);
+}
 console.log('All Island Builders tests passed.');

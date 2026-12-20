@@ -13,6 +13,7 @@ import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinoc
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { Media } from '../pinochle/js/media.js';
 import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 
 const q = new URLSearchParams(location.search);
 // Supabase's free plan allows 200 connections at once; leave a few for the host, a backup and big screens.
@@ -807,6 +808,23 @@ const patInfo = (id) => (id === 'mystery' ? E.MYSTERY : E.patternById(id));
 // The mystery pattern is a secret until someone wins with it.
 const shownPat = (r) => (r.pat === 'mystery' && (R.st?.w || []).length ? E.realPattern(r.pat, r.seed) : r.pat);
 
+// What each host setting means, for the pop-up when someone taps it in the waiting room.
+const CFG_HELP = {
+  theme: 'What the squares on everyone’s cards show, like numbers, animals or sports teams. The host calls things from this theme one at a time.',
+  pool: 'This theme has lots of choices in each column. “15 per column” uses just 15 of them, so the game is quicker. “All of them” uses every one, so the game takes longer.',
+  pattern: 'The shape you have to fill on your card to win, like a line or the four corners. With “Mystery pattern”, the shape is a secret until someone wins.',
+  winners: 'How many people can win each round. 1 means the round ends at the first bingo. 3 means 1st, 2nd and 3rd place. “Keep going” means the round goes on until the host ends it.',
+  claim: `🙋 Players call it: when you get the pattern, tap 🎉 BINGO! fast. Tapping it when you don’t have bingo means you sit out ${PEN_CALLS} calls.\n🤖 Automatic: the game spots every bingo for you.`,
+  hint: 'If you have a bingo but haven’t tapped BINGO, the game gives you a hint after this many more calls: it says to look closely at your card. “Off” means no hint.',
+  marks: '✋ Tap squares: you tap each square yourself when it’s called.\n🤖 Auto-mark: squares get marked for you.\n🤷 Each player picks: everyone chooses for themselves.',
+  auto: 'How the calls come. “I tap” means the host taps for each new call. A number of seconds means a new call comes by itself that often.',
+  free: 'When this is On, the square in the middle of every card is free, so it already counts as marked. When it’s Off, you need it called like the rest.',
+  cards: 'How many bingo cards each player gets. More cards means more chances to win, but more to watch! The host can give some people more, or 0 to just watch.',
+  media: `Whether players can turn on their mic and camera to see and hear each other. It only works in rooms of up to ${MEDIA_MAX} players.`,
+  look: '🎈 Fun: bright colors.\n💼 Clean: plain and simple, good for work or school.',
+  myMarks: '🤖 Auto-mark: your squares get marked for you.\n✋ I’ll tap: you tap each square yourself when it’s called.',
+};
+
 function lobbyHTML() {
   const host = isHost(), c = cfg(), L = roster(), th = lobbyTheme(), me = meP();
   const share = `<div class="row"><button class="btn gray small" data-a="share">📤 Share link</button>${host ? '<button class="btn gray small" data-a="open" data-v="people">👥 Players &amp; cards</button>' : ''}</div>`;
@@ -821,11 +839,26 @@ function lobbyHTML() {
       <p>${me ? `✅ You’re in! You’ll get <b>${me.c === 0 ? 'no cards (just watching)' : plural(me.c, 'card')}</b>.` : '⏳ Joining…'}</p>
       <p>${th.emoji} <b>${esc(th.name)}</b> · ${patternMini(c.pattern)} <b>${esc(patInfo(c.pattern).name)}</b></p>
       <p class="soft">${esc(patInfo(c.pattern).desc)}</p>
-      ${c.marks === 'choose' ? `<div class="row"><span>Marking:</span>${seg([['auto', '🤖 Auto-mark'], ['tap', '✋ I’ll tap']], markMode(), 'myMarks')}</div>` : ''}
+      ${c.marks === 'choose' ? `<div class="row"><span>${tip('Marking:', CFG_HELP.myMarks, 'Marking')}</span>${seg([['auto', '🤖 Auto-mark'], ['tap', '✋ I’ll tap']], markMode(), 'myMarks')}</div>` : ''}
       <p class="soft">⏳ Waiting for the host to start…</p>
+      ${lobbyHelpButton('open', 'help')}
+      ${settingsList([
+        { label: '🎨 Theme', value: `${th.emoji} ${esc(th.name)}`, text: CFG_HELP.theme },
+        th.cols.some((col) => col.items.length > 15) && { label: '🎯 Teams per column', value: labelOf(POOLS, c.pool), text: CFG_HELP.pool },
+        { label: '🏁 Pattern to win', value: esc(patInfo(c.pattern).name), text: CFG_HELP.pattern },
+        { label: '🏆 Winners per round', value: labelOf(WINNERS, c.winners), text: CFG_HELP.winners },
+        { label: '🎉 Who calls BINGO?', value: labelOf(CLAIMS, c.claim), text: CFG_HELP.claim },
+        c.claim === 'tap' && { label: '👀 Hint for a missed bingo', value: labelOf(HINTS, c.hint), text: CFG_HELP.hint },
+        { label: '✋ Marking squares', value: labelOf(MARKS, c.marks), text: CFG_HELP.marks },
+        { label: '⏱️ Next call', value: labelOf(CALL_TIMES, c.auto), text: CFG_HELP.auto },
+        { label: '⭐ Free middle square', value: c.free ? 'On' : 'Off', text: CFG_HELP.free },
+        { label: '🎫 Cards each', value: String(c.cards), text: CFG_HELP.cards },
+        { label: '🎤 Mic &amp; camera', value: c.media ? 'On' : 'Off', text: CFG_HELP.media },
+        { label: '🎈 Look', value: labelOf(LOOKS, c.look), text: CFG_HELP.look },
+      ])}
       <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div></div>`;
   }
-  return head + `<div class="panel">${settingsHTML(false)}
+  return head + `<div class="panel">${lobbyHelpButton('open', 'help')}${settingsHTML(false)}
     <div class="row"><button class="btn go big1" data-a="start">▶️ Start!</button></div>
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Close the room</button></div></div>`;
 }
@@ -836,28 +869,28 @@ function settingsHTML(between) {
   const themeBtn = (t, v, cur) => `<button class="tbtn ${cur ? 'on' : ''}" data-a="theme" data-v="${esc(v)}"><span class="te">${t.emoji}</span><span>${esc(t.name)}</span></button>`;
   const big = (c.theme === 'custom' ? S.custom : E.themeById(c.theme))?.cols.some((col) => col.items.length > 15);
   return `<h3>${between ? '⚙️ Next round' : '⚙️ Set up the game'}</h3>
-    <h4>🎨 Theme</h4>
+    <h4>${tip('🎨 Theme', CFG_HELP.theme)}</h4>
     <div class="tgrid">${THEMES.map((t) => themeBtn(t, t.id, c.theme === t.id)).join('')}
       ${customs.map((x) => themeBtn({ emoji: '✏️', name: x.theme.name }, 'custom:' + x.id, c.theme === 'custom' && S.custom?.localId === x.id)).join('')}
       <button class="tbtn" data-a="open" data-v="custom"><span class="te">➕</span><span>Make your own</span></button>
       <button class="tbtn" data-a="upload"><span class="te">📂</span><span>Upload Excel</span></button></div>
     ${c.theme === 'custom' && S.custom ? `<div class="imp ok"><b>✏️ ${esc(S.custom.name)}</b>${boardSummaryHTML(S.custom)}<div class="row"><button class="btn small gray" data-a="open" data-v="preview">👀 Sample card</button><button class="btn small gray" data-a="editBoard" data-v="${esc(S.custom.localId || '')}">✏️ Edit</button></div></div>`
       : `<p class="soft small">${esc(lobbyTheme().blurb || lobbyTheme().cols.map((x) => x.name).join(' · '))}</p>`}
-    ${big ? `<div class="step"><span>🎯 Teams per column</span>${seg(POOLS, c.pool, 'cfg:pool')}</div><p class="soft small">“All of them” makes the game longer.</p>` : ''}
-    <h4>🏁 Pattern to win</h4>
+    ${big ? `<div class="step"><span>${tip('🎯 Teams per column', CFG_HELP.pool)}</span>${seg(POOLS, c.pool, 'cfg:pool')}</div><p class="soft small">“All of them” makes the game longer.</p>` : ''}
+    <h4>${tip('🏁 Pattern to win', CFG_HELP.pattern)}</h4>
     <div class="pgrid">${[...E.PATTERNS, E.MYSTERY].map((p) => `<button class="pbtn ${c.pattern === p.id ? 'on' : ''}" data-a="cfg:pattern" data-v="${p.id}">${patternMini(p.id)}<span>${p.name}</span></button>`).join('')}</div>
     <p class="soft small">${esc(patInfo(c.pattern).desc)}</p>
-    <div class="step"><span>🏆 Winners per round</span>${seg(WINNERS, c.winners, 'cfg:winners')}</div>
-    <div class="step"><span>🎉 Who calls BINGO?</span>${seg(CLAIMS, c.claim, 'cfg:claim')}</div>
-    ${c.claim === 'tap' ? `<div class="step"><span>👀 Hint for a missed bingo</span>${seg(HINTS, c.hint, 'cfg:hint')}</div>` : ''}
-    <div class="step"><span>✋ Marking squares</span>${seg(MARKS, c.marks, 'cfg:marks')}</div>
-    <div class="step"><span>⏱️ Next call</span>${seg(CALL_TIMES, c.auto, 'cfg:auto')}</div>
-    <div class="step"><span>⭐ Free middle square</span>${seg([[true, 'On'], [false, 'Off']], c.free, 'cfg:free')}</div>
-    <div class="step"><span>🎫 Cards each</span><span class="stepper"><button class="btn small gray" data-a="allCards" data-v="-1">−</button><b>${c.cards}</b><button class="btn small gray" data-a="allCards" data-v="1">+</button></span></div>
+    <div class="step"><span>${tip('🏆 Winners per round', CFG_HELP.winners)}</span>${seg(WINNERS, c.winners, 'cfg:winners')}</div>
+    <div class="step"><span>${tip('🎉 Who calls BINGO?', CFG_HELP.claim)}</span>${seg(CLAIMS, c.claim, 'cfg:claim')}</div>
+    ${c.claim === 'tap' ? `<div class="step"><span>${tip('👀 Hint for a missed bingo', CFG_HELP.hint)}</span>${seg(HINTS, c.hint, 'cfg:hint')}</div>` : ''}
+    <div class="step"><span>${tip('✋ Marking squares', CFG_HELP.marks)}</span>${seg(MARKS, c.marks, 'cfg:marks')}</div>
+    <div class="step"><span>${tip('⏱️ Next call', CFG_HELP.auto)}</span>${seg(CALL_TIMES, c.auto, 'cfg:auto')}</div>
+    <div class="step"><span>${tip('⭐ Free middle square', CFG_HELP.free)}</span>${seg([[true, 'On'], [false, 'Off']], c.free, 'cfg:free')}</div>
+    <div class="step"><span>${tip('🎫 Cards each', CFG_HELP.cards)}</span><span class="stepper"><button class="btn small gray" data-a="allCards" data-v="-1">−</button><b>${c.cards}</b><button class="btn small gray" data-a="allCards" data-v="1">+</button></span></div>
     <p class="soft small">Give some people more (or 0 to just watch) in 👥 Players.</p>
-    <div class="step"><span>🎤 Mic &amp; camera</span>${seg([[true, 'On'], [false, 'Off']], c.media, 'cfg:media')}</div>
+    <div class="step"><span>${tip('🎤 Mic &amp; camera', CFG_HELP.media)}</span>${seg([[true, 'On'], [false, 'Off']], c.media, 'cfg:media')}</div>
     <p class="soft small">${active().length > MEDIA_MAX ? `Off automatically with more than ${MEDIA_MAX} players: use Teams or Zoom for a big group.` : `Only in rooms of up to ${MEDIA_MAX} players.`}</p>
-    <div class="step"><span>🎈 Look</span>${seg(LOOKS, c.look, 'cfg:look')}</div>`;
+    <div class="step"><span>${tip('🎈 Look', CFG_HELP.look)}</span>${seg(LOOKS, c.look, 'cfg:look')}</div>`;
 }
 
 function callBoxHTML(big) {

@@ -11,6 +11,7 @@ import { Media } from '../pinochle/js/media.js';
 // Host tools: the 👥 players panel and the countdown pill (shared by the online games).
 import { HostTools } from '../pinochle/js/hosttools.js';
 import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 
 const E = window.GemHuntEngine;
 const PACKS = window.GH_PACKS;
@@ -952,21 +953,40 @@ function accountHTML() {
 }
 const seg = (opts, cur, a) => `<div class="seg">${opts.map(([v, label]) => `<button class="${String(v) === String(cur) ? 'on' : ''}" data-a="${a}" data-v="${v}">${label}</button>`).join('')}</div>`;
 
+// What each setting means, for the pop-up when someone taps it (in the waiting room and on the setup screen).
+const CFG_HELP = {
+  easy: 'Just for you, on this device. When it’s On, you get 4 answers to tap instead of typing. One of them is a 👑 Treasure. Can you guess which?',
+  rounds: 'How many questions to play. After the last one, the most points wins. Playing alone? Try to beat your best score.',
+  time: 'How long everyone has to type an answer to each question. When the time runs out, the answers are locked in.',
+  packs: 'Which kinds of questions can come up. 🧒 Easy is for young kids. 🙂 Medium is for older kids. 🧠 Hard is for big kids and grown-ups. You can turn on more than one.',
+  copy: 'What happens when two people give the same answer. Drop a level: it wasn’t so rare after all, so it is worth less (a 💎 Gem becomes a 🔹 Crystal). Keep their gem: everyone keeps the full points.',
+  checkTime: 'How long everyone gets to vote on answers the game doesn’t know. When the time runs out, the answers are scored with the votes so far. “∞ None” means no time limit.',
+  nextTime: 'How long the scores stay on the screen before the next question starts by itself. “👆 Host taps” means the next question only starts when the host taps ▶️ Next question.',
+};
+const timeName = (list, v) => (list.find((o) => o[0] === (v ?? 0)) || [, '?'])[1];
+
 // The host's choices (on the setup screen, or in the online lobby).
 function settingsHTML(c, edit, n) {
   if (!edit) {
     const kinds = PACKS.filter((p) => c.packs.includes(p.id)).map((p) => `${p.emoji} ${p.name}`).join(', ');
-    return `<div class="settings"><p class="soft">🔁 ${c.rounds} questions · ⏱️ ${c.time} seconds · 📚 ${kinds} · 👯 ${c.copy ? 'copycats drop a level' : 'copycats keep their gem'}</p></div>`;
+    return `<div class="settings">${settingsList([
+      { label: '🔁 Questions', value: `${c.rounds}`, text: CFG_HELP.rounds },
+      { label: '⏱️ Time', value: timeName(TIMES, c.time), text: CFG_HELP.time },
+      { label: '📚 Kinds', value: `<span style="white-space:normal">${esc(kinds)}</span>`, text: CFG_HELP.packs },
+      n > 1 ? { label: '👯 Copycats', value: c.copy ? 'Drop a level' : 'Keep their gem', text: CFG_HELP.copy } : null,
+      online() ? { label: '🗳️ Time to vote', value: timeName(CHECK_TIMES, c.checkTime), text: CFG_HELP.checkTime } : null,
+      online() ? { label: '⏭️ Next question', value: timeName(NEXT_TIMES, c.nextTime), text: CFG_HELP.nextTime } : null,
+    ])}</div>`;
   }
   const packs = PACKS.map((p) => `<button class="${c.packs.includes(p.id) ? 'on' : ''}" data-a="cfgPack" data-v="${p.id}">${p.emoji} ${p.name}</button>`).join('');
   return `<div class="settings">
-    <div class="step"><span>🔁 Questions</span>${seg(ROUNDS.map((v) => [v, `${v}`]), c.rounds, 'cfgRounds')}</div>
-    <div class="step"><span>⏱️ Time</span>${seg(TIMES, c.time, 'cfgTime')}</div>
-    <div class="step"><span>📚 Kinds</span><div class="seg">${packs}</div></div>
-    ${n > 1 ? `<div class="step"><span>👯 Copycats</span>${seg([[1, 'Drop a level'], [0, 'Keep their gem']], c.copy ? 1 : 0, 'cfgCopy')}</div>
+    <div class="step"><span>${tip('🔁 Questions', CFG_HELP.rounds)}</span>${seg(ROUNDS.map((v) => [v, `${v}`]), c.rounds, 'cfgRounds')}</div>
+    <div class="step"><span>${tip('⏱️ Time', CFG_HELP.time)}</span>${seg(TIMES, c.time, 'cfgTime')}</div>
+    <div class="step"><span>${tip('📚 Kinds', CFG_HELP.packs)}</span><div class="seg">${packs}</div></div>
+    ${n > 1 ? `<div class="step"><span>${tip('👯 Copycats', CFG_HELP.copy)}</span>${seg([[1, 'Drop a level'], [0, 'Keep their gem']], c.copy ? 1 : 0, 'cfgCopy')}</div>
     <p class="soft" style="font-size:14px">Copycats: if two people say the same thing, it wasn’t so rare after all!</p>` : ''}
-    ${online() ? `<div class="step"><span>🗳️ Time to vote</span>${seg(CHECK_TIMES, c.checkTime ?? 0, 'cfgCheckTime')}</div>
-    <div class="step"><span>⏭️ Next question</span>${seg(NEXT_TIMES, c.nextTime ?? 0, 'cfgNextTime')}</div>
+    ${online() ? `<div class="step"><span>${tip('🗳️ Time to vote', CFG_HELP.checkTime)}</span>${seg(CHECK_TIMES, c.checkTime ?? 0, 'cfgCheckTime')}</div>
+    <div class="step"><span>${tip('⏭️ Next question', CFG_HELP.nextTime)}</span>${seg(NEXT_TIMES, c.nextTime ?? 0, 'cfgNextTime')}</div>
     <p class="soft" style="font-size:14px">When voting time runs out, the answers are scored. 👥 lets you take out someone who’s stuck.</p>` : ''}
   </div>`;
 }
@@ -977,7 +997,7 @@ function setupHTML() {
   return `<h2>🙂 Play here</h2>
     <h3>Computer players</h3>${rows || '<p class="soft">None: you play alone and try to beat your best score.</p>'}
     ${bots.length < MAX_PLAYERS - 1 ? '<div class="row" style="margin-top:6px"><button class="btn gray small" data-a="botAdd">➕ Add a computer</button></div>' : ''}
-    <div class="step"><span>👶 Easy mode for me</span>${seg([[0, 'Off'], [1, 'On']], easyOn ? 1 : 0, 'easySet')}</div>
+    <div class="step"><span>${tip('👶 Easy mode for me', CFG_HELP.easy)}</span>${seg([[0, 'Off'], [1, 'On']], easyOn ? 1 : 0, 'easySet')}</div>
     <p class="soft" style="font-size:15px">Easy mode shows 4 answers to tap, so you don’t have to type. Which one is the rarest?</p>
     ${settingsHTML(cfg, true, bots.length + 1)}
     <div class="row sticky"><button class="btn gray" data-a="menu">↩️ Back</button><button class="btn go" data-a="startLocal">▶️ Start!</button></div>`;
@@ -992,7 +1012,8 @@ function lobbyHTML() {
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${people}</div>
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
-    <div class="step"><span>👶 Easy mode for me</span>${seg([[0, 'Off'], [1, 'On']], easyOn ? 1 : 0, 'easySet')}</div>
+    ${lobbyHelpButton()}
+    <div class="step"><span>${tip('👶 Easy mode for me', CFG_HELP.easy)}</span>${seg([[0, 'Off'], [1, 'On']], easyOn ? 1 : 0, 'easySet')}</div>
     ${settingsHTML(c, host, Math.max(2, L.length))}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${L.length >= 2 ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;

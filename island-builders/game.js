@@ -9,6 +9,7 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 const { RES, RES_EMOJI, COST, CARDS } = IB;
 const KEY = 'islandBuilders.v1', ONLINE_KEY = 'islandBuilders.online.v1', SETUP_KEY = 'islandBuilders.setup';
 const NAME_KEY = 'islandBuilders.name', TOKEN_KEY = 'islandBuilders.token';
@@ -257,6 +258,24 @@ function doAction(a) {
   return true;
 }
 
+/* ───────── dice with dots ───────── */
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+const dieHTML = (n, cls) => `<div class="die ${cls || ''}" aria-label="${n}">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => `<i${PIPS[n].includes(k) ? ' class="on"' : ''}></i>`).join('')}</div>`;
+// the big roll on top of the board: both dice, the total, and who got what
+let fxTimer = 0;
+function rollFx() {
+  const box = $('rollFx'); if (!box || !S.dice) return;
+  const n = S.dice[0] + S.dice[1], g = S.lastGains;
+  let h = `<div class="rfDice">${dieHTML(S.dice[0], 'lg roll')}${dieHTML(S.dice[1], 'lg roll')}<div class="rfTot${n === 7 ? ' seven' : ''}">${n}</div></div>`;
+  if (n === 7) h += '<div class="rfLine">🦝 The raccoon wakes up!</div>';
+  else {
+    const lines = g ? S.players.map((o, i) => (IB.count(g[i]) ? `<div class="rfLine"><span class="dot" style="background:${o.color}"></span>${nm(i)} <b>+${IB.fmt(g[i])}</b></div>` : '')).join('') : '';
+    h += lines || '<div class="rfLine soft">Nobody gets anything.</div>';
+  }
+  box.innerHTML = h; box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
+  clearTimeout(fxTimer); fxTimer = setTimeout(() => box.classList.remove('show'), 3200);
+}
+
 /* ───────── what just happened (dice, cards gained, steals) ───────── */
 function effects() {
   if (!S || S.seq === seenSeq) return;
@@ -270,11 +289,11 @@ function effects() {
     clearTimeout(hotTimer); hotTimer = setTimeout(() => { hot = null; render(); }, 2400);
     setTimeout(() => { rolling = false; }, 600);
     beep(520, 0.08); beep(700, 0.08, 0.08);
-    if (n === 7) toast('🦝 A 7! The raccoon wakes up!');
+    rollFx();
   }
   if (m != null && ev.gains && ev.gains[m] && IB.count(ev.gains[m])) {
     flash = ev.gains[m];
-    toast(`${humans().length > 1 && !online() ? nm(m) : 'You'} got ${IB.fmt(ev.gains[m])}`);
+    if (ev.type !== 'roll') toast(`${humans().length > 1 && !online() ? nm(m) : 'You'} got ${IB.fmt(ev.gains[m])}`);
   }
   if (ev.stolen && m != null) {
     const st = ev.stolen;
@@ -859,14 +878,14 @@ function sideHTML() {
     const vp = i === v || S.phase === 'over' ? IB.points(S, i) : IB.shownPoints(S, i);
     const tag = o.sub ? ' <small class="soft">🤖 for now</small>' : o.kind === 'bot' ? ` <small class="soft">${o.level === 'easy' ? '🐣' : '🦉'}</small>` : '';
     h += `<div class="plr${i === p && S.phase !== 'over' ? ' turn' : ''}"><div class="face" data-vid="${i}" style="border-color:${o.color};background:${o.color}">${faceHTML(i)}</div>
-      <div class="pn">${esc(o.name)}${tag}${online() ? mediaTags(o) : ''}</div>
+      <div class="pn">${esc(o.name)}${tag}${online() ? mediaTags(o) : ''}${S.lastGains && S.lastGains[i] && IB.count(S.lastGains[i]) && S.phase !== 'over' ? `<span class="gain">+${IB.fmt(S.lastGains[i])}</span>` : ''}</div>
       <div class="st"><span class="vp">⭐${vp}</span><span title="cards">🃏${IB.count(o.hand)}</span>${o.cards.length ? `<span title="surprise cards">🎁${o.cards.length}</span>` : ''}
       ${S.longest === i ? '<span class="badge">🛤️+2</span>' : ''}${S.army === i ? '<span class="badge">🛡️+2</span>' : ''}</div></div>`;
   });
   h += `</div><div class="soft" style="text-align:center;font-size:14px;margin-top:4px">First to ${S.target} ⭐ wins</div></div>`;
 
   h += '<div class="box"><div class="srow">';
-  if (S.dice) h += `<div class="dice"><div class="die${rolling ? ' roll' : ''}">${S.dice[0]}</div><div class="die${rolling ? ' roll' : ''}">${S.dice[1]}</div></div>`;
+  if (S.dice) h += `<div class="dice">${dieHTML(S.dice[0], rolling ? 'roll' : '')}${dieHTML(S.dice[1], rolling ? 'roll' : '')}<div class="tot${S.dice[0] + S.dice[1] === 7 ? ' seven' : ''}">${S.dice[0] + S.dice[1]}</div></div>`;
   h += `<div class="prompt">${statusText()}</div></div>`;
   if (act) {
     if (S.phase === 'roll') h += `<div class="acts" style="margin-top:6px"><button class="act go wide" data-a="roll"><span class="e">🎲</span>Roll</button></div>`;
@@ -1026,15 +1045,27 @@ function mapPic(key) {
   const G = IB.geo({ cells }), b = G.box, poly = (hx) => { const pts = []; for (let i = 0; i < 6; i++) { const a = (Math.PI / 180) * (60 * i - 90); pts.push((hx.x + Math.cos(a) * 0.96).toFixed(2) + ',' + (hx.y + Math.sin(a) * 0.96).toFixed(2)); } return pts.join(' '); };
   return `<svg class="mp" viewBox="${b.x0} ${b.y0} ${b.x1 - b.x0} ${b.y1 - b.y0}" aria-hidden="true">${G.hexes.map((hx, i) => `<polygon points="${poly(hx)}" fill="${['#2f9e44', '#d9822b', '#f2c94c', '#8ce99a', '#868e96'][i % 5]}"/>`).join('')}</svg>`;
 }
+// What each choice means, for the pop-up when someone taps it (in the waiting room and when setting up).
+const OPT_HELP = {
+  map: 'Which island you build on this game. Each one has a different shape. On islands with sea between them, roads can’t cross the water, so pick your first houses well!',
+  wild: 'Fair: the red 6 and 8 tiles (the numbers rolled most) are kept apart, so nobody gets all the best spots.\nWild: the numbers go anywhere, so red 6s and 8s can sit side by side.',
+  target: 'How many ⭐ points you need to win. Houses are worth 1 ⭐ and castles 2 ⭐. 8 is a quick game, 12 is a long one.',
+  friendly: 'On: the raccoon can’t be put next to anyone with 2 ⭐ or less, and they can’t be robbed, so new builders get a fair start.\nOff: the raccoon can go anywhere.',
+  turnTime: 'How long each player gets for a turn. When the time runs out, the computer finishes that turn for them, so nobody is left waiting. “∞ None” means there is no time limit.',
+};
 function optionsHTML(o, editable, a) {
   const m = IB.MAPS[o.map] || IB.MAPS.classic;
-  if (!editable) return `<p class="soft" style="font-size:15px">${m.emoji} ${m.name} island${o.wild ? ' · 🎰 Wild numbers' : ''} · ⭐ First to ${o.target} · 🦝 Friendly raccoon ${o.friendly ? 'on' : 'off'}</p>`;
-  return `<div class="opt"><span class="ol">🗺️ Island</span><div class="maps">${IB.MAP_KEYS.map((k) => `<button class="mapc${o.map === k ? ' on' : ''}" data-a="${a}" data-v="map:${k}" aria-label="${IB.MAPS[k].name}">${mapPic(k)}<span>${IB.MAPS[k].name}</span></button>`).join('')}</div>
+  if (!editable) return settingsList([
+    { label: '🗺️ Island', value: `${m.emoji} ${esc(m.name)}`, text: `${OPT_HELP.map}\n${m.emoji} ${m.name}: ${m.text}` },
+    { label: '🔢 Numbers', value: o.wild ? '🎰 Wild' : 'Fair', text: OPT_HELP.wild },
+    { label: '⭐ Points to win', value: `${o.target}`, text: OPT_HELP.target },
+    { label: '🦝 Friendly raccoon', value: o.friendly ? 'On' : 'Off', text: OPT_HELP.friendly }]);
+  return `<div class="opt"><span class="ol">${tip('🗺️ Island', OPT_HELP.map)}</span><div class="maps">${IB.MAP_KEYS.map((k) => `<button class="mapc${o.map === k ? ' on' : ''}" data-a="${a}" data-v="map:${k}" aria-label="${IB.MAPS[k].name}">${mapPic(k)}<span>${IB.MAPS[k].name}</span></button>`).join('')}</div>
       <span class="soft" style="font-size:15px;width:100%">${m.emoji} ${m.text}</span></div>
-    <div class="opt"><span class="ol">🔢 Numbers</span><button class="chip${o.wild ? '' : ' on'}" data-a="${a}" data-v="wild:0">Fair</button><button class="chip${o.wild ? ' on' : ''}" data-a="${a}" data-v="wild:1">🎰 Wild</button>
+    <div class="opt"><span class="ol">${tip('🔢 Numbers', OPT_HELP.wild)}</span><button class="chip${o.wild ? '' : ' on'}" data-a="${a}" data-v="wild:0">Fair</button><button class="chip${o.wild ? ' on' : ''}" data-a="${a}" data-v="wild:1">🎰 Wild</button>
       <span class="soft" style="font-size:15px">Wild: the red 6s and 8s can sit side by side.</span></div>
-    <div class="opt"><span class="ol">⭐ Points to win</span>${[8, 10, 12].map((n) => `<button class="chip${o.target === n ? ' on' : ''}" data-a="${a}" data-v="target:${n}">${n}${n === 8 ? ' (quick)' : ''}</button>`).join('')}</div>
-    <div class="opt"><span class="ol">🦝 Friendly raccoon</span><button class="chip${o.friendly ? ' on' : ''}" data-a="${a}" data-v="friendly:1">On</button><button class="chip${o.friendly ? '' : ' on'}" data-a="${a}" data-v="friendly:0">Off</button>
+    <div class="opt"><span class="ol">${tip('⭐ Points to win', OPT_HELP.target)}</span>${[8, 10, 12].map((n) => `<button class="chip${o.target === n ? ' on' : ''}" data-a="${a}" data-v="target:${n}">${n}${n === 8 ? ' (quick)' : ''}</button>`).join('')}</div>
+    <div class="opt"><span class="ol">${tip('🦝 Friendly raccoon', OPT_HELP.friendly)}</span><button class="chip${o.friendly ? ' on' : ''}" data-a="${a}" data-v="friendly:1">On</button><button class="chip${o.friendly ? '' : ' on'}" data-a="${a}" data-v="friendly:0">Off</button>
       <span class="soft" style="font-size:15px">On: the raccoon leaves players with 2 ⭐ or less alone.</span></div>`;
 }
 function accountHTML() {
@@ -1059,8 +1090,8 @@ function onlineHTML() {
 }
 function turnTimeHTML(host) {
   const label = (TURN_TIMES.find((o) => o[0] === NET.turnTime) || [, '?'])[1];
-  if (!host) return `<p class="soft" style="font-size:15px">⏱️ Time for each turn: ${label}</p>`;
-  return `<div class="opt"><span class="ol">⏱️ Time for each turn</span>${TURN_TIMES.map(([v, t]) => `<button class="chip${NET.turnTime === v ? ' on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
+  if (!host) return settingsList([{ label: '⏱️ Time for each turn', value: label, text: OPT_HELP.turnTime }], '');
+  return `<div class="opt"><span class="ol">${tip('⏱️ Time for each turn', OPT_HELP.turnTime)}</span>${TURN_TIMES.map(([v, t]) => `<button class="chip${NET.turnTime === v ? ' on' : ''}" data-a="turnTime" data-v="${v}">${t}</button>`).join('')}</div>
     <p class="soft" style="font-size:14px">When time runs out, the computer finishes that turn. 👥 lets you take out someone who’s stuck.</p>`;
 }
 function lobbyHTML() {
@@ -1076,6 +1107,7 @@ function lobbyHTML() {
     <div style="margin:12px 0;text-align:left">${rows}</div>
     ${host && L.length < MAX ? '<div class="row"><button class="btn small" data-a="botAdd">➕ Add a computer</button></div>' : ''}
     ${media}
+    ${lobbyHelpButton()}
     ${optionsHTML(NET.opts, host, 'onlineOpt')}
     ${turnTimeHTML(host)}
     ${L.length < MAX ? `<p class="soft">Room for ${MAX - L.length} more.</p>` : '<p class="soft">The room is full.</p>'}
@@ -1136,7 +1168,7 @@ function tradeHTML() {
 }
 function helpHTML() {
   return `<div class="help"><h2 style="text-align:center">❓ How to play</h2>
-  <p>🏝️ Build on the island. Every <b>house</b> is worth 1 ⭐ and every <b>castle</b> is worth 2 ⭐. The first to <b>${S ? S.target : 10} ⭐</b> wins!</p>
+  <p>🏝️ Build on the island. Every <b>house</b> is worth 1 ⭐ and every <b>castle</b> is worth 2 ⭐. The first to <b>${S ? S.target : NET.lobby ? NET.opts.target : 10} ⭐</b> wins!</p>
   <p>🗺️ Pick a different island for each game: Classic, Lagoon, Big, Long, Twins, Many, 🎲 a brand-new Random shape, or 🔀 Shuffle for a surprise. On islands with sea between them, roads can’t cross the water, so pick your first houses well!</p>
   <h3>1. Start</h3><p>Everyone puts down 2 houses, each with a road. Your second house gives you your first cards.</p>
   <h3>2. Roll 🎲</h3><p>Each tile has a number. When the dice show that number, every house touching the tile gets its card (castles get 2).</p>
@@ -1147,7 +1179,7 @@ function helpHTML() {
     <b>🏠 House</b><span>${costHTML(COST.house)} · on your road, never right next to another house</span>
     <b>🏰 Castle</b><span>${costHTML(COST.castle)} · turns a house into a castle</span>
     <b>🎁 Surprise</b><span>${costHTML(COST.card)}</span></div>
-  <h3>🎁 Surprise cards</h3><p>${Object.values(CARDS).map((c) => `${c.emoji} <b>${c.name}</b>: ${c.text}`).join('<br>')}</p>
+  <h3>🎁 Surprise cards</h3><p>The pile has ${Object.values(IB.CARD_COUNTS).reduce((t, x) => t + x, 0)} cards, shuffled fresh every game. More than half are Rangers, so you’ll get lots of those!</p><p>${Object.entries(CARDS).map(([k, c]) => `${c.emoji} <b>${c.name}</b> ×${IB.CARD_COUNTS[k]}: ${c.text}`).join('<br>')}</p>
   <h3>🔄 Trade</h3><p>Trade 4 of the same card to the bank for 1 you want. Houses on a harbor ⛵ trade cheaper: 3:1, or 2:1 for that card. You can also trade with the other players.</p>
   <h3>🦝 The raccoon</h3><p>Roll a 7 and the raccoon wakes up! Anyone with more than 7 cards gives half back. Then move the raccoon to a tile: it stops that tile giving cards, and you take a card from someone who lives there.</p>
   <h3>⭐ Bonus points</h3><p>🛤️ <b>Longest Road</b> (5 or more in a row): +2 ⭐. 🛡️ <b>Biggest Ranger Team</b> (3 or more Rangers played): +2 ⭐.</p>

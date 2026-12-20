@@ -2,12 +2,13 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v46';
+const CACHE = PREFIX + 'v50';
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './pinochle/js/usage.js',
   './casino/', './casino/index.html', './casino/engine.js', './casino/game.js', './casino/net.js', './casino/thumb.jpg',
   './charge-rush/', './charge-rush/index.html', './charge-rush/thumb.jpg',
+  './letter-dash/', './letter-dash/index.html', './letter-dash/thumb.jpg',
   './franchise-frenzy/', './franchise-frenzy/index.html', './franchise-frenzy/engine.js', './franchise-frenzy/levels.js', './franchise-frenzy/game.js', './franchise-frenzy/thumb.jpg',
   './tile-tycoon/', './tile-tycoon/index.html', './tile-tycoon/engine.js', './tile-tycoon/game.js', './tile-tycoon/net.js', './tile-tycoon/media.js', './tile-tycoon/thumb.jpg',
   './yaniv/', './yaniv/index.html', './yaniv/engine.js', './yaniv/game.js', './yaniv/net.js', './yaniv/thumb.jpg',
@@ -20,6 +21,7 @@ const FILES = ['./', './index.html', './manifest.json', './icon-512.png', './dom
   './gem-hunt/', './gem-hunt/index.html', './gem-hunt/engine.js', './gem-hunt/game.js', './gem-hunt/net.js', './gem-hunt/prompts.js', './gem-hunt/prompts-new.js', './gem-hunt/prompts-more.js', './gem-hunt/thumb.jpg',
   './dogdoku/', './dogdoku/index.html', './dogdoku/engine.js', './dogdoku/game.js', './dogdoku/dogs.js', './dogdoku/thumb.jpg',
   './draw-guess/', './draw-guess/index.html', './draw-guess/engine.js', './draw-guess/game.js', './draw-guess/net.js', './draw-guess/pad.js', './draw-guess/words.js', './draw-guess/thumb.jpg',
+  './doodle-telephone/', './doodle-telephone/index.html', './doodle-telephone/engine.js', './doodle-telephone/game.js', './doodle-telephone/net.js', './doodle-telephone/pad.js', './doodle-telephone/words.js', './doodle-telephone/thumb.jpg',
   './pocket-pet/', './pocket-pet/index.html', './pocket-pet/game.js', './pocket-pet/pet.js', './pocket-pet/draw.js', './pocket-pet/rooms.js', './pocket-pet/thumb.jpg',
   './island-builders/', './island-builders/index.html', './island-builders/engine.js', './island-builders/game.js', './island-builders/net.js', './island-builders/thumb.jpg',
   './bingo/', './bingo/index.html', './bingo/engine.js', './bingo/game.js', './bingo/net.js',
@@ -27,7 +29,7 @@ const FILES = ['./', './index.html', './manifest.json', './icon-512.png', './dom
   './germ-patrol/', './germ-patrol/index.html', './germ-patrol/engine.js', './germ-patrol/map.js', './germ-patrol/game.js', './germ-patrol/net.js', './germ-patrol/thumb.jpg',
   './word-garden/', './word-garden/index.html', './word-garden/engine.js', './word-garden/game.js', './word-garden/everyday.txt', './word-garden/words.txt', './word-garden/thumb.jpg',
   './two-truths/', './two-truths/index.html', './two-truths/engine.js', './two-truths/game.js', './two-truths/net.js', './two-truths/thumb.jpg',
-  // shared with Pinochle: online play and family accounts (Tile Tycoon, Yaniv, Casino, Chinese Patience, Island Builders, Mind Match, Capture the Flag, Letter Lists, Gem Hunt, Two Truths, Draw & Guess, the Family Game, Mind Meter, Bingo, Germ Patrol, Dogdoku and Pocket Pet load these)
+  // shared with Pinochle: online play and family accounts (Tile Tycoon, Yaniv, Casino, Chinese Patience, Island Builders, Mind Match, Capture the Flag, Letter Lists, Gem Hunt, Two Truths, Draw & Guess, Doodle Telephone, the Family Game, Mind Meter, Bingo, Germ Patrol, Dogdoku and Pocket Pet load these)
   './pinochle/vendor/peerjs.min.js', './pinochle/vendor/supabase.js', './pinochle/js/account.js', './pinochle/js/config.js',
   './pinochle/js/avatar.js', './pinochle/js/media.js', './pinochle/js/hosttools.js', './pinochle/js/async.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
