@@ -16,6 +16,8 @@
 //   "Ann invited you to play Yaniv!", opening the room (stats/supabase/friends.sql). Each invite once.
 // POST { action: 'friend', to: id }     → { sent }        (you just asked someone to be friends, signed in)
 //   "Ann wants to be your friend". Each request once.
+// POST { action: 'feedback', id: n }    → { sent }        (someone just sent 💬 Feedback; guests too)
+//   Tells the site owners who have alerts on (stats/supabase/feedback.sql). Each item once, only while it's new.
 
 const SITE = (globalThis.Deno?.env.get('SITE_URL')) || 'https://sshirt1.github.io/james-games/';
 const CORS = {
@@ -201,6 +203,29 @@ async function notifyFriend(to, me) {
   return { sent };
 }
 
+// 💬 New feedback: tell the owners who want alerts (jg_owners.feedback_alerts), once per item, only in its first
+// few minutes, so the button can't be used to send anything else.
+const FB_KIND = { bug: '🐞 Bug report', idea: '💡 New idea', other: '💬 New feedback' };
+async function notifyFeedback(id) {
+  if (!/^[0-9]{1,15}$/.test(String(id))) return { sent: 0 };
+  const since = new Date(Date.now() - 5 * 60000).toISOString();
+  const claimed = await db(`jg_feedback?id=eq.${id}&pushed_at=is.null&at=gt.${encodeURIComponent(since)}&select=id,kind,game,message,from_name`, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ pushed_at: new Date().toISOString() }) });
+  if (!claimed?.length) return { sent: 0 };
+  const f = claimed[0];
+  const owners = (await db('jg_owners?feedback_alerts=is.true&select=player_id')).map((o) => o.player_id);
+  if (!owners.length) return { sent: 0 };
+  const where = f.game === 'site' ? 'the whole site' : f.game;
+  const text = String(f.message || '').replace(/\s+/g, ' ');
+  const sent = await sendTo(owners, {
+    title: `${FB_KIND[f.kind] || FB_KIND.other} · ${where}`,
+    body: (f.from_name ? `${f.from_name}: ` : '') + (text.length > 140 ? text.slice(0, 137) + '…' : text),
+    url: 'inbox/',
+    tag: 'fb' + f.id,
+  }, 'fb' + f.id);
+  return { sent };
+}
+
 async function notify(gameId, me) {
   if (!/^[0-9a-f-]{36}$/.test(String(gameId))) return { sent: 0 };
   const [g] = await db(`jg_async_games?id=eq.${gameId}&select=id,game,label,players,turn,status,version,summary,pushed,winners`);
@@ -256,6 +281,7 @@ export async function handle(req) {
       if (!me) return json({ error: 'Not signed in.' }, 401);
       return json(await notifyResume(body.paused, me));
     }
+    if (body.action === 'feedback') return json(await notifyFeedback(body.id));
     if (body.action === 'invite' || body.action === 'friend') {
       const me = await signedInUser(req);
       if (!me) return json({ error: 'Not signed in.' }, 401);
