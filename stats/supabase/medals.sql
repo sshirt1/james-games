@@ -51,7 +51,7 @@ with games (game, fn, title) as (values
   ('bingo', 'bingo_leaderboard', 'Bingo'), ('mindmeter', 'mind_meter_leaderboard', 'Mind Meter'),
   ('germpatrol', 'germ_patrol_leaderboard', 'Germ Patrol'), ('letterdash', 'letter_dash_leaderboard', 'Letter Dash'),
   ('doodletelephone', 'doodle_telephone_leaderboard', 'Doodle Telephone'),
-  ('wordgarden', 'word_garden_leaderboard', 'Word Garden')),
+  ('wordgarden', 'word_garden_leaderboard', 'Word Garden'), ('wordshake', 'word_shake_leaderboard', 'Word Shake')),
 common (field, min, name, ico, need, tier, sort) as (values
   ('wins', 1, 'First Win', '🏆', 'Win a game of %s', 1, 1),
   ('wins', 5, 'High Five', '🖐️', 'Win 5 games of %s', 1, 2),
@@ -144,6 +144,14 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('wordgarden', 'bestScore', 200, 'Green Thumb', '👍', 'Score 200 or more in one game', 2, 24),
   ('wordgarden', 'words', 100, 'Word Sprout', '🌱', 'Make 100 words', 1, 25),
   ('wordgarden', 'words', 500, 'Word Gardener', '🌳', 'Make 500 words', 3, 26),
+  -- Word Shake (word-shake/supabase/word_shake.sql): words nobody else found, longest word, best round
+  ('wordshake', 'unique', 25, 'Shake It Up', '🎲', 'Find 25 words nobody else found in Word Shake', 1, 20),
+  ('wordshake', 'unique', 100, 'Word Detective', '🔍', 'Find 100 words nobody else found in Word Shake', 2, 21),
+  ('wordshake', 'unique', 500, 'Shake Master', '🌪️', 'Find 500 words nobody else found in Word Shake', 4, 22),
+  ('wordshake', 'words', 200, 'Word Collector', '📚', 'Find 200 words in Word Shake', 2, 23),
+  ('wordshake', 'longest', 6, 'Six Letters', '📏', 'Find a word with 6 letters or more in Word Shake', 1, 24),
+  ('wordshake', 'longest', 8, 'Mega Word', '🦕', 'Find a word with 8 letters or more in Word Shake', 3, 25),
+  ('wordshake', 'bestRound', 15, 'Big Shake', '⚡', 'Score 15 points in one round of Word Shake', 2, 26),
   -- Dogdoku (the Dog Path)
   ('dogdoku', 'bestStreak', 3, 'Good Pup', '🔥', 'Win 3 levels in a row', 1, 1),
   ('dogdoku', 'bestStreak', 5, 'Fetch Fan', '🔥', 'Win 5 levels in a row', 1, 2),
@@ -258,7 +266,7 @@ begin
     ('twotruths', 'two_truths_game_players'), ('islandbuilders', 'island_builders_game_players'),
     ('bingo', 'bingo_game_players'), ('mindmeter', 'mind_meter_game_players'),
     ('germpatrol', 'germ_patrol_game_players'), ('letterdash', 'letter_dash_game_players'), ('letterdash', 'letter_dash_solo'),
-    ('doodletelephone', 'doodle_telephone_game_players'), ('wordgarden', 'word_garden_game_players'),
+    ('doodletelephone', 'doodle_telephone_game_players'), ('wordgarden', 'word_garden_game_players'), ('wordshake', 'word_shake_game_players'),
     ('dogdoku', 'dogdoku_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
   loop
     if to_regclass('public.' || t.tbl) is null then continue; end if;
