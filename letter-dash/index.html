@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#3b1f7a">
+<title>Letter Dash</title>
+<meta name="claude:search" content="Letter Dash is a fast pass-the-iPad word game for 1 to 8 players. A category appears (like Animals or Things at the beach); on your turn you say something in that category that starts with a letter nobody has used yet, then tap that letter on the round letter wheel to pass the turn before the countdown ends. Run out of time and you're out for the round; the last player left wins a star, and the first to the chosen number of stars wins. When every letter is used the timer speeds up. Options: 5–20 second timer, 1/3/5 stars to win, 20 easy letters or all 26, easy or tricky categories (about 150, read aloud), undo for disputed words, and a one-player mode that keeps a best score. Autosaves.">
+<style>
+:root{color-scheme:dark;--bg:#3b1f7a;--bg2:#24124f;--ink:#fff;--sun:#ffc93c;--pink:#ff5c8a;--mint:#3ee6a7;--sky:#46b5ff;--red:#ff4d4d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(circle at 70% 30%,#5a2fb0 0,var(--bg) 45%,var(--bg2) 100%);color:var(--ink);
+  font:18px/1.35 ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation;border:0;border-radius:16px;min-height:48px;min-width:48px;background:rgba(255,255,255,.14);font-weight:700}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.screen[hidden]{display:none}
+.bar{display:flex;align-items:center;gap:10px;padding:10px 14px}
+.bar h1{margin:0 auto 0 4px;font-size:24px;letter-spacing:.5px}
+.bar h1 b{color:var(--sun)}
+.icon{display:inline-flex;align-items:center;justify-content:center;font-size:24px;text-decoration:none;color:inherit;min-width:52px;min-height:52px;border-radius:16px;background:rgba(255,255,255,.14)}
+.big{background:var(--sun);color:#3b1f7a;font-size:26px;padding:12px 34px;border-radius:22px;box-shadow:0 6px 0 #c8902a}
+.big:active{transform:translateY(4px);box-shadow:0 2px 0 #c8902a}
+.alt{background:var(--sky);color:#0b2a4a;box-shadow:0 6px 0 #2a7fc0}
+.alt:active{box-shadow:0 2px 0 #2a7fc0}
+
+/* ── start screen ── */
+#start .scroll{flex:1;overflow:auto;padding:4px 16px 30px;-webkit-overflow-scrolling:touch}
+.logo{text-align:center;margin:4px 0 14px}
+.logo .wordmark{font-size:clamp(42px,8vw,72px);font-weight:900;line-height:1;letter-spacing:1px}
+.logo .wordmark span{display:inline-block;background:var(--sun);color:#3b1f7a;border-radius:50%;width:1.15em;height:1.15em;line-height:1.15em;margin:0 2px;transform:rotate(-8deg)}
+.logo .wordmark span:nth-child(2n){background:var(--pink);color:#fff;transform:rotate(7deg)}
+.logo .wordmark span:nth-child(3n){background:var(--mint)}
+.logo p{margin:10px 0 0;opacity:.9}
+.panel{max-width:760px;margin:0 auto 14px;background:rgba(0,0,0,.22);border-radius:24px;padding:14px 16px}
+.panel h2{margin:0 0 10px;font-size:20px}
+#players{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.pl{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.1);border-radius:18px;padding:6px}
+.pl .face{font-size:30px;min-width:56px;min-height:56px;background:rgba(255,255,255,.15)}
+.pl input{flex:1;min-height:48px;border:0;border-radius:12px;background:rgba(255,255,255,.92);color:#2a1660;padding:0 10px;font-weight:700;font-size:18px;width:100%}
+.pl .x{min-width:44px;min-height:44px;font-size:18px;background:transparent}
+#addPl{margin-top:10px}
+.opts{display:grid;gap:12px}
+.opt{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.opt > b{min-width:130px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{padding:0 16px;min-height:52px}
+.seg button[aria-pressed=true]{background:var(--sun);color:#3b1f7a}
+.go-row{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:6px 0 16px}
+.how{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.how li{background:rgba(255,255,255,.08);border-radius:14px;padding:10px 12px}
+.homebtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:inherit;font-weight:700;min-height:56px;padding:0 22px;border-radius:18px;background:rgba(255,255,255,.14)}
+
+/* ── game screen ── */
+#game .main{flex:1;display:grid;grid-template-columns:minmax(280px,360px) 1fr;gap:12px;padding:0 14px 14px;min-height:0}
+.side{display:flex;flex-direction:column;gap:12px;min-height:0}
+.cat{background:#fff;color:#2a1660;border-radius:24px;padding:14px 16px;text-align:center;box-shadow:0 8px 0 rgba(0,0,0,.25)}
+.cat small{display:block;font-weight:700;color:#7a5cc7;text-transform:uppercase;letter-spacing:1px;font-size:13px}
+.cat .ce{font-size:44px;line-height:1.1}
+.cat .cn{font-size:26px;font-weight:900;line-height:1.15}
+.cat .row{display:flex;gap:8px;justify-content:center;margin-top:8px}
+.cat .row button{background:#efe8ff;color:#3b1f7a;font-size:16px;padding:0 12px}
+#plist{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px;min-height:0}
+.pp{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);border-radius:16px;padding:6px 10px;border:3px solid transparent}
+.pp .e{font-size:28px}
+.pp .n{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pp .s{color:var(--sun);font-weight:800;white-space:nowrap}
+.pp.now{border-color:var(--sun);background:rgba(255,201,60,.2)}
+.pp.out{opacity:.4}
+.pp.out .n{text-decoration:line-through}
+.tools{display:flex;gap:8px}
+.tools button{flex:1;font-size:17px}
+.wheelbox{position:relative;display:grid;place-items:center;min-height:0;min-width:0}
+#wheel{position:relative;border-radius:50%;background:conic-gradient(from 9deg,#ff5c8a,#ffc93c,#3ee6a7,#46b5ff,#a77bff,#ff5c8a);padding:0;box-shadow:0 14px 40px rgba(0,0,0,.45),inset 0 0 0 10px rgba(255,255,255,.25)}
+#wheel::before{content:"";position:absolute;inset:4%;border-radius:50%;background:#2c1563;box-shadow:inset 0 6px 20px rgba(0,0,0,.6)}
+.key{position:absolute;min-width:0;min-height:0;border-radius:50%;background:#fff;color:#3b1f7a;font-weight:900;display:grid;place-items:center;padding:0;
+  box-shadow:0 5px 0 #b9a8e6;transition:transform .12s,background .2s,box-shadow .12s;line-height:1}
+.key:active{transform:translate(-50%,-50%) scale(.9) !important}
+.key.used{background:#5a4592;color:rgba(255,255,255,.35);box-shadow:inset 0 3px 8px rgba(0,0,0,.5);pointer-events:none}
+.key.pop{animation:pop .35s}
+@keyframes pop{50%{transform:translate(-50%,-50%) scale(1.35)}}
+#hub{position:absolute;border-radius:50%;display:grid;place-items:center;text-align:center}
+#hub svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+#hub .track{fill:none;stroke:rgba(255,255,255,.12)}
+#hub .ring{fill:none;stroke-linecap:round;transition:stroke .3s}
+#hub .in{position:relative;display:flex;flex-direction:column;align-items:center;line-height:1.05}
+#hub .who{font-size:min(9vmin,54px)}
+#hub .wn{font-weight:800;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hub .sec{font-weight:900;font-variant-numeric:tabular-nums}
+#hub.hurry .sec{color:var(--red);animation:throb .5s infinite alternate}
+@keyframes throb{to{transform:scale(1.15)}}
+#speed{position:absolute;top:6px;right:6px;background:var(--pink);border-radius:12px;padding:4px 10px;font-weight:800;font-size:15px}
+#speed[hidden]{display:none}
+
+/* overlays */
+.ov{position:fixed;inset:0;display:grid;place-items:center;background:rgba(20,8,50,.72);padding:16px;z-index:5}
+.ov[hidden]{display:none}
+.card{background:#fff;color:#2a1660;border-radius:28px;padding:24px;max-width:480px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.45);animation:in .25s}
+@keyframes in{from{transform:scale(.85);opacity:0}}
+.card .em{font-size:64px;line-height:1.1}
+.card h2{margin:6px 0;font-size:32px;line-height:1.1}
+.card p{margin:6px 0 14px;font-size:20px}
+.card .btns{display:flex;flex-direction:column;gap:12px;align-items:center}
+.card .btns button{width:100%;max-width:340px}
+.card .soft{background:#efe8ff;color:#3b1f7a}
+.card .catbig{background:#f4efff;border-radius:20px;padding:10px;margin:10px 0}
+.card .catbig .ce{font-size:52px}
+.card .catbig .cn{font-size:28px;font-weight:900}
+.toast{position:fixed;left:50%;top:18%;transform:translateX(-50%);background:var(--pink);color:#fff;font-weight:900;font-size:24px;padding:12px 22px;border-radius:20px;z-index:6;box-shadow:0 10px 30px rgba(0,0,0,.4);text-align:center;pointer-events:none;animation:in .25s}
+.toast[hidden]{display:none}
+.confetti{position:fixed;top:-20px;font-size:28px;z-index:7;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+
+/* portrait and phones: stack */
+@media (max-aspect-ratio:1/1){
+  #game .main{grid-template-columns:1fr;grid-template-rows:auto 1fr auto}
+  .side{display:contents}
+  .cat{order:0;padding:8px 12px;display:flex;align-items:center;gap:10px;text-align:left}
+  .cat .ce{font-size:38px}.cat .cn{font-size:22px}
+  .cat .txt{flex:1}
+  .cat .row{margin:0}
+  .wheelbox{order:1}
+  #plist{order:2;flex:none;flex-direction:row;overflow-x:auto;max-height:none}
+  .pp{flex:none}
+  .tools{order:3}
+}
+@media (max-width:600px){
+  .bar{padding:8px 10px;gap:6px}.bar h1{font-size:20px}
+  .cat .row button{padding:0 8px}
+  .opt > b{min-width:100%}
+}
+</style>
+</head>
+<body>
+
+<!-- ───────── start screen ───────── -->
+<section id="start" class="screen">
+  <div class="bar">
+    <a class="icon" href="../" aria-label="All games">🏠</a>
+    <h1>Letter <b>Dash</b></h1>
+    <button class="icon" id="sndA" aria-label="Sound">🔊</button>
+  </div>
+  <div class="scroll">
+    <div class="logo">
+      <div class="wordmark" aria-label="Letter Dash"><span>L</span><span>E</span><span>T</span><span>T</span><span>E</span><span>R</span><br><span>D</span><span>A</span><span>S</span><span>H</span></div>
+      <p>Say a word, tap its letter, pass it on — fast! ⚡</p>
+    </div>
+
+    <div class="go-row">
+      <button class="big" id="play">▶ Play</button>
+      <button class="big alt" id="resume" hidden>⏯ Keep playing</button>
+    </div>
+
+    <div class="panel">
+      <h2>👫 Players</h2>
+      <div id="players"></div>
+      <button id="addPl">➕ Add player</button>
+    </div>
+
+    <div class="panel opts">
+      <div class="opt"><b>⏱️ Time</b><div class="seg" data-opt="time"></div></div>
+      <div class="opt"><b>⭐ To win</b><div class="seg" data-opt="target"></div></div>
+      <div class="opt"><b>🔤 Letters</b><div class="seg" data-opt="letters"></div></div>
+      <div class="opt"><b>🏷️ Topics</b><div class="seg" data-opt="cats"></div></div>
+      <div class="opt"><b>🗣️ Read aloud</b><div class="seg" data-opt="speak"></div></div>
+    </div>
+
+    <div class="panel">
+      <h2>📖 How to play</h2>
+      <ul class="how">
+        <li>🏷️ A <b>topic</b> pops up, like <i>Animals</i>.</li>
+        <li>🗣️ On your turn, <b>say</b> something in that topic. It has to start with a letter that’s still lit up. <i>“Zebra!”</i></li>
+        <li>👆 <b>Tap</b> that letter. That passes the turn to the next player.</li>
+        <li>⏰ Too slow? You’re <b>out</b> this round. The last player left wins a ⭐.</li>
+        <li>⚡ All the letters gone? They all come back and the timer gets faster!</li>
+        <li>↩️ If everyone agrees a word didn’t count, tap <b>Undo</b>.</li>
+        <li>🙋 Playing alone? See how many letters you can get before time runs out.</li>
+      </ul>
+    </div>
+    <div style="text-align:center"><a class="homebtn" href="../">🏠 All games</a></div>
+  </div>
+</section>
+
+<!-- ───────── game screen ───────── -->
+<section id="game" class="screen" hidden>
+  <div class="bar">
+    <a class="icon" href="../" aria-label="All games">🏠</a>
+    <button class="icon" id="menu" aria-label="Menu">☰</button>
+    <h1 id="roundLbl">Round 1</h1>
+    <button class="icon" id="sndB" aria-label="Sound">🔊</button>
+    <button class="icon" id="pause" aria-label="Pause">⏸</button>
+  </div>
+  <div class="main">
+    <div class="side">
+      <div class="cat">
+        <div class="ce" id="catE">🐾</div>
+        <div class="txt"><small>Topic</small><div class="cn" id="catN">Animals</div></div>
+        <div class="row"><button id="say" aria-label="Read the topic aloud">🗣️</button></div>
+      </div>
+      <div id="plist"></div>
+      <div class="tools">
+        <button id="undo">↩️ Undo</button>
+      </div>
+    </div>
+    <div class="wheelbox" id="wheelbox">
+      <div id="wheel">
+        <div id="hub">
+          <svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="45" stroke-width="8"/><circle class="ring" id="ring" cx="50" cy="50" r="45" stroke-width="8" stroke-dasharray="282.74" stroke-dashoffset="0"/></svg>
+          <div class="in"><div class="who" id="hubE">🦊</div><div class="wn" id="hubN">Name</div><div class="sec" id="hubS">10</div></div>
+        </div>
+      </div>
+      <div id="speed" hidden>⚡ Faster!</div>
+    </div>
+  </div>
+</section>
+
+<div class="ov" id="ov" hidden><div class="card" id="ovCard"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+'use strict';
+// ── topics: emoji | name | e (easy) or t (tricky) ──
+const TOPICS = `
+🐾|Animals|e
+🍕|Foods|e
+🍎|Fruits and veggies|e
+🧸|Toys|e
+🏖️|Things at the beach|e
+🍳|Things in a kitchen|e
+🛏️|Things in a bedroom|e
+🏫|Things at school|e
+👕|Clothes|e
+🦵|Body parts|e
+🚗|Things with wheels|e
+✈️|Things that fly|e
+🌊|Sea creatures|e
+🐦|Birds|e
+🐞|Bugs and creepy crawlies|e
+🍪|Snacks|e
+🥤|Drinks|e
+🍰|Desserts and sweets|e
+🛁|Things in a bathroom|e
+🛒|Things at the grocery store|e
+🎂|Things at a birthday party|e
+🎄|Winter holiday things|e
+🎃|Halloween things|e
+🚜|Things on a farm|e
+⛺|Camping stuff|e
+🥞|Breakfast foods|e
+🎒|Things in a backpack|e
+🛝|Things at a playground|e
+🌳|Things in a park|e
+🧰|Tools|e
+🚀|Things in space|e
+🐶|Pet names|e
+👦|Boys’ names|e
+👧|Girls’ names|e
+⚽|Sports and games|e
+🧊|Things that are cold|e
+🔥|Things that are hot|e
+🥶|Things in the fridge|e
+🔊|Things that make noise|e
+🟢|Things that are green|e
+🔴|Things that are red|e
+🟡|Things that are yellow|e
+🔵|Things that are blue|e
+🧁|Things that are sweet|e
+☁️|Things that are soft|e
+🐘|Big things|e
+🐜|Tiny things|e
+🏀|Things that bounce|e
+🎨|Things you use for art|e
+🧦|Things you wear on your feet|e
+🧢|Things you wear on your head|e
+🍦|Ice cream flavors|e
+🍕|Pizza toppings|e
+🥪|Sandwich stuff|e
+🌷|Things in a garden|e
+🌲|Things in a forest|e
+🏰|Things in a castle|e
+🧚|Fairy tale things|e
+🦸|Superheroes|e
+📺|Cartoon characters|e
+🐄|Animal noises|e
+🏃|Things you can do (run, jump…)|e
+😀|Feelings|e
+🍽️|Things on a table|e
+🚿|Things that use water|e
+🧽|Things you clean with|e
+🎈|Things that can pop|e
+🐴|Things you can ride|e
+⚾|Things you can throw|e
+🔑|Things you can open|e
+🌙|Things you see at night|e
+🌦️|Weather words|e
+🏠|Rooms and places in a house|e
+🧑‍🍳|Things a cook uses|e
+🦖|Dinosaurs and dino stuff|e
+🐒|Zoo animals|e
+🐠|Things in an aquarium|e
+🏥|Things at the doctor|e
+🚒|Jobs and helpers|e
+👪|Family words|e
+🎵|Songs|e
+🎬|Movies|e
+📚|Books and stories|e
+🎮|Video games|e
+🍬|Candy|e
+🥜|Things that crunch|e
+🍯|Sticky things|e
+🌸|Things that smell nice|e
+🦨|Stinky things|e
+🦓|Things with stripes|e
+🔘|Things with buttons|e
+📱|Things with a screen|e
+🧩|Board games and puzzles|e
+🏕️|Things outside|e
+🛍️|Things at the mall|e
+🍔|Things at a restaurant|e
+🎪|Things at a fair or circus|e
+🐻|Things that are brown|e
+🌈|Colors|e
+🔢|Numbers and math words|e
+🌍|Countries|t
+🏙️|Cities|t
+🗺️|U.S. states and places|t
+🎻|Musical instruments|t
+🍟|Restaurants|t
+⭐|Famous people|t
+🏷️|Brands|t
+🧪|Science words|t
+🌋|Things in nature|t
+🪵|Things made of wood|t
+🔩|Things made of metal|t
+📄|Things made of paper|t
+🧵|Things you can make|t
+💼|Jobs grown-ups do|t
+🚢|Ways to travel|t
+🏛️|Places in a town|t
+🐉|Made-up creatures|t
+🧙|Magic words and things|t
+💬|Words that describe people|t
+🥇|Olympic sports|t
+🦴|Things a dog would chew|t
+🐈|Things a cat would do|t
+🤖|Robots and machines|t
+💡|Things that use electricity|t
+⏰|Things with numbers on them|t
+🚪|Things with a handle|t
+👀|Things with eyes|t
+🦵|Things with legs|t
+🪽|Things with wings|t
+🍂|Fall things|t
+🌞|Summer things|t
+🌱|Spring things|t
+❄️|Winter things|t
+🧳|Things you pack for a trip|t
+🧠|Things you learn at school|t
+🏆|Things you can win|t
+🎁|Gifts you’d like|t
+🫧|Things that float|t
+🪨|Things that sink|t
+⚡|Things that are fast|t
+🐢|Things that are slow|t
+🔺|Shapes and patterns|t
+🗣️|Things you say|t
+🎭|TV shows|t
+😴|Things you do before bed|t
+🧃|Things in a lunchbox|t
+🖍️|Things in a classroom|t
+🦁|Animals with fur|t
+🐍|Animals without legs|t
+🍌|Things you peel|t
+🥄|Things you eat with a spoon|t
+`.trim().split('\n').map((l) => { const [e, n, d] = l.split('|'); return { e, n, d }; });
+
+const EASY_LETTERS = 'ABCDEFGHIJKLMNOPRSTW'.split('');      // 20: the hard ones (Q U V X Y Z) left out
+const ALL_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const FACES = ['🦊','🐼','🐸','🦁','🐯','🐨','🐵','🦄','🐙','🐧','🐷','🐰','🐶','🐱','🦖','🐝','🐢','🦋','🤖','👽','🐲','🦉','🐻','🐮'];
+const OPTS = {
+  time:    { vals: [5, 10, 15, 20], label: (v) => v + ' s', def: 10 },
+  target:  { vals: [1, 3, 5], label: (v) => v + ' ⭐', def: 3 },
+  letters: { vals: ['easy', 'all'], label: (v) => v === 'easy' ? '20 easy' : 'All 26', def: 'easy' },
+  cats:    { vals: ['e', 'all', 't'], label: (v) => ({ e: '🧸 Easy', all: '🎲 Mix', t: '🧠 Tricky' })[v], def: 'e' },
+  speak:   { vals: [true, false], label: (v) => v ? '🔊 On' : '🔇 Off', def: true },
+};
+
+const KEY_SETUP = 'letterDash.v1.setup', KEY_GAME = 'letterDash.v1.game', KEY_BEST = 'letterDash.v1.best', KEY_SND = 'letterDash.v1.sound';
+const $ = (id) => document.getElementById(id);
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// ── setup (players and options), remembered between visits ──
+let setup = load(KEY_SETUP, null);
+if (!setup || !Array.isArray(setup.players) || !setup.players.length) {
+  setup = { players: [{ name: 'Player 1', e: '🦊' }, { name: 'Player 2', e: '🐼' }] };
+}
+for (const k in OPTS) if (!OPTS[k].vals.includes(setup[k])) setup[k] = OPTS[k].def;
+let sound = load(KEY_SND, true);
+
+function renderSetup() {
+  const box = $('players');
+  box.innerHTML = setup.players.map((p, i) => `
+    <div class="pl">
+      <button class="face" data-face="${i}" aria-label="Change face">${p.e}</button>
+      <input data-name="${i}" maxlength="14" value="${esc(p.name)}" aria-label="Name of player ${i + 1}">
+      ${setup.players.length > 1 ? `<button class="x" data-del="${i}" aria-label="Remove player">✖</button>` : ''}
+    </div>`).join('');
+  $('addPl').hidden = setup.players.length >= 8;
+  document.querySelectorAll('.seg').forEach((seg) => {
+    const k = seg.dataset.opt, o = OPTS[k];
+    seg.innerHTML = o.vals.map((v, i) => `<button data-i="${i}" aria-pressed="${setup[k] === v}">${o.label(v)}</button>`).join('');
+  });
+  $('resume').hidden = !load(KEY_GAME, null);
+  $('play').textContent = setup.players.length === 1 ? '▶ Play alone' : '▶ Play';
+}
+$('players').addEventListener('click', (e) => {
+  const f = e.target.closest('[data-face]'), d = e.target.closest('[data-del]');
+  if (f) { const p = setup.players[+f.dataset.face]; p.e = FACES[(FACES.indexOf(p.e) + 1) % FACES.length]; }
+  else if (d) setup.players.splice(+d.dataset.del, 1);
+  else return;
+  save(KEY_SETUP, setup); renderSetup();
+});
+$('players').addEventListener('input', (e) => {
+  const i = e.target.dataset.name; if (i == null) return;
+  setup.players[+i].name = e.target.value; save(KEY_SETUP, setup);
+});
+$('addPl').onclick = () => {
+  const used = setup.players.map((p) => p.e);
+  setup.players.push({ name: 'Player ' + (setup.players.length + 1), e: FACES.find((f) => !used.includes(f)) });
+  save(KEY_SETUP, setup); renderSetup();
+};
+document.querySelectorAll('.seg').forEach((seg) => seg.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  setup[seg.dataset.opt] = OPTS[seg.dataset.opt].vals[+b.dataset.i];
+  save(KEY_SETUP, setup); renderSetup();
+}));
+
+// ── sound (made on the fly, no files) ──
+let ac = null;
+function beep(freq, dur = 0.08, type = 'sine', vol = 0.15, when = 0) {
+  if (!sound) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    const t = ac.currentTime + when, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) { /* no audio */ }
+}
+const sTap = () => { beep(660, 0.07, 'triangle', 0.2); beep(990, 0.09, 'triangle', 0.15, 0.06); };
+const sTick = (n) => beep(n <= 1 ? 880 : 620, 0.06, 'square', 0.08);
+const sBuzz = () => { beep(140, 0.5, 'sawtooth', 0.18); beep(110, 0.5, 'sawtooth', 0.12, 0.05); };
+const sWin = () => [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.18, 'triangle', 0.18, i * 0.12));
+function speak(text) {
+  if (!sound || !setup.speak || !window.speechSynthesis) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace('…', '')); u.rate = 0.95; speechSynthesis.speak(u); } catch (e) { /* */ }
+}
+function renderSound() { $('sndA').textContent = $('sndB').textContent = sound ? '🔊' : '🔇'; }
+$('sndA').onclick = $('sndB').onclick = () => { sound = !sound; save(KEY_SND, sound); renderSound(); if (!sound && window.speechSynthesis) speechSynthesis.cancel(); };
+
+// ── game state ──
+// G = { players:[{name,e,stars}], opts, round, topic, recent:[names], letters:[..], used:[..],
+//       alive:[idx], turn, first, history:[{L,p}], letterCount, speed, phase, left }
+let G = null, deadline = 0, raf = 0, lastTick = 0;
+const solo = () => G.players.length === 1;
+const turnTime = () => Math.max(3, G.opts.time - G.speed * 2) * 1000;   // gets 2 s faster each time the letters run out
+
+function newGame() {
+  const players = setup.players.map((p, i) => ({ name: (p.name || '').trim() || 'Player ' + (i + 1), e: p.e, stars: 0 }));
+  G = { players, opts: { time: setup.time, target: setup.target, letters: setup.letters, cats: setup.cats },
+        round: 0, recent: [], first: -1, phase: 'ready' };
+  window.jgUsage?.start();
+  newRound();
+}
+function pickTopic() {
+  const pool = TOPICS.filter((t) => G.opts.cats === 'all' || t.d === G.opts.cats);
+  const fresh = pool.filter((t) => !G.recent.includes(t.n) && t.n !== (G.topic && G.topic.n));
+  const t = shuffle(fresh.length ? fresh : pool)[0];
+  G.recent = [...G.recent, t.n].slice(-Math.floor(pool.length * 0.7));
+  G.topic = t;
+}
+function newRound() {
+  G.round++;
+  pickTopic();
+  G.letters = G.opts.letters === 'all' ? ALL_LETTERS : EASY_LETTERS;
+  G.used = []; G.history = []; G.letterCount = 0; G.speed = 0;
+  G.alive = G.players.map((_, i) => i);
+  G.first = (G.first + 1) % G.players.length;
+  G.turn = G.first;
+  G.phase = 'ready'; G.left = null;
+  persist(); showGame(); showReady();
+}
+
+function persist() {
+  if (!G || G.phase === 'over') { localStorage.removeItem(KEY_GAME); return; }
+  const left = G.phase === 'play' ? Math.max(0, deadline - performance.now()) : G.left;
+  save(KEY_GAME, { ...G, left, phase: G.phase === 'play' ? 'paused' : G.phase });
+}
+
+function startTurn(ms) {
+  deadline = performance.now() + (ms || turnTime());
+  lastTick = Math.ceil((ms || turnTime()) / 1000) + 1;
+  G.phase = 'play'; G.left = null;
+  render(); loop(); persist();
+}
+function loop() {
+  cancelAnimationFrame(raf);
+  const step = () => {
+    if (G.phase !== 'play') return;
+    const left = deadline - performance.now();
+    drawTimer(left);
+    const s = Math.ceil(left / 1000);
+    if (s < lastTick) { lastTick = s; if (s <= 3 && s > 0) sTick(s); }
+    if (left <= 0) return timeUp();
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+function drawTimer(left) {
+  const total = turnTime(), f = Math.max(0, Math.min(1, left / total));
+  const ring = $('ring');
+  ring.style.strokeDashoffset = String(282.74 * (1 - f));
+  ring.style.stroke = f > 0.5 ? '#3ee6a7' : f > 0.25 ? '#ffc93c' : '#ff4d4d';
+  $('hubS').textContent = Math.max(0, Math.ceil(left / 1000));
+  $('hub').classList.toggle('hurry', left < 3000 && G.phase === 'play');
+}
+
+function tapLetter(L) {
+  if (!G || G.phase !== 'play' || G.used.includes(L)) return;
+  sTap();
+  G.used.push(L); G.letterCount++;
+  G.history.push({ L, p: G.turn, speed: G.speed });
+  const k = document.querySelector(`.key[data-l="${L}"]`);
+  if (k) { k.classList.add('used', 'pop'); setTimeout(() => k.classList.remove('pop'), 400); }
+  if (G.used.length >= G.letters.length) {          // every letter used: they all come back, faster
+    G.used = []; G.speed++;
+    toast(`🎉 All letters used!<br>⚡ Faster now: ${Math.max(3, G.opts.time - G.speed * 2)} s`);
+  }
+  if (!solo()) G.turn = nextAlive(G.turn);
+  startTurn();
+}
+function nextAlive(from) {
+  const n = G.players.length;
+  for (let i = 1; i <= n; i++) { const j = (from + i) % n; if (G.alive.includes(j)) return j; }
+  return from;
+}
+function undo() {
+  if (!G || !G.history.length || !['play', 'paused'].includes(G.phase)) return;
+  const h = G.history.pop();
+  if (h.speed !== G.speed) { G.speed = h.speed; G.used = G.letters.filter((l) => l !== h.L); }
+  else G.used = G.used.filter((l) => l !== h.L);
+  G.letterCount--;
+  G.turn = h.p;
+  toast(`↩️ ${esc(G.players[h.p].name)}, try again!`);
+  startTurn();
+}
+
+function timeUp() {
+  sBuzz();
+  G.phase = 'out';
+  drawTimer(0);
+  const p = G.players[G.turn];
+  if (solo()) return soloOver();
+  G.outBy = G.turn;
+  G.alive = G.alive.filter((i) => i !== G.turn);
+  persist(); render();
+  if (G.alive.length === 1) return roundWon(G.alive[0], p);
+  showCard(`<div class="em">⏰</div><h2>Time’s up, ${esc(p.name)}!</h2><p>${p.e} is out this round.</p>
+    <div class="btns">
+      <button class="big" data-act="next">▶ ${esc(G.players[nextAlive(G.turn)].name)}’s turn</button>
+      <button class="soft" data-act="notout">🙋 Oops, ${esc(p.name)} said one in time</button>
+    </div>`);
+}
+function notOut() {   // a fair-play fix: put the player back in with a fresh timer
+  if (G.outBy == null) return;
+  if (!G.alive.includes(G.outBy)) { G.alive.push(G.outBy); G.alive.sort((a, b) => a - b); }
+  G.turn = G.outBy; G.outBy = null;
+  hideCard(); startTurn();
+}
+function roundWon(w, lastOut) {
+  const p = G.players[w];
+  p.stars++;
+  sWin();
+  const won = p.stars >= G.opts.target;
+  G.phase = won ? 'over' : 'roundEnd';
+  persist(); render(); confetti();
+  const table = G.players.map((q) => `${q.e} ${esc(q.name)}: ${'⭐'.repeat(q.stars) || '—'}`).join('<br>');
+  if (won) {
+    speak(p.name + ' wins the game!');
+    showCard(`<div class="em">🏆</div><h2>${esc(p.name)} wins!</h2><p>${p.e} got ${G.opts.target} ⭐ first.</p><p style="font-size:17px">${table}</p>
+      <div class="btns"><button class="big" data-act="again">🔁 Play again</button><button class="soft" data-act="menu">☰ Menu</button>
+      <button class="soft" data-act="notout">🙋 Oops, ${esc(lastOut.name)} said one in time</button></div>`);
+  } else {
+    speak(p.name + ' wins the round!');
+    showCard(`<div class="em">⭐</div><h2>${esc(p.name)} wins round ${G.round}!</h2><p>${G.letterCount} letters this round.</p><p style="font-size:17px">${table}</p>
+      <div class="btns"><button class="big" data-act="round">▶ Next round</button>
+      <button class="soft" data-act="notout">🙋 Oops, ${esc(lastOut.name)} said one in time</button></div>`);
+  }
+}
+function undoRoundWin() {   // "not out" after a round ended: take the star back
+  const w = G.alive[0];
+  G.players[w].stars--;
+  notOut();
+}
+function soloOver() {
+  const best = load(KEY_BEST, 0), score = G.letterCount, isBest = score > best;
+  if (isBest) save(KEY_BEST, score);
+  G.phase = 'over'; persist(); render();
+  if (isBest && score > 0) { sWin(); confetti(); }
+  showCard(`<div class="em">${isBest && score > 0 ? '🏆' : '⏰'}</div><h2>${score} letter${score === 1 ? '' : 's'}!</h2>
+    <p>${isBest && score > 0 ? 'A new best! 🎉' : 'Your best: ' + best}</p>
+    <div class="btns"><button class="big" data-act="again">🔁 Try again</button><button class="soft" data-act="menu">☰ Menu</button></div>`);
+}
+
+// ── drawing ──
+function showGame() { $('start').hidden = true; $('game').hidden = false; buildWheel(); render(); }
+function showStart() {
+  cancelAnimationFrame(raf); hideCard();
+  $('game').hidden = true; $('start').hidden = false; renderSetup();
+}
+function render() {
+  if (!G) return;
+  $('roundLbl').textContent = solo() ? 'Solo' : 'Round ' + G.round;
+  $('catE').textContent = G.topic.e; $('catN').textContent = G.topic.n;
+  $('plist').innerHTML = G.players.map((p, i) => `<div class="pp ${i === G.turn && G.phase !== 'roundEnd' && G.phase !== 'over' ? 'now' : ''} ${G.alive.includes(i) ? '' : 'out'}">
+      <span class="e">${p.e}</span><span class="n">${esc(p.name)}</span><span class="s">${solo() ? '🔤 ' + G.letterCount : '⭐'.repeat(p.stars)}</span></div>`).join('');
+  const cur = G.players[G.turn];
+  $('hubE').textContent = cur.e; $('hubN').textContent = cur.name;
+  document.querySelectorAll('.key').forEach((k) => k.classList.toggle('used', G.used.includes(k.dataset.l)));
+  $('undo').disabled = !G.history.length || G.phase !== 'play';
+  $('pause').disabled = G.phase !== 'play';
+  $('speed').hidden = !G.speed; $('speed').textContent = '⚡ Faster ×' + G.speed;
+  if (G.phase !== 'play') drawTimer(G.left != null ? G.left : turnTime());
+}
+function buildWheel() {
+  const w = $('wheel');
+  w.querySelectorAll('.key').forEach((k) => k.remove());
+  G.letters.forEach((L) => {
+    const b = document.createElement('button');
+    b.className = 'key'; b.dataset.l = L; b.textContent = L; b.setAttribute('aria-label', 'Letter ' + L);
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); tapLetter(L); });
+    b.addEventListener('click', (e) => { if (e.detail === 0) tapLetter(L); });   // keyboard
+    w.appendChild(b);
+  });
+  layoutWheel();
+}
+function layoutWheel() {
+  if (!G || $('game').hidden) return;
+  const box = $('wheelbox'), D = Math.max(240, Math.min(box.clientWidth, box.clientHeight) - 8);
+  const w = $('wheel'); w.style.width = w.style.height = D + 'px';
+  const keys = [...w.querySelectorAll('.key')], n = keys.length;
+  // keys sit on a circle just inside the rim, sized so neighbours never touch.
+  // On small screens one ring would make the keys too small, so use two rings.
+  const R = D / 2 - D * 0.045, k = 0.86;
+  let size = Math.min(84, (k * 2 * Math.PI * R / n) / (1 + k * Math.PI / n)), rings = [[keys, R - size / 2]];
+  if (size < 52) {
+    const n1 = Math.round(n * 0.6), n2 = n - n1;
+    for (let s2 = 72; s2 >= 30; s2--) {
+      const r1 = R - s2 / 2, r2 = r1 - s2 * 1.06;
+      if (k * 2 * Math.PI * r1 / n1 >= s2 && k * 2 * Math.PI * r2 / n2 >= s2 && (r2 - s2 / 2) * 2 >= D * 0.3) {
+        size = s2; rings = [[keys.slice(0, n1), r1], [keys.slice(n1), r2]]; break;
+      }
+    }
+  }
+  rings.forEach(([ks, r]) => ks.forEach((k, i) => {
+    const a = (i / ks.length) * Math.PI * 2 - Math.PI / 2;
+    k.style.width = k.style.height = size + 'px';
+    k.style.fontSize = size * 0.55 + 'px';
+    k.style.left = D / 2 + r * Math.cos(a) + 'px';
+    k.style.top = D / 2 + r * Math.sin(a) + 'px';
+    k.style.transform = 'translate(-50%,-50%)';
+  }));
+  const rIn = rings[rings.length - 1][1];
+  const hub = $('hub'), hd = Math.max(100, (rIn - size / 2) * 2 - D * 0.05);
+  hub.style.width = hub.style.height = hd + 'px';
+  hub.style.left = hub.style.top = (D - hd) / 2 + 'px';
+  $('hubE').style.fontSize = hd * 0.22 + 'px';
+  $('hubN').style.fontSize = Math.max(14, hd * 0.09) + 'px';
+  $('hubS').style.fontSize = hd * 0.26 + 'px';
+}
+addEventListener('resize', layoutWheel);
+
+// ── cards, toasts, confetti ──
+function showCard(html) { $('ovCard').innerHTML = html; $('ov').hidden = false; }
+function hideCard() { $('ov').hidden = true; }
+let toastT = 0;
+function toast(html) { const t = $('toast'); t.innerHTML = html; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 1800); }
+function confetti() {
+  const bits = ['🎉', '⭐', '✨', '🎈', '🔤'];
+  for (let i = 0; i < 24; i++) {
+    const c = document.createElement('div'); c.className = 'confetti';
+    c.textContent = bits[i % bits.length];
+    c.style.left = Math.random() * 100 + 'vw'; c.style.animationDuration = 1.8 + Math.random() * 1.6 + 's';
+    document.body.appendChild(c); setTimeout(() => c.remove(), 3600);
+  }
+}
+function showReady() {
+  const p = G.players[G.turn];
+  const head = solo() ? `<p>How many letters can you get?<br>Best so far: ${load(KEY_BEST, 0)}</p>` : `<p>${p.e} <b>${esc(p.name)}</b> goes first.</p>`;
+  showCard(`<div style="font-weight:800;color:#7a5cc7">${solo() ? 'SOLO' : 'ROUND ' + G.round}</div>
+    <div class="catbig"><div class="ce">${G.topic.e}</div><div class="cn">${esc(G.topic.n)}</div></div>${head}
+    <div class="btns"><button class="big" data-act="go">▶ Go!</button><button class="soft" data-act="swap">🔄 Different topic</button></div>`);
+  speak(G.topic.n);
+}
+function pause() {
+  if (G.phase !== 'play') return;
+  G.left = Math.max(0, deadline - performance.now()); G.phase = 'paused';
+  cancelAnimationFrame(raf); persist(); render();
+  showCard(`<div class="em">⏸</div><h2>Paused</h2><p>${G.players[G.turn].e} ${esc(G.players[G.turn].name)}’s turn is next.</p>
+    <div class="btns"><button class="big" data-act="resume">▶ Keep going</button></div>`);
+}
+function resumePlay() { hideCard(); startTurn(G.left || turnTime()); }
+
+$('ov').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const act = b.dataset.act;
+  if (act === 'go') { hideCard(); startTurn(); }
+  else if (act === 'swap') { pickTopic(); persist(); render(); showReady(); }
+  else if (act === 'next') { G.outBy = null; G.turn = nextAlive(G.turn); hideCard(); startTurn(); }
+  else if (act === 'notout') { if (G.phase === 'out') notOut(); else undoRoundWin(); }
+  else if (act === 'round') { hideCard(); newRound(); }
+  else if (act === 'resume') resumePlay();
+  else if (act === 'again') { hideCard(); newGame(); }
+  else if (act === 'menu') { G = null; localStorage.removeItem(KEY_GAME); showStart(); }
+  else if (act === 'leave') { G = null; localStorage.removeItem(KEY_GAME); showStart(); }
+  else if (act === 'leaveKeep') { showStart(); }
+  else if (act === 'stay') { if (G.phase === 'paused') resumePlay(); else hideCard(); }
+});
+$('pause').onclick = pause;
+$('undo').onclick = undo;
+$('say').onclick = () => { const s = setup.speak; setup.speak = true; speak(G.topic.n); setup.speak = s; };
+$('menu').onclick = () => {
+  if (!G) return showStart();
+  if (G.phase === 'over') { G = null; localStorage.removeItem(KEY_GAME); return showStart(); }
+  if (G.phase === 'play') { G.left = Math.max(0, deadline - performance.now()); G.phase = 'paused'; cancelAnimationFrame(raf); persist(); render(); }
+  showCard(`<div class="em">☰</div><h2>Leave this game?</h2><p>It’s saved. You can keep playing later.</p>
+    <div class="btns"><button class="big" data-act="stay">▶ Keep playing</button>
+    <button class="soft" data-act="leaveKeep">💾 Save and go to menu</button>
+    <button class="soft" data-act="leave" style="color:#c2255c">🗑️ End this game</button></div>`);
+};
+$('play').onclick = () => {
+  if (load(KEY_GAME, null) && !confirm('Start a new game? The saved game will be lost.')) return;
+  newGame();
+};
+$('resume').onclick = () => {
+  G = load(KEY_GAME, null); if (!G) return renderSetup();
+  showGame();
+  if (G.phase === 'ready') showReady();
+  else if (G.phase === 'roundEnd') { hideCard(); newRound(); }
+  else { if (G.phase === 'out') { G.outBy = null; G.turn = nextAlive(G.turn); } G.phase = 'paused'; G.left = G.left || null; render(); showCard(`<div class="em">⏯</div><h2>Welcome back!</h2>
+    <p>${esc(G.topic.e + ' ' + G.topic.n)}<br>${G.players[G.turn].e} ${esc(G.players[G.turn].name)}’s turn.</p>
+    <div class="btns"><button class="big" data-act="resume">▶ Go!</button></div>`); }
+};
+// leaving the app mid-turn pauses it, so nobody loses on a phone call
+document.addEventListener('visibilitychange', () => { if (document.hidden && G && G.phase === 'play') pause(); });
+// keyboard: type a letter to tap it
+addEventListener('keydown', (e) => {
+  if (!G || $('game').hidden || e.target.tagName === 'INPUT') return;
+  const L = e.key.toUpperCase();
+  if (/^[A-Z]$/.test(L) && G.letters.includes(L)) tapLetter(L);
+});
+
+renderSound(); renderSetup();
+</script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>
