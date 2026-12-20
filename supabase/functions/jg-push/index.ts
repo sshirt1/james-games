@@ -10,6 +10,8 @@
 // POST { action: 'key' }                → { publicKey }   (the site needs it to subscribe a device)
 // POST { action: 'notify', game: id }   → { sent }        (called by the site after every move, signed in)
 //   Sends to the player whose move it is now, or to everyone else when the game is over, once per move.
+// POST { action: 'resume', paused: id } → { sent }        (a paused live game was just re-opened, signed in)
+//   Tells the other players that the host is ready and they can join (stats/supabase/paused_games.sql).
 
 const SITE = (globalThis.Deno?.env.get('SITE_URL')) || 'https://sshirt1.github.io/james-games/';
 const CORS = {
@@ -120,6 +122,37 @@ async function signedInUser(req) {
   return (await res.json())?.id || null;
 }
 
+async function sendTo(players, payload, topic) {
+  const keys = await getKeys();
+  const subs = await db(`jg_push_subs?player_id=in.(${players.join(',')})&select=endpoint,player_id,p256dh,auth`);
+  let sent = 0;
+  for (const s of subs) {
+    try {
+      const status = await sendPush(s, payload, keys, topic);
+      if (status === 404 || status === 410) await db(`jg_push_subs?endpoint=eq.${encodeURIComponent(s.endpoint)}`, { method: 'DELETE' });
+      else if (status < 300) sent++;
+      else console.warn('push refused', status, new URL(s.endpoint).host);
+    } catch (e) { console.warn('push failed', e.message); }
+  }
+  return sent;
+}
+
+async function notifyResume(id, me) {
+  if (!/^[0-9a-f-]{36}$/.test(String(id))) return { sent: 0 };
+  const [g] = await db(`jg_paused_games?id=eq.${id}&select=id,game,label,players,status,host,code,updated_at`);
+  if (!g || g.status !== 'open' || g.host !== me || !g.code || Date.now() - Date.parse(g.updated_at) > 5 * 60000) return { sent: 0 };
+  const [host] = await db(`pinochle_players?id=eq.${me}&select=name`);
+  const to = g.players.filter((p) => p !== me);
+  if (!to.length) return { sent: 0 };
+  const sent = await sendTo(to, {
+    title: g.label || 'James Games',
+    body: `${host?.name || 'Someone'} is ready to finish your paused game! Tap to join.`,
+    url: `${g.game}/?join=${encodeURIComponent(g.code)}`,
+    tag: 'p' + g.id,
+  }, 'p' + g.id.replace(/-/g, '').slice(0, 31));
+  return { sent };
+}
+
 async function notify(gameId, me) {
   if (!/^[0-9a-f-]{36}$/.test(String(gameId))) return { sent: 0 };
   const [g] = await db(`jg_async_games?id=eq.${gameId}&select=id,game,label,players,turn,status,version,summary,pushed,winners`);
@@ -169,6 +202,11 @@ export async function handle(req) {
       const me = await signedInUser(req);
       if (!me) return json({ error: 'Not signed in.' }, 401);
       return json(await notify(body.game, me));
+    }
+    if (body.action === 'resume') {
+      const me = await signedInUser(req);
+      if (!me) return json({ error: 'Not signed in.' }, 401);
+      return json(await notifyResume(body.paused, me));
     }
     return json({ error: 'Unknown action.' }, 400);
   } catch (e) {

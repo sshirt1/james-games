@@ -357,7 +357,8 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 </script>
 <!-- 🔔 Your move: for signed-in family players, the take-your-time games (like Word Garden) waiting on them,
-     right at the top. Reads Supabase through pinochle/js/async.js (stats/supabase/async_games.sql). -->
+     right at the top, and ⏸️ paused live games to finish later. Reads Supabase through pinochle/js/async.js
+     (stats/supabase/async_games.sql) and pinochle/js/pause.js (stats/supabase/paused_games.sql). -->
 <script type="module">
 let saved = null;
 try { saved = JSON.parse(localStorage.getItem('pinochle.account') || 'null'); } catch (e) { /* */ }
@@ -368,7 +369,7 @@ if (saved) {
   document.head.appendChild(sc);
 }
 async function startTurns() {
-  const [A, { account, verify }] = await Promise.all([import('./pinochle/js/async.js'), import('./pinochle/js/account.js')]);
+  const [A, P, { account, verify }] = await Promise.all([import('./pinochle/js/async.js'), import('./pinochle/js/pause.js'), import('./pinochle/js/account.js')]);
   await verify().catch(() => {});
   if (!account.user) return;
   const box = document.getElementById('turns');
@@ -382,20 +383,38 @@ async function startTurns() {
       <span class="w"><b>${esc(name)}</b><span>with ${others}</span><span>${esc(g.summary || '')}</span></span>
       <span class="go">${mine ? '▶️ Your move' : '⏳ ' + esc(whose)}</span></a>`;
   };
+  // ⏸️ a paused live game: Resume it (you become the host), or Join when someone else has opened it again
+  const pausedItem = (g) => {
+    const label = g.label || g.game, emoji = label.split(' ')[0], name = label.split(' ').slice(1).join(' ') || label;
+    const others = (g.names || []).filter((n) => n !== account.user.name).map(esc).join(', ');
+    const theirRoom = g.status === 'open' && g.host !== account.user.id && g.code;
+    const href = theirRoom ? `${esc(g.game)}/?join=${encodeURIComponent(g.code)}` : `${esc(g.game)}/?resume=${esc(g.id)}`;
+    const note = theirRoom ? `${esc(g.hostName || 'Someone')} is ready to finish!` : `⏸️ Paused ${new Date(g.updatedAt || g.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}${g.summary ? ' · ' + esc(g.summary) : ''}`;
+    return `<a class="titem${theirRoom ? '' : ' wait'}" href="${href}"><span class="e">${esc(emoji)}</span>
+      <span class="w"><b>${esc(name)}</b><span>with ${others}</span><span>${note}</span></span>
+      <span class="go"${theirRoom ? '' : ' style="background:#4c6ef5"'}>${theirRoom ? '▶️ Join' : '▶️ Resume'}</span></a>`;
+  };
   async function draw() {
-    let games;
-    try { games = await A.listGames(); } catch (e) { return; }
+    let games = [], paused = [];
+    const [a, b] = await Promise.allSettled([A.listGames(), P.listPaused()]);
+    if (a.status === 'fulfilled') games = a.value;
+    if (b.status === 'fulfilled') paused = b.value;
     const live = games.filter((g) => g.status === 'active');
     const mine = live.filter((g) => g.turn === account.user.id), theirs = live.filter((g) => g.turn !== account.user.id);
-    A.setBadge(mine.length);
-    if (!live.length) { box.hidden = true; return; }
+    const ready = paused.filter((g) => g.status === 'open' && g.host !== account.user.id);
+    A.setBadge(mine.length + ready.length);
+    if (!live.length && !paused.length) { box.hidden = true; return; }
+    const pausedHTML = paused.length ? `<h3 style="margin:18px 0 10px;font-size:24px">⏸️ Paused games</h3><div class="tlist">${paused.map(pausedItem).join('')}</div>` : '';
     const pushBtn = push === 'off' ? '<button data-push>🔔 Tell me when it’s my move</button>'
       : push === 'install' ? '<span>🔔 Tip: add James Games to your Home Screen to get a buzz when it’s your move.</span>' : '';
     const errTxt = pushErr ? `<span>😕 ${esc(pushErr)}</span>` : '';
-    box.innerHTML = `<div class="sechead"><div><h2 class="sec">${mine.length ? `🔔 Your move! (${mine.length})` : '⏳ Waiting for others'}</h2>
-      <p class="secsub">${mine.length ? 'These games are waiting for you to play.' : 'Nothing is waiting for you right now.'}</p></div></div>
+    const head = mine.length ? `🔔 Your move! (${mine.length})` : ready.length ? '🔔 Ready to finish!' : live.length ? '⏳ Waiting for others' : '⏸️ Finish later';
+    const sub = mine.length ? 'These games are waiting for you to play.' : ready.length ? 'Someone opened a paused game. Tap Join to finish it together.'
+      : live.length ? 'Nothing is waiting for you right now.' : 'Games you paused to finish another time. Tap Resume when everyone’s ready.';
+    box.innerHTML = `<div class="sechead"><div><h2 class="sec">${head}</h2><p class="secsub">${sub}</p></div></div>
       ${mine.length ? `<div class="tlist">${mine.map((g) => item(g, true)).join('')}</div>` : ''}
       ${theirs.length && (showWaiting || !mine.length) ? `<div class="tlist" style="margin-top:14px">${theirs.map((g) => item(g, false)).join('')}</div>` : ''}
+      ${pausedHTML}
       <div class="tmore">${theirs.length && mine.length ? `<button data-waiting>${showWaiting ? '🙈 Hide' : '⏳ Show'} ${theirs.length} waiting for others</button>` : ''}${pushBtn}${errTxt}</div>`;
     box.hidden = false;
   }
