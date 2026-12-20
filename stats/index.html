@@ -162,6 +162,8 @@ const GAMES = [
     extras: [['bestCash', '💰 Richest finish', (v) => dollars(v)], ['mergers', '🤝 Mergers']] },
   { key: 'drawguess',  fn: 'draw_guess_leaderboard',  name: 'Draw & Guess', emoji: '🎨', color: '#e64980',
     extras: [['got', '🕵️ Words guessed'], ['drawGot', '🖍️ Drawings guessed']] },
+  { key: 'doodletelephone', fn: 'doodle_telephone_leaderboard', name: 'Doodle Telephone', emoji: '📞', color: '#16697a',
+    extras: [['favs', '❤️ Favorite drawing votes'], ['drawGot', '✏️ Drawings guessed right'], ['homes', '🏠 Chains back home'], ['perfect', '🌈 Perfect chains']] },
   { key: 'islandbuilders', fn: 'island_builders_leaderboard', name: 'Island Builders', emoji: '🏝️', color: '#1c7ed6',
     extras: [['castles', '🏰 Castles built'], ['longest', '🛤️ Longest Roads'], ['bestRoad', '📏 Longest road ever']] },
   // Germ Patrol is a team game: wins are games the team won.
@@ -260,6 +262,7 @@ function awardList() {
     { ico: '🕵️', what: 'Best lie detector (Two Truths)', c: '#e8590c', t: top((p) => num(p.twotruths?.right)), fmt: (v) => `found ${v} lies` },
     { ico: '🖍️', what: 'Best artist (Draw & Guess)', c: '#e64980', t: top((p) => num(p.drawguess?.drawGot)), fmt: (v) => `drawings guessed ${v} times` },
     { ico: '🔎', what: 'Best guesser (Draw & Guess)', c: '#e64980', t: top((p) => num(p.drawguess?.got)), fmt: (v) => `guessed ${v} words` },
+    { ico: '❤️', what: 'Fan favorite (Doodle Telephone)', c: '#16697a', t: top((p) => num(p.doodletelephone?.favs)), fmt: (v) => `${v} favorite votes` },
     { ico: '🏰', what: 'Most castles (Island Builders)', c: '#1c7ed6', t: top((p) => num(p.islandbuilders?.castles)), fmt: (v) => `${v} castles` },
     { ico: '🛤️', what: 'Longest road ever (Island Builders)', c: '#1c7ed6', t: top((p) => num(p.islandbuilders?.bestRoad)), fmt: (v) => `${v} roads long` },
     { ico: '🔥', what: 'Longest Dogdoku win streak', c: '#ff8a3d', t: top((p) => num(p.dogdoku?.bestStreak)), fmt: (v) => `${v} levels in a row` },
