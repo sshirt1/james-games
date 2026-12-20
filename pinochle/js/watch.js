@@ -17,7 +17,8 @@
 //           right after `new NetClient(peer, code, { …, watch })`. A watcher's seat is -1, and `watching()` is true.
 //   both:   the lobby shows watchLobbyHTML(); renderMedia() adds watchPeers() to media.setTargets([...])
 //           and calls watchMedia(NET.media) at its end (watchers' sound and pictures).
-// The 👀 pill (bottom left) shows during a game when anyone is watching; tap it to see who.
+// The 👀 pill (bottom left) shows during a game when anyone is watching; tap it to see who. A game can move it with
+// --jgw-top / --jgw-bottom / --jgw-left / --jgw-right on :root. NET.watch.toWatchers(msg) sends extra messages to watchers.
 // NetHost hands watchers over through `handlers.onWatch` (each game's net.js), so they never reach onJoin.
 
 const MAX_WATCHERS = 30;
@@ -115,6 +116,8 @@ export class WatchHost {
     try { if (c.open) c.send({ t: 'error', error, fatal: true }); } catch (e) { /* */ }
     setTimeout(() => { try { c.close(); } catch (e) { /* */ } }, 600);
   }
+  // Send one message to every watcher (e.g. a game's chat or drawing strokes).
+  toWatchers(msg) { for (const c of this.w.keys()) if (c.open) c.send(msg); }
   byId(id) { for (const [c, w] of this.w) if (w.id === id) return [c, w]; return []; }
   seat(id) {
     const [c, w] = this.byId(id);
@@ -217,7 +220,7 @@ const CSS = `
 .jgw-wide{display:block;margin:6px auto;min-height:52px;font-size:18px}
 .jgw-me{margin:4px 0;text-align:center}
 .jgw-soft{margin:4px 0;font-size:14px;opacity:.75;text-align:center}
-#jgw-pill{position:fixed;z-index:80;left:calc(8px + env(safe-area-inset-left));bottom:var(--jgw-bottom,calc(8px + env(safe-area-inset-bottom)));
+#jgw-pill{position:fixed;z-index:80;left:var(--jgw-left,calc(8px + env(safe-area-inset-left)));right:var(--jgw-right,auto);bottom:var(--jgw-bottom,calc(8px + env(safe-area-inset-bottom)));
   top:var(--jgw-top,auto);min-height:44px;padding:0 14px;border:0;border-radius:22px;background:rgba(20,30,55,.82);color:#fff;
   font:800 16px/44px ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;box-shadow:0 3px 10px rgba(0,0,0,.3);cursor:pointer;
   -webkit-tap-highlight-color:transparent}
@@ -297,7 +300,7 @@ function renderPill() {
   if (!who) { pill.hidden = true; if (panelOpen) closePanel(); for (const el of [...(audioBox()?.children || [])]) el.remove(); return; }
   const me = watching(), n = state.list.length;
   // In the waiting room the box there already shows this.
-  const inLobby = !!document.querySelector('.jgw-lobby:not(.jgw-in)');
+  const inLobby = [...document.querySelectorAll('.jgw-lobby:not(.jgw-in)')].some((el) => el.offsetParent || el.getClientRects().length);
   pill.hidden = inLobby || (!me && !n);
   pill.classList.toggle('me', me);
   pill.textContent = me ? `👀 Watching${n > 1 ? ` · ${n}` : ''}` : `👀 ${n}`;

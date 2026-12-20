@@ -73,7 +73,8 @@ export class NetHost {
     conn.on('data', (msg) => {
       if (!msg || typeof msg !== 'object') return;
       // 👀 Someone who only wants to watch: pinochle/js/watch.js looks after them, so they never take a seat.
-      if (msg.t === 'join' && msg.watch && this.h.onWatch && !this.conns.has(conn)) { this.h.onWatch(conn, msg); return; }
+      // (A 📺 board screen joins with watch: 'board' and gets a seat of its own from onJoin, as before.)
+      if (msg.t === 'join' && msg.watch && msg.watch !== 'board' && this.h.onWatch && !this.conns.has(conn)) { this.h.onWatch(conn, msg); return; }
       if (msg.t === 'join') {
         const r = this.h.onJoin(conn, msg);
         if (r && r.error) { conn.send({ t: 'error', error: r.error, fatal: true }); setTimeout(() => conn.close(), 500); return; }

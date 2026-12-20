@@ -92,6 +92,9 @@ button:disabled{opacity:.35;cursor:default}
 .join .row input{flex:1;min-width:0;text-transform:uppercase;text-align:center;letter-spacing:6px}
 .join .row .big{width:auto;flex:none}
 .join .row button{padding:0 18px}
+.join .row .watchb{flex:none;font-size:20px;color:#fff;box-shadow:0 6px 0 rgba(0,0,0,.25)}   /* 👀 */
+.join .row .watchb:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+@media (max-width:430px){.join .row button{padding:0 12px}.join .row input{min-width:84px;letter-spacing:3px}}
 .join .big{width:100%}
 .join p{margin:0;text-align:center}
 /* ── the online room ── */
@@ -132,6 +135,7 @@ video.cam.mirror{transform:scaleX(-1)}
 .tools{display:flex;gap:8px}
 .tools button{flex:1;font-size:17px}
 #chal{background:#ff8a3d;color:#3b1f7a}
+.wnote{flex:1;min-height:48px;display:grid;place-items:center;border-radius:16px;background:rgba(255,255,255,.14);font-weight:800;font-size:17px}   /* 👀 */
 .vote{font-size:17px;margin:4px 0 10px}
 .gtag{font-weight:800;color:#7a5cc7;font-size:15px;letter-spacing:.5px;margin-bottom:4px}
 .wheelbox{position:relative;display:grid;place-items:center;min-height:0;min-width:0}
@@ -178,6 +182,13 @@ video.cam.mirror{transform:scaleX(-1)}
 .toast[hidden]{display:none}
 .confetti{position:fixed;top:-20px;font-size:28px;z-index:7;pointer-events:none;animation:fall linear forwards}
 @keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+/* 👀 the watchers' pill (pinochle/js/watch.js): bottom right, outside the wheel, when the wheel is on the right;
+   stacked (phones), it stays bottom left and the Undo / Challenge row makes room for it */
+@media (min-aspect-ratio:1001/1000){html #jgw-pill{left:auto;right:calc(8px + env(safe-area-inset-right))}}
+@media (max-aspect-ratio:1/1){
+  body:has(#jgw-pill:not([hidden])) #game .tools{margin-left:calc(80px + env(safe-area-inset-left))}
+  body:has(#jgw-pill.me:not([hidden])) #game .tools{margin-left:calc(158px + env(safe-area-inset-left))}
+}
 
 /* portrait and phones: stack */
 @media (max-aspect-ratio:1/1){
@@ -304,6 +315,7 @@ video.cam.mirror{transform:scaleX(-1)}
       <div class="tools">
         <button id="undo">↩️ Undo</button>
         <button id="chal" hidden>⚠️ Challenge</button>
+        <div id="wnote" class="wnote" hidden>👀 You’re watching</div>
       </div>
     </div>
     <div class="wheelbox" id="wheelbox">
@@ -671,6 +683,7 @@ function drawTimer(left) {
 function tapLetter(L, seat) {
   if (!G || G.phase !== 'play' || G.used.includes(L) || !G.letters.includes(L)) return;
   if (G.online) {
+    if (seat == null && watching()) return;   // 👀 watchers can't tap
     if (seat == null) seat = NET.seat;
     if (seat !== G.turn) { if (seat === NET.seat) toast(`It’s ${esc(G.players[G.turn].name)}’s turn`); return; }
     if (NET.mode === 'client') { NET.net && NET.net.send({ t: 'act', a: { k: 'tap', L } }); return; }
@@ -843,6 +856,7 @@ function render() {
   $('undo').hidden = $('pause').hidden = !canControl();
   const ch = canChallenge(G.online ? NET.seat : null), lt = lastTap();
   $('chal').hidden = !ch;
+  $('wnote').hidden = !(G.online && watching());
   if (ch) $('chal').textContent = `⚠️ Challenge ${G.players[lt.p].name}`;
   document.querySelectorAll('.key').forEach((k) => k.classList.toggle('used', G.used.includes(k.dataset.l)));
   $('undo').disabled = !G.history.length || G.phase !== 'play';
@@ -942,8 +956,8 @@ function phaseCard() {
     const p = P[G.winner], last = G.lastOut != null ? P[G.lastOut] : null;
     const oops = last ? `<button class="soft" data-act="notout">🙋 Oops, ${esc(last.name)} said one in time</button>` : '';
     if (G.phase === 'over') {
-      showCard(`<div class="em">🏆</div><h2>${nm(G.winner)} ${G.online && G.winner === NET.seat ? 'win' : 'wins'}!</h2><p>${p.e} got ${G.opts.target} ⭐ first.</p><p style="font-size:17px">${table()}</p>${statNote()}
-        ${A?.friendButton ? A.friendButton(G.players) : ''}
+      showCard(`<div class="em">🏆</div><h2>${nm(G.winner)} ${G.online && G.winner === NET.seat ? 'win' : 'wins'}!</h2><p>${p.e} got ${G.opts.target} ⭐ first.</p><p style="font-size:17px">${table()}</p>${watching() ? '' : statNote()}
+        ${A?.friendButton && !watching() ? A.friendButton(G.players) : ''}
         ${ctl ? `<div class="btns"><button class="big" data-act="again">🔁 Play again</button><button class="soft" data-act="menu">${G.online ? '🌐 Back to the room' : '☰ Menu'}</button>${oops}</div>` : waitFor('start a new game')}`, 'phase');
     } else {
       showCard(`<div class="em">⭐</div><h2>${nm(G.winner)} ${G.online && G.winner === NET.seat ? 'win' : 'wins'} round ${G.round}!</h2><p>${G.letterCount} letters this round.</p><p style="font-size:17px">${table()}</p>
@@ -965,6 +979,7 @@ function phaseCard() {
     else if (vs.includes(me) && mine == null) btns = `<div class="btns"><button class="big" data-act="chYes">✅ It counts</button><button class="soft" data-act="chNo" style="color:#c2255c">❌ It didn’t count</button></div>`;
     else if (mine != null) btns = `<p class="note">You voted ${mine ? '✅ it counts' : '❌ it didn’t count'}. Waiting for the others…</p>`;
     if (NET.mode === 'host' && got < vs.length) btns += '<div class="btns"><button class="soft" data-act="chCount">⏩ Count the votes now</button></div>';
+    if (watching()) btns = '<p class="note">👀 The players are voting.</p>';
     showCard(q + tally + btns + '<p class="small" style="color:#7a5cc7">A tie means it counts.</p>', 'phase');
   } else if (G.phase === 'paused') {
     showCard(`<div class="em">⏸</div><h2>Paused</h2><p>${P[G.turn].e} ${nm(G.turn)}${G.online && G.turn === NET.seat ? '’re' : '’s'} next.</p>
@@ -1045,6 +1060,7 @@ addEventListener('keydown', (e) => {
 const MAX_ONLINE = 8;
 const NET = { mode: null, seat: 0, code: '', peer: null, net: null, lobby: null, opts: null, msg: '', busy: false, lost: false, media: null };
 const canControl = () => NET.mode !== 'client';   // this device runs the game (on one device, or as the host)
+const watching = () => !!(A.watching && A.watching());   // 👀 this device only watches an online game (no seat, no turn)
 if (!localStorage.getItem(KEY_TOKEN)) localStorage.setItem(KEY_TOKEN, Math.random().toString(36).slice(2) + Date.now().toString(36));
 const myToken = localStorage.getItem(KEY_TOKEN);
 let onlineForm = { name: localStorage.getItem(KEY_NAME) || '', code: '' };
@@ -1075,7 +1091,8 @@ function renderOnline() {
     <button class="big" data-o="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button>
     <p class="small">Then share the code or the link. 2 to ${MAX_ONLINE} players, each on their own device.</p>
     <p>…or join someone’s room:</p>
-    <div class="row"><input id="oCode" maxlength="5" placeholder="CODE" value="${esc(onlineForm.code)}" autocapitalize="characters" autocomplete="off" aria-label="Room code"><button class="alt big" data-o="join" style="font-size:20px;padding:0 18px" ${NET.busy ? 'disabled' : ''}>🔑 Join</button></div>
+    <div class="row"><input id="oCode" maxlength="5" placeholder="CODE" value="${esc(onlineForm.code)}" autocapitalize="characters" autocomplete="off" aria-label="Room code"><button class="alt big" data-o="join" style="font-size:20px" ${NET.busy ? 'disabled' : ''}>🔑 Join</button>${A.watchClient ? `<button class="watchb" data-o="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button>` : ''}</div>
+    ${A.watchClient ? '<p class="small">👀 Watch: see the game without playing.</p>' : ''}
     ${NET.msg ? `<p class="msg">${esc(NET.msg)}</p>` : ''}</div>`;
 }
 $('onlineBox').addEventListener('input', (e) => {
@@ -1085,6 +1102,7 @@ $('onlineBox').addEventListener('input', (e) => {
 $('onlineBox').addEventListener('click', (e) => {
   const b = e.target.closest('[data-o]'); if (!b || NET.busy) return;
   if (b.dataset.o === 'host') hostRoom();
+  else if (b.dataset.o === 'watch') joinRoom(onlineForm.code, false, true);
   else joinRoom(onlineForm.code);
 });
 $('onlineBox').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'oCode') joinRoom(onlineForm.code); });
@@ -1114,7 +1132,7 @@ function renderRoom() {
       <h2>🌐 Room code</h2><div class="roomcode">${esc(NET.code)}</div>
       <p class="small">Others open <b>James Games → Letter Dash → 🌐 Play online</b> and type this code, or open the link.</p>
       <div class="mrow"><button data-r="share">📤 Share link</button></div></div>
-    <div class="panel"><h2>👫 Players (${L.length}/${MAX_ONLINE})</h2>${rows}${media}</div>
+    <div class="panel"><h2>👫 Players (${L.length}/${MAX_ONLINE})</h2>${rows}${media}${A.watchLobbyHTML ? A.watchLobbyHTML() : ''}</div>
     ${settings}
     <div class="center" style="margin:14px 0">
       ${host ? `<button class="big" data-r="start" ${L.length < 2 ? 'disabled' : ''}>▶ Start!</button>${L.length < 2 ? '<p class="small">You need at least 2 people. Share the code!</p>' : ''}`
@@ -1185,6 +1203,7 @@ async function hostRoom(resume) {
     leaveOnline(true);
     Object.assign(NET, { mode: 'host', code, peer, msg: '', lost: false });
     NET.net = new A.NetHost(peer, code, { onJoin: hostOnJoin, onJoined: hostChanged, onMessage: hostOnMessage, onLeave: hostOnLeave });
+    if (A.WatchHost) NET.watch = new A.WatchHost(NET.net, { view: watchView, seatFree: () => !(G && G.online) && !!NET.lobby && NET.lobby.length < MAX_ONLINE, onChange: hostChanged });
     setupMedia(peer);
     NET.opts = { ...setup.online };
     setURL({ host: code });
@@ -1306,12 +1325,20 @@ function lobbyView() { return NET.lobby.map(({ name, host, peerId, userId, cam, 
 function broadcast() {
   if (NET.mode !== 'host' || !NET.net) return;
   if (G && G.online) NET.net.broadcast((seat) => stateFor(seat));
-  else if (NET.lobby) { const l = lobbyView(); NET.net.broadcast((seat) => ({ t: 'lobby', seat, lobby: l, opts: NET.opts, code: NET.code })); renderRoom(); }
+  else if (NET.lobby) { const l = lobbyView(); NET.net.broadcast((seat) => ({ t: 'lobby', seat, lobby: l, opts: NET.opts, code: NET.code })); }
+  if (NET.watch) NET.watch.send();   // 👀 watchers get the game too (and the watcher list is brought up to date before the room is drawn)
+  if (!(G && G.online) && NET.lobby) renderRoom();
+}
+// 👀 What a watcher gets: the same game everyone sees (Letter Dash has nothing hidden), seat -1, no join tokens.
+function watchView() {
+  if (G && G.online) return stateFor(-1);
+  if (NET.lobby) return { t: 'lobby', seat: -1, lobby: lobbyView(), opts: NET.opts, code: NET.code };
+  return null;
 }
 
 // ── joining someone's room ──
 let retryT = 0, retries = 0;
-async function joinRoom(code, again) {
+async function joinRoom(code, again, watch = false) {
   code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!myName()) { NET.msg = 'Type your name first.'; renderOnline(); $('oName') && $('oName').focus(); return; }
   if (!/^[A-Z0-9]{5}$/.test(code)) { NET.msg = 'The room code has 5 letters and numbers.'; renderOnline(); return; }
@@ -1321,16 +1348,18 @@ async function joinRoom(code, again) {
   try {
     peer = await A.createPeer();
     const client = new A.NetClient(peer, code, {
-      name: myName(), token: myToken, userId: (signedIn() && signedIn().id) || null,
+      name: myName(), token: myToken, userId: (signedIn() && signedIn().id) || null, watch,
       onMessage: clientOnMessage,
       onClose: () => { if (NET.mode === 'client' && NET.net === client) { NET.lost = true; retries = 0; showLost(); autoReconnect(); } },
     });
+    // 👀 the watcher list, and the host giving a watcher a seat (they join again as a player)
+    if (A.watchClient) A.watchClient(client, { onChange: () => { if (G && G.online) render(); else renderRoom(); }, onSeat: () => joinRoom(code) });
     await client.connect();
     leaveOnline(true);
-    Object.assign(NET, { mode: 'client', code, peer, net: client, msg: '', lost: false, seat: 0 });
+    Object.assign(NET, { mode: 'client', code, peer, net: client, msg: '', lost: false, seat: watch ? -1 : 0, watching: watch });
     onlineForm.code = code;
     setupMedia(peer);
-    setURL({ join: code });
+    setURL(watch ? { watch: code } : { join: code });
   } catch (e) {
     try { peer && peer.destroy(); } catch (x) { /* */ }
     NET.msg = e.message || String(e);
@@ -1346,7 +1375,7 @@ function autoReconnect() {
   retryT = setTimeout(async () => {
     if (!NET.lost) return;
     retries++;
-    await joinRoom(NET.code, true);
+    await joinRoom(NET.code, true, NET.watching);
     if (NET.lost) autoReconnect(); else retries = 0;
   }, 4000);
 }
@@ -1368,7 +1397,7 @@ function clientState(msg) {
   const prev = G, was = prev && prev.id === msg.G.id ? prev : null;
   NET.seat = msg.seat; NET.code = msg.code; NET.lobby = null;
   G = msg.G;
-  usageOnce(G.id, 'join');
+  if (!watching()) usageOnce(G.id, 'join');   // 👀 watchers aren't counted
   if ($('game').hidden) showGame();
   else if ([...$('wheel').querySelectorAll('.key')].map((k) => k.dataset.l).join('') !== G.letters.join('')) buildWheel();
   if (was) {
@@ -1421,7 +1450,7 @@ function leaveOnline(quiet) {
   try { NET.net && NET.net.close(); } catch (e) { /* */ }
   try { NET.peer && NET.peer.destroy(); } catch (e) { /* */ }
   const was = NET.mode;
-  Object.assign(NET, { mode: null, seat: 0, code: '', peer: null, net: null, lobby: null, lost: false });
+  Object.assign(NET, { mode: null, seat: 0, code: '', peer: null, net: null, lobby: null, lost: false, watch: null, watching: quiet ? NET.watching : false });
   if (quiet) return;
   if (was === 'host') localStorage.removeItem(KEY_ONLINE);
   setURL({});
@@ -1477,7 +1506,7 @@ $('camG').onclick = $('camR').onclick = () => toggleMedia('cam');
 const vids = new Map();   // seat -> <video>
 function renderMedia() {
   const m = NET.media, people = NET.mode && m ? mediaPeople() : [];
-  if (m) m.setTargets(people.map((x) => x.peerId).filter(Boolean));
+  if (m) m.setTargets([...people.map((x) => x.peerId).filter(Boolean), ...(A.watchPeers ? A.watchPeers() : [])]);
   for (const x of people) {
     const mine = x.k === NET.seat;
     const stream = mine ? (m.cam ? m.local : null) : (x.cam && x.peerId ? m.remote.get(x.peerId) : null);
@@ -1504,6 +1533,7 @@ function renderMedia() {
     $(mic).textContent = m && m.mic ? '🎤' : '🔇'; $(cam).textContent = m && m.cam ? '📷' : '🚫';
     $(mic).classList.toggle('on', !!(m && m.mic)); $(cam).classList.toggle('on', !!(m && m.cam));
   }
+  if (A.watchMedia) A.watchMedia(m);   // 👀 watchers' sound and pictures
 }
 
 // ── host tools: the 👥 players panel ──
@@ -1733,6 +1763,9 @@ function startFromURL() {
   else if (q.get('join')) {
     setup.mode = 'online'; onlineForm.code = q.get('join').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); renderSetup();
     if (myName()) joinRoom(onlineForm.code); else { NET.msg = 'Type your name, then tap 🔑 Join.'; renderOnline(); }
+  } else if (q.get('watch')) {   // 👀 a watch link
+    setup.mode = 'online'; onlineForm.code = q.get('watch').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); renderSetup();
+    if (myName()) joinRoom(onlineForm.code, false, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; renderOnline(); }
   } else if (q.get('host')) setURL({});
 }
 if (window.LD_ACCT) accountReady(); else addEventListener('ld-account', accountReady, { once: true });
@@ -1749,8 +1782,11 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { usageGame } from '../pinochle/js/usage.js';
+// 👀 Watch mode: people who join only to watch (no seat, no turn)
+import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 window.LD_ACCT = { account, signIn, signOut, verify, sb: supabaseClient, avatarHTML, wantAvatars, onAvatars, openAvatarBuilder,
-  NetHost, NetClient, createPeer, randomCode, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, inviteButton, friendButton, usageGame };
+  NetHost, NetClient, createPeer, randomCode, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, inviteButton, friendButton, usageGame,
+  WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML };
 window.dispatchEvent(new Event('ld-account'));
 </script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
