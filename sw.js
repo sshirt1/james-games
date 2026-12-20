@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v60';
+const CACHE = PREFIX + 'v61';
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './pinochle/js/usage.js',
@@ -42,8 +42,13 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   // cache: 'no-cache' asks the server whether a file changed every time (a quick 304 when it hasn't),
   // so the browser never mixes a new page with old scripts from its own short-term cache after an update.
-  const req = e.request.mode === 'navigate' ? e.request : new Request(e.request, { cache: 'no-cache' });
-  e.respondWith(fetch(req).then((r) => {
+  // Pages too: GitHub Pages lets browsers keep a page for 10 minutes, which made the Home Screen app open
+  // an old home page right after an update. (A page that redirects, like /james-games to /james-games/,
+  // goes through the browser's own fetch, since a followed redirect can't be handed back to a page load.)
+  const got = e.request.mode === 'navigate'
+    ? fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then((r) => (r.redirected ? fetch(e.request) : r))
+    : fetch(new Request(e.request, { cache: 'no-cache' }));
+  e.respondWith(got.then((r) => {
     if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
     return r;
   }).catch(() => caches.match(e.request).then((m) => m || caches.match('./index.html'))));
