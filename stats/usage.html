@@ -96,7 +96,7 @@ import { account, supabaseClient as sb, verify } from '../pinochle/js/account.js
 
 // Folder → how the game shows here (same names as the home page).
 const NAMES = {
-  home: ['🏠', 'Home page'], stats: ['🏆', 'Leaderboard'], 'word-garden': ['🌻', 'Word Garden'],
+  home: ['🏠', 'Home page'], stats: ['🏆', 'Leaderboard'], 'word-garden': ['🌻', 'Word Garden'], 'word-shake': ['🔠', 'Word Shake'],
   'mind-meter': ['🎯', 'Mind Meter'], bingo: ['🎱', 'Bingo'], 'island-builders': ['🏝️', 'Island Builders'], 'pocket-pet': ['🐣', 'Pocket Pet'], 'draw-guess': ['🎨', 'Draw & Guess'], 'doodle-telephone': ['📞', 'Doodle Telephone'], 'letter-dash': ['🔤', 'Letter Dash'],
   dogdoku: ['🐶', 'Dogdoku'], 'two-truths': ['🤥', 'Two Truths & a Lie'], 'family-game': ['👨‍👩‍👧‍👦', 'The Family Game'], 'letter-lists': ['📝', 'Letter Lists'], 'gem-hunt': ['💎', 'Gem Hunt'],
   'capture-the-flag': ['🚩', 'Capture the Flag'], 'mind-match': ['🧠', 'Mind Match'], 'chinese-patience': ['🐉', 'Chinese Patience'], casino: ['♦️', 'Casino'],
@@ -109,7 +109,7 @@ const TYPE_OF = {
   pinochle: 'card', yaniv: 'card', casino: 'card', 'chinese-patience': 'card',
   'tile-tycoon': 'board', 'island-builders': 'board', 'capture-the-flag': 'board', 'germ-patrol': 'board', 'mind-match': 'board',
   'letter-lists': 'board', 'gem-hunt': 'board', 'two-truths': 'board', 'draw-guess': 'board', 'family-game': 'board',
-  'mind-meter': 'board', bingo: 'board', 'doodle-telephone': 'board', 'word-garden': 'board',
+  'mind-meter': 'board', bingo: 'board', 'doodle-telephone': 'board', 'word-garden': 'board', 'word-shake': 'board',
   dogdoku: 'kids', 'letter-dash': 'kids', 'charge-rush': 'kids', dominoes: 'kids', 'pocket-pet': 'kids', 'franchise-frenzy': 'kids',
 };
 // fixed colors per kind (validated as a set; a kind keeps its color when others are hidden)
