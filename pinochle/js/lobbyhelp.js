@@ -6,7 +6,8 @@
 //  - settingsList(rows, heading): the host's settings for everyone else, one tappable row each ("📣 Call Yaniv at · 7 ❓").
 //    Each row is { label, value, text } and tapping it pops up what that setting means.
 // The pop-up lives outside the game's own screen, so a waiting room that redraws (someone joins, the host
-// changes a setting) doesn't close it. It brings its own styles, so it looks the same on top of any game.
+// changes a setting) doesn't close it. It brings its own styles, which follow the text colour, so they work on
+// dark and light screens alike.
 // Used by the online games' waiting rooms (see CLAUDE.md).
 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15,16 +16,16 @@ const CSS = `
 .lh-q{font:inherit;color:inherit;background:none;border:0;padding:4px 0;margin:0;cursor:pointer;text-align:inherit;min-height:44px;
   display:inline-flex;align-items:center;gap:6px;-webkit-tap-highlight-color:transparent}
 .lh-q:active{opacity:.7}
-.lh-i{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.22);
-  color:#fff;font:900 14px/1 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif}
+.lh-i{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;box-sizing:border-box;border-radius:50%;border:2px solid currentColor;
+  background:rgba(127,127,127,.2);color:inherit;font:900 13px/1 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif}
 .lh-list{margin:12px 0 4px;text-align:left}
 .lh-list h4{margin:0 0 2px;font-size:18px;text-align:center}
 .lh-hint{margin:0 0 6px;font-size:14px;opacity:.75;text-align:center}
 .lh-row{display:flex;width:100%;align-items:center;gap:10px;min-height:52px;margin:6px 0;padding:6px 12px;border:0;border-radius:14px;
-  background:rgba(255,255,255,.1);color:inherit;font:inherit;font-size:17px;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.lh-row:active{background:rgba(255,255,255,.2)}
+  background:rgba(127,127,127,.18);color:inherit;font:inherit;font-size:17px;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.lh-row:active{background:rgba(127,127,127,.32)}
 .lh-row .lh-l{flex:1;min-width:0}
-.lh-row .lh-v{font-weight:800;white-space:nowrap}
+.lh-row .lh-v{font-weight:800;text-align:right;max-width:60%;overflow-wrap:anywhere}
 .lh-help{display:block;margin:12px auto 4px;min-height:64px;padding:8px 22px;border:0;border-radius:18px;background:#ffd43b;color:#1b2a4a;
   box-shadow:0 5px 0 #c9a227;font:inherit;font-weight:900;font-size:20px;cursor:pointer;line-height:1.15}
 .lh-help small{display:block;font-weight:700;font-size:14px;opacity:.8}

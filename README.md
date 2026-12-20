@@ -4,7 +4,7 @@
 
 A collection of small touch games for kids, made for iPad (Safari) and working in any modern browser. The site is plain HTML and JavaScript with no build step, served by GitHub Pages from the `main` branch.
 
-- **Home page:** `index.html` shows a big tile for every game, split into three sections: 🃏 Card Games, 🎲 Board Games and 🧸 Kids Games (in that order).
+- **Home page:** `index.html` shows a big tile for every game, split into three sections: 🎲 Board Games, 🃏 Card Games and 🧸 Kids Games (in that order), with the 🏆 Leaderboard button above them all.
 - **Each game lives in its own folder.**
 
 | Game | Section | Folder | What it is |

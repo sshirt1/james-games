@@ -8,6 +8,7 @@ import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinoc
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { Media } from '../pinochle/js/media.js';
 import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 
 const E = window.MindMeterEngine;
 const ONLINE_KEY = 'mindMeter.online.v1', CFG_KEY = 'mindMeter.setup', NAME_KEY = 'mindMeter.name', TOKEN_KEY = 'mindMeter.token';
@@ -955,20 +956,31 @@ const seg = (opts, cur, a) => `<div class="seg">${opts.map(([v, label]) => `<but
 const secs = (s) => (!s ? 'no limit' : s < 60 ? `${s} sec` : s % 60 ? `${Math.floor(s / 60)}½ min` : `${s / 60} min`);
 const MODES = { solo: '👤 Everyone alone', team: '🤝 One team' };
 
+// What each host setting means, for the pop-up when someone taps it in the waiting room.
+const CFG_HELP = {
+  mode: '👤 Everyone alone: you each turn your own needle and get your own points. The clue giver gets the average of everyone’s points. Most points wins.\n🤝 One team: everyone shares one needle and talks it over. When everyone taps 👍 it locks in, and the whole team scores together.',
+  clueTime: 'How long the clue giver has to type a clue. If time runs out with no clue, that turn is skipped and nobody scores. “No limit” means the game waits.',
+  guessTime: 'How long everyone has to turn the needle. When time runs out, the needle counts where it is. “No limit” means the host goes on when ready.',
+  laps: 'How many times everyone gets a turn to be the clue giver. More times around means more rounds and a longer game.',
+};
 function settingsHTML(c, edit, people) {
   const rounds = people * c.laps;
   const modeNote = c.mode === 'team' ? 'Everyone turns one needle together and agrees 👍. The team scores together.' : 'Everyone turns their own needle. Closest gets the most points, and the clue giver gets the average.';
   if (!edit) {
-    return `<div class="settings"><p><b>${MODES[c.mode]}</b><br><span class="soft">${modeNote}</span></p><p class="soft">💬 ${secs(c.clueTime)} for the clue · 🎯 ${secs(c.guessTime)} to guess<br>
-      🔁 ${c.laps === 1 ? 'Everyone gives a clue once' : `Everyone gives a clue ${c.laps} times`} (${rounds} rounds)</p></div>`;
+    return `<div class="settings">${settingsList([
+      { label: '🎮 Way to play', value: MODES[c.mode], text: CFG_HELP.mode },
+      { label: '💬 Time for the clue', value: secs(c.clueTime), text: CFG_HELP.clueTime },
+      { label: '🎯 Time to guess', value: secs(c.guessTime), text: CFG_HELP.guessTime },
+      { label: '🔁 Times around', value: `${c.laps} (${rounds} rounds)`, text: CFG_HELP.laps },
+    ])}<p class="soft" style="font-size:15px">${modeNote}</p></div>`;
   }
   return `<div class="settings">
-    <div class="step"><span>🎮 How to play</span>${seg(Object.entries(MODES), c.mode, 'cfgMode')}</div>
+    <div class="step"><span>${tip('🎮 Way to play', CFG_HELP.mode)}</span>${seg(Object.entries(MODES), c.mode, 'cfgMode')}</div>
     <p class="soft" style="font-size:15px">${modeNote}</p>
-    <div class="step"><span>💬 Time for the clue</span>${seg([60, 90, 120, 180, 0].map((v) => [v, v ? secs(v) : '∞ No limit']), c.clueTime, 'cfgClue')}</div>
-    <div class="step"><span>🎯 Time to guess</span>${seg([30, 60, 90, 120, 0].map((v) => [v, v ? secs(v) : '∞ No limit']), c.guessTime, 'cfgGuess')}</div>
+    <div class="step"><span>${tip('💬 Time for the clue', CFG_HELP.clueTime)}</span>${seg([60, 90, 120, 180, 0].map((v) => [v, v ? secs(v) : '∞ No limit']), c.clueTime, 'cfgClue')}</div>
+    <div class="step"><span>${tip('🎯 Time to guess', CFG_HELP.guessTime)}</span>${seg([30, 60, 90, 120, 0].map((v) => [v, v ? secs(v) : '∞ No limit']), c.guessTime, 'cfgGuess')}</div>
     <p class="soft" style="font-size:14px">During the game you can always ⏭️ go on without waiting, ➕ add time, or take someone out from 👥.</p>
-    <div class="step"><span>🔁 Times around</span>${seg([[1, '1'], [2, '2'], [3, '3']], c.laps, 'cfgLaps')}<span class="soft">= ${rounds} rounds</span></div>
+    <div class="step"><span>${tip('🔁 Times around', CFG_HELP.laps)}</span>${seg([[1, '1'], [2, '2'], [3, '3']], c.laps, 'cfgLaps')}<span class="soft">= ${rounds} rounds</span></div>
   </div>`;
 }
 
@@ -981,6 +993,7 @@ function lobbyHTML() {
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${people}</div>
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
+    ${lobbyHelpButton()}
     ${settingsHTML(c, host, L.length)}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${L.length >= 2 ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;

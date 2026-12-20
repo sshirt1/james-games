@@ -17,6 +17,7 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 const E = window.DrawGuessEngine;
 const WORDS = window.DrawGuessWords;
 const ONLINE_KEY = 'drawGuess.online.v1', CFG_KEY = 'drawGuess.setup', TOOL_KEY = 'drawGuess.tool';
@@ -1154,6 +1155,20 @@ function accountHTML() {
 }
 const seg = (opts, cur, a) => `<div class="seg">${opts.map(([v, label]) => `<button class="${v === cur ? 'on' : ''}" data-a="${a}" data-v="${v}">${label}</button>`).join('')}</div>`;
 const labelOf = (opts, v) => (opts.find((o) => o[0] === v) || [, '?'])[1];
+// What each host setting means, for the pop-up when someone taps it in the waiting room.
+const CFG_HELP = {
+  who: 'Who chooses which game you play. “Host picks” means the host chooses. “Players vote” means everyone in the room votes, and the game with the most votes wins.',
+  mode: 'Which way to play.\n⚡ First to Guess: one person draws, and the first one to guess it gets a point.\n⭐ Speed Points: everyone can score, and fast guesses get more points.\n🏁 Team Race: every team draws the same word, and the first team to guess it wins the point.',
+  teams: 'How many teams to split into for Team Race. Every team needs at least 2 players.',
+  turns: 'How many times each person gets to draw. More turns means a longer game.',
+  turnsTeams: 'How many times the drawing goes all the way around each team. More times means a longer game.',
+  level: 'How hard the secret words are. Easy words are simple things to draw. Hard words are tricky. Mix gives you some of each.',
+  hintLen: 'When the blanks show up that tell you how many letters the word has. “Never” means you don’t get told.',
+  hintLet: 'When letters of the word start to show up in the blanks, one at a time. Never more than half the word is shown. “Off” means no letters are given away.',
+  pick: 'How long the drawer has to choose 1 of the 3 words. When time runs out, a word is picked for them. “∞ None” means no time limit.',
+  draw: 'How long everyone has to draw and guess. When time runs out, the round ends and everyone sees the word. “∞ None” means no time limit.',
+  next: 'How long everyone sees the answer before the next round starts by itself. “Host taps” means the next round starts when the host taps.',
+};
 
 function lobbyHTML() {
   const L = NET.lobby, host = isHost(), c = NET.cfg, me = NET.seat;
@@ -1187,23 +1202,34 @@ function lobbyHTML() {
   const showTeams = teams || vote, showPick = !teams;
   const settings = host ? `
     <h4>⭐ Host settings</h4>
-    <div class="step"><span>🎮 Who picks the game</span>${seg(WHO, c.who, 'cfgWho')}</div>
-    ${c.who === 'host' ? `<div class="step"><span>🎮 Game</span>${seg(MODES, c.mode, 'cfgMode')}</div><p class="soft" style="font-size:15px;margin-top:0">${MODE_INFO[c.mode]}</p>`
+    <div class="step"><span>${tip('🎮 Who picks the game', CFG_HELP.who)}</span>${seg(WHO, c.who, 'cfgWho')}</div>
+    ${c.who === 'host' ? `<div class="step"><span>${tip('🎮 Game', CFG_HELP.mode)}</span>${seg(MODES, c.mode, 'cfgMode')}</div><p class="soft" style="font-size:15px;margin-top:0">${MODE_INFO[c.mode]}</p>`
       : '<p class="soft" style="font-size:15px;margin-top:0">🗳️ Everyone votes. Most votes wins (a tie is picked at random). If Team Race wins, everyone picks a team next.</p>'}
-    ${showTeams ? `<div class="step"><span>👥 ${vote ? 'Teams (if Team Race wins)' : 'Teams'}</span>${seg(N_TEAMS, c.nTeams, 'cfgTeams')}</div>` : ''}
-    <div class="step"><span>✏️ ${teams ? 'Times around each team' : 'Turns to draw each'}</span>${seg(TURNS, c.turns, 'cfgTurns')}</div>
+    ${showTeams ? `<div class="step"><span>${tip(`👥 ${vote ? 'Teams (if Team Race wins)' : 'Teams'}`, CFG_HELP.teams)}</span>${seg(N_TEAMS, c.nTeams, 'cfgTeams')}</div>` : ''}
+    <div class="step"><span>${tip(`✏️ ${teams ? 'Times around each team' : 'Turns to draw each'}`, teams ? CFG_HELP.turnsTeams : CFG_HELP.turns)}</span>${seg(TURNS, c.turns, 'cfgTurns')}</div>
     ${vote ? '' : `<p class="soft" style="font-size:14px;margin-top:0">That’s ${rounds} round${rounds === 1 ? '' : 's'}.</p>`}
-    <div class="step"><span>📚 Words</span>${seg(LEVELS, c.level, 'cfgLevel')}</div>
+    <div class="step"><span>${tip('📚 Words', CFG_HELP.level)}</span>${seg(LEVELS, c.level, 'cfgLevel')}</div>
     <h4>💡 Hints</h4>
-    <div class="step"><span>📏 How many letters</span>${seg(LEN_TIMES, c.hintLen, 'cfgLen')}</div>
-    <div class="step"><span>🔤 Show letters</span>${seg(LETTER_TIMES, c.hintLet, 'cfgLet')}</div>
+    <div class="step"><span>${tip('📏 How many letters', CFG_HELP.hintLen)}</span>${seg(LEN_TIMES, c.hintLen, 'cfgLen')}</div>
+    <div class="step"><span>${tip('🔤 Show letters', CFG_HELP.hintLet)}</span>${seg(LETTER_TIMES, c.hintLet, 'cfgLet')}</div>
     <p class="soft" style="font-size:14px;margin-top:0">${c.hintLet >= 0 ? `Then one more letter every ${E.LETTER_EVERY} seconds (never more than half the word).` : 'No letters are given away.'}</p>
     <h4>⏱️ Time limits (so nobody gets stuck)</h4>
-    ${showPick ? `<div class="step"><span>🤔 Picking a word</span>${seg(PICK_TIMES, c.pick, 'cfgPick')}</div>` : ''}
-    <div class="step"><span>🎨 Drawing</span>${seg(DRAW_TIMES, c.draw, 'cfgDraw')}</div>
-    <div class="step"><span>⏭️ Next round</span>${seg(NEXT_TIMES, c.next, 'cfgNext')}</div>
+    ${showPick ? `<div class="step"><span>${tip('🤔 Picking a word', CFG_HELP.pick)}</span>${seg(PICK_TIMES, c.pick, 'cfgPick')}</div>` : ''}
+    <div class="step"><span>${tip('🎨 Drawing', CFG_HELP.draw)}</span>${seg(DRAW_TIMES, c.draw, 'cfgDraw')}</div>
+    <div class="step"><span>${tip('⏭️ Next round', CFG_HELP.next)}</span>${seg(NEXT_TIMES, c.next, 'cfgNext')}</div>
     <p class="soft" style="font-size:14px">You can always skip waiting, add time, get a new word, or take someone out during the game.</p>`
-    : `<p class="soft">${vote ? '🗳️ Players vote' : labelOf(MODES, c.mode)}${teams ? ` · ${c.nTeams} teams` : ''} · ${labelOf(LEVELS, c.level)} words · 🎨 ${labelOf(DRAW_TIMES, c.draw)} to draw${vote ? '' : ` · ${rounds} rounds`}</p>`;
+    : settingsList([
+      { label: '🎮 Who picks the game', value: labelOf(WHO, c.who), text: CFG_HELP.who },
+      c.who === 'host' && { label: '🎮 Game', value: labelOf(MODES, c.mode), text: CFG_HELP.mode },
+      showTeams && { label: vote ? '👥 Teams (if Team Race wins)' : '👥 Teams', value: labelOf(N_TEAMS, c.nTeams), text: CFG_HELP.teams },
+      { label: teams ? '✏️ Times around each team' : '✏️ Turns to draw each', value: labelOf(TURNS, c.turns) + (vote ? '' : ` (${rounds} round${rounds === 1 ? '' : 's'})`), text: teams ? CFG_HELP.turnsTeams : CFG_HELP.turns },
+      { label: '📚 Words', value: labelOf(LEVELS, c.level), text: CFG_HELP.level },
+      { label: '📏 How many letters', value: labelOf(LEN_TIMES, c.hintLen), text: CFG_HELP.hintLen },
+      { label: '🔤 Show letters', value: labelOf(LETTER_TIMES, c.hintLet), text: CFG_HELP.hintLet },
+      showPick && { label: '🤔 Picking a word', value: labelOf(PICK_TIMES, c.pick), text: CFG_HELP.pick },
+      { label: '🎨 Drawing', value: labelOf(DRAW_TIMES, c.draw), text: CFG_HELP.draw },
+      { label: '⏭️ Next round', value: labelOf(NEXT_TIMES, c.next), text: CFG_HELP.next },
+    ]);
   const canStart = L.length >= 2 && !(teams && warn);
   const go = vote
     ? `<div class="row"><button class="btn go" data-a="countVotes" ${L.length >= 2 ? '' : 'disabled'}>🗳️ Count the votes!</button></div>`
@@ -1217,6 +1243,7 @@ function lobbyHTML() {
     ${warn}
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${host ? go + (L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : '') : `<p class="soft">⏳ Waiting for the host to ${vote ? 'count the votes' : 'start'}…</p>`}
+    ${lobbyHelpButton('help', '', 'All 3 ways to play')}
     ${settings}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;
 }
