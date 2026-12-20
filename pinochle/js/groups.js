@@ -138,7 +138,17 @@ export async function nightRoomMade(id, code) {
 // ---------------------------------------------------------------- 📅 calendar
 const icsText = (t) => String(t || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 const icsTime = (d) => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-const fold = (line) => { const out = []; let s = line; while (s.length > 74) { out.push(s.slice(0, 74)); s = ' ' + s.slice(74); } out.push(s); return out.join('\r\n'); };
+// Calendar files keep lines to 75 bytes: longer ones go on to the next line, which starts with a space (never splitting a letter).
+const fold = (line) => {
+  const out = []; let cur = '', bytes = 0;
+  for (const ch of line) {
+    const b = new TextEncoder().encode(ch).length;
+    if (bytes + b > 73) { out.push(cur); cur = ' '; bytes = 1; }
+    cur += ch; bytes += b;
+  }
+  out.push(cur);
+  return out.join('\r\n');
+};
 const NIGHT_LENGTH = 90 * 60000;   // calendar entries last 1½ hours
 function calText(n) {
   const link = nightLink(n.id);

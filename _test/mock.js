@@ -15,6 +15,8 @@
         people: { [ME]: 'yes', [id('b')]: 'yes', [id('d')]: null } },
       { id: 'n2', host: id('b'), group: null, game: 'mind-match', label: '🧠 Mind Match', startsAt: new Date(now + 8 * 60000).toISOString(), tz: 'America/New_York', note: '', code: 'M3PZ8', room: 'M3PZ8', openedAt: new Date(now - 60000).toISOString(), cancelled: false,
         people: { [id('b')]: 'yes', [ME]: null, [id('c')]: 'no' } },
+      { id: 'n3', host: ME, group: 'g1', game: 'yaniv', label: '🃏 Yaniv', startsAt: new Date(now + 30 * 60000).toISOString(), tz: 'America/Chicago', note: '', code: 'JGNT5', room: null, openedAt: null, cancelled: false,
+        people: { [ME]: 'yes', [id('b')]: null } },
     ],
     friends: [id('b'), id('c'), id('e')],
   });
