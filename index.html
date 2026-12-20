@@ -140,6 +140,7 @@ section.turns{background:rgba(64,192,87,.18);outline:3px solid rgba(105,219,124,
 .titem.invite .w{color:inherit;text-decoration:none}
 .titem.invite .go{text-decoration:none}
 .invx{min-width:48px;min-height:48px;border:0;border-radius:14px;background:#eef1f7;font-size:20px;cursor:pointer;color:#1b2a4a}
+.invx.armed{background:#e03131;color:#fff;font-weight:800;font-size:17px;padding:0 12px;white-space:nowrap}
 .acform .row{display:flex;gap:10px;align-items:center}
 .acform .row input{flex:1}
 .acform .eye{min-width:64px;min-height:56px;border:0;border-radius:16px;background:#eef1f7;font-size:24px;cursor:pointer}
@@ -572,21 +573,35 @@ function renderInProgress() {
   const items = [];
   for (const x of IN_PROGRESS) {
     const g = GAMES.find((y) => y.folder === x.folder);
-    let save = null;
+    let save = null, saveKey = '';
     for (const key of typeof x.key === 'function' ? x.key() : [x.key]) {
       let one = null;
       try { one = JSON.parse(localStorage.getItem(key)); } catch (e) { /* */ }
-      try { if (one && x.live(one)) { save = one; break; } } catch (e) { /* */ }
+      try { if (one && x.live(one)) { save = one; saveKey = key; break; } } catch (e) { /* */ }
     }
     if (!g || !save) continue;
     let names = '';
     try { names = (x.who(save) || []).map((p) => (typeof p === 'string' ? p : p?.name || '')).filter(Boolean).join(', '); } catch (e) { /* */ }
-    items.push(`<a class="titem" href="${g.folder}/"><span class="e">${g.icon ? `<img src="${g.icon}" alt="" style="width:40px;height:40px;border-radius:10px">` : g.emoji}</span>
-      <span class="w"><b>${escH(g.name)}</b><span>${names ? escH(names) : escH(x.text || 'Your game is saved')}</span></span><span class="go">▶️ Keep playing</span></a>`);
+    items.push(`<div class="titem invite"><span class="e">${g.icon ? `<img src="${g.icon}" alt="" style="width:40px;height:40px;border-radius:10px">` : g.emoji}</span>
+      <a class="w" href="${g.folder}/"><b>${escH(g.name)}</b><span>${names ? escH(names) : escH(x.text || 'Your game is saved')}</span></a><a class="go" href="${g.folder}/">▶️ Keep playing</a>
+      <button class="invx" data-iprm="${escH(saveKey)}" data-name="${escH(g.name)}" aria-label="Remove ${escH(g.name)} from Keep playing">✖</button></div>`);
   }
   box.innerHTML = items.length ? `<div class="sechead"><div><h2 class="sec">▶️ Keep playing</h2><p class="secsub">Games you started on this device. Pick up where you left off!</p></div></div><div class="tlist">${items.join('')}</div>` : '';
   box.hidden = !items.length;
 }
+// ✖ on a Keep playing row: tap once to arm ("🗑️ Delete it?"), tap again within a few seconds to delete that saved game.
+document.getElementById('inprog').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-iprm]'); if (!b) return;
+  e.preventDefault();
+  if (!b.dataset.armed || Date.now() - +b.dataset.armed > 4000) {
+    b.dataset.armed = String(Date.now()); b.textContent = '🗑️ Delete it?'; b.classList.add('armed');
+    b.setAttribute('aria-label', `Tap again to delete your saved ${b.dataset.name} game`);
+    setTimeout(() => { if (b.isConnected && b.dataset.armed && Date.now() - +b.dataset.armed >= 4000) { delete b.dataset.armed; b.textContent = '✖'; b.classList.remove('armed'); } }, 4100);
+    return;
+  }
+  try { localStorage.removeItem(b.dataset.iprm); } catch (x) { /* */ }
+  renderInProgress();
+});
 renderInProgress();
 addEventListener('pageshow', renderInProgress);   // coming back from a game with the Back button
 
