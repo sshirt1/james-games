@@ -201,15 +201,30 @@ $('foot').textContent = 'Stats come from ' + GAMES.map((g) => g.emoji + ' ' + g.
 let players = [];   // you and your 👥 friends: [{ id, name, all: {games, wins}, yaniv: {...summary}, pinochle: {...}, tiletycoon: {...} }]
 let troph = null;   // 🌟 public trophies from jg_trophies(): { '<fn>': { field: { best, who: [{ id, name }] } }, all: {...} }
 let missing = [];   // games whose stats could not be loaded
+// 🏘️ Groups (stats/supabase/groups.sql): the standings can show one of your groups instead of you and your friends.
+// view.src is 'friends' or a group's id (the page opens on a group with ?group=<id>, from the groups/ page).
+let groups = [];
+view.src = new URLSearchParams(location.search).get('group') || 'friends';
+if (view.src !== 'friends') view.who = 'all';
+const srcGroup = () => (view.src === 'friends' ? null : groups.find((g) => g.id === view.src) || null);
+async function loadGroups() {
+  if (!account.user) { groups = []; return; }
+  try { const { myGroups } = await import('../pinochle/js/groups.js'); groups = (await myGroups()).filter((g) => g.status === 'member'); } catch (e) { groups = []; }
+  if (view.src !== 'friends' && !groups.some((g) => g.id === view.src)) view.src = 'friends';
+}
 
 async function load() {
   $('out').innerHTML = '<div class="msg">⏳ Loading…</div>';
   if (!sb) { $('out').innerHTML = '<div class="msg">😕 Stats aren\'t set up on this site.</div>'; return; }
   loadMedals(sb, account.user?.id || null).then(() => { if (players.length || view.who === 'medals') render(); });
   // the standings (*_leaderboard) only hold you and your friends; the 🌟 trophies come from everyone (jg_trophies)
-  const trophP = sb.rpc('jg_trophies').then(({ data, error }) => (error ? null : data)).catch(() => null);
+  await verify().catch(() => {});
+  await loadGroups();
+  const grp = srcGroup();
+  // a group's trophies are worked out from its own standings (troph stays null)
+  const trophP = grp ? Promise.resolve(null) : sb.rpc('jg_trophies').then(({ data, error }) => (error ? null : data)).catch(() => null);
   const res = await Promise.allSettled(GAMES.map(async (g) => {
-    const { data, error } = await sb.rpc(g.fn);
+    const { data, error } = grp ? await sb.rpc('jg_group_board', { p_group: grp.id, p_fn: g.fn }) : await sb.rpc(g.fn);
     if (error) throw error;
     return data || [];
   }));
@@ -379,24 +394,32 @@ function render() {
   }
   const trophies = awards();
   if (!players.length && !trophies) {
-    $('out').innerHTML = whoChips + '<div class="msg">Nobody has finished a game while signed in yet. Sign in inside a card game and play! 🎲</div>';
+    $('out').innerHTML = whoChips + srcChips() + `<div class="msg">${srcGroup() ? `Nobody in ${esc(srcGroup().name)} has finished a game while signed in yet. Plan a 📅 game night and play!` : 'Nobody has finished a game while signed in yet. Sign in inside a card game and play! 🎲'}</div>`;
     return;
   }
-  const friendsNote = !account.user
+  const grp = srcGroup();
+  const friendsNote = grp ? '' : !account.user
     ? '<div class="msg">🔑 Sign in (on the home page or in any game) to see how you and your 👥 friends are doing.</div>'
     : players.filter((p) => p.id !== me).length ? ''
     : '<div class="msg" style="margin-bottom:14px">👥 Add friends on the home page to see them here too.</div>';
   const chip = (group, val, label) => `<button class="chip${view[group] === val ? ' on' : ''}" data-g="${group}" data-v="${val}">${label}</button>`;
   $('out').innerHTML = `${whoChips}${warn}
-    ${trophies ? `<h2>🌟 Trophies</h2>
+    ${srcChips()}
+    ${trophies ? `<h2>🌟 ${grp ? `${esc(grp.name)} trophies` : 'Trophies'}</h2>
     <div class="awards">${trophies}</div>` : ''}
-    <h2>📋 You and your friends</h2>
+    <h2>📋 ${grp ? `${esc(grp.emoji)} ${esc(grp.name)}` : 'You and your friends'}</h2>
     ${friendsNote}${!account.user ? '' : `
     <div class="chips">${chip('game', 'all', '🎲 All')}${GAMES.map((g) => chip('game', g.key, `${g.emoji} ${g.name}`)).join('')}</div>
     <div class="chips"><span class="chiplabel">Sort:</span>${chip('sort', 'wins', '🏆 Wins')}${chip('sort', 'games', '🎮 Games')}${chip('sort', 'pct', '🎯 Win %')}</div>
     <div class="board">${board()}</div>`}`;
 }
 
+// 👥 Friends or one of your 🏘️ groups (only when you're in a group)
+function srcChips() {
+  if (!groups.length) return '';
+  const c = (val, label) => `<button class="chip${view.src === val ? ' on' : ''}" data-g="src" data-v="${esc(val)}">${label}</button>`;
+  return `<div class="chips" style="justify-content:center"><span class="chiplabel">Show:</span>${c('friends', '👥 My friends')}${groups.map((g) => c(g.id, `${esc(g.emoji)} ${esc(g.name)}`)).join('')}</div>`;
+}
 $('out').addEventListener('click', (e) => {
   const m = e.target.closest('[data-medal]');
   if (m) { openMedal(m.dataset.medal, GAMES, account.user?.name || ''); return; }
@@ -404,6 +427,10 @@ $('out').addEventListener('click', (e) => {
   if (!b) return;
   view[b.dataset.g] = b.dataset.v;
   if (b.dataset.g === 'who') try { localStorage.setItem(WHO_KEY, b.dataset.v); } catch (x) { /* */ }
+  if (b.dataset.g === 'src') {
+    history.replaceState(null, '', view.src === 'friends' ? location.pathname : `?group=${view.src}`);
+    view.game = 'all'; load(); return;
+  }
   render();
 });
 $('refresh').onclick = load;

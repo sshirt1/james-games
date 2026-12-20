@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1b2a4a">
+<title>Game night · James Games</title>
+<meta name="claude:search" content="Game nights on James Games: plan a time to play one of the live online games (like Yaniv, Bingo, Mind Match or Letter Dash) with a 👥 group or some friends. Pick the game, the day and the time; everyone invited gets a 🔔 notification and a row on the home page, can say 👍 coming or 👎 can't come, and can add it to their calendar (Apple, Google or Outlook) with a join link and the room code in it. The room code is saved when the game night is planned: at game time the host taps Open the room, everyone gets 🎉 The room is open, and the link takes them straight into the room. A ⏰ reminder goes out about 15 minutes before. The host can change the time or cancel it, and anyone can share the game night's link, even with people who aren't on James Games.">
+<link rel="icon" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../icon-512.png">
+<link rel="stylesheet" href="../groups/style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="hbtn" href="../" aria-label="All games">🏠</a>
+    <h1 id="title">📅 Game night</h1>
+    <a class="hbtn" href="../groups/" aria-label="Groups">🏘️</a>
+  </header>
+  <div id="out"><div class="msg">⏳ Loading…</div></div>
+</div>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module">
+import { account, verify } from '../pinochle/js/account.js';
+import { avatarHTML, wantAvatars, onAvatars } from '../pinochle/js/avatar.js';
+import { friendsList } from '../pinochle/js/friends.js';
+import * as G from '../pinochle/js/groups.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const q = new URLSearchParams(location.search);
+const pad = (n) => String(n).padStart(2, '0');
+const dateVal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const timeVal = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const face = (p) => `<span class="av">${avatarHTML(p.id, '🙂', '44px')}</span>`;
+const split = (label) => { const l = label || ''; return { emoji: l.split(' ')[0] || '🎮', name: l.split(' ').slice(1).join(' ') || l }; };
+
+const mode = q.get('id') ? 'view' : q.has('new') ? 'new' : 'list';
+const st = { night: null, nights: null, groups: null, friends: null, msg: '', bad: false, busy: false, confirm: '', moving: false, just: q.has('made'),
+  // the plan form
+  game: q.get('game') || '', group: q.get('group') || '', pick: new Set(), showFriends: false };
+// a sensible first time: 7 PM today, or tomorrow when it's already evening
+{ const d = new Date(); if (d.getHours() >= 18) d.setDate(d.getDate() + 1); d.setHours(19, 0, 0, 0); st.date = dateVal(d); st.time = '19:00'; }
+
+const say = () => (st.msg ? `<p class="${st.bad ? 'bad' : 'ok'}">${esc(st.msg)}</p>` : '');
+function signInHTML(what) {
+  return `<div class="card"><h2>🔑 Sign in first</h2><p>Sign in with your James Games account to ${what}. Make one for free on the home page: it’s just a name and a PIN.</p>
+    <a class="btn go wide" href="../">🏠 Go to the home page</a></div>`;
+}
+
+// ---------------------------------------------------------------- plan one
+function newHTML() {
+  if (!account.user) return signInHTML('plan a game night');
+  if (st.groups == null) return '<div class="msg">⏳ Loading…</div>';
+  const groups = st.groups.filter((g) => g.status === 'member');
+  let h = `<div class="card"><h2>📅 Plan a game night</h2><p class="soft">Everyone you invite gets a 🔔 notification, a link for their calendar and a reminder before it starts.</p>
+    <label class="lab">🎮 Which game?</label><div class="games">${G.NIGHT_GAMES.map(([f, l]) => `<button class="chip${st.game === f ? ' on' : ''}" data-a="game" data-v="${f}">${esc(l)}</button>`).join('')}</div>
+    <div class="two"><div><label class="lab" for="nDate">📆 Day</label><input class="in" type="date" id="nDate" value="${st.date}" min="${dateVal(new Date())}"></div>
+    <div><label class="lab" for="nTime">🕖 Time</label><input class="in" type="time" id="nTime" value="${st.time}" step="300"></div></div>
+    <p class="soft" id="tzNote">Your time (${esc(G.myTimeZone().replace(/_/g, ' '))}). Everyone else sees it in their own time.</p>
+    <label class="lab">👥 Who’s invited?</label>`;
+  if (groups.length) {
+    h += `<div class="chips">${groups.map((g) => `<button class="chip${st.group === g.id ? ' on' : ''}" data-a="group" data-v="${esc(g.id)}">${esc(g.emoji)} ${esc(g.name)} (${g.count})</button>`).join('')}
+      <button class="chip${!st.group ? ' on' : ''}" data-a="group" data-v="">🙅 No group</button></div>`;
+  } else h += '<p class="soft">You aren’t in a group yet. <a href="../groups/">Make one</a> to invite everyone at once, or pick friends below.</p>';
+  if (st.showFriends || !groups.length || st.pick.size) {
+    h += `<h3>⭐ ${st.group ? 'Friends to invite as well' : 'Friends'}</h3>`;
+    if (st.friends == null) h += '<p>⏳ Loading your friends…</p>';
+    else if (!st.friends.length) h += '<p class="soft">You don’t have any 👥 friends on James Games yet. You can still share the game night’s link once it’s planned.</p>';
+    else h += st.friends.map((f) => `<button class="row${st.pick.has(f.id) ? ' on' : ''}" data-a="pick" data-id="${esc(f.id)}">${face(f)}<span class="w"><b>${esc(f.name)}</b></span>
+      <span class="tag" style="font-size:24px">${st.pick.has(f.id) ? '☑️' : '⬜'}</span></button>`).join('');
+  } else h += '<button class="btn gray wide" data-a="friends">⭐ Invite friends too</button>';
+  h += `<label class="lab" for="nNote">📝 A note (if you like)</label><input class="in" id="nNote" maxlength="200" placeholder="Bring snacks! 🍿" autocomplete="off" value="${esc(st.note || '')}">
+    ${say()}<button class="btn go wide" data-a="plan" ${st.busy ? 'disabled' : ''}>📅 Plan it</button></div>`;
+  return h;
+}
+
+// ---------------------------------------------------------------- one game night
+function viewHTML() {
+  const n = st.night;
+  if (n === false) return '<div class="card"><h2>😕 Game night not found</h2><p>The link may be wrong, or the game night was deleted.</p><a class="btn gray wide" href="./">📅 My game nights</a></div>';
+  if (!n) return st.msg ? `<div class="msg">😕 ${esc(st.msg)}</div>` : '<div class="msg">⏳ Loading…</div>';
+  const { emoji, name } = split(n.label || n.game);
+  const start = Date.parse(n.startsAt), now = Date.now(), soon = now > start - 15 * 60000, over = now > start + 6 * 3600000;
+  const open = G.roomOpen(n);
+  let h = `<div class="card"><h2>${esc(emoji)} ${esc(name)}</h2>
+    <div class="when">${esc(G.whenText(n.startsAt))}</div>
+    <p class="soft">${n.cancelled ? '❌ Cancelled' : over ? 'This game night is over.' : esc(G.fromNow(n.startsAt).replace(/^now$/, 'Starting now!'))} · Planned by ${esc(n.isHost ? 'you' : n.hostName)}${n.groupName ? ` for ${esc(n.groupEmoji)} ${esc(n.groupName)}` : ''}</p>
+    ${n.note ? `<div class="note">📝 ${esc(n.note)}</div>` : ''}`;
+  if (st.just) h += '<p class="ok">🎉 It’s planned! Everyone invited got a 🔔 notification. Add it to your calendar below.</p>';
+  h += say();
+  if (n.cancelled) return h + `<p class="bad">❌ ${esc(n.hostName)} cancelled this game night.</p><a class="btn gray wide" href="./">📅 My game nights</a></div>`;
+  if (!over) {
+    h += `<p>Room code <span class="code">${esc(n.room || n.code)}</span></p>`;
+    if (open) {
+      h += `<p class="ok">🎉 The room is open!</p><a class="btn go wide" href="${esc(G.roomLink(n.game, n.room || n.code))}">▶️ Join the room</a>`;
+      if (n.isHost) h += '<button class="btn gray wide" data-a="openRoom">Open it again (if the room closed)</button>';
+    }
+    else if (G.canOpen(n)) {
+      h += `<p>${n.isHost ? 'When you’re ready, open the room. Everyone gets a 🔔 to join.' : `${esc(n.hostName)} hasn’t opened the room yet. You can open it, and everyone gets a 🔔 to join.`}</p>
+        <button class="btn go wide" data-a="openRoom">▶️ Open the room</button>
+        <p class="soft">In the game, start an online game the usual way. The room gets code ${esc(n.code)}.</p>`;
+      if (!n.isHost) h += `<a class="btn gray wide" href="${esc(G.roomLink(n.game, n.room || n.code))}">Try to join instead</a>`;
+    } else if (soon) {
+      h += `<p>⏳ Waiting for ${esc(n.hostName)} to open the room. This page updates by itself.</p>
+        <a class="btn gray wide" href="${esc(G.roomLink(n.game, n.room || n.code))}">▶️ Try to join</a>`;
+    } else h += `<p class="soft">${n.isHost ? 'You can open the room up to 2 hours before.' : `${esc(n.hostName)} opens the room at game time. You’ll get a 🔔 when it’s open.`}</p>`;
+  }
+  h += '</div>';
+  if (n.invited && !over) {
+    h += `<div class="card"><h2>🙋 Are you coming?</h2><div class="btns">
+      <button class="btn ${n.me === 'yes' ? 'go' : 'gray'}" data-a="rsvp" data-v="yes">👍 I’m coming</button>
+      <button class="btn ${n.me === 'no' ? 'red' : 'gray'}" data-a="rsvp" data-v="no">👎 Can’t come</button></div></div>`;
+  }
+  if (!over) {
+    h += `<div class="card"><h2>📅 Add to your calendar</h2><p class="soft">It has the join link and the room code, and a reminder 15 minutes before.</p><div class="btns">
+      <button class="btn" data-a="ics">🍎 Apple / iPad / iPhone</button>
+      <a class="btn" href="${esc(G.googleCalLink(n))}" target="_blank" rel="noopener">📆 Google Calendar</a>
+      <a class="btn" href="${esc(G.outlookCalLink(n))}" target="_blank" rel="noopener">📧 Outlook</a></div>
+      <h3>🔗 Share it</h3><p class="soft">Anyone with the link can see the time and join the room, even without an account.</p><div class="btns">
+      <button class="btn yel" data-a="copy">📋 Copy link</button>${navigator.share ? '<button class="btn yel" data-a="share">📤 Share</button>' : ''}</div></div>`;
+  }
+  if (n.invited && n.people) {
+    const yes = n.people.filter((p) => p.answer === 'yes'), no = n.people.filter((p) => p.answer === 'no'), maybe = n.people.filter((p) => !p.answer);
+    const rows = (list, tag) => list.map((p) => `<div class="row">${face(p)}<span class="w"><b>${esc(p.name)}${p.id === account.user?.id ? ' (you)' : ''}</b></span><span class="tag">${tag}</span></div>`).join('');
+    h += `<div class="card"><h2>🙂 Who’s coming</h2>${rows(yes, '👍')}${rows(maybe, '❓')}${rows(no, '👎')}</div>`;
+  }
+  if (n.isHost && !over) {
+    h += '<div class="card"><h2>⚙️ For the host</h2>';
+    if (st.moving) {
+      const d = new Date(n.startsAt);
+      h += `<div class="two"><div><label class="lab" for="nDate">📆 Day</label><input class="in" type="date" id="nDate" value="${dateVal(d)}" min="${dateVal(new Date())}"></div>
+        <div><label class="lab" for="nTime">🕖 Time</label><input class="in" type="time" id="nTime" value="${timeVal(d)}" step="300"></div></div>
+        <p class="soft">Everyone gets the new time on this page and on the home page. Ask them to update their calendars.</p>
+        <div class="btns"><button class="btn go" data-a="saveMove">✅ Save the new time</button><button class="btn gray" data-a="noMove">Keep it</button></div>`;
+    } else {
+      h += `<div class="btns"><button class="btn gray" data-a="move">✏️ Change the time</button>
+        <button class="btn red" data-a="cancel">${st.confirm === 'cancel' ? '❌ Tap again to cancel it for everyone' : '❌ Cancel the game night'}</button></div>`;
+    }
+    h += '</div>';
+  }
+  if (!account.user) h += '<p class="msg">🔑 Have a James Games account? Sign in on the home page to say if you’re coming.</p>';
+  return h;
+}
+
+// ---------------------------------------------------------------- my game nights
+function listHTML() {
+  if (!account.user) return signInHTML('see your game nights');
+  if (st.nights == null) return st.msg ? `<div class="msg">😕 ${esc(st.msg)}</div>` : '<div class="msg">⏳ Loading…</div>';
+  const list = st.nights.filter((n) => !n.cancelled);
+  let h = '<div class="card"><h2>📅 My game nights</h2>';
+  h += list.length ? list.map((n) => {
+    const { emoji, name } = split(n.label || n.game);
+    return `<a class="row" href="?id=${esc(n.id)}"><span class="e">${esc(emoji)}</span><span class="w"><b>${esc(name)}</b>
+      <span>${esc(G.whenText(n.startsAt))}${n.groupName ? ` · ${esc(n.groupEmoji)} ${esc(n.groupName)}` : ` · ${esc(n.hostName)}`}</span></span>
+      <span class="tag">${G.roomOpen(n) ? '🎉 Open' : n.me === 'yes' ? '👍' : n.me === 'no' ? '👎' : '❓'}</span></a>`;
+  }).join('') : '<p>No game nights planned yet.</p>';
+  return h + '<a class="btn go wide" href="?new=1">➕ Plan a game night</a></div>';
+}
+
+function draw() {
+  const keep = { note: $('nNote')?.value };
+  if (mode === 'new') { const d = $('nDate'), t = $('nTime'); if (d) st.date = d.value; if (t) st.time = t.value; if (keep.note != null) st.note = keep.note; }
+  $('out').innerHTML = mode === 'view' ? viewHTML() : mode === 'new' ? newHTML() : listHTML();
+  if (mode === 'view' && st.night) { const { emoji } = split(st.night.label || st.night.game); document.title = `${emoji} Game night · James Games`; }
+}
+onAvatars(draw);
+
+async function loadNight() {
+  try {
+    const n = await G.getNight(q.get('id'));
+    st.night = n || false;
+    if (n?.people) wantAvatars(n.people.map((p) => p.id));
+  } catch (e) { st.msg = e.message; st.bad = true; }
+  draw();
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+  const a = b.dataset.a, n = st.night;
+  if (a !== 'cancel') st.confirm = '';
+  switch (a) {
+    case 'game': st.game = b.dataset.v; st.msg = ''; draw(); return;
+    case 'group': st.group = b.dataset.v; draw(); return;
+    case 'friends': st.showFriends = true; draw(); return;
+    case 'pick': { const id = b.dataset.id; if (st.pick.has(id)) st.pick.delete(id); else st.pick.add(id); draw(); return; }
+    case 'plan': {
+      draw();   // picks up what's typed
+      const fail = (m) => { st.msg = m; st.bad = true; draw(); };
+      if (!st.game) return fail('Pick a game first.');
+      const when = new Date(`${st.date}T${st.time || '19:00'}`);
+      if (!st.date || Number.isNaN(when.getTime())) return fail('Pick a day and a time.');
+      if (when.getTime() < Date.now() - 5 * 60000) return fail('That time has already passed. Pick a later one.');
+      if (!st.group && !st.pick.size) return fail('Pick a group or some friends to invite.');
+      st.busy = true; st.msg = ''; draw();
+      try {
+        const label = G.NIGHT_GAMES.find(([f]) => f === st.game)?.[1] || st.game;
+        const r = await G.planNight({ game: st.game, label, startsAt: when, note: st.note || '', group: st.group || null, friends: [...st.pick] });
+        location.href = `?id=${r.id}&made=1`;
+      } catch (x) { st.busy = false; fail(x.message); }
+      return;
+    }
+    case 'openRoom': G.startNightRoom(n); return;
+    case 'rsvp': {
+      const v = n.me === b.dataset.v ? null : b.dataset.v;
+      st.just = false;
+      try { await G.answerNight(n.id, v); st.msg = v === 'yes' ? '👍 See you there!' : v === 'no' ? 'Thanks for letting everyone know.' : ''; st.bad = false; } catch (x) { st.msg = x.message; st.bad = true; }
+      await loadNight(); return;
+    }
+    case 'ics': G.downloadIcs(n); st.msg = '📅 Open the file to add it to your calendar.'; st.bad = false; draw(); return;
+    case 'copy': {
+      const ok = await G.copyText(G.nightLink(n.id));
+      st.msg = ok ? '📋 Copied! Paste the link in a message, an email or a calendar invite.' : 'Couldn’t copy on this device.'; st.bad = !ok; st.just = false; draw(); return;
+    }
+    case 'share': {
+      const { name } = split(n.label || n.game);
+      const r = await G.shareLink(`${name} game night`, `Join our ${name} game night, ${G.whenText(n.startsAt)}:`, G.nightLink(n.id));
+      if (r === 'copied') { st.msg = '📋 Copied the link!'; st.bad = false; draw(); }
+      return;
+    }
+    case 'move': st.moving = true; draw(); return;
+    case 'noMove': st.moving = false; draw(); return;
+    case 'saveMove': {
+      const when = new Date(`${$('nDate').value}T${$('nTime').value || '19:00'}`);
+      if (Number.isNaN(when.getTime()) || when.getTime() < Date.now() - 5 * 60000) { st.msg = 'Pick a time that hasn’t passed yet.'; st.bad = true; draw(); return; }
+      try { await G.moveNight(n.id, when); st.moving = false; st.msg = '✅ The new time is saved.'; st.bad = false; } catch (x) { st.msg = x.message; st.bad = true; }
+      st.just = false; await loadNight(); return;
+    }
+    case 'cancel':
+      if (st.confirm !== 'cancel') { st.confirm = 'cancel'; draw(); return; }
+      st.confirm = '';
+      try { await G.cancelNight(n.id); st.msg = ''; } catch (x) { st.msg = x.message; st.bad = true; }
+      await loadNight();
+  }
+});
+document.addEventListener('change', (e) => { if (e.target.id === 'nDate') st.date = e.target.value; if (e.target.id === 'nTime') st.time = e.target.value; });
+
+draw();
+await verify().catch(() => {});
+G.remindersDue();
+if (mode === 'view') {
+  await loadNight();
+  // near game time, keep the page up to date (room opened, who's coming)
+  setInterval(() => {
+    const n = st.night;
+    if (document.visibilityState !== 'visible' || !n || n.cancelled || st.moving || document.activeElement?.tagName === 'INPUT') return;
+    const t = Date.parse(n.startsAt);
+    if (Math.abs(t - Date.now()) < 3 * 3600000) loadNight();
+  }, 15000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.night && !st.moving) loadNight(); });
+} else if (account.user && mode === 'new') {
+  try { st.groups = await G.myGroups(); } catch (e) { st.groups = []; st.msg = e.message; st.bad = true; }
+  if (st.group && !st.groups.some((g) => g.id === st.group && g.status === 'member')) st.group = '';
+  draw();
+  try { st.friends = (await friendsList()).friends; wantAvatars(st.friends.map((f) => f.id)); } catch (e) { st.friends = []; }
+  draw();
+} else if (account.user) {
+  try { st.nights = await G.myNights(); } catch (e) { st.msg = e.message; st.bad = true; }
+  draw();
+} else draw();
+</script>
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

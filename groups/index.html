@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1b2a4a">
+<title>Groups · James Games</title>
+<meta name="claude:search" content="Groups on James Games: make a named group, like Work team or Family, pick an emoji for it, and share its invite link so people can join (groups/?join=code), or add your 👥 friends, who say yes or no. Each group has its own member list and its own 🏆 standings on the Leaderboard (only members see them), and members can 📅 plan a game night for the whole group in one step. The owner can rename the group, make a new invite link, take people out or delete the group; anyone can leave.">
+<link rel="icon" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../icon-512.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="hbtn" href="../" aria-label="All games">🏠</a>
+    <h1 id="title">🏘️ Groups</h1>
+    <a class="hbtn" id="back" href="./" aria-label="All my groups" hidden>⬅️</a>
+    <span class="hbtn ghost" id="ghost" aria-hidden="true">🏠</span>
+  </header>
+  <div id="out"><div class="msg">⏳ Loading…</div></div>
+</div>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module">
+import { account, verify } from '../pinochle/js/account.js';
+import { avatarHTML, wantAvatars, onAvatars } from '../pinochle/js/avatar.js';
+import { friendsList } from '../pinochle/js/friends.js';
+import * as G from '../pinochle/js/groups.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const q = new URLSearchParams(location.search);
+// state: what's on screen
+const st = { groups: null, nights: [], friends: null, open: q.get('id') || null, joinCode: (q.get('join') || '').toUpperCase(), peek: null,
+  msg: '', bad: false, making: false, emoji: '👥', adding: null, pick: new Set(), confirm: '', renaming: false, busy: false };
+
+function go(id) {   // show one group (or the list), and keep the address in step so Back works
+  st.open = id; st.adding = null; st.pick = new Set(); st.confirm = ''; st.renaming = false; st.msg = '';
+  history.pushState(null, '', id ? `?id=${id}` : './');
+  draw();
+  scrollTo(0, 0);
+}
+addEventListener('popstate', () => { const p = new URLSearchParams(location.search); st.open = p.get('id'); st.adding = null; st.confirm = ''; draw(); });
+
+const face = (p) => `<span class="av">${avatarHTML(p.id, '🙂', '44px')}</span>`;
+const say = () => (st.msg ? `<p class="${st.bad ? 'bad' : 'ok'}">${esc(st.msg)}</p>` : '');
+const groupNights = (g) => st.nights.filter((n) => n.group === g.id && !n.cancelled);
+
+function signInHTML() {
+  return `<div class="card"><h2>🔑 Sign in first</h2><p>Groups are for people with a James Games account. Make one for free on the home page: it’s just a name and a PIN.</p>
+    ${st.joinCode ? '<p>Then tap the group’s invite link again to join.</p>' : ''}
+    <a class="btn go wide" href="../">🏠 Go to the home page</a></div>`;
+}
+function joinHTML() {
+  const p = st.peek;
+  if (!p) return `<div class="card"><h2>😕 That link doesn’t work</h2><p>The group may have made a new invite link. Ask someone in the group for the new one.</p>
+    <a class="btn gray wide" href="./">🏘️ My groups</a></div>`;
+  if (p.status === 'member') return '';
+  return `<div class="card"><h2>${esc(p.emoji)} ${esc(p.name)}</h2>
+    <p>${esc(p.ownerName)} made this group. ${p.count} ${p.count === 1 ? 'person is' : 'people are'} in it.</p>
+    <p class="soft">People in a group see each other’s names and scores on the group’s 🏆 standings, and can plan 📅 game nights together.</p>
+    ${say()}
+    <div class="btns"><button class="btn go" data-a="join" ${st.busy ? 'disabled' : ''}>✅ Join the group</button><a class="btn gray" href="./">Not now</a></div></div>`;
+}
+function listHTML() {
+  let h = '';
+  const mine = st.groups.filter((g) => g.status === 'member'), asked = st.groups.filter((g) => g.status === 'invited');
+  if (asked.length) {
+    h += `<div class="card"><h2>🙋 You were added</h2>${asked.map((g) => `<div class="row"><span class="e">${esc(g.emoji)}</span>
+      <span class="w"><b>${esc(g.name)}</b><span>${esc(g.addedBy || g.ownerName)} added you · ${g.count} ${g.count === 1 ? 'person' : 'people'}</span></span>
+      <button class="btn go" data-a="yes" data-id="${esc(g.id)}">✅ Join</button><button class="x" data-a="no" data-id="${esc(g.id)}" aria-label="No thanks">✖</button></div>`).join('')}
+      <p class="soft">People in a group see each other’s names and scores, and can plan game nights together.</p></div>`;
+  }
+  h += `<div class="card"><h2>🏘️ My groups</h2>${say()}`;
+  h += mine.length ? mine.map((g) => {
+    const n = groupNights(g)[0];
+    return `<button class="row" data-a="open" data-id="${esc(g.id)}"><span class="e">${esc(g.emoji)}</span>
+      <span class="w"><b>${esc(g.name)}</b><span>${g.count} ${g.count === 1 ? 'person' : 'people'}${n ? ` · 📅 ${esc(G.shortWhen(n.startsAt))}` : ''}</span></span><span class="tag">›</span></button>`;
+  }).join('') : '<p>You aren’t in any groups yet. Make one for your team, your class or your family, then share its link!</p>';
+  if (!st.making) h += '<button class="btn go wide" data-a="make">➕ Make a group</button>';
+  else {
+    h += `<h3>➕ Make a group</h3><label class="lab" for="gName">Name</label>
+      <input class="in" id="gName" maxlength="40" placeholder="Work team" autocomplete="off" autocapitalize="words" enterkeyhint="done">
+      <label class="lab">Emoji</label><div class="chips">${G.GROUP_EMOJIS.map((e) => `<button class="chip emo${st.emoji === e ? ' on' : ''}" data-a="emoji" data-v="${esc(e)}" aria-label="${esc(e)}">${esc(e)}</button>`).join('')}</div>
+      <div class="btns"><button class="btn go" data-a="create" ${st.busy ? 'disabled' : ''}>✨ Make it</button><button class="btn gray" data-a="unmake">Cancel</button></div>`;
+  }
+  return h + '</div>';
+}
+function groupHTML(g) {
+  if (!g) return `<div class="card"><h2>😕 Group not found</h2><p>You may have left it, or it was deleted.</p><a class="btn gray wide" href="./">🏘️ My groups</a></div>`;
+  if (g.status === 'invited') {
+    return `<div class="card"><h2>${esc(g.emoji)} ${esc(g.name)}</h2><p>${esc(g.addedBy || g.ownerName)} added you to this group. ${g.count} ${g.count === 1 ? 'person is' : 'people are'} in it.</p>
+      <p class="soft">People in a group see each other’s names and scores on the group’s 🏆 standings, and can plan 📅 game nights together.</p>${say()}
+      <div class="btns"><button class="btn go" data-a="yes" data-id="${esc(g.id)}">✅ Join</button><button class="btn gray" data-a="no" data-id="${esc(g.id)}">❌ No thanks</button></div></div>`;
+  }
+  const members = g.members.filter((m) => m.status === 'member'), waiting = g.members.filter((m) => m.status === 'invited');
+  const nights = groupNights(g);
+  let h = `<div class="card"><h2>${esc(g.emoji)} ${esc(g.name)}</h2><p class="soft">${members.length} ${members.length === 1 ? 'person' : 'people'} · ${g.isOwner ? 'you made it' : `${esc(g.ownerName)} made it`}</p>${say()}
+    <div class="btns" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))"><a class="btn go" href="../night/?new=1&group=${esc(g.id)}">📅 Plan a game night</a><a class="btn yel" href="../stats/?group=${esc(g.id)}">🏆 Standings</a>
+    <button class="btn" data-a="share">🔗 Invite link</button><button class="btn" data-a="add">➕ Add friends</button></div></div>`;
+  if (st.adding) h += addHTML(g);
+  if (nights.length) {
+    h += `<div class="card"><h2>📅 Game nights</h2>${nights.map((n) => {
+      const label = n.label || n.game, emoji = label.split(' ')[0], name = label.split(' ').slice(1).join(' ') || label;
+      return `<a class="row" href="../night/?id=${esc(n.id)}"><span class="e">${esc(emoji)}</span><span class="w"><b>${esc(name)}</b>
+        <span>${esc(G.whenText(n.startsAt))} · ${esc(n.hostName)}</span></span><span class="tag">${n.me === 'yes' ? '👍' : n.me === 'no' ? '👎' : '❓'}</span></a>`;
+    }).join('')}</div>`;
+  }
+  h += `<div class="card"><h2>🙂 Who’s in it</h2>${members.map((m) => memberRow(g, m)).join('')}`;
+  if (waiting.length) h += `<h3>⏳ Added, waiting for their yes</h3>${waiting.map((m) => memberRow(g, m)).join('')}`;
+  h += '</div>';
+  h += '<div class="card"><h2>⚙️ Group settings</h2>';
+  if (g.isOwner) {
+    if (st.renaming) {
+      h += `<label class="lab" for="gName">Name</label><input class="in" id="gName" maxlength="40" value="${esc(g.name)}" autocomplete="off" autocapitalize="words">
+        <label class="lab">Emoji</label><div class="chips">${G.GROUP_EMOJIS.map((e) => `<button class="chip emo${st.emoji === e ? ' on' : ''}" data-a="emoji" data-v="${esc(e)}" aria-label="${esc(e)}">${esc(e)}</button>`).join('')}</div>
+        <div class="btns"><button class="btn go" data-a="saveName">✅ Save</button><button class="btn gray" data-a="cancelName">Cancel</button></div>`;
+    } else {
+      h += `<div class="btns"><button class="btn gray" data-a="rename">✏️ Change the name</button>
+        <button class="btn gray" data-a="newLink">${st.confirm === 'newLink' ? '🔄 Tap again: the old link stops working' : '🔄 Make a new invite link'}</button>
+        <button class="btn red" data-a="delete">${st.confirm === 'delete' ? '🗑️ Tap again to delete it for everyone' : '🗑️ Delete the group'}</button></div>`;
+    }
+  }
+  h += `<div class="btns"><button class="btn gray" data-a="leave">${st.confirm === 'leave' ? '🚪 Tap again to leave' : '🚪 Leave the group'}</button></div>`;
+  if (g.isOwner && members.length > 1) h += '<p class="soft">If you leave, the person who joined after you looks after the group.</p>';
+  return h + '</div>';
+}
+function memberRow(g, m) {
+  const me = m.id === account.user?.id, owner = m.id === g.owner;
+  const can = g.isOwner && !me;
+  const armed = st.confirm === 'rm:' + m.id;
+  return `<div class="row">${face(m)}<span class="w"><b>${esc(m.name)}${me ? ' (you)' : ''}</b>${owner ? '<span>⭐ Made the group</span>' : ''}</span>
+    ${can ? `<button class="x${armed ? ' armed' : ''}" data-a="rm" data-id="${esc(m.id)}" aria-label="Take ${esc(m.name)} out">${armed ? '🗑️ Take out?' : '🗑️'}</button>` : ''}</div>`;
+}
+function addHTML(g) {
+  if (st.friends == null) return '<div class="card"><p>⏳ Loading your friends…</p></div>';
+  const inIt = new Set(g.members.map((m) => m.id));
+  const list = st.friends.filter((f) => !inIt.has(f.id));
+  let h = `<div class="card"><h2>➕ Add friends</h2>`;
+  if (!st.friends.length) return h + `<p>You don’t have any 👥 friends on James Games yet. Share the 🔗 invite link instead, or add friends on the home page.</p>
+    <button class="btn gray wide" data-a="addDone">Close</button></div>`;
+  if (!list.length) return h + '<p>All your friends are already in this group! Share the 🔗 invite link to bring in more people.</p><button class="btn gray wide" data-a="addDone">Close</button></div>';
+  h += '<p class="soft">They get a 🔔 notification and say yes or no.</p>';
+  h += list.map((f) => `<button class="row${st.pick.has(f.id) ? ' on' : ''}" data-a="pick" data-id="${esc(f.id)}">${face(f)}<span class="w"><b>${esc(f.name)}</b></span>
+    <span class="tag" style="font-size:24px">${st.pick.has(f.id) ? '☑️' : '⬜'}</span></button>`).join('');
+  return h + `<div class="btns"><button class="btn go" data-a="addSend" ${st.pick.size && !st.busy ? '' : 'disabled'}>➕ Add${st.pick.size ? ` ${st.pick.size}` : ''}</button>
+    <button class="btn gray" data-a="addDone">Cancel</button></div></div>`;
+}
+
+function draw() {
+  const out = $('out');
+  const g = st.open ? st.groups?.find((x) => x.id === st.open) : null;
+  $('back').hidden = !st.open; $('ghost').hidden = !!st.open;
+  $('title').textContent = st.open && g ? `${g.emoji} Group` : '🏘️ Groups';
+  if (!account.user) { out.innerHTML = (st.peek ? joinHTML() : '') + signInHTML(); return; }
+  if (st.groups == null) { out.innerHTML = st.msg ? `<div class="msg">😕 ${esc(st.msg)}</div>` : '<div class="msg">⏳ Loading…</div>'; return; }
+  if (st.joinCode && !st.open) { out.innerHTML = joinHTML() || listHTML(); return; }
+  out.innerHTML = st.open ? groupHTML(g) : listHTML();
+  if (st.making || st.renaming) { const i = $('gName'); if (i && !i.dataset.f) { i.dataset.f = 1; i.focus(); } }
+}
+onAvatars(draw);
+
+async function load() {
+  try {
+    const [groups, nights] = await Promise.all([G.myGroups(), G.myNights().catch(() => [])]);
+    st.groups = groups; st.nights = nights || [];
+    wantAvatars([...new Set(groups.flatMap((x) => x.members.map((m) => m.id)))]);
+  } catch (e) { st.msg = e.message; st.bad = true; }
+  draw();
+}
+async function act(fn, ok = '') {
+  st.busy = true; draw();
+  try { const m = await fn(); st.msg = (typeof m === 'string' && m) || ok; st.bad = false; } catch (e) { st.msg = e.message; st.bad = true; }
+  st.busy = false;
+  await load();
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+  const a = b.dataset.a, id = b.dataset.id, g = st.groups?.find((x) => x.id === st.open);
+  if (a !== 'rm' && a !== 'leave' && a !== 'delete' && a !== 'newLink') st.confirm = '';
+  switch (a) {
+    case 'open': go(id); return;
+    case 'make': st.making = true; st.emoji = '👥'; st.msg = ''; draw(); return;
+    case 'unmake': st.making = false; draw(); return;
+    case 'emoji': {
+      const keep = $('gName')?.value; st.emoji = b.dataset.v; draw();
+      if (keep != null && $('gName')) $('gName').value = keep;
+      return;
+    }
+    case 'create': {
+      const name = ($('gName')?.value || '').trim();
+      if (!name) { st.msg = 'Type a name for the group first.'; st.bad = true; draw(); return; }
+      st.busy = true; draw();
+      try { const r = await G.makeGroup(name, st.emoji); st.making = false; st.busy = false; await load(); go(r.id); st.msg = '🎉 Your group is ready! Share the 🔗 invite link to bring people in.'; st.bad = false; draw(); }
+      catch (x) { st.busy = false; st.msg = x.message; st.bad = true; draw(); }
+      return;
+    }
+    case 'join': {
+      st.busy = true; draw();
+      try { const r = await G.joinGroup(st.joinCode); st.joinCode = ''; st.busy = false; await load(); go(r.id); st.msg = `🎉 You’re in ${r.name}!`; st.bad = false; draw(); }
+      catch (x) { st.busy = false; st.msg = x.message; st.bad = true; draw(); }
+      return;
+    }
+    case 'yes': act(() => G.answerGroup(id, true), '🎉 You joined the group!'); return;
+    case 'no': act(() => G.answerGroup(id, false), ''); if (st.open === id) go(null); return;
+    case 'share': {
+      const r = await G.shareLink(`${g.emoji} ${g.name}`, `Join ${g.name} on James Games:`, G.groupLink(g.code));
+      st.msg = r === 'copied' ? '📋 Copied the invite link! Paste it in a message or email.' : r === 'shared' ? '' : 'Couldn’t copy the link on this device.';
+      st.bad = !r; draw(); return;
+    }
+    case 'add':
+      st.adding = true; st.pick = new Set(); st.msg = ''; draw();
+      if (st.friends == null) { try { st.friends = (await friendsList()).friends; } catch (x) { st.friends = []; st.msg = x.message; st.bad = true; } draw(); }
+      return;
+    case 'pick': if (st.pick.has(id)) st.pick.delete(id); else st.pick.add(id); draw(); return;
+    case 'addDone': st.adding = null; draw(); return;
+    case 'addSend': {
+      const ids = [...st.pick];
+      st.adding = null;
+      act(async () => { const r = await G.addToGroup(g.id, ids); return r.ids?.length ? `➕ Added ${r.ids.length}! They’ll see it next time they open James Games.` : 'They were already in the group.'; });
+      return;
+    }
+    case 'rm':
+      if (st.confirm !== 'rm:' + id) { st.confirm = 'rm:' + id; draw(); return; }
+      st.confirm = ''; act(() => G.removeFromGroup(g.id, id), 'Taken out of the group.'); return;
+    case 'rename': st.renaming = true; st.emoji = g.emoji; draw(); return;
+    case 'cancelName': st.renaming = false; draw(); return;
+    case 'saveName': {
+      const name = ($('gName')?.value || '').trim();
+      st.renaming = false; act(() => G.renameGroup(g.id, name, st.emoji), '✅ Saved.'); return;
+    }
+    case 'newLink':
+      if (st.confirm !== 'newLink') { st.confirm = 'newLink'; draw(); return; }
+      st.confirm = ''; act(() => G.newGroupLink(g.id), '🔄 New invite link made. The old one doesn’t work any more.'); return;
+    case 'delete':
+      if (st.confirm !== 'delete') { st.confirm = 'delete'; draw(); return; }
+      st.confirm = '';
+      try { await G.deleteGroup(g.id); await load(); go(null); st.msg = 'The group was deleted.'; st.bad = false; draw(); } catch (x) { st.msg = x.message; st.bad = true; draw(); }
+      return;
+    case 'leave':
+      if (st.confirm !== 'leave') { st.confirm = 'leave'; draw(); return; }
+      st.confirm = '';
+      try { await G.leaveGroup(g.id); await load(); go(null); st.msg = `You left ${g.name}.`; st.bad = false; draw(); } catch (x) { st.msg = x.message; st.bad = true; draw(); }
+  }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'gName') { e.preventDefault(); document.querySelector('[data-a="create"],[data-a="saveName"]')?.click(); } });
+
+draw();
+await verify().catch(() => {});
+if (st.joinCode) { try { st.peek = await G.peekGroup(st.joinCode); } catch (e) { st.peek = null; } }
+if (st.peek?.status === 'member') { st.open = st.peek.id; st.joinCode = ''; history.replaceState(null, '', `?id=${st.peek.id}`); }
+if (account.user) await load(); else draw();
+</script>
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>
