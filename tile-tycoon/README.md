@@ -7,6 +7,9 @@ A board game about building companies, buying shares and earning bonuses in merg
 - **Online:** one person starts a room and shares the 5-letter code. Everyone else plays on their own device, with voice chat and (on computers) screen sharing. A TV or spare iPad can join as the board screen.
 - **Stats:** players who sign in with their family games account (the same name and PIN as Pinochle) get their finished games recorded.
 
+## Host tools (online)
+So nobody gets stuck, the host picks a **⏱️ time for each turn** in the lobby (1, 2 or 5 min, or none; 2 min to start). Everyone sees the countdown. When a person's time runs out, the computer makes that step (placing a tile, picking a company, selling or buying, or OK on a merger) for them, and they play their next turn as normal. The host's **👥** button lists the players and can **✖ take out** someone who is stuck: the computer plays their seat until they join again with the code. Someone whose connection drops is played by the computer the same way. The shared code is `pinochle/js/hosttools.js`.
+
 ## Files
 
 | File | What it does |

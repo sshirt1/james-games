@@ -244,6 +244,35 @@ language sql stable security definer set search_path = public as $$
   from (select jsonb_build_object('id', id, 'name', name) || pinochle_summary(id) as x from pinochle_players) s;
 $$;
 
+-- ---------------------------------------------------------------- avatars
+-- A build-your-own cartoon face for each account, used by every James Games game (see pinochle/js/avatar.js).
+-- It's a small object of numbers, e.g. {"skin": 2, "hair": 3, "hc": 1, ...}; each number picks one option.
+alter table public.pinochle_players add column if not exists avatar jsonb;
+
+create or replace function public.pinochle_set_avatar(p_avatar jsonb)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Not signed in.'; end if;
+  if p_avatar is not null and (
+       jsonb_typeof(p_avatar) <> 'object'
+    or char_length(p_avatar::text) > 300
+    or exists (select 1 from jsonb_each(p_avatar) e
+               where e.key !~ '^[a-z]{1,8}$' or jsonb_typeof(e.value) <> 'number'
+                  or (e.value #>> '{}')::numeric not between 0 and 50
+                  or (e.value #>> '{}')::numeric <> floor((e.value #>> '{}')::numeric))) then
+    raise exception 'Bad avatar.';
+  end if;
+  update pinochle_players set avatar = p_avatar where id = me;
+  if not found then raise exception 'Not signed in.'; end if;
+  return p_avatar;
+end $$;
+
+revoke all on function public.pinochle_set_avatar(jsonb) from public, anon;
+grant execute on function public.pinochle_set_avatar(jsonb) to authenticated;
+
 revoke all on function public.pinochle_set_name(text) from public, anon;
 revoke all on function public.pinochle_report_game(jsonb) from public, anon;
 grant execute on function public.pinochle_set_name(text) to authenticated;

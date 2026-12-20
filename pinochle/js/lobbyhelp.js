@@ -1,0 +1,114 @@
+// Waiting-room help for the online games, so players know what the host's settings mean:
+//  - lobbyHelpButton(): a big "❓ How to play" button for the waiting room (it sends the game's own
+//    data-a="help" action, so the game opens its usual How to play screen and goes back to the room after);
+//  - tip(label, title, text): wraps a setting's label in a tappable button with a small ❓ badge.
+//    Tapping it pops up the setting's name and what it means. The host uses it beside their choice buttons;
+//  - settingsList(rows, heading): the host's settings for everyone else, one tappable row each ("📣 Call Yaniv at · 7 ❓").
+//    Each row is { label, value, text } and tapping it pops up what that setting means.
+// The pop-up lives outside the game's own screen, so a waiting room that redraws (someone joins, the host
+// changes a setting) doesn't close it. It brings its own styles, which follow the text colour, so they work on
+// dark and light screens alike.
+// Used by the online games' waiting rooms (see CLAUDE.md).
+
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const CSS = `
+.lh-q{font:inherit;color:inherit;background:none;border:0;padding:4px 0;margin:0;cursor:pointer;text-align:inherit;min-height:44px;
+  display:inline-flex;align-items:center;gap:6px;-webkit-tap-highlight-color:transparent}
+.lh-q:active{opacity:.7}
+.lh-i{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;box-sizing:border-box;border-radius:50%;border:2px solid currentColor;
+  background:rgba(127,127,127,.2);color:inherit;font:900 13px/1 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif}
+.lh-list{margin:12px 0 4px;text-align:left}
+.lh-list h4{margin:0 0 2px;font-size:18px;text-align:center}
+.lh-hint{margin:0 0 6px;font-size:14px;opacity:.75;text-align:center}
+.lh-row{display:flex;width:100%;align-items:center;gap:10px;min-height:52px;margin:6px 0;padding:6px 12px;border:0;border-radius:14px;
+  background:rgba(127,127,127,.18);color:inherit;font:inherit;font-size:17px;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.lh-row:active{background:rgba(127,127,127,.32)}
+.lh-row .lh-l{flex:1;min-width:0}
+.lh-row .lh-v{font-weight:800;text-align:right;max-width:60%;overflow-wrap:anywhere}
+.lh-help{display:block;margin:12px auto 4px;min-height:64px;padding:8px 22px;border:0;border-radius:18px;background:#ffd43b;color:#1b2a4a;
+  box-shadow:0 5px 0 #c9a227;font:inherit;font-weight:900;font-size:20px;cursor:pointer;line-height:1.15}
+.lh-help small{display:block;font-weight:700;font-size:14px;opacity:.8}
+.lh-help:active{transform:translateY(4px);box-shadow:0 1px 0 #c9a227}
+.lh-ov{position:fixed;inset:0;z-index:90;background:rgba(5,10,25,.6);display:grid;place-items:center;padding:16px;
+  font:18px/1.35 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;color:#fff}
+.lh-ov[hidden]{display:none}
+.lh-box{background:#24395e;border-radius:24px;padding:20px 22px;max-width:480px;width:100%;max-height:90dvh;overflow:auto;
+  box-shadow:0 20px 60px rgba(0,0,0,.5);text-align:center}
+.lh-box h3{margin:0 0 6px;font-size:24px}
+.lh-box .lh-now{display:inline-block;margin:2px 0 8px;padding:4px 12px;border-radius:12px;background:rgba(255,255,255,.12);font-weight:800}
+.lh-box p{margin:8px 0;text-align:left}
+.lh-ok{font:inherit;font-weight:900;font-size:20px;color:#fff;border:0;border-radius:16px;min-height:56px;min-width:140px;margin-top:10px;
+  padding:0 20px;cursor:pointer;background:#2bb673;box-shadow:0 4px 0 #1d7f50}
+.lh-ok:active{transform:translateY(3px);box-shadow:none}
+`;
+
+let ov = null;
+function setup() {
+  if (ov || typeof document === 'undefined') return;
+  const s = document.createElement('style');
+  s.textContent = CSS;
+  document.head.append(s);
+  ov = document.createElement('div');
+  ov.className = 'lh-ov';
+  ov.hidden = true;
+  ov.innerHTML = '<div class="lh-box" role="dialog" aria-modal="true"></div>';
+  ov.addEventListener('click', (e) => {
+    // tap the OK button or outside the box to close
+    if (e.target === ov || e.target.closest('.lh-ok')) { e.stopPropagation(); closeTip(); }
+  });
+  document.body.append(ov);
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest?.('[data-lh-t]');
+    if (!el) return;
+    e.preventDefault();
+    showTip(el.dataset.lhT, el.dataset.lhD, el.dataset.lhV);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ov && !ov.hidden) closeTip(); });
+}
+if (typeof document !== 'undefined') {
+  if (document.body) setup();
+  else document.addEventListener('DOMContentLoaded', setup);
+}
+
+// Pop up what a setting means. `value` (optional) is what it is set to now.
+export function showTip(title, text, value) {
+  setup();
+  const box = ov.firstElementChild;
+  box.innerHTML = `<h3>${esc(title)}</h3>${value ? `<div class="lh-now">${esc(value)}</div>` : ''}`
+    + String(text ?? '').split('\n').filter(Boolean).map((p) => `<p>${esc(p)}</p>`).join('')
+    + '<button class="lh-ok">👍 OK</button>';
+  ov.hidden = false;
+  box.querySelector('.lh-ok').focus({ preventScroll: true });
+}
+export function closeTip() { if (ov) ov.hidden = true; }
+
+const attrs = (title, text, value) => `data-lh-t="${esc(title)}" data-lh-d="${esc(text)}"${value != null && value !== '' ? ` data-lh-v="${esc(value)}"` : ''}`;
+const plain = (html) => String(html ?? '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+
+// A setting's label as a tappable button. `labelHTML` is shown as is (it can hold emoji or markup);
+// `title` and `text` are plain text for the pop-up (`title` defaults to the label's text).
+export function tip(labelHTML, text, title) {
+  const t = title || plain(labelHTML);
+  return `<button type="button" class="lh-q" ${attrs(t, text)} aria-label="What is ${esc(t)}?">${labelHTML}<span class="lh-i" aria-hidden="true">?</span></button>`;
+}
+
+// The host's settings as tappable rows, for the players who can't change them.
+// rows: [{ label, value, text }] (label and value are HTML; text is plain). Rows with no text are left as plain rows.
+export function settingsList(rows, heading = '⚙️ The host’s settings') {
+  const list = rows.filter(Boolean).map((r) => {
+    const t = plain(r.label), v = plain(r.value);
+    if (!r.text) return `<div class="lh-row"><span class="lh-l">${r.label}</span><span class="lh-v">${r.value ?? ''}</span></div>`;
+    return `<button type="button" class="lh-row" ${attrs(t, r.text, v)}><span class="lh-l">${r.label}</span><span class="lh-v">${r.value ?? ''}</span><span class="lh-i" aria-hidden="true">?</span></button>`;
+  }).join('');
+  if (!list) return '';
+  return `<div class="lh-list">${heading ? `<h4>${heading}</h4><p class="lh-hint">Tap one to see what it means.</p>` : ''}${list}</div>`;
+}
+
+// The big "❓ How to play" button for the waiting room. It uses the game's own action (default data-a="help").
+export function lobbyHelpButton(action = 'help', value = '', sub = 'How the game works') {
+  return `<button type="button" class="lh-help" data-a="${esc(action)}"${value ? ` data-v="${esc(value)}"` : ''}>❓ How to play${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+}
+
+// What the shared turn time limit (hosttools.js TURN_TIMES) means, for the turn-taking games.
+export const TURN_TIME_TEXT = 'How long each player gets for a turn. When the time runs out, the computer makes that one move for them, so nobody is left waiting. “∞ None” means there is no time limit.';

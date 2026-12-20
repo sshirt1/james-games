@@ -7,6 +7,11 @@ import { NetHost, NetClient, createPeer, randomCode, hostPeerId } from './net.js
 import { Media } from './media.js';
 import { coach, mulberry32, TUTORIAL_SEED, TUTORIAL_DEALER } from './tutorial.js';
 import { account, signIn, signOut, verify, reportGame, renderStats } from './account.js';
+import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from './avatar.js';
+import { usageGame } from './usage.js';
+// Host tools: a turn time limit and the 👥 players panel (shared with the other online games).
+import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from './hosttools.js';
+import { tip, settingsList, lobbyHelpButton } from './lobbyhelp.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -134,6 +139,8 @@ async function startHost() {
     app.mode = 'host'; app.seat = 0; app.peer = peer; app.code = code;
     document.body.classList.add('is-host');
     app.host = new GameHost({ onChange: () => hostChanged() });
+    { const t = store.get('turnTime', TURN_DEFAULT); app.host.s.settings.turnTime = okTurnTime(t) ? t : TURN_DEFAULT; }
+    resetClocks();
     app.host.setSeat(0, { type: 'human', name: myName(), token: store.get('token'), connected: true, userId: account.user?.id || null });
     app.roster[0] = { peerId: peer.id, cam: false, mic: false };
     app.net = new NetHost(peer, code, {
@@ -248,6 +255,97 @@ function hostOnLeave(seat) {
   sysChat(`${name} left${g.s.phase === 'lobby' ? '' : ' — the computer plays for them until they come back'}.`);
 }
 
+
+// ====================================================================== host tools, so nobody gets stuck
+// The host picks a turn time limit in the lobby (2 minutes to start; it lives in the game's settings so
+// everyone sees it). When a person's time runs out the computer makes that one bid or play for them, and
+// on the meld and hand-result screens everyone still looking is moved on. From 👥 the host can take a
+// player out: the computer plays their seat until they come back with the code (their seat is kept).
+const autoState = (s) => JSON.stringify([s.gameId, s.round, s.phase, s.turn, s.bids?.length, s.played?.length, s.trick?.length]);
+const humanWaiting = (g, seat) => seat !== null && seat !== undefined && !g.isAuto(seat);
+const moveClock = new TurnClock({
+  key: () => {
+    const g = app.host; if (app.mode !== 'host' || !g?.s.settings.turnTime) return '';
+    const s = g.s;
+    if (!['bidding', 'trump', 'play'].includes(s.phase) || (s.phase === 'play' && s.trick.length === 4) || !humanWaiting(g, s.turn)) return '';
+    return autoState(s);
+  },
+  seconds: () => app.host?.s.settings.turnTime || 0,
+  onTimeUp: () => {
+    const g = app.host, s = g?.s; if (!s || !humanWaiting(g, s.turn)) return;
+    const seat = s.turn;
+    sysChat(`⏱️ Time's up! The computer played for ${s.seats[seat].name}.`);
+    g.autoMove(seat);
+  },
+});
+const readyClock = new TurnClock({
+  key: () => {
+    const g = app.host; if (app.mode !== 'host' || !g?.s.settings.turnTime) return '';
+    const s = g.s;
+    return ['meld', 'roundEnd'].includes(s.phase) && [0, 1, 2, 3].some((i) => !s.ready.includes(i)) ? autoState(s) : '';
+  },
+  seconds: () => app.host?.s.settings.turnTime || 0,
+  onTimeUp: () => {
+    const g = app.host, s = g?.s; if (!s || !['meld', 'roundEnd'].includes(s.phase)) return;
+    for (let i = 0; i < 4; i++) if (!s.ready.includes(i)) s.ready.push(i);
+    sysChat("⏱️ Time's up! On to the next part.");
+    g.maybeAdvanceReady(); g.changed();
+  },
+});
+let clockEnds = { move: 0, ready: 0 };   // this device's clock times when things run out
+const leftOf = (t) => (t ? Math.max(0, t - Date.now()) : 0);
+function updateClocks() {
+  if (app.mode !== 'host') return;
+  clockEnds = { move: moveClock.update(), ready: readyClock.update() };
+}
+function resetClocks() { moveClock.reset(); readyClock.reset(); clockEnds = { move: 0, ready: 0 }; }
+const tools = new HostTools({
+  before: $('#helperToggle'),
+  code: () => app.code,
+  rows: toolRows,
+  kickText: () => (app.host?.s.phase === 'lobby' ? 'They leave the room.' : 'The computer plays for them until they come back with the code.'),
+  onKick: kick,
+});
+function toolRows() {
+  const g = app.host; if (app.mode !== 'host' || !g) return [];
+  const s = g.s, lobby = s.phase === 'lobby';
+  return s.seats.map((x, i) => [x, i]).filter(([x, i]) => i !== app.seat && x.type === 'human').map(([x, i]) => ({
+    seat: i, name: x.name, avatar: avatarHTML(x.userId, esc(x.name.slice(0, 2).toUpperCase())), canKick: lobby || x.connected,
+    status: lobby ? 'in the room' : !x.connected ? '🤖 the computer plays for them until they come back'
+      : s.turn === i && ['bidding', 'trump', 'play'].includes(s.phase) ? '👉 their turn'
+      : ['meld', 'roundEnd'].includes(s.phase) && !s.ready.includes(i) ? '👀 still looking' : '🙂 here',
+  }));
+}
+function kick(i) {
+  const g = app.host; if (app.mode !== 'host' || !g || i === app.seat || g.s.seats[i]?.type !== 'human') return;
+  const name = g.s.seats[i].name;
+  app.net.kick(i, { t: 'error', fatal: true, error: 'The host took you out of this game. You can join again with the code.' });
+  app.roster[i] = null;
+  if (g.s.phase === 'lobby') { g.setSeat(i, { type: 'open', name: '', token: null, connected: false }); sysChat(`${name} was taken out.`); return; }
+  sysChat(`🤖 ${name} is out. The computer plays for them until they come back.`);
+  g.setSeat(i, { connected: false });
+}
+function renderHostTools() {
+  const v = app.view;
+  tools.show(app.mode === 'host' && !!v && v.phase !== 'lobby');
+  tools.refresh();
+  if (!v || app.mode === 'solo' || isWatching()) { tools.clock(0); return; }
+  if (['bidding', 'trump', 'play'].includes(v.phase) && v.turn !== null && clockEnds.move) tools.clock(clockEnds.move, v.turn === app.seat ? 'Your turn' : seatName(v, v.turn));
+  else if (['meld', 'roundEnd'].includes(v.phase) && !v.ready.includes(app.seat)) tools.clock(clockEnds.ready, v.phase === 'meld' ? 'Play cards in' : 'Next hand in');
+  else tools.clock(0);
+}
+// What the turn time limit means, for the pop-up when someone taps it in the waiting room.
+const TURN_TIME_HELP = 'How long each player gets for a turn. When the time runs out, the computer makes that one move for them (a bid, picking trump or playing a card). On the meld and score screens, everyone still looking is moved on. So nobody is left waiting. “∞ None” means there is no time limit.';
+function renderTurnTime(v) {
+  const el = $('#turnTimeRow'); if (!el) return;
+  const cur = v.settings.turnTime ?? 0;
+  const label = (TURN_TIMES.find((o) => o[0] === cur) || [, '?'])[1];
+  el.innerHTML = app.mode === 'host'
+    ? `<span class="muted">${tip('⏱️ Time for each turn:', TURN_TIME_HELP, '⏱️ Time for each turn')}</span>${TURN_TIMES.map(([t, l]) => `<button class="btn small ${cur === t ? 'primary' : ''}" data-turntime="${t}">${l}</button>`).join('')}<button class="btn small" data-people>👥 Players</button>
+       <span class="muted" style="flex-basis:100%">When time runs out, the computer plays that turn. 👥 lets you take out someone who's stuck.</span>`
+    : settingsList([{ label: '⏱️ Time for each turn', value: label, text: TURN_TIME_HELP }], '');
+}
+
 function addChat(entry) {
   app.chat.push(entry);
   if (app.chat.length > 100) app.chat.shift();
@@ -259,11 +357,14 @@ function sysChat(text) { addChat({ sys: true, text }); }
 
 function hostChanged() {
   const g = app.host;
+  updateClocks();
   if (app.mode === 'host' && app.net) {
     const watchers = app.watchers.map(({ id, name, peerId, cam, mic }) => ({ id, name, peerId, cam, mic }));
-    app.net.broadcast((seat) => ({ t: 'state', seat, view: g.view(seat), roster: app.roster, watchers, code: app.code }));
+    const clocks = { move: leftOf(clockEnds.move), ready: leftOf(clockEnds.ready) };
+    app.net.broadcast((seat) => ({ t: 'state', seat, view: g.view(seat), roster: app.roster, watchers, code: app.code, clocks }));
   }
   app.view = g.view(app.seat);
+  usageGame(app.view?.gameId, 'start'); // counts each game once for the 📈 Usage page
   render();
 }
 
@@ -298,6 +399,8 @@ function clientOnMessage(msg) {
       app.seat = msg.seat; break;
     case 'state':
       app.seat = msg.seat; app.view = msg.view; app.roster = msg.roster; app.watchers = msg.watchers || []; app.code = msg.code;
+      usageGame(app.view?.gameId, 'join');
+      { const c = msg.clocks || {}, at = (ms) => (ms ? Date.now() + ms : 0); clockEnds = { move: at(c.move), ready: at(c.ready) }; }
       render();
       break;
     case 'error':
@@ -341,7 +444,8 @@ function renderMediaButtons() {
     const on = app.media?.[b.dataset.media];
     b.classList.toggle('on', !!on);
     b.classList.toggle('off', !on);
-    if (b.classList.contains('btn')) b.textContent = b.dataset.media === 'cam' ? `📷 Camera ${on ? 'on' : 'off'}` : `🎤 Mic ${on ? 'on' : 'off'}`;
+    if (b.classList.contains('btn')) b.textContent = b.dataset.media === 'cam' ? (on ? '📷 Camera is on' : '📷 Turn on camera') : (on ? '🎤 Mic is on' : '🔇 Turn on mic');
+    else b.textContent = b.dataset.media === 'cam' ? (on ? '📷' : '🚫') : (on ? '🎤' : '🔇');
   });
 }
 const videoEls = new Map(); // seat -> <video>
@@ -426,6 +530,7 @@ function render() {
   const v = app.view;
   if (!v) return;
   renderMediaButtons();
+  renderHostTools();
   if (v.phase === 'lobby') { renderLobby(v); show('lobby'); renderVideos(); return; }
   show('game');
   if (app.showLast && v.trick && v.trick.length && app.prevTrickLen !== v.trick.length) app.showLast = false;
@@ -478,10 +583,14 @@ function renderLobby(v) {
       body += '</div>';
     } else {
       const r = app.roster?.[seat];
-      body += `<div class="avatar">${esc(x.name.slice(0, 2).toUpperCase())}</div><div class="who">${esc(x.name)}${seat === app.seat ? ' (you)' : ''}</div>${x.userId ? '<div class="acctbadge">✓ stats tracked</div>' : ''}<div class="muted">${seat === 0 && app.mode !== 'solo' ? 'Host' : 'Player'} ${r?.cam ? '📷' : ''}${r?.mic ? '🎤' : ''}</div>`;
+      wantAvatars([x.userId]);
+      body += `<div class="avatar"><span class="initials">${avatarHTML(x.userId, esc(x.name.slice(0, 2).toUpperCase()), '100%')}</span></div><div class="who">${esc(x.name)}${seat === app.seat ? ' (you)' : ''}</div>${x.userId ? '<div class="acctbadge">✓ stats tracked</div>' : ''}<div class="muted">${seat === 0 && app.mode !== 'solo' ? 'Host' : 'Player'} ${r?.cam ? '📷' : ''}${r?.mic ? '🎤' : ''}</div>`;
     }
     el.innerHTML = body;
   });
+  const help = $('#lobbyHelp');
+  if (help && !help.innerHTML) help.innerHTML = lobbyHelpButton();
+  renderTurnTime(v);
   const full = v.seats.every((x) => x.type !== 'open');
   $('#startGame').disabled = !full;
   $('#startGame').title = full ? '' : 'Fill all four seats (invite friends or add computers)';
@@ -514,6 +623,7 @@ function lastBidOf(v, seat) {
 }
 
 function renderPlates(v) {
+  wantAvatars(v.seats.map((x) => x.userId));
   for (let seat = 0; seat < 4; seat++) {
     const rel = (seat - pov() + 4) % 4;
     const el = $(`.plate[data-rel="${rel}"]`);
@@ -524,7 +634,8 @@ function renderPlates(v) {
     const x = v.seats[seat];
     el.className = `plate team${teamOf(seat)}${v.turn === seat && ['bidding', 'trump', 'play'].includes(v.phase) ? ' turn' : ''}`;
     el.dataset.seat = seat;
-    $('.initials', el).textContent = (x.name || SEAT_DIRS[seat]).replace(/[^\p{L}\p{N} ]/gu, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+    const ini = (x.name || SEAT_DIRS[seat]).replace(/[^\p{L}\p{N} ]/gu, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+    $('.initials', el).innerHTML = avatarHTML(x.userId, esc(ini), '100%');
     let nm = esc(x.name || SEAT_DIRS[seat]);
     if (seat === app.seat) nm += ' (you)';
     if (seat === v.dealer) nm += ' <span class="chip" title="Dealer">D</span>';
@@ -913,6 +1024,12 @@ function initEvents() {
     }
     if (b.dataset.bot !== undefined) app.host.addBot(Number(b.dataset.bot));
     if (b.dataset.unbot !== undefined) app.host.setSeat(Number(b.dataset.unbot), { type: 'open', name: '', token: null, connected: false });
+    if (b.dataset.turntime !== undefined && app.mode === 'host') {
+      const t = Number(b.dataset.turntime);
+      if (okTurnTime(t)) { app.host.s.settings.turnTime = t; store.set('turnTime', t); hostChanged(); }
+    }
+    if (b.hasAttribute('data-people')) tools.open();
+    if (b.dataset.a === 'help') $('#rulesDlg').showModal(); // the waiting room's ❓ How to play button
   });
   $('#fillBots').onclick = () => app.host.fillBots();
   $('#startGame').onclick = () => { const r = app.host.start(); if (!r.ok) showLobbyMsg(r.error); };
@@ -1033,7 +1150,8 @@ function renderAccount() {
   const box = $('#acctBox');
   if (!account.enabled) { box.classList.add('hidden'); return; }
   if (account.user) {
-    box.innerHTML = `Signed in as <b>${esc(account.user.name)}</b> <button class="btn small" id="myStats">My stats</button> <button class="btn small" id="signOutBtn">Sign out</button>`;
+    box.innerHTML = `<button class="avbtn" id="avBtn" aria-label="Change my avatar" title="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button> Signed in as <b>${esc(account.user.name)}</b> <button class="btn small" id="avBtn2">🎨 Avatar</button> <button class="btn small" id="myStats">My stats</button> <button class="btn small" id="signOutBtn">Sign out</button>`;
+    $('#avBtn').onclick = $('#avBtn2').onclick = async () => { if (await openAvatarBuilder()) { renderAccount(); if (app.view) render(); } };
     $('#myStats').onclick = openStats;
     $('#signOutBtn').onclick = async () => { await signOut(); renderAccount(); };
     if (!$('#nameInput').value) $('#nameInput').value = account.user.name.slice(0, 16);
@@ -1068,6 +1186,7 @@ function initAccount() {
   $('#statsBtnMenu').classList.toggle('hidden', !account.enabled);
   renderAccount();
   verify().then(renderAccount);
+  onAvatars(() => { renderAccount(); if (app.view) render(); });
 }
 
 // expose for debugging / automated tests

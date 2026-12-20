@@ -62,6 +62,9 @@ Video and audio also go directly between players.
 - A new person can join mid-game by taking over a computer player's seat. If no seat is free, they watch instead.
 - Each player only receives their own cards, so other hands can't be read from the browser.
 
+## Host tools (online)
+So nobody gets stuck, the host picks a **⏱️ time for each turn** in the lobby (1, 2 or 5 min, or none; 2 min to start). Everyone sees the countdown. When a person's time runs out, the computer makes that bid, trump pick or card play for them, and they play their next turn as normal. On the meld and hand-result screens, the same time limit moves everyone on. The host's **👥** button (in the top bar during a game, and **👥 Players** in the lobby) lists the players and can **✖ take out** someone who is stuck: the computer plays their seat until they join again with the code. Someone whose connection drops is played by the computer the same way. The shared code is `pinochle/js/hosttools.js`.
+
 ## Accounts & stats (Supabase)
 
 Players can sign in with just a **name and a PIN**. The game then records every finished
@@ -109,6 +112,7 @@ Until `js/config.js` is filled in, the game works as before, just without accoun
 | `js/game.js` | Game state machine (runs on the host) |
 | `js/net.js` | PeerJS host and client |
 | `js/media.js` | Camera and mic mesh |
+| `js/hosttools.js` | Host tools shared by the online turn games: the 👥 players panel, the countdown pill and the turn clock |
 | `js/account.js` | Sign-in, game reporting, stats screen |
 | `js/config.js` | Supabase project URL + publishable key |
 | `supabase/pinochle.sql` | Tables, security rules and stats functions |

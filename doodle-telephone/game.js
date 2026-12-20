@@ -1,0 +1,1394 @@
+// Doodle Telephone: screens, controls, online play and stats. The rules live in engine.js (window.DoodleEngine),
+// the words in words.js and the drawing canvas in pad.js.
+// Online only: the host's browser runs the game and everyone else connects to it over PeerJS (like Draw & Guess).
+// Sign-in, avatars and camera/mic use Pinochle's shared code, so one family account works in every game.
+//
+// Drawings: while you draw, your device sends each stroke to the host as small "ops", so the host always has your
+// drawing (for when time runs out, or if you reload). Tapping ✅ sends the whole drawing once more. Nobody else
+// sees a drawing until it's their turn to guess it, or until the show at the end. Finished drawings are fetched
+// from the host by id ('<chain>.<page>') and kept, so they only travel once.
+//
+// Nobody gets stuck: the host picks time limits, can go on without waiting, add time, and take a player out of
+// the game (or let them back in) from 👥. Players who drop out are not waited for.
+import { NetHost, NetClient, createPeer, randomCode, hostPeerId } from './net.js';
+import { Pad, COLORS, SIZES, cleanOp, cleanStrokes, applyOp, isBlank, drawStrokes, W as PW, H as PH } from './pad.js';
+import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
+import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
+import { Media } from '../pinochle/js/media.js';
+import { usageGame } from '../pinochle/js/usage.js';
+
+const E = window.DoodleEngine;
+const WORDS = window.DoodleWords;
+const ONLINE_KEY = 'doodleTel.online.v1', CFG_KEY = 'doodleTel.setup', TOOL_KEY = 'doodleTel.tool';
+const DONE_KEY = 'doodleTel.reported', PENDING_KEY = 'doodleTel.pendingReports', NAME_KEY = 'doodleTel.name', TOKEN_KEY = 'doodleTel.token';
+const $ = (id) => document.getElementById(id);
+const MAX_PLAYERS = 16, MIN_PLAYERS = 3;
+const STARTS = [['both', '🎲✍️ Pick or write'], ['pick', '🎲 Pick 1 of 3'], ['write', '✍️ Write your own']];
+const LEVELS = [['easy', '🙂 Easy'], ['medium', '😎 Medium'], ['hard', '🤯 Hard'], ['mix', '🎲 Mix']];
+const JUDGES = [['auto', '🤖 Computer'], ['owner', '📖 Chain owner'], ['vote', '🗳️ Everyone votes']];
+const JUDGE_INFO = {
+  auto: 'The computer checks (capitals, plurals, “a/the” and one wrong letter don’t matter). The host or the chain’s owner can change it.',
+  owner: 'The chain’s owner taps ✅ or ❌ for each guess in their chain.',
+  vote: 'Everyone taps ✅ or ❌. Most votes wins (a tie goes by the computer’s check).',
+};
+const SCORES = [
+  ['match', '✅ Guess matches', `+${E.PTS.match} to the guesser and +${E.PTS.match} to the artist when a guess matches the drawing’s word`],
+  ['home', '🏠 Back home', `+${E.PTS.home} to the chain’s owner when the last guess matches the start word`],
+  ['fav', '❤️ Favorite drawing', `+${E.PTS.fav} for each vote your drawing gets`],
+  ['team', '🌈 Perfect chain', `Every guess right all the way around: everyone wins +${E.PTS.team}`],
+];
+const DRAW_TIMES = [[60, '1 min'], [120, '2 min'], [180, '3 min'], [300, '5 min'], [0, '∞ None']];
+const GUESS_TIMES = [[30, '30 s'], [60, '1 min'], [120, '2 min'], [180, '3 min'], [0, '∞ None']];
+
+let S = null;            // the whole game (host only)
+let V = null;            // what this device may see: the host's view for my seat
+let ui = 'menu';         // screen on top: 'menu' | 'stats' | 'help' | 'people' | 'kick' | 'confirmLeave' | 'chain' | null
+let uiBack = 'menu';
+let statsView = null;
+let kickSeat = -1, chainSel = -1;
+const DEFAULTS = { start: 'both', level: 'easy', judge: 'auto', match: true, home: true, fav: true, team: true, draw: 120, guess: 60 };
+const cfg = Object.assign({ ...DEFAULTS }, loadJSON(CFG_KEY) || {});
+for (const [k, opts] of [['start', STARTS], ['level', LEVELS], ['judge', JUDGES], ['draw', DRAW_TIMES], ['guess', GUESS_TIMES]]) {
+  if (!opts.some((o) => o[0] === cfg[k])) cfg[k] = DEFAULTS[k];
+}
+for (const [k] of SCORES) cfg[k] = cfg[k] !== false;
+const form = { name: localStorage.getItem(NAME_KEY) || '', code: '', pin: '', signName: '', showSignIn: false };
+if (!localStorage.getItem(TOKEN_KEY)) localStorage.setItem(TOKEN_KEY, Math.random().toString(36).slice(2) + Date.now().toString(36));
+const myToken = localStorage.getItem(TOKEN_KEY);
+// My brush (kept between games).
+const tool = Object.assign({ color: COLORS[0], size: SIZES[1], eraser: false }, loadJSON(TOOL_KEY) || {});
+if (!COLORS.includes(tool.color)) tool.color = COLORS[0];
+if (!SIZES.includes(tool.size)) tool.size = SIZES[1];
+
+// mode: 'offline' (not in a room), 'host' or 'client'.
+const NET = { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, cfg: { ...cfg }, msg: '', busy: false, lost: false };
+const online = () => NET.mode !== 'offline';
+
+function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+function save() {
+  if (NET.mode !== 'host' || !S) return;
+  // Too big to keep (a long game full of drawings)? Then don't leave an old copy behind to come back to.
+  try { localStorage.setItem(ONLINE_KEY, JSON.stringify(S)); } catch (e) { try { localStorage.removeItem(ONLINE_KEY); } catch (x) { /* */ } }
+}
+let saveTimer = 0;
+const saveSoon = () => { if (!saveTimer) saveTimer = setTimeout(() => { saveTimer = 0; save(); }, 2000); };
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const myName = () => (account.user?.name || form.name || '').trim().slice(0, 16);
+const isHost = () => NET.mode === 'host';
+
+/* ───────── who's who ───────── */
+const mySeat = () => (V && V.players[NET.seat] ? NET.seat : null);
+// Players who dropped out more than GRACE ago: not waited for. (A quick reload, a phone that slept for a moment,
+// or the host reloading, which drops everyone at once, gets that long to come back first.)
+const GRACE = 15000;
+const awaySeats = () => (S ? S.players.map((p, k) => (p.away && Date.now() - (p.awayAt || 0) > GRACE ? k : -1)).filter((k) => k >= 0) : []);
+const nameOf = (k) => (k === mySeat() ? 'You' : V.players[k]?.name || '?');
+const pAvatar = (p) => (p?.away ? '💤' : avatarHTML(p?.userId, '🙂'));
+const av = (k, size = '') => `<span class="av" ${size ? `style="font-size:${size}"` : ''}>${pAvatar(V.players[k])}</span>`;
+const scoring = (v = V) => !!v && Object.values(v.score).some(Boolean);
+
+/* ───────── the game loop on the host ───────── */
+let autoTimer = 0, timerKey = '';
+function pump() {
+  if (isHost() && S) { armTimer(); V = viewFor(NET.seat); V.until = S.deadline; }
+  save(); broadcast(); afterView(); render(); ding(); maybeReport();
+  if (!isHost() || !S) return;
+  clearTimeout(autoTimer);
+  // Everyone here is done: on to the next round (after a moment, so the last ✅ can be seen).
+  const ready = () => S && E.working(S) && E.waitingFor(S, awaySeats()).length === 0;
+  if (ready()) autoTimer = setTimeout(() => { if (ready()) { E.endRound(S); pump(); } }, 1200);
+  else if (E.working(S)) {
+    // Someone we're waiting for just dropped out: look again when their time to come back is up.
+    const soon = S.players.filter((p) => p.away && Date.now() - (p.awayAt || 0) <= GRACE).map((p) => p.awayAt + GRACE - Date.now());
+    if (soon.length) autoTimer = setTimeout(() => { if (S) pump(); }, Math.max(...soon) + 300);
+  }
+}
+
+// A new round starts its clock (the host's choice of time for drawing or guessing; the start word uses the guess time).
+function armTimer() {
+  const key = E.working(S) ? `${S.id}:${S.phase}:${S.round}` : '';
+  if (key === timerKey) return;
+  timerKey = key;
+  const secs = !key ? 0 : S.phase === 'draw' ? S.timers.draw : S.timers.guess;
+  S.deadline = secs ? Date.now() + secs * 1000 : 0;
+}
+
+// Time's up (checked twice a second on the host).
+function hostTick() {
+  if (!S || !S.deadline || Date.now() < S.deadline || !E.working(S)) return;
+  S.deadline = 0;
+  E.endRound(S);
+  pump();
+}
+
+// A request from a player (or the host themselves). Returns an error message, or null.
+function handle(seat, msg) {
+  if (!S) return 'The game hasn’t started.';
+  const host = seat === 0;
+  const done = (err) => err || (pump(), null);
+  switch (msg.t) {
+    case 'pick': return done(E.pickWord(S, seat, msg.i));
+    case 'write': return done(E.writeWord(S, seat, String(msg.text || '').slice(0, 80)));
+    case 'reroll': return done(E.reroll(S, seat));
+    case 'draft': E.setDraft(S, seat, String(msg.text || '').slice(0, 80)); saveSoon(); return null;
+    case 'op': {
+      if (S.phase !== 'draw' || msg.r !== S.round || !S.work[seat] || S.work[seat].done || !S.cur[seat]) return null;
+      const op = cleanOp(msg.op);
+      if (op) { applyOp(S.cur[seat], op); saveSoon(); }
+      return null;
+    }
+    case 'drawn': if (msg.r !== S.round) return null; return done(E.drawDone(S, seat, cleanStrokes(msg.strokes)));
+    case 'guess': return done(E.guessDone(S, seat, String(msg.text || '').slice(0, 80)));
+    case 'undo': return done(E.undoDone(S, seat));
+    case 'mine':
+      if (S.phase === 'draw' && S.cur[seat]) result(seat, { t: 'mine', id: S.id, r: S.round, strokes: JSON.parse(JSON.stringify(S.cur[seat])) });
+      return null;
+    case 'pics': sendPics(seat, Array.isArray(msg.ids) ? msg.ids.slice(0, 40) : []); return null;
+    case 'next': return done(E.next(S, seat, host));
+    case 'judge': return done(E.judge(S, seat, String(msg.key || ''), !!msg.ok, host));
+    case 'fav': return done(E.fav(S, seat, msg.page));
+    case 'skip':
+      if (!host) return 'Only the host can do that.';
+      return done(E.skip(S));
+    case 'more':
+      if (!host) return 'Only the host can do that.';
+      if (S.deadline) { S.deadline += 30 * 1000; pump(); }
+      return null;
+  }
+  return 'Unknown move.';
+}
+function send(msg) {
+  if (NET.mode === 'client') { NET.net.send(msg); return; }
+  const err = handle(NET.seat, msg);
+  if (err) toast(err);
+}
+// A message from the host to one seat (the host's own messages are handled right here).
+function result(seat, msg) {
+  if (seat === NET.seat && isHost()) clientOnMessage(msg);
+  else NET.net.send(seat, msg);
+}
+
+/* ───────── drawings (host side) ───────── */
+// May this seat see this finished drawing now? (Only to guess it, or in the show at the end.)
+function picAllowed(seat, id) {
+  if (!S.pics[id]) return false;
+  const [c, j] = id.split('.').map(Number);
+  if (S.phase === 'over') return true;
+  if (S.phase === 'reveal') return c < S.rev.c || (c === S.rev.c && j <= S.rev.step);
+  if (S.phase === 'guess') {
+    const w = S.work[seat];
+    return !!w && E.promptFor(S, w.chain, S.round)?.pic === id;
+  }
+  return false;
+}
+function sendPics(seat, ids) {
+  const data = {};
+  for (const id of ids.map(String)) if (picAllowed(seat, id)) data[id] = S.pics[id];
+  result(seat, { t: 'pics', id: S.id, data: JSON.parse(JSON.stringify(data)) });
+}
+
+/* ───────── drawings (every device) ───────── */
+let PICS = { gid: null, map: {} };        // finished drawings I've been sent: id -> strokes
+let MINE = { key: '', strokes: [], asked: false };   // the drawing I'm making this round
+const pads = new Map();                  // canvas on the page -> Pad
+let asked = '', askTimer = 0;
+const picWaiters = [];
+function askPics(ids) {
+  const key = ids.slice().sort().join(',');
+  if (asked === key) return;
+  asked = key;
+  clearTimeout(askTimer);
+  askTimer = setTimeout(() => { asked = ''; }, 3000);
+  send({ t: 'pics', ids });
+}
+// Wait until these drawings are here (for the 📤 picture).
+function fetchPics(ids) {
+  const missing = () => ids.filter((id) => !PICS.map[id]);
+  if (!missing().length) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const w = { check: () => { if (!missing().length) { done(true); } } };
+    const done = (ok) => { clearTimeout(w.t); const i = picWaiters.indexOf(w); if (i >= 0) picWaiters.splice(i, 1); resolve(ok); };
+    w.t = setTimeout(() => done(!missing().length), 8000);
+    picWaiters.push(w);
+    asked = '';
+    askPics(missing());
+  });
+}
+// After each new view: forget drawings from an old game, and start (or get back) my own drawing.
+function afterView() {
+  if (!V) return;
+  if (PICS.gid !== V.id) PICS = { gid: V.id, map: {} };
+  if (V.task?.kind === 'draw') {
+    const key = `${V.id}:${V.round}`;
+    if (MINE.key !== key) MINE = { key, strokes: [], asked: false };
+    if (V.task.ink > 0 && !MINE.strokes.length && !MINE.asked) { MINE.asked = true; send({ t: 'mine' }); }  // I reloaded
+  }
+}
+function gotPics(m) {
+  if (!V || m.id !== V.id) return;
+  Object.assign(PICS.map, m.data || {});
+  for (const [cv, pad] of pads) {
+    const strokes = PICS.map[cv.dataset.pic];
+    if (strokes && pad.strokes !== strokes) { pad.set(strokes); refreshBlank(cv, pad); }
+  }
+  asked = '';
+  for (const w of picWaiters.slice()) w.check();
+}
+function gotMine(m) {
+  if (!V || m.id !== V.id || `${m.id}:${m.r}` !== MINE.key || MINE.strokes.length) return;
+  MINE.strokes = Array.isArray(m.strokes) ? m.strokes : [];
+  for (const [cv, pad] of pads) if (cv.dataset.pic === 'mine') { pad.set(MINE.strokes); refreshBlank(cv, pad); }
+}
+// Put a Pad on every canvas on the page: data-pic="mine" (my drawing) or "<chain>.<page>" (a finished one).
+function mountPads() {
+  const live = new Set(document.querySelectorAll('canvas[data-pic]'));
+  for (const [cv, pad] of pads) if (!live.has(cv)) { pad.destroy(); pads.delete(cv); }
+  const need = [];
+  for (const cv of live) {
+    const id = cv.dataset.pic, mine = id === 'mine';
+    let pad = pads.get(cv);
+    if (!pad) {
+      pad = new Pad(cv, { mine, onOp: mine ? (op) => send({ t: 'op', r: V?.round, op }) : null });
+      if (mine) {
+        Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser });
+        cv.addEventListener('pointerdown', () => { const el = cv.parentElement?.querySelector('.nopic'); if (el && !pad.locked) el.hidden = true; });
+      }
+      pads.set(cv, pad);
+    }
+    const want = mine ? MINE.strokes : PICS.map[id];
+    if (want && pad.strokes !== want) pad.set(want);
+    if (!mine && !want) need.push(id);
+    if (mine) pad.locked = !!V?.task?.done;
+    refreshBlank(cv, pad);
+  }
+  if (need.length) askPics(need);
+}
+// The note over a canvas: "Draw here!" on my empty drawing, "Loading…" until a drawing arrives.
+function refreshBlank(cv, pad) {
+  const el = cv.parentElement?.querySelector('.nopic');
+  if (!el) return;
+  const mine = cv.dataset.pic === 'mine';
+  if (mine) { el.hidden = !isBlank(pad.strokes); return; }
+  el.hidden = !!PICS.map[cv.dataset.pic];
+}
+const myPad = () => { for (const [cv, pad] of pads) if (cv.dataset.pic === 'mine') return pad; return null; };
+// Undo or clear on my drawing (then "Draw here!" comes back if it's empty).
+function padOp(k) {
+  for (const [cv, pad] of pads) if (cv.dataset.pic === 'mine' && !pad.locked) { pad.emit({ k }); refreshBlank(cv, pad); }
+}
+
+/* ───────── online: host ───────── */
+function lobbySeat(extra) { return { name: 'Player', host: false, token: null, userId: null, peerId: null, cam: false, mic: false, ...extra }; }
+function shiftConns(from, delta) { for (const [c, s] of NET.net.conns) if (s >= from) NET.net.conns.set(c, s + delta); }
+
+async function hostGame(resume) {
+  if (!resume && !myName()) { NET.msg = 'Type your name first.'; render(); return; }
+  NET.busy = true; NET.msg = resume ? `Re-opening room ${resume.online.code}…` : 'Making a room…'; render();
+  try {
+    let peer = null, code = resume ? resume.online.code : '';
+    for (let i = 0; i < (resume ? 8 : 4) && !peer; i++) {
+      if (!resume) code = randomCode();
+      try { peer = await createPeer(hostPeerId(code)); } catch (e) {
+        if (e.type !== 'unavailable-id') throw e;
+        if (resume) await new Promise((r) => setTimeout(r, 3000)); // the old page may still hold the code
+      }
+    }
+    if (!peer) throw new Error('Could not re-open the room. Try again in a minute.');
+    leaveOnline(true);
+    Object.assign(NET, { mode: 'host', code, peer, msg: '', lost: false, seat: 0 });
+    NET.net = new NetHost(peer, code, { onJoin: hostOnJoin, onJoined: () => pump(), onMessage: hostOnMessage, onLeave: hostOnLeave });
+    setupMedia(peer);
+    timerKey = '';
+    if (resume) {
+      S = resume; NET.lobby = null;
+      timerKey = E.working(S) ? `${S.id}:${S.phase}:${S.round}` : '';   // keep the clock that was running
+      S.players.forEach((p, k) => {
+        Object.assign(p, { cam: false, mic: false });
+        if (k === 0) p.peerId = peer.id;
+        else Object.assign(p, { away: true, awayAt: Date.now(), peerId: null });
+      });
+    } else {
+      S = null; V = null; NET.cfg = { ...cfg };
+      NET.lobby = [lobbySeat({ name: myName(), host: true, token: myToken, userId: account.user?.id || null, peerId: peer.id })];
+    }
+    ui = null; setURL({ host: code });
+    pump();
+  } catch (e) {
+    NET.msg = e.message || String(e);
+    if (resume) setURL({});
+  } finally { NET.busy = false; render(); }
+}
+
+function hostOnJoin(conn, msg) {
+  const name = String(msg.name || 'Player').trim().slice(0, 16) || 'Player';
+  const token = typeof msg.token === 'string' ? msg.token.slice(0, 40) : null;
+  const userId = typeof msg.userId === 'string' && /^[0-9a-f-]{36}$/i.test(msg.userId) ? msg.userId : null;
+  if (!S) {
+    const L = NET.lobby;
+    let i = L.findIndex((x) => token && x.token === token && !x.host);
+    if (i < 0) {
+      if (L.length >= MAX_PLAYERS) return { error: `This room is full (${MAX_PLAYERS} players).` };
+      L.push(lobbySeat()); i = L.length - 1;
+    }
+    L[i] = lobbySeat({ name, token, userId, peerId: conn.peer });
+    return { seat: i };
+  }
+  // Coming back (or back in after the host took them out).
+  const k = S.players.findIndex((p, j) => j > 0 && token && p.token === token);
+  if (k >= 0) {
+    if (S.players[k].out && E.bringBack(S, k)) return { error: 'This game just ended. Ask the host to start a new one.' };
+    Object.assign(S.players[k], { name, userId: userId || S.players[k].userId, away: false, peerId: conn.peer, cam: false, mic: false });
+    return { seat: k };
+  }
+  // Someone new: the circle is already set, so they watch this game and play in the next one.
+  if (S.phase === 'over') return { error: 'This game just ended. Ask the host to start a new one.' };
+  if (S.players.length >= MAX_PLAYERS * 2) return { error: 'This room is full.' };
+  const seat = E.addWatcher(S, { name, token, userId, peerId: conn.peer, cam: false, mic: false, away: false });
+  setTimeout(() => toast(`👋 ${name} joined! They’ll watch this game and play in the next one.`), 0);
+  return { seat };
+}
+
+function hostOnMessage(seat, msg, conn) {
+  if (msg.t === 'media') {
+    const x = S ? S.players[seat] : NET.lobby?.[seat];
+    if (x) { x.cam = !!msg.cam; x.mic = !!msg.mic; pump(); }
+    return;
+  }
+  if (!S) return;
+  const err = handle(seat, msg);
+  if (err) NET.net.sendConn(conn, { t: 'error', error: err });
+}
+
+function hostOnLeave(seat) {
+  if (!S) {
+    if (!NET.lobby[seat]) return;
+    NET.lobby.splice(seat, 1); shiftConns(seat + 1, -1);
+    pump(); return;
+  }
+  const p = S.players[seat]; if (!p) return;
+  Object.assign(p, { away: true, awayAt: Date.now(), peerId: null, cam: false, mic: false });
+  pump();
+}
+
+// The host takes someone out: the game stops waiting for them. They can come back with the code.
+function kick(k) {
+  if (!isHost() || k <= 0) return;
+  const bye = (what) => ({ t: 'error', fatal: true, error: `The host took you out of this ${what}. You can join again with the code.` });
+  if (!S) {
+    const L = NET.lobby; if (!L[k]) return;
+    NET.net.kick(k, bye('room'));
+    L.splice(k, 1); shiftConns(k + 1, -1);
+    pump(); return;
+  }
+  const err = E.removePlayer(S, k);
+  if (err) { toast(err); return; }
+  NET.net.kick(k, bye('game'));
+  Object.assign(S.players[k], { peerId: null, away: false, cam: false, mic: false });
+  toast(`${S.players[k].name} is out of the game.`);
+  pump();
+}
+function letBack(k) {
+  if (!isHost() || !S) return;
+  const err = E.bringBack(S, k);
+  if (err) toast(err);
+  else { S.players[k].away = !S.players[k].peerId; pump(); }
+}
+
+function startOnline() {
+  const L = NET.lobby, c = NET.cfg;
+  if (L.length < MIN_PLAYERS) { toast(`You need at least ${MIN_PLAYERS} players.`); return; }
+  try {
+    S = E.newGame({
+      players: L.map((x) => ({ name: x.name, token: x.token, userId: x.userId, peerId: x.peerId, cam: x.cam, mic: x.mic, away: false })),
+      words: WORDS, level: c.level, start: c.start, judge: c.judge,
+      score: { match: c.match, home: c.home, fav: c.fav, team: c.team },
+      timers: { draw: c.draw, guess: c.guess },
+    });
+  } catch (e) { toast(e.message); return; }
+  S.online = { code: NET.code };
+  localStorage.setItem(CFG_KEY, JSON.stringify(c));
+  Object.assign(cfg, c);
+  NET.lobby = null; timerKey = '';
+  pump();
+}
+function backToLobby() {
+  const keep = S.players.map((p, k) => k).filter((k) => !S.players[k].out && (k === 0 || !S.players[k].away));
+  NET.lobby = keep.map((k) => {
+    const p = S.players[k];
+    return lobbySeat({ name: p.name, host: k === 0, token: p.token, userId: p.userId, peerId: p.peerId, cam: !!p.cam, mic: !!p.mic });
+  });
+  for (const [c, s] of NET.net.conns) { const i = keep.indexOf(s); if (i >= 0) NET.net.conns.set(c, i); else c.close(); }
+  S = null; V = null; ui = null; localStorage.removeItem(ONLINE_KEY);
+  pump();
+}
+
+// What each device gets: no join tokens, no word list, nobody else's pages until the show,
+// and only its own job for this round.
+const pageView = (c, pg, j) => ({ kind: pg.kind, seat: pg.seat, text: pg.text ?? null, how: pg.how ?? null, skip: !!pg.skip,
+  pic: pg.kind === 'draw' && !pg.skip ? E.picId(c, j) : null });
+function viewFor(seat) {
+  const v = {
+    id: S.id, phase: S.phase, round: S.round, nRounds: S.nRounds, ownerDraws: S.ownerDraws, start: S.start, judge: S.judge,
+    score: S.score, level: S.level, timers: S.timers, startedAt: S.startedAt, ring: S.ring, winners: S.winners,
+    players: S.players.map((p) => ({ name: p.name, userId: p.userId || null, peerId: p.peerId || null, cam: !!p.cam, mic: !!p.mic,
+      away: !!p.away, out: !!p.out, watch: !!p.watch, score: p.score, stats: p.stats })),
+    done: E.working(S) ? Object.fromEntries(S.ring.map((k) => [k, !!S.work[k]?.done])) : {},
+    waiting: E.waitingFor(S, awaySeats()),
+    timeLeft: S.deadline ? Math.max(0, S.deadline - Date.now()) : null,
+  };
+  const w = S.work[seat];
+  if (E.working(S) && w && !S.players[seat].out) {
+    const pr = S.phase === 'word' ? null : E.promptFor(S, w.chain, S.round);
+    v.task = { kind: S.phase, done: !!w.done, text: w.done ? w.text : w.draft, how: w.how || null,
+      choices: w.choices || null, rerolls: E.REROLLS - (w.rerolls || 0),
+      prompt: pr ? (pr.pic ? { pic: pr.pic } : { text: pr.text }) : null,
+      ink: S.phase === 'draw' ? (S.cur[seat] || []).length : 0 };
+  }
+  if (S.phase === 'reveal') {
+    const R = S.rev, ch = S.chains[R.c];
+    v.rev = {
+      c: R.c, n: S.chains.length, owner: ch.owner, stage: R.stage, step: R.step,
+      pages: ch.pages.slice(0, R.step + 1).map((pg, j) => pageView(R.c, pg, j)),
+      checks: Object.fromEntries(Object.entries(R.checks).map(([key, x]) => {
+        const kind = key.split(':')[1], votes = Object.values(x.votes);
+        return [key, { auto: x.auto, against: x.against, verdict: E.verdict(S, key), judge: E.needsJudge(S, kind), relevant: E.relevant(S, kind),
+          flipped: x.flip != null, owner: x.owner, mine: x.votes[seat] ?? null, yes: votes.filter(Boolean).length, no: votes.filter((b) => !b).length }];
+      })),
+      favs: Object.values(R.favs).reduce((o, j) => { o[j] = (o[j] || 0) + 1; return o; }, {}),
+      myFav: R.favs[seat] ?? null, voted: Object.keys(R.favs).length,
+      favChoices: E.favChoices(S, R.c, seat),
+      undecided: E.undecided(S),
+      res: ch.res,
+    };
+  }
+  if (S.phase === 'over') v.chains = S.chains.map((ch, c) => ({ owner: ch.owner, pages: ch.pages.map((pg, j) => pageView(c, pg, j)), res: ch.res }));
+  return v;
+}
+function broadcast() {
+  if (!isHost() || !NET.net) return;
+  if (S) NET.net.broadcast((seat) => ({ t: 'state', seat, S: viewFor(seat), code: NET.code }));
+  else if (NET.lobby) {
+    const l = NET.lobby.map(({ name, host, userId, peerId, cam, mic }) => ({ name, host, userId, peerId, cam, mic }));
+    NET.net.broadcast((seat) => ({ t: 'lobby', seat, lobby: l, cfg: NET.cfg, code: NET.code }));
+  }
+}
+
+/* ───────── online: joining someone's room ───────── */
+async function joinGame(code) {
+  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!myName()) { NET.msg = 'Type your name first.'; render(); return; }
+  if (!/^[A-Z0-9]{5}$/.test(code)) { NET.msg = 'The room code has 5 letters and numbers.'; render(); return; }
+  NET.busy = true; NET.msg = `Joining ${code}…`; render();
+  let peer = null;
+  try {
+    peer = await createPeer();
+    const client = new NetClient(peer, code, {
+      name: myName(), token: myToken, userId: account.user?.id || null,
+      onMessage: clientOnMessage,
+      onClose: () => { if (NET.mode === 'client' && NET.net === client) { NET.lost = true; retries = 0; autoReconnect(); render(); } },
+    });
+    await client.connect();
+    leaveOnline(true);
+    Object.assign(NET, { mode: 'client', code, peer, net: client, msg: '', lost: false, seat: 0 });
+    setupMedia(peer);
+    setURL({ join: code });
+    ui = null;
+  } catch (e) {
+    try { peer?.destroy(); } catch (x) { /* */ }
+    NET.msg = e.message || String(e);
+  } finally { NET.busy = false; render(); }
+}
+let retryTimer = 0, retries = 0;
+function autoReconnect() {
+  clearTimeout(retryTimer);
+  if (!NET.lost || retries >= 40) return;
+  retryTimer = setTimeout(async () => {
+    if (!NET.lost) return;
+    retries++;
+    await joinGame(NET.code);
+    if (NET.lost) autoReconnect(); else retries = 0;
+  }, 4000);
+}
+function clientOnMessage(msg) {
+  switch (msg.t) {
+    case 'welcome': NET.seat = msg.seat; break;
+    case 'state':
+      NET.seat = msg.seat; NET.code = msg.code; NET.lobby = null;
+      V = msg.S; V.until = V.timeLeft == null ? 0 : Date.now() + V.timeLeft;
+      afterView(); render(); ding(); maybeReport();
+      break;
+    case 'lobby': NET.seat = msg.seat; NET.code = msg.code; NET.lobby = msg.lobby; NET.cfg = msg.cfg; V = null; render(); break;
+    case 'note': toast(msg.text); break;
+    case 'pics': gotPics(msg); break;
+    case 'mine': gotMine(msg); break;
+    case 'error': toast(msg.error);
+      if (msg.fatal) { leaveOnline(); NET.msg = msg.error; render(); }
+      break;
+  }
+}
+
+function leaveOnline(quiet) {
+  clearTimeout(autoTimer);
+  if (NET.media) {
+    mediaWant = quiet && (NET.media.cam || NET.media.mic) ? { cam: NET.media.cam, mic: NET.media.mic } : null;
+    NET.media.stopAll(); NET.media = null;
+  }
+  try { NET.net?.close(); } catch (e) { /* */ }
+  try { NET.peer?.destroy(); } catch (e) { /* */ }
+  const was = NET.mode;
+  Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false });
+  if (quiet) return;
+  if (was === 'host') localStorage.removeItem(ONLINE_KEY);
+  setURL({});
+  S = null; V = null; ui = 'menu';
+  render();
+}
+
+/* ───────── camera and microphone (Pinochle's Media class, as in Draw & Guess and Yaniv) ───────── */
+let mediaWant = null;
+function setupMedia(peer) {
+  NET.media = new Media(() => render());
+  NET.media.attach(peer);
+  if (mediaWant) { const w = mediaWant; mediaWant = null; NET.media.set(w).then(reportMedia, () => reportMedia()); }
+}
+function mediaPeople() {
+  if (V) return V.players.map((p, k) => ({ k, peerId: !p.away && !p.out ? p.peerId : null, cam: p.cam, mic: p.mic }));
+  return (NET.lobby || []).map((x, k) => ({ k, peerId: x.peerId, cam: x.cam, mic: x.mic }));
+}
+function reportMedia() {
+  const cam = !!NET.media?.cam, mic = !!NET.media?.mic;
+  if (NET.mode === 'client') NET.net?.send({ t: 'media', cam, mic });
+  else if (isHost()) { const x = S ? S.players[NET.seat] : NET.lobby?.[NET.seat]; if (x) { x.cam = cam; x.mic = mic; } pump(); }
+  render();
+}
+let mediaQueue = Promise.resolve();
+function toggleMedia(kind) {
+  mediaQueue = mediaQueue.then(async () => {
+    const m = NET.media; if (!m) return;
+    try { await m.set({ cam: m.cam, mic: m.mic, [kind]: !m[kind] }); } catch (e) { toast(e.message); }
+    if (NET.media === m) reportMedia();
+  });
+  return mediaQueue;
+}
+// Puts each person's camera picture where their avatar is (data-vid="<seat>"; a big spot, data-vidbig, wins)
+// and plays everyone's sound.
+const vids = new Map();
+function renderMedia() {
+  const m = NET.media, people = online() && m ? mediaPeople() : [];
+  if (m) m.setTargets(people.map((x) => x.peerId).filter(Boolean));
+  const me = NET.seat;
+  for (const x of people) {
+    const isMe = x.k === me;
+    const stream = isMe ? (m.cam ? m.local : null) : (x.cam && x.peerId ? m.remote.get(x.peerId) : null);
+    const spot = stream && stream.getVideoTracks().length ? (document.querySelector(`[data-vidbig="${x.k}"]`) || document.querySelector(`[data-vid="${x.k}"]`)) : null;
+    let v = vids.get(x.k);
+    if (!spot) { if (v) { v.parentElement?.classList.remove('has-video'); v.srcObject = null; v.remove(); vids.delete(x.k); } continue; }
+    if (!v) { v = document.createElement('video'); v.autoplay = true; v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.className = 'cam'; vids.set(x.k, v); }
+    v.classList.toggle('mirror', isMe);
+    if (v.srcObject !== stream) v.srcObject = stream;
+    if (v.parentElement !== spot) { v.parentElement?.classList.remove('has-video'); spot.append(v); spot.classList.add('has-video'); }
+    v.play().catch(() => {});
+  }
+  for (const [k, v] of vids) if (!people.some((x) => x.k === k)) { v.parentElement?.classList.remove('has-video'); v.srcObject = null; v.remove(); vids.delete(k); }
+  const box = $('audio');
+  const want = new Map(m ? [...m.remote].filter(([id, st]) => st.getAudioTracks().length && people.some((x) => x.peerId === id && x.mic)) : []);
+  for (const el of [...box.children]) { if (!want.has(el.dataset.peer) || el.srcObject !== want.get(el.dataset.peer)) el.remove(); else want.delete(el.dataset.peer); }
+  for (const [id, stream] of want) {
+    const a = document.createElement('audio');
+    a.autoplay = true; a.setAttribute('playsinline', ''); a.dataset.peer = id; a.srcObject = stream;
+    box.append(a); a.play().catch(() => {});
+  }
+  const show = online() && !!m;
+  $('micBtn').style.display = show ? '' : 'none';
+  $('camBtn').style.display = show ? '' : 'none';
+  $('micBtn').textContent = m?.mic ? '🎤' : '🔇';
+  $('camBtn').textContent = m?.cam ? '📷' : '🚫';
+  $('micBtn').classList.toggle('on', !!m?.mic);
+  $('camBtn').classList.toggle('on', !!m?.cam);
+}
+const mediaTags = (x) => (x?.mic ? ' 🎤' : '') + (x?.cam ? ' 📷' : '');
+
+function setURL(params) {
+  const u = new URL(location.href);
+  const keep = ['peerHost', 'peerPort', 'peerPath', 'peerSecure'].filter((k) => u.searchParams.has(k)).map((k) => [k, u.searchParams.get(k)]);
+  u.search = '';
+  for (const [k, v] of [...Object.entries(params), ...keep]) u.searchParams.set(k, v);   // a local test server stays in the address
+  history.replaceState(null, '', u);
+}
+function shareLink() { const u = new URL(location.href); u.search = ''; u.searchParams.set('join', NET.code); return u.toString(); }
+
+/* ───────── sounds and fun ───────── */
+function chime(notes, vol = 0.08) {
+  try {
+    const ac = chime.ac || (chime.ac = new (window.AudioContext || window.webkitAudioContext)());
+    notes.forEach((f, i) => {
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * 0.12;
+      o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.32);
+    });
+  } catch (e) { /* no sound */ }
+}
+let lastDing = '', lastSum = '';
+function ding() {
+  const key = V ? `${V.id}.${V.phase}.${V.round}.${V.rev ? `${V.rev.c}.${V.rev.step}.${V.rev.stage}` : ''}` : '';
+  if (!key || key === lastDing) { if (!key) lastDing = ''; return; }
+  const first = !lastDing; lastDing = key;
+  if (first) return;
+  if (V.rev?.stage === 'sum' && lastSum !== `${V.id}.${V.rev.c}`) {
+    lastSum = `${V.id}.${V.rev.c}`;
+    const r = V.rev.res;
+    if (r?.perfect) { burst('🌈'); chime([523, 659, 784, 1047, 1319]); return; }
+    if (r?.home) { burst('🏠'); chime([659, 784, 1047]); return; }
+  }
+  chime(V.phase === 'draw' ? [660] : V.phase === 'guess' ? [587, 740] : V.phase === 'reveal' ? [523, 659] : [523, 659, 784]);
+}
+let burstTimer = 0;
+function burst(t) {
+  const el = $('burst'); el.textContent = t; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(burstTimer); burstTimer = setTimeout(() => el.classList.remove('show'), 1000);
+}
+
+/* ───────── 📤 a picture of a whole chain ───────── */
+// One tall picture: the start word, then every drawing and guess with who made it.
+async function saveChain(chain) {
+  const ids = chain.pages.map((pg) => pg.pic).filter(Boolean);
+  toast('📤 Making the picture…');
+  if (!(await fetchPics(ids))) { toast('Some drawings didn’t arrive. Try again.'); return; }
+  const Wd = 1000, pad = 40, inner = Wd - pad * 2, picH = inner * PH / PW;
+  const font = (px, w = 800) => `${w} ${px}px ui-rounded, "SF Pro Rounded", system-ui, -apple-system, sans-serif`;
+  const cv = document.createElement('canvas');
+  const ctx = cv.getContext('2d');
+  const wrap = (text, px) => {
+    ctx.font = font(px, 900);
+    const words = String(text).split(' '), lines = [];
+    let line = '';
+    for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > inner - 40 && line) { lines.push(line); line = w; } else line = t; }
+    if (line) lines.push(line);
+    return lines;
+  };
+  const who = (k) => V.players[k]?.name || '?';
+  const blocks = chain.pages.map((pg, j) => {
+    const cap = pg.kind === 'word' ? `🌱 ${who(pg.seat)} started with:` : pg.kind === 'draw' ? `✏️ ${who(pg.seat)} drew:` : `🤔 ${who(pg.seat)} guessed:`;
+    if (pg.kind === 'draw' && !pg.skip) return { cap, pic: pg.pic, h: 44 + picH + 24 };
+    const lines = pg.skip ? ['(skipped)'] : wrap(pg.text, 48);
+    return { cap, lines, word: pg.kind === 'word', skip: pg.skip, h: 44 + lines.length * 60 + 30 + 24, j };
+  });
+  const head = 130, foot = 60;
+  cv.width = Wd; cv.height = head + blocks.reduce((n, b) => n + b.h, 0) + foot;
+  const g = ctx.createLinearGradient(0, 0, Wd, cv.height);
+  g.addColorStop(0, '#16697a'); g.addColorStop(1, '#082a33');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, Wd, cv.height);
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = font(54, 900); ctx.fillText('📞 Doodle Telephone', Wd / 2, 56);
+  ctx.font = font(32, 700); ctx.fillStyle = '#b5e3e8'; ctx.fillText(`${who(chain.owner)}’s chain`, Wd / 2, 104);
+  let y = head;
+  for (const b of blocks) {
+    ctx.textAlign = 'left'; ctx.font = font(30, 800); ctx.fillStyle = '#b5e3e8';
+    ctx.fillText(b.cap, pad, y + 20);
+    y += 44;
+    if (b.pic) {
+      drawStrokes(ctx, PICS.map[b.pic] || [], pad, y, inner);
+      ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 4; ctx.strokeRect(pad, y, inner, picH);
+      y += picH + 24;
+    } else {
+      const h = b.lines.length * 60 + 30;
+      ctx.fillStyle = b.skip ? 'rgba(255,255,255,.15)' : b.word ? '#ffd43b' : '#fff';
+      roundRect(ctx, pad, y, inner, h, 24); ctx.fill();
+      ctx.fillStyle = b.skip ? '#b5e3e8' : '#0d3b47'; ctx.textAlign = 'center'; ctx.font = font(48, 900);
+      b.lines.forEach((l, i) => ctx.fillText(l, Wd / 2, y + 45 + i * 60));
+      y += h + 24;
+    }
+  }
+  ctx.textAlign = 'center'; ctx.font = font(26, 700); ctx.fillStyle = '#b5e3e8';
+  ctx.fillText('James Games', Wd / 2, cv.height - 32);
+  const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+  if (!blob) { toast('Couldn’t make the picture.'); return; }
+  const file = new File([blob], `doodle-telephone-${(who(chain.owner)).replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`, { type: 'image/png' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Doodle Telephone' }); return; }
+  } catch (e) { if (e?.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = file.name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  toast('📤 Picture saved!');
+}
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+/* ───────── stats (family accounts in Supabase) ───────── */
+let lastReport = '';
+function maybeReport() {
+  if (!V || V.phase !== 'over' || !V.id || !account.user || !sb) return;
+  const me = mySeat(); if (me == null || V.players[me].out || V.players[me].watch || V.players[me].userId !== account.user.id) return;
+  const done = loadJSON(DONE_KEY) || [];
+  if (done.includes(V.id)) { lastReport = lastReport || 'sent'; return; }
+  const g = {
+    id: V.id, chains: V.chains.length, scored: scoring(), startedAt: V.startedAt,
+    players: V.ring.filter((k) => !V.players[k].out).map((k) => {
+      const p = V.players[k], s = p.stats;
+      return { userId: p.userId || null, name: p.name, score: p.score, matches: s.matches, drawGot: s.drawGot, favs: s.favs, homes: s.homes, perfect: s.perfect };
+    }),
+  };
+  if (g.players.length < MIN_PLAYERS) return;
+  try { localStorage.setItem(DONE_KEY, JSON.stringify([...done, V.id].slice(-50))); } catch (e) { /* */ }
+  sendReport(g);
+}
+async function rpc(fn, args) {
+  if (!sb) throw new Error('Stats need the family games account system, which didn’t load. Check your internet.');
+  const { data, error } = await sb.rpc(fn, args);
+  if (error) throw error;
+  return data;
+}
+function statsError(e) {
+  const m = e?.message || String(e);
+  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run doodle-telephone/supabase/doodle_telephone.sql in the family Supabase project.)';
+  if (/failed to fetch|network|load failed/i.test(m)) return 'Could not reach the stats server. Check your internet.';
+  return m;
+}
+const permanent = (m) => /only report games|Bad game|Need 3|Unknown player/i.test(m);
+async function sendReport(g) {
+  lastReport = 'sending'; render();
+  try { await rpc('doodle_telephone_report_game', { g }); lastReport = 'sent'; }
+  catch (e) {
+    const msg = statsError(e);
+    if (!permanent(msg)) {
+      const pend = (loadJSON(PENDING_KEY) || []).filter((x) => x.id !== g.id);
+      try { localStorage.setItem(PENDING_KEY, JSON.stringify([...pend, g].slice(-20))); } catch (x) { /* */ }
+    }
+    lastReport = 'later';
+  }
+  render();
+}
+async function flushPending() {
+  if (!account.user || !sb) return;
+  const pend = loadJSON(PENDING_KEY) || [];
+  if (!pend.length) return;
+  const keep = [];
+  for (const g of pend) {
+    if (!g.players.some((p) => p.userId === account.user.id)) { keep.push(g); continue; }
+    try { await rpc('doodle_telephone_report_game', { g }); } catch (e) { if (!permanent(e?.message || '')) keep.push(g); }
+  }
+  try { localStorage.setItem(PENDING_KEY, JSON.stringify(keep)); } catch (e) { /* */ }
+}
+function reportNote() {
+  const note = (t) => `<p class="soft" style="font-size:14px;text-align:center">${t}</p>`;
+  if (!account.user) return account.enabled ? note('🔑 Sign in from the menu to keep stats for your games.') : '';
+  const me = mySeat();
+  if (me == null || V.players[me].userId !== account.user.id || V.players[me].watch) return '';
+  return { sending: note('📊 Saving to your stats…'), sent: note('📊 Saved to your stats!'), later: note('📊 Couldn’t save to your stats right now. It will try again later.') }[lastReport] || '';
+}
+async function openStats(userId) {
+  uiBack = ui === 'stats' ? uiBack : ui; ui = 'stats'; statsView = { loading: true }; render();
+  await flushPending();
+  try {
+    const [d, lb] = await Promise.all([userId ? rpc('doodle_telephone_stats', { p: userId }) : null, rpc('doodle_telephone_leaderboard')]);
+    statsView = { d, lb: lb || [] };
+  } catch (e) { statsView = { err: statsError(e) }; }
+  if (ui === 'stats') render();
+}
+const pct = (x) => (x == null ? '—' : `${x}%`);
+const placeTxt = (n) => ['🥇', '🥈', '🥉'][n - 1] || `#${n}`;
+const day = (t) => (t ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
+const backBtn = '<button class="btn gray" data-a="back">↩️ Back</button>';
+function statsHTML() {
+  const v = statsView || {};
+  let h = '<h2>📊 Stats</h2>';
+  if (v.loading) return h + `<p class="soft">Loading…</p><div class="row">${backBtn}</div>`;
+  if (v.err) return h + `<p class="note">${esc(v.err)}</p><div class="row">${backBtn}</div>`;
+  const d = v.d;
+  if (d) {
+    const s = d.summary, me = account.user?.id === d.user.id;
+    h += `<h3>${esc(d.user.name)}${me ? ' (you)' : ''}</h3>`;
+    if (!s.games) h += '<p class="soft">No finished games yet.</p>';
+    else {
+      h += `<div class="statgrid">
+        <div class="stat"><b>${s.games}</b><span>🎮 games played</span></div>
+        <div class="stat"><b>${s.wins}</b><span>🏆 games won (${pct(s.winPct)})</span></div>
+        <div class="stat"><b>${s.matches}</b><span>🤔 guesses that matched</span></div>
+        <div class="stat"><b>${s.drawGot}</b><span>✏️ drawings guessed right</span></div>
+        <div class="stat"><b>${s.favs}</b><span>❤️ favorite votes</span></div>
+        <div class="stat"><b>${s.homes}</b><span>🏠 chains back home</span></div>
+        <div class="stat"><b>${s.perfect}</b><span>🌈 perfect chains</span></div>
+      </div>`;
+      if (d.recent.length) {
+        h += '<h4>Recent games</h4><table class="stable"><tr><th>Date</th><th>Place</th><th>Score</th><th>Players</th></tr>'
+          + d.recent.map((r) => `<tr><td>${day(r.ended_at)}</td><td>${r.scored ? placeTxt(r.place) : '🎉'}</td><td>${r.scored ? r.score : '—'}</td><td style="text-align:left">${r.table.map((p) => esc(p.name)).join(', ')}</td></tr>`).join('') + '</table>';
+      }
+    }
+  } else if (account.enabled) h += '<p class="soft">🔑 Sign in from the menu to get your own stats.</p>';
+  h += '<h4>Everyone</h4><table class="stable"><tr><th>Player</th><th>Wins</th><th>❤️</th><th>✏️ Guessed right</th></tr>'
+    + (v.lb.map((p) => `<tr><td><button class="link" data-a="statsOf" data-v="${esc(p.id)}">${esc(p.name)}</button></td><td>${p.wins} / ${p.games}</td><td>${p.favs}</td><td>${p.drawGot}</td></tr>`).join('') || '<tr><td colspan="4" class="soft">Nobody has finished a game yet.</td></tr>') + '</table>';
+  h += `<div class="row">${d && account.user && d.user.id !== account.user.id ? '<button class="btn gray" data-a="stats">🙂 My stats</button>' : ''}${backBtn}</div>`;
+  return h;
+}
+
+/* ───────── drawing the screen ───────── */
+let toastTimer = 0;
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3500); }
+// Only touch the page when something changed (so typing, drawing and camera pictures aren't disturbed).
+function paint(el, html, key = html) { if (!el || el._key === key) return false; el._key = key; el.innerHTML = html; return true; }
+
+function render() {
+  usageGame(V?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (V) wantAvatars(V.players.map((p) => p.userId));
+  renderTop();
+  renderPlayers();
+  renderStage();
+  renderModal();
+  mountPads();
+  renderMedia();
+  tick();
+}
+
+const phaseName = { word: '🌱 Start word', draw: '✏️ Draw', guess: '🤔 Guess' };
+function renderTop() {
+  $('roomTag').textContent = online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
+  $('peopleBtn').style.display = isHost() && S ? '' : 'none';
+  let t = '';
+  if (V) {
+    if (V.phase === 'word') t = '🌱 Pick a start word';
+    else if (E.working(V)) t = `${phaseName[V.phase]} · ${V.round} of ${V.nRounds}`;
+    else if (V.phase === 'reveal') t = `📖 Chain ${V.rev.c + 1} of ${V.rev.n}`;
+    else t = `🏆 ${esc(winnersText())}`;
+  } else if (NET.lobby) t = `🌐 Room ${esc(NET.code)}`;
+  $('turnBox').innerHTML = t;
+}
+function winnersText() {
+  if (!scoring()) return 'What a game!';
+  const w = V.winners || [];
+  if (!w.length) return 'Game over';
+  if (w.length === V.ring.filter((k) => !V.players[k].out).length && w.length > 1) return 'Everyone wins!';
+  const names = w.map(nameOf).join(' & ');
+  return `${names} win${w.length === 1 && w[0] !== mySeat() ? 's' : ''}!`;
+}
+
+// Timer in the top bar (every device), and the host's "time's up" check.
+function tick() {
+  const el = $('timer');
+  const left = V && V.until && E.working(V) ? Math.max(0, Math.ceil((V.until - Date.now()) / 1000)) : null;
+  const txt = left == null ? '' : `⏱️ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  if (el.textContent !== txt) el.textContent = txt;
+  el.classList.toggle('low', left != null && left <= 10);
+}
+setInterval(() => { tick(); if (isHost()) hostTick(); }, 500);
+
+function chip(k) {
+  const p = V.players[k], me = mySeat();
+  const busy = E.working(V) && V.ring.includes(k) && !p.out;
+  const done = busy && V.done[k];
+  const showing = V.phase === 'reveal' && V.rev.owner === k;
+  let st = '';
+  if (p.away) st = '💤';
+  else if (p.watch) st = '👀';
+  else if (done) st = '✅';
+  else if (busy) st = { word: '🌱', draw: '✏️', guess: '🤔' }[V.phase];
+  else if (showing) st = '📖';
+  const sc = scoring() && !p.watch ? `<span class="sc">${p.score}</span>` : '';
+  return `<div class="pl ${k === me ? 'me' : ''} ${showing ? 'turn' : ''} ${done ? 'got' : ''}"><span class="av" data-vid="${k}">${pAvatar(p)}</span><span>${esc(nameOf(k))}${mediaTags(p)}</span><span class="st">${st}</span>${sc}</div>`;
+}
+function renderPlayers() {
+  if (!V) { paint($('players'), ''); return; }
+  // Players in circle order (so you can see who passes to whom), then anyone watching.
+  const order = [...V.ring, ...V.players.map((_, k) => k).filter((k) => !V.ring.includes(k))];
+  paint($('players'), order.map((k) => (V.players[k].out ? '' : chip(k))).join(''));
+}
+
+function hostBar(buttons) {
+  if (!isHost()) return '';
+  return `<div class="hostbar"><div class="lbl">⭐ Host</div>${buttons.join('')}<button class="btn gray small" data-a="people">👥 Players</button></div>`;
+}
+// Who we're still waiting for (and the host's buttons) under every working screen.
+function workStatus() {
+  const waiting = V.waiting.filter((k) => k !== mySeat());
+  let h = '';
+  if (waiting.length) h += `<div class="waitlist">⏳ Waiting for ${waiting.map((k) => `<span class="pl">${av(k)} ${esc(V.players[k].name)}</span>`).join('')}</div>`;
+  else if (V.task?.done) h += '<div class="waitlist">🎉 Everyone’s done! Here comes the next round…</div>';
+  h += hostBar([
+    `<button class="btn gold small" data-a="skip">⏭️ Go on now</button>`,
+    V.until > 0 ? '<button class="btn gray small" data-a="more">➕ 30 s</button>' : '',
+  ].filter(Boolean));
+  return h;
+}
+
+function renderStage() {
+  if (!V) { paint($('stage'), ''); paint($('status'), ''); return; }
+  if (V.phase === 'reveal') revealStage();
+  else if (V.phase === 'over') overStage();
+  else if (!V.task) watchStage();
+  else if (V.phase === 'word') wordStage();
+  else if (V.phase === 'draw') drawStage();
+  else guessStage();
+}
+
+function watchStage() {
+  const me = mySeat(), p = me != null ? V.players[me] : null;
+  const what = p?.watch ? '👀 You joined after the start, so you’re watching this game.<br>You’ll play in the next one!' : '👀 You’re out of this game.<br>The host can let you back in.';
+  paint($('stage'), `<p class="bigq" style="margin-top:30px">${phaseName[V.phase]}</p><div class="card" style="max-width:560px;margin:10px auto">${what}</div><p class="sub">Everyone is busy. Wait for the show at the end! 🍿</p>`);
+  paint($('status'), workStatus());
+}
+
+const doneCard = (title, body) => `<div class="donecard">✅ ${title}<div class="big2">${body}</div>
+  <button class="btn gray small" data-a="undo" style="margin-top:6px">✏️ Change it</button></div>`;
+
+function wordStage() {
+  const T = V.task;
+  let h;
+  if (T.done) {
+    h = `<p class="bigq">🌱 Your chain starts with…</p>${doneCard('Your start word:', esc(T.text))}
+      <p class="sub">${V.ownerDraws ? 'Next, you’ll draw it yourself!' : 'Next, someone else will draw it.'}</p>`;
+    paint($('stage'), h, `word:done:${V.id}:${T.text}`);
+  } else {
+    h = `<p class="bigq">🌱 Start your chain!</p><p class="sub">${V.ownerDraws ? 'Pick a word. Then you draw it first!' : 'Pick a word. The next person will draw it!'} Shh, it’s a secret. 🤫</p>`;
+    if (T.choices) {
+      h += `<div class="choices">${T.choices.map((w, i) => `<button class="choice" data-a="pick" data-v="${i}">${esc(w)}</button>`).join('')}</div>`;
+      h += `<div class="row" style="margin-top:0"><button class="btn gray small" data-a="reroll" ${T.rerolls > 0 ? '' : 'disabled'}>🔄 Other words (${T.rerolls} left)</button></div>`;
+    }
+    if (V.start !== 'pick') {
+      if (T.choices) h += '<p class="or">…or write your own:</p>';
+      else h += '<p class="sub">✍️ Write any word or idea for someone to draw.</p>';
+      h += `<form class="wbox" id="wform"><input id="win" maxlength="${E.MAX_TEXT}" placeholder="Like “a cat on a cake”" autocomplete="off" autocorrect="on" spellcheck="true" enterkeyhint="done" value="${esc(T.text || '')}"><button class="btn go" type="submit" aria-label="Done">✅</button></form>`;
+    }
+    paint($('stage'), h, `word:${V.id}:${(T.choices || []).join('|')}:${T.rerolls}`);
+  }
+  paint($('status'), workStatus());
+}
+
+// The drawing screen: built once per round, so drawing is never disturbed; the parts that change are painted
+// into their own boxes.
+function drawStage() {
+  const T = V.task;
+  paint($('stage'), `<div class="drawgrid"><div class="dleft"><div class="prompt">✏️ Draw: <span class="secret">${esc(T.prompt?.text || '')}</span></div>
+    <div class="pad mine"><canvas data-pic="mine"></canvas><div class="nopic">✏️ Draw here!</div></div></div>
+    <div class="dside"><div class="tools" id="tools"></div><div id="actBox"></div></div></div>`, `draw:${V.id}:${V.round}`);
+  paint($('tools'), T.done ? '<p class="soft" style="margin:4px">🔒 Handed in</p>' : toolsHTML());
+  paint($('actBox'), T.done
+    ? '<div class="donecard" style="margin:0">✅ Drawing handed in!<br><button class="btn gray small" data-a="undo" style="margin-top:8px">✏️ Keep drawing</button></div>'
+    : '<button class="btn go" data-a="drawDone" style="width:100%">✅ Done</button><p class="soft" style="text-align:center;margin:6px 0;font-size:15px">🤫 No letters or numbers in your drawing!</p>');
+  paint($('status'), workStatus());
+}
+
+function toolsHTML() {
+  const sw = COLORS.map((c) => `<button class="sw ${!tool.eraser && tool.color === c ? 'on' : ''}" style="--c:${c}" data-a="color" data-v="${c}" aria-label="Color"></button>`).join('');
+  const sz = SIZES.map((s, i) => `<button class="tool ${!tool.eraser && tool.size === s ? 'on' : ''}" data-a="size" data-v="${s}" aria-label="Brush size"><span class="dot" style="width:${[8, 16, 26][i]}px;height:${[8, 16, 26][i]}px"></span></button>`).join('');
+  return `<div class="swatches">${sw}</div>${sz}<button class="tool ${tool.eraser ? 'on' : ''}" data-a="eraser" aria-label="Eraser">🧽</button><button class="tool" data-a="padUndo" aria-label="Undo">↩️</button><button class="tool" data-a="clear" aria-label="Clear">🗑️</button>`;
+}
+
+function guessStage() {
+  const T = V.task, pic = T.prompt?.pic;
+  const top = pic
+    ? `<div class="prompt">🤔 What is this drawing?</div><div class="pad"><canvas data-pic="${esc(pic)}"></canvas><div class="nopic">⏳ Loading…</div></div>`
+    : '<div class="prompt">😮 No drawing came to you!</div><div class="card">Write any word or idea for the next person to draw.</div>';
+  paint($('stage'), `<div class="solo">${top}<div id="gbox" style="width:100%;max-width:640px"></div></div>`, `guess:${V.id}:${V.round}:${pic || ''}`);
+  const gb = $('gbox');
+  if (T.done) paint(gb, doneCard('You guessed:', esc(T.text)), `done:${T.text}`);
+  else {
+    paint(gb, `<form class="wbox" id="gform"><input id="gin" maxlength="${E.MAX_TEXT}" placeholder="${pic ? 'I think it’s…' : 'Write anything'}" autocomplete="off" autocorrect="on" spellcheck="true" enterkeyhint="done" value="${esc(T.text || '')}"><button class="btn go" type="submit" aria-label="Done">✅</button></form>`, 'typing');
+  }
+  paint($('status'), workStatus());
+}
+
+/* ───────── the show at the end ───────── */
+const capOf = (pg) => (pg.kind === 'word' ? `🌱 ${av(pg.seat)} ${esc(nameOf(pg.seat))} ${pg.how === 'write' ? 'wrote' : pg.how === 'auto' ? 'got' : 'picked'}:`
+  : pg.kind === 'draw' ? `✏️ ${av(pg.seat)} ${esc(nameOf(pg.seat))} drew:` : `🤔 ${av(pg.seat)} ${esc(nameOf(pg.seat))} guessed:`);
+// One page of a chain. live = in the show (with spots for checks and favorites).
+function pageHTML(pg, j, live, isNew) {
+  let body;
+  if (pg.skip) body = `<div class="bubble">😴 ${pg.kind === 'draw' ? 'No drawing' : 'No guess'} (skipped)</div>`;
+  else if (pg.kind === 'draw') body = `<div class="pad"><canvas data-pic="${esc(pg.pic)}"></canvas><div class="nopic">⏳ Loading…</div></div>`;
+  else body = `<div class="bubble">${esc(pg.text)}</div>`;
+  const extra = live ? `<div id="chk${j}" class="chk"></div>` : '';
+  return `<div class="pg ${pg.kind} ${pg.skip ? 'skip' : ''} ${isNew ? 'new' : ''}" id="pg${j}"><div class="cap">${capOf(pg)}</div>${body}${extra}</div>`;
+}
+// A check under a guess: ✅/❌, and the buttons to decide it (who can depends on the host's choice).
+function checkHTML(key, x, rv) {
+  const me = mySeat(), owner = rv.owner === me, home = key.endsWith(':home');
+  const what = home ? `🏠 Back home? It started as “${esc(x.against)}”` : `Was it “${esc(x.against)}”?`;
+  let tag;
+  if (x.verdict == null) tag = `<span class="tag wait">❓ ${what}</span>`;
+  else tag = `<span class="tag ${x.verdict ? 'yes' : 'no'}">${x.verdict ? '✅' : '❌'} ${what}</span>`;
+  if (rv.stage !== 'steps' || me == null || V.players[me].out) return tag;
+  let btns = '';
+  if (!x.judge) {
+    if (owner || isHost()) btns = `<button class="jb" data-a="judge" data-v="${key}|${x.verdict ? 0 : 1}">${x.verdict ? '👎 Doesn’t count' : '👍 Count it'}</button>`;
+  } else if (V.judge === 'owner') {
+    if (owner || isHost()) btns = `<button class="jb ${x.owner === true ? 'on' : ''}" data-a="judge" data-v="${key}|1">✅ Yes</button><button class="jb ${x.owner === false ? 'on' : ''}" data-a="judge" data-v="${key}|0">❌ No</button>`;
+    else if (x.verdict == null) btns = `<span class="soft">${esc(V.players[rv.owner].name)} decides</span>`;
+  } else {
+    btns = `<button class="jb ${x.mine === true ? 'on' : ''}" data-a="judge" data-v="${key}|1">✅ ${x.yes}</button><button class="jb ${x.mine === false ? 'on' : ''}" data-a="judge" data-v="${key}|0">❌ ${x.no}</button>`;
+  }
+  return tag + btns;
+}
+
+let lastRevKey = '';
+function revealStage() {
+  const rv = V.rev, me = mySeat(), owner = rv.owner;
+  const skel = `rev:${V.id}:${rv.c}:${rv.step}`;
+  const isNewStep = skel !== lastRevKey;
+  const title = `<p class="bigq">📖 ${owner === me ? 'Your' : `${esc(V.players[owner].name)}’s`} chain <span class="soft" style="font-size:18px">(${rv.c + 1} of ${rv.n})</span></p>`;
+  const changed = paint($('stage'), `${title}<div class="chain">${rv.pages.map((pg, j) => pageHTML(pg, j, true, isNewStep && j === rv.step && j > 0)).join('')}</div><div id="favBox"></div><div id="sumBox"></div>`, skel);
+  // Checks under each guess.
+  for (const [key, x] of Object.entries(rv.checks)) {
+    const j = +key.split(':')[0], el = $(`chk${j}`);
+    if (!el) continue;
+    const keys = Object.keys(rv.checks).filter((k) => +k.split(':')[0] === j).sort();
+    paint(el, keys.map((k) => `<div class="chk">${checkHTML(k, rv.checks[k], rv)}</div>`).join(''));
+  }
+  // ❤️ Favorites: a button on every drawing I can vote for, and hearts on the ones with votes.
+  document.querySelectorAll('.chain .pg.draw').forEach((el) => {
+    const j = +el.id.slice(2);
+    let box = el.querySelector('.favs');
+    if (!box) { box = document.createElement('div'); box.className = 'favs chk'; el.append(box); }
+    const n = rv.favs[j] || 0, mine = rv.myFav === j;
+    let h = '';
+    if (rv.stage === 'fav' && rv.favChoices.includes(j)) h += `<button class="favb ${mine ? 'on' : ''}" data-a="fav" data-v="${j}">${mine ? '❤️ My favorite!' : '🤍 Favorite'}</button>`;
+    if (n && rv.stage !== 'steps') h += `<span class="hearts">${'❤️'.repeat(Math.min(n, 8))}${n > 8 ? ` ×${n}` : ''}</span>`;
+    paint(box, h);
+    el.classList.toggle('faved', mine && rv.stage === 'fav');
+  });
+  paint($('favBox'), rv.stage === 'fav'
+    ? `<div class="card" style="max-width:640px;margin:10px auto">❤️ Tap your favorite drawing in this chain!${rv.favChoices.length ? '' : '<br><small class="soft">(You can’t vote for your own.)</small>'}<br><small class="soft">${rv.voted} voted so far</small></div>` : '');
+  paint($('sumBox'), rv.stage === 'sum' ? sumHTML(rv) : '');
+  if (changed && isNewStep) {
+    lastRevKey = skel;
+    requestAnimationFrame(() => { (rv.stage === 'steps' ? $(`pg${rv.step}`) : $('favBox'))?.scrollIntoView({ behavior: 'smooth', block: rv.step ? 'center' : 'start' }); });
+  }
+  // ▶ for the chain's owner (and the host).
+  const boss = owner === me || isHost();
+  let bar = '';
+  const last = rv.c + 1 >= rv.n;
+  if (rv.stage === 'steps') {
+    const nextKind = rv.step < V.nRounds ? (rv.step + 1) % 2 === 1 ? 'drawing' : 'guess' : null;
+    const label = nextKind ? `▶ Show the ${nextKind}` : '▶ Finish this chain';
+    if (boss) {
+      const wait = rv.undecided && owner === me;
+      bar = `<button class="btn go" data-a="next" ${wait ? 'disabled' : ''}>${label}</button>${wait ? '<p class="soft">Tap ✅ or ❌ first.</p>' : ''}`;
+    }
+    if (owner !== me) bar += `<p class="soft">⏳ ${esc(V.players[owner].name)} is showing their chain…${V.players[owner].away || V.players[owner].out ? ' (the host can tap ▶)' : ''}</p>`;
+  } else if (rv.stage === 'fav') {
+    if (boss) bar = `<button class="btn go" data-a="next">▶ Done voting (${rv.voted} voted)</button>`;
+    else bar = `<p class="soft">⏳ ${esc(V.players[owner].name)} goes on when everyone has voted.</p>`;
+  } else {
+    if (boss) bar = `<button class="btn go" data-a="next">${last ? '🏁 See who won!' : '▶ Next chain'}</button>`;
+    else bar = `<p class="soft">⏳ ${esc(V.players[owner].name)} goes on to the ${last ? 'results' : 'next chain'}…</p>`;
+    bar += '<button class="btn gray small" data-a="saveRev">📤 Save this chain</button>';
+  }
+  paint($('status'), `<div class="revbar">${bar}</div>${hostBar(rv.stage === 'steps' ? ['<button class="btn gold small" data-a="skip">⏭️ Next</button>'] : [])}`);
+}
+function sumHTML(rv) {
+  const r = rv.res;
+  if (!r) return '';
+  const first = rv.pages[0]?.text, lastG = [...rv.pages].reverse().find((pg) => pg.kind === 'guess' && !pg.skip);
+  let h = '<div class="sum">';
+  if (r.perfect) h += `<div class="card rainbow">🌈 Perfect chain! Every guess was right!${V.score.team ? `<br>Everyone wins +${E.PTS.team}!` : ''}</div>`;
+  if (r.home === true) h += `<div class="card good">🏠 It came back home! “${esc(first)}” → “${esc(lastG?.text)}”</div>`;
+  else if (lastG) h += `<div class="card">🌱 “${esc(first)}” turned into 🤔 “${esc(lastG.text)}”</div>`;
+  const gains = Object.entries(r.gains || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  if (scoring() && gains.length) h += `<div class="gains">${gains.map(([k, n]) => `<span class="gain">${av(+k)} ${esc(nameOf(+k))} +${n}</span>`).join('')}</div>`;
+  const favTop = Object.entries(r.favs || {}).sort((a, b) => b[1] - a[1])[0];
+  if (favTop) { const pg = rv.pages[favTop[0]]; h += `<div class="card">❤️ Favorite drawing: ${av(pg.seat)} ${esc(nameOf(pg.seat))} (${favTop[1]} vote${favTop[1] === 1 ? '' : 's'})</div>`; }
+  return h + '</div>';
+}
+
+function overStage() {
+  let h = `<p class="bigq">🏆 ${esc(winnersText())}</p><div style="max-width:640px;margin:0 auto">`;
+  const act = V.ring.filter((k) => !V.players[k].out);
+  if (scoring()) {
+    const order = act.slice().sort((a, b) => V.players[b].score - V.players[a].score);
+    h += order.map((k) => {
+      const p = V.players[k], s = p.stats, place = 1 + act.filter((j) => V.players[j].score > p.score).length;
+      return `<div class="rank ${place === 1 ? 'win' : ''}"><span class="l">${placeTxt(place)} ${av(k)} ${esc(nameOf(k))} <small>🤔 ${s.matches} · ✏️ ${s.drawGot} · ❤️ ${s.favs}${s.homes ? ` · 🏠 ${s.homes}` : ''}</small></span><b>${p.score}</b></div>`;
+    }).join('');
+    h += '<p class="soft" style="font-size:14px;text-align:center">🤔 guesses that matched · ✏️ drawings guessed right · ❤️ favorite votes · 🏠 chains back home</p>';
+  } else {
+    h += `<div class="card">🎉 Thanks for playing! Here are all the chains:</div>`;
+  }
+  h += '</div>' + reportNote();
+  h += `<h3 style="text-align:center;margin-top:18px">📚 All the chains</h3><div class="gallery">${V.chains.map((ch, c) => {
+    const lastG = [...ch.pages].reverse().find((pg) => pg.kind === 'guess' && !pg.skip);
+    const badge = ch.res?.perfect ? ' 🌈' : ch.res?.home ? ' 🏠' : '';
+    return `<button class="gal" data-a="openChain" data-v="${c}"><b>📖 ${esc(nameOf(ch.owner))}${badge}</b><small>“${esc(ch.pages[0]?.text)}” → “${esc(lastG?.text ?? '…')}”</small></button>`;
+  }).join('')}</div>`;
+  h += isHost() ? '<div class="row"><button class="btn go" data-a="lobbyAgain">🔄 Play again</button><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>'
+    : '<p class="soft" style="text-align:center">⏳ The host can start another game.</p><div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>';
+  paint($('stage'), h, `over:${V.id}:${h}`);
+  paint($('status'), '');
+}
+
+/* ───────── overlay screens ───────── */
+function renderModal() {
+  let h = '';
+  if (ui === 'stats') h = statsHTML();
+  else if (ui === 'help') h = helpHTML();
+  else if (ui === 'people' && isHost() && S) h = peopleHTML();
+  else if (ui === 'kick' && isHost()) h = kickHTML();
+  else if (ui === 'chain' && V?.chains?.[chainSel]) h = chainHTML(chainSel);
+  else if (ui === 'confirmLeave') h = `<h2>Leave the game?</h2><p>${isHost() ? 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p><div class="row"><button class="btn gray" data-a="close">↩️ Stay</button><button class="btn" data-a="leave">🚪 Leave</button></div>`;
+  else if (ui === 'menu' || (!V && !NET.lobby)) h = menuHTML();
+  else if (!V && NET.lobby) h = lobbyHTML();
+  else if (NET.lost) h = '<h2>⚠️ Lost the connection</h2><p>Trying to get back in…</p><div class="row"><button class="btn" data-a="reconnect">🔄 Reconnect</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>';
+  if (ui === 'chain' && !h) ui = null;
+  paint($('modal'), h);
+  $('overlay').classList.toggle('show', !!h);
+}
+
+function chainHTML(c) {
+  const ch = V.chains[c];
+  const r = ch.res || {};
+  const badges = [r.perfect ? '🌈 Perfect chain!' : '', r.home ? '🏠 Came back home!' : ''].filter(Boolean).join(' · ');
+  return `<h2>📖 ${ch.owner === mySeat() ? 'Your' : `${esc(nameOf(ch.owner))}’s`} chain</h2>${badges ? `<p class="note">${badges}</p>` : ''}
+    <div class="chain">${ch.pages.map((pg, j) => {
+      let h = pageHTML(pg, j, false, false);
+      const ok = r.match?.[j], n = r.favs?.[j];
+      if (ok != null || n) h = h.replace(/<\/div>$/, `<div class="chk">${ok != null ? `<span class="tag ${ok ? 'yes' : 'no'}">${ok ? '✅ Matched' : '❌ Didn’t match'}</span>` : ''}${n ? `<span class="hearts">${'❤️'.repeat(Math.min(n, 8))}</span>` : ''}</div></div>`);
+      return h;
+    }).join('')}</div>
+    <div class="row"><button class="btn" data-a="saveChain" data-v="${c}">📤 Save picture</button><button class="btn gray" data-a="close">↩️ Back</button></div>`;
+}
+
+function statusOf(k) {
+  const p = S.players[k];
+  if (p.out) return '🚫 taken out';
+  if (p.away) return '💤 away';
+  if (p.watch) return '👀 watching (plays next game)';
+  if (E.working(S)) return S.work[k]?.done ? '✅ done' : { word: '🌱 picking a word', draw: '✏️ drawing', guess: '🤔 guessing' }[S.phase];
+  if (S.phase === 'reveal' && S.chains[S.rev.c].owner === k) return '📖 showing their chain';
+  return '';
+}
+function peopleHTML() {
+  const rows = S.players.map((p, k) => {
+    const sc = E.scoring(S) && !p.watch ? ` · ${p.score} pts` : '';
+    return `<div class="prow lob ${p.out ? 'out' : ''}"><span class="av" style="font-size:26px">${pAvatar(p)}</span>
+    <span class="nm2">${esc(p.name)}${k === 0 ? ' <span class="you">host</span>' : ''} <small class="soft">${statusOf(k)}${sc}</small></span>
+    ${k === 0 ? '' : p.out ? (S.phase === 'over' ? '' : `<button class="btn gray small" data-a="letBack" data-v="${k}">↩️ Let back in</button>`) : `<button class="kick" data-a="askKick" data-v="${k}">✖ Take out</button>`}</div>`;
+  }).join('');
+  return `<h2>👥 Players</h2><p>🌐 Room code <b class="note" style="font-size:24px;letter-spacing:3px">${esc(NET.code)}</b><br><span class="soft" style="font-size:15px">New people can join with it. They watch this game and play the next one.</span></p><p class="soft">If someone has left or is stuck, take them out so the game doesn’t wait for them. Their pages are skipped (their chain still goes around), their points are kept, and they can come back with the code.</p>
+    <div style="margin:10px 0">${rows}</div><div class="row"><button class="btn go" data-a="close">👍 Done</button></div>`;
+}
+function kickHTML() {
+  const p = S ? S.players[kickSeat] : NET.lobby?.[kickSeat];
+  if (!p) return '<h2>They already left.</h2><div class="row"><button class="btn" data-a="close">👍 OK</button></div>';
+  return `<h2>✖ Take ${esc(p.name)} out?</h2><p>${S ? 'The game won’t wait for them anymore, and their pages will be skipped.' : 'They leave the room.'} They can join again with the code.</p>
+    <div class="row"><button class="btn gray" data-a="kickNo">↩️ No</button><button class="btn red" data-a="kick">✖ Take out</button></div>`;
+}
+
+function helpHTML() {
+  return `<div class="help"><h2 style="text-align:center">❓ How to play</h2>
+  <p>It’s like the telephone game, but with drawings! Watch your word change as it goes around. 😂</p>
+  <h3>🌱 1. Start your chain</h3>
+  <p>Everyone picks a secret start word (or writes their own, if the host allows it). That starts <b>your chain</b>.</p>
+  <h3>✏️ 2. Draw it</h3>
+  <p>Draw the word you see with your finger. Pick colors 🎨, brush sizes, the 🧽 eraser, ↩️ undo or 🗑️ start over. <b>No letters or numbers!</b> Tap <b>✅ Done</b> when you’re finished.</p>
+  <h3>🤔 3. Guess it</h3>
+  <p>Look at the drawing you get and type what you think it is. Then the next person draws <b>your guess</b>!</p>
+  <h3>🔁 4. Pass it on</h3>
+  <p>The chains go around the circle until every chain has visited everyone. Each chain ends with a guess.
+  With an <b>even</b> number of players, you draw your own word first. With an <b>odd</b> number, you just pick it.</p>
+  <h3>📖 5. The show!</h3>
+  <p>At the end, each chain is shown one page at a time. The chain’s owner taps <b>▶</b>. Then everyone taps their <b>❤️ favorite drawing</b> in it (not your own).</p>
+  <h3>⭐ Points (the host picks which count)</h3>
+  <p>✅ <b>Guess matches</b> the drawing’s word: +${E.PTS.match} to the guesser and +${E.PTS.match} to the artist.<br>
+  🏠 <b>Back home:</b> the last guess matches the start word: +${E.PTS.home} to the chain’s owner.<br>
+  ❤️ <b>Favorite drawing:</b> +${E.PTS.fav} for each vote.<br>
+  🌈 <b>Perfect chain:</b> every guess right all the way around: everyone wins +${E.PTS.team}!</p>
+  <h3>⚖️ Does it match?</h3>
+  <p>The host picks who decides: 🤖 the computer (capitals, plurals, “a” and “the”, and one wrong letter don’t matter), 📖 the chain’s owner, or 🗳️ everyone votes.</p>
+  <h3>⭐ For the host</h3>
+  <p>Pick time limits so nobody gets stuck. When time runs out, whatever is drawn or typed so far is handed in. You can always ⏭️ go on without waiting, ➕ add time, and take out (or let back in) a player from 👥.</p>
+  <div class="row"><button class="btn go" data-a="close">👍 Got it</button></div></div>`;
+}
+
+function menuHTML() {
+  return `<h2 class="title">📞 Doodle Telephone</h2><p class="soft">Draw it, guess it, pass it on. See how it changes!</p>
+    ${accountHTML()}
+    ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
+    <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room<small>Then share the code. ${MIN_PLAYERS} to ${MAX_PLAYERS} players, each on their own device</small></button>
+    <p style="margin-top:16px">…or join someone's room:</p>
+    <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
+      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button></div>
+    ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
+    <div class="menugrid">
+      <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
+      <button class="big" data-a="help">❓ How to play<small>Draw, guess, pass it on</small></button>
+    </div>
+    <div class="row"><a class="btn gray small" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div>`;
+}
+function accountHTML() {
+  if (!account.enabled) return '';
+  if (account.user) return `<div class="acct"><button class="avbtn" data-a="avatar" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button> Playing as <b>${esc(account.user.name)}</b> <button class="btn gray small" data-a="avatar">🎨 Avatar</button> <button class="btn gray small" data-a="signOut">Sign out</button></div>`;
+  if (!form.showSignIn) return '<div class="acct"><button class="btn small" data-a="showSignIn">🔑 Sign in to keep your stats</button><div class="soft" style="font-size:14px;margin-top:4px">Same name and PIN as Pinochle.</div></div>';
+  return `<div class="acct"><p style="margin:0 0 6px">🔑 Sign in with your family games account (the same one as Pinochle)</p>
+    <div class="prow"><input data-f="signName" value="${esc(form.signName)}" maxlength="20" placeholder="Name"><input data-f="pin" type="password" inputmode="numeric" value="${esc(form.pin)}" placeholder="PIN"></div>
+    ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
+    <div class="row" style="margin-top:6px"><button class="btn gray small" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn gray small" data-a="signIn" data-v="1">New account</button></div></div>`;
+}
+const seg = (opts, cur, a) => `<div class="seg">${opts.map(([v, label]) => `<button class="${v === cur ? 'on' : ''}" data-a="${a}" data-v="${v}">${label}</button>`).join('')}</div>`;
+const labelOf = (opts, v) => (opts.find((o) => o[0] === v) || [, '?'])[1];
+
+// How long each chain is with n players (every chain ends on a guess).
+function chainText(n) {
+  if (n < MIN_PLAYERS) return '';
+  const pages = n % 2 === 0 ? n : n - 1;
+  return `With ${n} players, each chain gets ${pages / 2} drawings and ${pages / 2} guesses. ${n % 2 === 0 ? 'Even number: you draw your own word first.' : 'Odd number: you pick your word and the next person draws it.'}`;
+}
+
+function lobbyHTML() {
+  const L = NET.lobby, host = isHost(), c = NET.cfg, me = NET.seat;
+  wantAvatars(L.map((x) => x.userId));
+  const person = (x, i) => `<div class="prow lob"><span class="av" data-vid="${i}" style="font-size:26px">${avatarHTML(x.userId, '🙂')}</span><span class="nm2">${esc(x.name)}${x.host ? ' <span class="you">host</span>' : ''}${i === me ? ' <span class="you">you</span>' : ''}${mediaTags(x)}</span>`
+    + (host && !x.host ? `<button class="kick" data-a="askKick" data-v="${i}" aria-label="Take ${esc(x.name)} out">✖</button>` : '') + '</div>';
+  const people = `<div style="margin:14px 0">${L.map(person).join('')}</div>`;
+  const pts = SCORES.filter(([k]) => c[k]);
+  const settings = host ? `
+    <h4>⭐ Host settings</h4>
+    <div class="step"><span>🌱 Start words</span>${seg(STARTS, c.start, 'cfgStart')}</div>
+    ${c.start === 'write' ? '' : `<div class="step"><span>📚 Words to pick from</span>${seg(LEVELS, c.level, 'cfgLevel')}</div>`}
+    <div class="step"><span>⚖️ Who checks guesses</span>${seg(JUDGES, c.judge, 'cfgJudge')}</div>
+    <p class="soft" style="font-size:15px;margin-top:0">${JUDGE_INFO[c.judge]}</p>
+    <h4>⭐ What scores points? <span class="soft" style="font-size:14px">(tap to turn on or off)</span></h4>
+    <div class="toggles">${SCORES.map(([k, label, info]) => `<button class="tog ${c[k] ? 'on' : ''}" data-a="cfgScore" data-v="${k}"><b>${c[k] ? '☑️' : '⬜'} ${label}</b><small>${info}</small></button>`).join('')}</div>
+    ${pts.length ? '' : '<p class="soft" style="font-size:15px;margin-top:0">😂 No points: just for laughs!</p>'}
+    <h4>⏱️ Time limits (so nobody gets stuck)</h4>
+    <div class="step"><span>✏️ Drawing</span>${seg(DRAW_TIMES, c.draw, 'cfgDraw')}</div>
+    <div class="step"><span>🤔 Guessing</span>${seg(GUESS_TIMES, c.guess, 'cfgGuess')}</div>
+    <p class="soft" style="font-size:14px">Picking a start word uses the guessing time. When time runs out, what’s drawn or typed so far is handed in. You can always skip waiting, add time, or take someone out during the game.</p>`
+    : `<p class="soft">${labelOf(STARTS, c.start)}${c.start === 'write' ? '' : ` · ${labelOf(LEVELS, c.level)} words`} · ⚖️ ${labelOf(JUDGES, c.judge)} checks · ✏️ ${labelOf(DRAW_TIMES, c.draw)} to draw · 🤔 ${labelOf(GUESS_TIMES, c.guess)} to guess<br>⭐ ${pts.length ? pts.map(([, l]) => l).join(' · ') : '😂 Just for laughs (no points)'}</p>`;
+  const canStart = L.length >= MIN_PLAYERS;
+  return `<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+    <p>Others open <b>James Games → Doodle Telephone</b> and type this code, or open the link.</p>
+    <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
+    ${people}
+    <p class="soft" style="font-size:14px">${L.length} of up to ${MAX_PLAYERS} players (at least ${MIN_PLAYERS}). ${chainText(L.length)}</p>
+    ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
+    ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${canStart ? '' : 'disabled'}>▶️ Start!</button></div>${canStart ? '' : `<p class="soft">⏳ Waiting for ${MIN_PLAYERS - L.length} more ${MIN_PLAYERS - L.length === 1 ? 'person' : 'people'} to join…</p>`}`
+      : '<p class="soft">⏳ Waiting for the host to start…</p>'}
+    ${settings}
+    <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;
+}
+
+/* ───────── input ───────── */
+function setTool(change) {
+  Object.assign(tool, change);
+  try { localStorage.setItem(TOOL_KEY, JSON.stringify(tool)); } catch (e) { /* */ }
+  const pad = myPad();
+  if (pad) Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser });
+  render();
+}
+let draftTimer = 0;
+function sendDraft(text) {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => send({ t: 'draft', text }), 400);
+}
+
+async function act(a, v) {
+  const n = +v;
+  switch (a) {
+    case 'pick': send({ t: 'pick', i: n }); return;
+    case 'reroll': send({ t: 'reroll' }); return;
+    case 'undo': send({ t: 'undo' }); return;
+    case 'color': setTool({ color: v, eraser: false }); return;
+    case 'size': setTool({ size: n, eraser: false }); return;
+    case 'eraser': setTool({ eraser: !tool.eraser }); return;
+    case 'padUndo': padOp('u'); return;
+    case 'clear': padOp('x'); return;
+    case 'drawDone':
+      if (isBlank(MINE.strokes)) { toast('✏️ Draw something first!'); return; }
+      send({ t: 'drawn', r: V.round, strokes: MINE.strokes }); return;
+    case 'next': send({ t: 'next' }); return;
+    case 'judge': { const [key, ok] = String(v).split('|'); send({ t: 'judge', key, ok: ok === '1' }); return; }
+    case 'fav': send({ t: 'fav', page: n }); return;
+    case 'saveRev': if (V?.rev) saveChain({ owner: V.rev.owner, pages: V.rev.pages }); return;
+    case 'openChain': chainSel = n; uiBack = null; ui = 'chain'; render(); return;
+    case 'saveChain': if (V?.chains?.[n]) saveChain(V.chains[n]); return;
+    case 'skip': send({ t: 'skip' }); return;
+    case 'more': send({ t: 'more' }); return;
+    case 'people': ui = 'people'; render(); return;
+    case 'askKick': kickSeat = n; uiBack = ui; ui = 'kick'; render(); return;
+    case 'kickNo': ui = uiBack === 'people' ? 'people' : null; render(); return;
+    case 'kick': kick(kickSeat); ui = S ? 'people' : null; render(); return;
+    case 'letBack': letBack(n); render(); return;
+    case 'help': uiBack = ui; ui = 'help'; render(); return;
+    case 'mic': return toggleMedia('mic');
+    case 'cam': return toggleMedia('cam');
+    case 'avatar': if (await openAvatarBuilder()) render(); return;
+    case 'close': ui = uiBack === 'menu' && (V || NET.lobby) ? null : (['people', 'kick', 'chain'].includes(uiBack) ? null : uiBack); uiBack = null; render(); return;
+    case 'back': ui = uiBack || ((V || NET.lobby) ? null : 'menu'); uiBack = null; render(); return;
+    case 'stats': openStats(account.user?.id || null); return;
+    case 'statsOf': openStats(v); return;
+    case 'host': rememberName(); hostGame(); return;
+    case 'join': rememberName(); joinGame(form.code); return;
+    case 'reconnect': { retries = 0; clearTimeout(retryTimer); const q = new URLSearchParams(location.search); joinGame(NET.code || q.get('join')); return; }
+    case 'askLeave': ui = 'confirmLeave'; render(); return;
+    case 'leave': clearTimeout(retryTimer); leaveOnline(); return;
+    case 'share': {
+      const link = shareLink();
+      try {
+        if (navigator.share) await navigator.share({ title: 'Doodle Telephone', text: `Join my Doodle Telephone game! Room code ${NET.code}`, url: link });
+        else { await navigator.clipboard.writeText(link); toast('Link copied! 📋'); }
+      } catch (e) { /* cancelled */ }
+      return;
+    }
+    // lobby settings (host)
+    case 'cfgStart': if (isHost()) { NET.cfg.start = v; pump(); } return;
+    case 'cfgLevel': if (isHost()) { NET.cfg.level = v; pump(); } return;
+    case 'cfgJudge': if (isHost()) { NET.cfg.judge = v; pump(); } return;
+    case 'cfgScore': if (isHost() && SCORES.some(([k]) => k === v)) { NET.cfg[v] = !NET.cfg[v]; pump(); } return;
+    case 'cfgDraw': if (isHost()) { NET.cfg.draw = n; pump(); } return;
+    case 'cfgGuess': if (isHost()) { NET.cfg.guess = n; pump(); } return;
+    case 'startOnline': startOnline(); return;
+    case 'lobbyAgain': lastReport = ''; backToLobby(); return;
+    case 'showSignIn': form.showSignIn = true; form.signName = form.signName || form.name; render(); return;
+    case 'hideSignIn': form.showSignIn = false; NET.msg = ''; render(); return;
+    case 'signIn':
+      NET.msg = n ? 'Making your account…' : 'Signing in…'; render();
+      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); }
+      catch (e) { NET.msg = e.message || String(e); }
+      render(); return;
+    case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; render(); return;
+  }
+}
+function rememberName() { if (form.name.trim()) localStorage.setItem(NAME_KEY, form.name.trim()); }
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-a]');
+  if (el && !el.disabled) act(el.dataset.a, el.dataset.v);
+});
+document.addEventListener('submit', (e) => {
+  if (e.target.id !== 'gform' && e.target.id !== 'wform') return;
+  e.preventDefault();
+  const inp = e.target.querySelector('input'), text = inp.value.trim();
+  if (!text) { toast(e.target.id === 'gform' ? 'Type what you think it is.' : 'Write a word or two.'); return; }
+  clearTimeout(draftTimer);
+  inp.blur();
+  send(e.target.id === 'gform' ? { t: 'guess', text } : { t: 'write', text });
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'gin' || e.target.id === 'win') { sendDraft(e.target.value); return; }
+  const f = e.target.dataset.f;
+  if (!f) return;
+  form[f] = f === 'code' ? e.target.value.toUpperCase() : e.target.value;
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.dataset?.f === 'code') act('join');
+});
+$('helpBtn').onclick = () => act('help');
+$('micBtn').onclick = () => act('mic');
+$('camBtn').onclick = () => act('cam');
+$('peopleBtn').onclick = () => act('people');
+$('menuBtn').onclick = () => { ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
+onAvatars(() => render());
+addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */ } save(); });
+
+// Start: re-open a room after the host reloads, join a room from a link, or show the menu.
+const q = new URLSearchParams(location.search);
+const savedOnline = loadJSON(ONLINE_KEY);
+if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') && savedOnline.phase !== 'over') {
+  hostGame(savedOnline);
+} else if (q.get('join')) {
+  form.code = q.get('join').toUpperCase();
+  if (myName()) joinGame(form.code); else { NET.msg = 'Type your name, then tap Join.'; render(); }
+} else render();
+verify().then(() => { render(); flushPending(); }).catch(() => {});
+window.__dt = { get S() { return S; }, get V() { return V; }, NET, E, act, get PICS() { return PICS; }, get MINE() { return MINE; }, pads };

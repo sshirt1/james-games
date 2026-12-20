@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#14213d">
+<title>Franchise Frenzy</title>
+<meta name="claude:search" content="Franchise Frenzy is an idle tap-and-upgrade sports team tycoon game for kids, with no ads. You run a sports team's money makers (Ticket Booth, Snack Stand, Team Shop, Sports Camp, Sponsors, VIP Suites, TV Deal, World TV): tap to run them, upgrade them for more coins, reach star milestones that double profit, and hire coaches so they run by themselves and keep earning while you are away (up to 12 hours). Each level has its own prices, so money makers open one by one across the season and each new one earns far more than the last; tasks and event prizes show about how long they will take at your current speed. You name a multi-sport franchise with a team in baseball, soccer, basketball, football and hockey; each level is a season for the next sport, and every 5 levels the franchise moves up a league (Backyard, Little League, High School, College, Minor, Pro, All-Star, World, Galaxy, Legends, Hall of Fame, then Dynasty League 2, 3… forever), with tasks to finish; early levels take minutes, later ones days. Rewards are gems, Fame and Locker or Trophy Boxes of 95 star athletes (real stars shown by first initial and last name with team, jersey number and position, on a Team Roster that explains how boosts work) that level up with copies and permanently boost a money maker in every level, more in their own sport. Gems also buy three daily athlete deals; Fame, a second currency from winning seasons and events, signs the exact athlete you want (Hall of Famers only this way) and buys front-office upgrades that last forever. A 3½-day event is always running from level 3 (All-Star Weekend, Playoff Push, World Cup Fever, Winter Classic, Rivalry Week) on one schedule for everyone (Monday and Thursday noon UTC), with its own stadium, 30 prize tiers, a legend athlete to win and an event leaderboard. A free box every 4 hours and a Hype double-money boost every 4 hours replace ad videos. Signing in with the family account saves the franchise in the cloud and puts you on a leaderboard ranked by level.">
+<link rel="icon" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../icon-512.png">
+<style>
+:root{--ink:#fff;--bg:#14213d;--card:#fff;--dark:#14213d;--gold:#ffd43b;--green:#2fb344;--red:#e03131;--f1:#2f8f46;--f2:#3aa35a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.3 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:disabled{cursor:default}
+#app{height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background:repeating-linear-gradient(90deg,var(--f1) 0 70px,var(--f2) 70px 140px)}
+.hidden{display:none!important}
+
+/* top bar */
+.bar{display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(10,18,40,.88);flex-wrap:wrap}
+.ib{min-width:52px;height:52px;border-radius:16px;background:rgba(255,255,255,.12);font-size:26px;display:inline-flex;align-items:center;justify-content:center;
+  text-decoration:none;color:inherit;position:relative;padding:0 10px;gap:6px;font-weight:800}
+.ib:active{transform:scale(.94)}
+.ib .lbl{font-size:15px}
+.ib .badge{position:absolute;top:-6px;right:-6px;background:var(--red);color:#fff;border-radius:12px;min-width:24px;height:24px;font-size:14px;display:grid;place-items:center;padding:0 6px}
+.ib.ready{background:#f08c00;animation:glow 1.4s ease-in-out infinite}
+.ib.on{background:var(--green)}
+@keyframes glow{50%{box-shadow:0 0 0 6px rgba(255,212,59,.45)}}
+.money{display:flex;gap:8px;margin-inline-end:auto;align-items:center;flex-wrap:wrap}
+.pill{background:rgba(255,255,255,.12);border-radius:16px;padding:6px 14px;font-weight:800;font-size:24px;white-space:nowrap}
+.pill small{font-size:14px;opacity:.8;font-weight:600;display:block;line-height:1}
+.pill.coins{font-size:28px;background:rgba(255,212,59,.18)}
+
+/* main area */
+.main{flex:1;display:flex;gap:12px;padding:12px;overflow:hidden}
+aside{width:320px;flex:none;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+.panel{background:rgba(10,18,40,.82);border-radius:22px;padding:14px}
+.lvhead{display:flex;gap:12px;align-items:center}
+.lvhead .big{font-size:46px;line-height:1}
+.lvhead h2{margin:0;font-size:22px}
+.lvhead p{margin:2px 0 0;font-size:15px;opacity:.85}
+.meter{height:12px;border-radius:8px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:10px}
+.meter i{display:block;height:100%;background:var(--gold);border-radius:8px;transition:width .3s}
+.tasks h3{margin:0 0 8px;font-size:18px}
+.task{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.1);border-radius:16px;padding:8px 10px;margin-top:8px;min-height:64px}
+.task .ti{font-size:30px;width:36px;text-align:center}
+.task .tt{flex:1;font-size:16px;font-weight:700}
+.task .tt .meter{height:8px;margin-top:6px}
+.eta{display:block;font-size:13px;font-weight:700;opacity:.8;margin-top:4px}
+.tier .eta{width:100%;margin-top:0}
+.task button{min-height:52px;min-width:76px;border-radius:14px;background:rgba(255,255,255,.15);font-weight:800;font-size:16px;padding:0 10px}
+.task button.go{background:var(--green);animation:glow 1.4s ease-in-out infinite}
+.winbtn{width:100%;min-height:72px;border-radius:20px;background:var(--gold);color:var(--dark);font-size:24px;font-weight:900;margin-top:10px;animation:glow 1.4s infinite}
+.away{font-size:15px;opacity:.85;text-align:center}
+
+/* money makers */
+#field{flex:1;overflow-y:auto;padding-bottom:30px}
+.fieldtop{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.fieldtop .title{flex:1;font-weight:800;font-size:20px;text-shadow:0 2px 4px rgba(0,0,0,.4)}
+.buymode{min-height:52px;border-radius:16px;background:var(--dark);font-weight:900;font-size:20px;padding:0 18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.st{background:var(--card);color:var(--dark);border-radius:22px;padding:12px;box-shadow:0 6px 0 rgba(0,0,0,.2);position:relative}
+.st.flash{animation:flash 1s 2}
+@keyframes flash{50%{box-shadow:0 0 0 8px var(--gold)}}
+.st-top{display:flex;align-items:center;gap:10px}
+.st-top .em{font-size:40px;line-height:1}
+.st-top b{display:block;font-size:19px}
+.st-top small{font-size:14px;color:#56607a;font-weight:700}
+.st-top .coachbadge{margin-left:auto;font-size:28px}
+.tapzone{display:block;width:100%;margin-top:10px;height:64px;border-radius:16px;background:#e9ecef;position:relative;overflow:hidden;font-weight:900;font-size:20px;color:var(--dark)}
+.tapzone .fill{position:absolute;inset:0;background:linear-gradient(90deg,#69db7c,#40c057);transform-origin:left;transform:scaleX(0)}
+.tapzone .txt{position:relative;display:flex;justify-content:space-between;align-items:center;padding:0 14px;height:100%}
+.tapzone.idle{background:#ffe066;animation:pulse 1s ease-in-out infinite}
+.tapzone.fast .fill{background:repeating-linear-gradient(45deg,#40c057 0 14px,#69db7c 14px 28px);transform:scaleX(1)!important;animation:slide .6s linear infinite;background-size:40px 40px}
+@keyframes slide{to{background-position:40px 0}}
+@keyframes pulse{50%{transform:scale(1.03)}}
+.ms{margin-top:8px;font-size:13px;color:#56607a;font-weight:700;display:flex;align-items:center;gap:8px}
+.ms .meter{flex:1;height:7px;margin:0;background:#e9ecef}
+.ms .meter i{background:#fab005}
+.st-btns{display:flex;gap:8px;margin-top:10px}
+.st-btns button{flex:1;min-height:56px;border-radius:14px;font-weight:900;font-size:17px;background:#4c6ef5;color:#fff;line-height:1.1}
+.st-btns button small{display:block;font-size:12px;font-weight:700;opacity:.9}
+.st-btns .hire{background:#f76707}
+.st-btns button:disabled{background:#ced4da;color:#6c757d}
+.st.locked{background:rgba(255,255,255,.75)}
+.st.locked .lockbtn{width:100%;min-height:64px;margin-top:10px;border-radius:16px;background:#2b8a3e;color:#fff;font-size:20px;font-weight:900}
+.st.locked .lockbtn:disabled{background:#adb5bd}
+.st.hiddenlock{opacity:.55}
+.pop{position:absolute;pointer-events:none;font-weight:900;color:#2b8a3e;font-size:20px;animation:up .9s ease-out forwards;text-shadow:0 1px 0 #fff}
+@keyframes up{to{transform:translateY(-50px);opacity:0}}
+.hypebar{background:var(--green);color:#fff;border-radius:14px;padding:6px 12px;font-weight:900;text-align:center;margin-bottom:10px}
+
+/* overlay sheets */
+.overlay{position:fixed;inset:0;background:rgba(5,10,25,.7);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+.sheet{background:#fff;color:var(--dark);border-radius:28px;max-width:720px;width:100%;max-height:92dvh;overflow-y:auto;padding:20px;text-align:center;position:relative}
+.sheet h2{margin:4px 0 10px;font-size:30px}
+.sheet p{font-size:18px;margin:8px 0}
+.sheet .x{position:absolute;top:10px;right:10px;width:56px;height:56px;border-radius:50%;background:#e9ecef;font-size:26px}
+.btn{min-height:64px;border-radius:20px;padding:0 24px;font-size:22px;font-weight:900;background:#4c6ef5;color:#fff;margin:6px}
+.btn.gold{background:var(--gold);color:var(--dark)}
+.btn.green{background:var(--green)}
+.btn.grey{background:#dee2e6;color:var(--dark)}
+.btn:disabled{opacity:.45}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:10px}
+.cardx{border-radius:18px;padding:10px 6px;background:#f1f3f5;border:4px solid var(--rc,#ccc);position:relative}
+.cardx .ce{font-size:44px;line-height:1.1}
+.cardx b{display:block;font-size:15px}
+.cardx small{display:block;font-size:13px;color:#495057;font-weight:700}
+.cardx .tag{position:absolute;top:-10px;left:50%;transform:translateX(-50%);background:var(--red);color:#fff;border-radius:10px;font-size:12px;font-weight:900;padding:2px 8px;white-space:nowrap}
+.cardx.unowned{background:#e9ecef}
+.cardx.unowned .jwrap,.cardx.unowned b{filter:grayscale(1);opacity:.55}
+.cardx.reveal{animation:flip .5s both}
+@keyframes flip{from{transform:rotateY(90deg) scale(.6);opacity:0}}
+.cardx .meter{height:7px;background:#dee2e6;margin-top:6px}
+.shoprow{display:flex;align-items:center;gap:12px;background:#f1f3f5;border-radius:18px;padding:10px 14px;margin-top:10px;text-align:left}
+.shoprow .se{font-size:44px}
+.shoprow div{flex:1}
+.shoprow b{font-size:19px}
+.shoprow small{display:block;color:#495057;font-size:14px}
+
+/* season / event tabs */
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tabs button{flex:1;min-height:56px;border-radius:18px;background:rgba(10,18,40,.6);font-weight:800;font-size:17px;padding:0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tabs button.on{background:#fff;color:var(--dark)}
+.tabs .tb{background:var(--gold);color:var(--dark);border-radius:10px;padding:1px 7px;font-size:14px}
+.eventview .pill.coins{background:rgba(177,151,252,.35)}
+.lvbtn{display:block;width:100%;text-align:left;color:inherit;font:inherit}
+.lvhead .more{margin-left:auto;font-size:26px}
+.tiers{display:flex;flex-direction:column;gap:6px}
+.tier{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:rgba(255,255,255,.08);border-radius:12px;padding:6px 10px;font-size:15px}
+.tier .tn{width:28px;text-align:center;font-weight:900}
+.tier .tg{flex:1;font-weight:700}
+.tier.got{opacity:.6}
+.tier.next{background:rgba(255,212,59,.22);outline:2px solid var(--gold)}
+.tier .meter{width:100%;height:8px;margin:2px 0 0}
+.cloud{font-size:20px}
+.soft{font-size:15px;color:#495057}
+.soft2{font-size:15px;opacity:.85;margin:6px 0}
+.jwrap{position:relative;width:64px;margin:4px auto 6px}
+.jwrap i{position:absolute;right:-12px;bottom:-4px;font-style:normal;font-size:20px}
+.jersey{width:64px;height:60px;background:var(--jc);color:var(--ji);
+  clip-path:polygon(25% 0,40% 8%,60% 8%,75% 0,100% 18%,88% 40%,80% 34%,80% 100%,20% 100%,20% 34%,12% 40%,0 18%);
+  display:grid;place-items:center;font-weight:900;font-size:24px;filter:drop-shadow(0 2px 0 rgba(0,0,0,.25))}
+.jersey span{margin-top:8px;text-shadow:0 1px 0 rgba(0,0,0,.25)}
+.cardx .rar{opacity:.75}
+.evlb{width:100%;min-height:52px;border-radius:14px;background:var(--gold);color:var(--dark);font-weight:900;font-size:18px;margin-top:8px}
+.tier.startier{background:rgba(255,212,59,.12)}
+.cardx .home{color:#2b8a3e}
+.cardx .tag.lv{background:#4c6ef5}
+.boosts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;background:#f1f3f5;border-radius:16px;padding:10px;font-size:15px}
+.boosts b{width:100%}
+.boosts span{background:#fff;border-radius:10px;padding:3px 8px;font-weight:700}
+.rtabs{display:flex;gap:6px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+.rtabs button{min-width:56px;min-height:48px;border-radius:14px;background:#e9ecef;font-size:22px;font-weight:800;padding:0 12px}
+.rtabs button.on{background:#4c6ef5;color:#fff}
+.explain{background:#f1f3f5;border-radius:16px;padding:10px 14px;margin-top:10px;text-align:left;font-size:15px}
+.explain summary{font-weight:800;cursor:pointer;min-height:32px;display:flex;align-items:center}
+.explain ul{margin:6px 0 0;padding-left:20px}.explain li{margin:4px 0}
+.brows{display:flex;flex-direction:column;gap:6px}
+.brow{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;background:#fff;border-radius:12px;padding:6px 10px}
+.brow .bn{font-weight:800;flex:1}.brow b{font-size:18px;color:#2b8a3e}.brow small{width:100%;color:#495057}
+.scoutbtn{margin-top:6px;width:100%;min-height:44px;border-radius:12px;background:var(--gold,#ffd43b);font-weight:900;font-size:15px}
+.scoutbtn:disabled{opacity:.45}
+.scoutbtn.fame,.btn.famebtn{background:#7048e8;color:#fff}
+.cardx small.how{color:#1971c2}
+.maxed{font-weight:900;white-space:nowrap}
+#sheet h3{margin:14px 0 4px;text-align:left}
+.franchise{display:flex;flex-direction:column;gap:8px;text-align:left}
+.frow{display:flex;align-items:center;gap:12px;background:#f1f3f5;border-radius:16px;padding:10px 14px}
+.frow.now{outline:3px solid var(--gold)}
+.frow .fe{font-size:40px}.frow div{flex:1}.frow small{display:block;color:#495057}
+.frow .fw{font-weight:900;font-size:20px}
+.stats{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0}
+.stats span{background:#f1f3f5;border-radius:12px;padding:6px 10px}
+.namerow{display:flex;gap:8px;margin:10px 0}
+.namerow input{flex:1;min-height:56px;border-radius:14px;border:2px solid #ced4da;font:inherit;font-size:20px;padding:0 12px;min-width:0}
+.lb{display:flex;flex-direction:column;gap:6px;text-align:left;margin:10px 0}
+.lbrow{display:flex;align-items:center;gap:10px;background:#f1f3f5;border-radius:14px;padding:8px 12px}
+.lbrow.me{outline:3px solid var(--gold);background:#fff9db}
+.lbrow .rk{width:34px;text-align:center;font-weight:900;font-size:22px}
+.lbrow .av{width:44px;height:44px;flex:none;border-radius:50%;overflow:hidden;display:grid;place-items:center;font-size:30px}
+.lbrow div{flex:1}.lbrow small{display:block;color:#495057}
+.lbrow .lv{text-align:right}
+.account{background:rgba(255,255,255,.1);border-radius:20px;padding:12px;text-align:left;margin-top:6px}
+.acct{display:flex;align-items:center;gap:10px}
+.acct small{display:block;opacity:.85;font-size:14px}
+.acct div{flex:1}
+.avbtn{width:56px;height:56px;border-radius:50%;background:#fff;overflow:hidden;flex:none;padding:0;font-size:30px}
+.signin .namerow input{border:0}
+.btn.small{min-height:48px;font-size:17px;padding:0 14px;margin:4px}
+.row2{display:flex;gap:6px}.row2 .btn{flex:1;margin:0;font-size:19px;padding:0 8px}
+
+/* start screen */
+#start{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;
+  background:radial-gradient(circle at 50% 30%,#3a5ba0,#14213d 70%)}
+#start h1{font-size:clamp(44px,9vw,84px);margin:0;line-height:1;font-weight:900;color:var(--gold);text-shadow:0 6px 0 rgba(0,0,0,.35)}
+#start .logo{font-size:90px;animation:bob 2.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-10px)}}
+#start .sub{font-size:20px;opacity:.9;margin:10px 0 20px}
+#start .btns{display:flex;flex-direction:column;gap:6px;width:min(420px,100%)}
+#start .btns>.btn{width:100%;margin:0}
+#start #resetBtn{font-size:16px;min-height:48px;background:transparent;opacity:.7;color:#fff}
+#start{overflow-y:auto;justify-content:flex-start;padding-top:max(30px,env(safe-area-inset-top))}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--dark);color:#fff;border-radius:18px;padding:12px 22px;font-weight:800;font-size:18px;z-index:30;
+  box-shadow:0 6px 20px rgba(0,0,0,.4);transition:opacity .3s;max-width:90vw;text-align:center}
+
+/* phones: tasks on top, money makers below */
+@media (max-width:760px){
+  .main{flex-direction:column;overflow-y:auto;padding:8px}
+  aside{width:auto;overflow:visible}
+  #field{overflow:visible}
+  .grid{grid-template-columns:1fr}
+  .pill{font-size:20px;padding:4px 10px}.pill.coins{font-size:22px}
+  .ib{min-width:46px;height:48px;font-size:22px;padding:0 6px}
+  .ib .lbl{display:none}
+  .panel{padding:10px}
+  .task{min-height:56px;padding:6px 8px}
+  .task .ti{font-size:24px;width:28px}
+  #awayInfo{display:none}
+  .lvhead .big{font-size:36px}
+  .money{order:-1;width:100%;justify-content:center}
+  .tabs button{font-size:15px}
+  #start .logo{font-size:64px}
+  .bar{justify-content:center}
+}
+</style>
+</head>
+<body>
+<div id="app" class="hidden">
+  <header class="bar">
+    <a class="ib" href="../" aria-label="All games">🏠</a>
+    <button class="ib" id="menuBtn" aria-label="Menu">☰</button>
+    <div class="money">
+      <div class="pill coins">🪙 <span id="coins">0</span></div>
+      <div class="pill">💎 <span id="gems">0</span></div>
+      <div class="pill">🌟 <span id="fame">0</span></div>
+      <span id="cloudDot" class="cloud"></span>
+    </div>
+    <button class="ib" id="hypeBtn" aria-label="Hype">📣<span class="lbl" id="hypeLbl">Hype</span></button>
+    <button class="ib" id="boxBtn" aria-label="Boxes">🎁<span class="lbl" id="boxLbl">Boxes</span><span class="badge hidden" id="boxBadge"></span></button>
+    <button class="ib" id="rosterBtn" aria-label="Roster">🧑‍🤝‍🧑<span class="lbl">Roster</span></button>
+    <button class="ib" id="shopBtn" aria-label="Shop">🛒<span class="lbl">Shop</span></button>
+    <button class="ib" id="rankBtn" aria-label="Leaderboard">🏆</button>
+  </header>
+  <div class="main">
+    <aside id="side"></aside>
+    <section id="field">
+      <div id="tabs" class="tabs hidden"><button data-view="main" id="tabMain">🏟️ <span id="tabMainTxt">Season</span></button>
+        <button data-view="event" id="tabEvent"><span id="tabEventIco">🎉</span> <span id="tabEventTxt">Event</span> <span class="tb" id="tabEventBadge"></span></button></div>
+      <div id="hypebar" class="hypebar hidden"></div>
+      <div class="fieldtop"><div class="title" id="fieldTitle">Your Stadium</div><button class="buymode" id="buyMode">Buy ×1</button></div>
+      <div class="grid" id="grid"></div>
+    </section>
+  </div>
+</div>
+
+<div id="start">
+  <div class="logo">🏟️</div>
+  <h1>Franchise Frenzy</h1>
+  <p class="sub" id="startSub">Build a sports franchise from the backyard to the Dynasty League!</p>
+  <div class="btns">
+    <button class="btn gold" id="playBtn">▶️ Play</button>
+    <div class="row2"><button class="btn" id="franchiseBtn">🏢 Franchise</button><button class="btn" id="rankBtn2">🏆 Leaderboard</button></div>
+    <button class="btn" id="howBtn">❓ How to play</button>
+    <a class="btn grey" href="../" style="display:flex;align-items:center;justify-content:center;text-decoration:none">🏠 All games</a>
+    <div id="account" class="account"></div>
+    <button class="btn small" id="resetBtn">🔄 Start over</button>
+  </div>
+</div>
+
+<div id="overlay" class="overlay hidden"><div class="sheet" id="sheet"></div></div>
+<div id="toast" class="toast hidden"></div>
+
+<script src="../pinochle/vendor/supabase.js"></script>
+<script src="levels.js"></script>
+<script src="engine.js"></script>
+<script type="module" src="game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

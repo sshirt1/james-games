@@ -1,0 +1,757 @@
+// Dogdoku: find the hidden dogs. Puzzles and progress sums are in engine.js, the dog pictures in dogs.js.
+// Sign-in and avatars use Pinochle's shared code, so one family account works in every game.
+// Dog Path progress is saved on this device and sent to Supabase (dogdoku/supabase/dogdoku.sql).
+import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
+import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
+import { BREEDS, BREED_BY_ID, dogSVG } from './dogs.js';
+import { usageStart } from '../pinochle/js/usage.js';
+
+const D = window.Dogdoku;
+const KEY = 'dogdoku.v1';
+const HINTS = 2;  // sniffs per level
+const LIVES = 3;
+// Pen colors, one per pen (up to 10).
+const PEN = ['#9be08f', '#8fcfff', '#ffc27a', '#cfa8ff', '#fff07a', '#ffa8c5', '#7fe8d6', '#e0c49a', '#ff9f8f', '#dcdde3'];
+const DIFF_COLORS = { easy: '#2f9e44', medium: '#f08c00', hard: '#e03131' };
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
+const store = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or private */ } };
+const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+
+const settings = { sound: true, voice: true, auto: true, seenHelp: false, ...load(KEY + '.settings', {}) };
+const saveSettings = () => store(KEY + '.settings', settings);
+
+/* ───────── who is playing, and their Dog Path progress ───────── */
+const who = () => account.user?.id || 'guest';
+const progKey = () => `${KEY}.progress.${who()}`;
+const pendKey = () => `${KEY}.pending.${who()}`;
+const playKey = (mode) => `${KEY}.play.${who()}.${mode === 'practice' ? 'practice' : 'path'}`;
+const seenKey = () => `${KEY}.seen.${who()}`; // dogs met in quick-play puzzles (not sent anywhere)
+let progress = D.newProgress();
+let serverState = 'unknown'; // 'ok' | 'missing' (dogdoku.sql not run yet) | 'offline'
+function loadProgress() { progress = { ...D.newProgress(), ...load(progKey(), {}) }; }
+const saveProgress = () => store(progKey(), progress);
+loadProgress();
+
+// The breeds a player has met: on the Dog Path (progress.dogs) plus quick play.
+function metCounts() {
+  const m = { ...load(seenKey(), {}) };
+  if (account.user) for (const [b, n] of Object.entries(progress.dogs || {})) m[b] = (m[b] || 0) + n;
+  return m;
+}
+const unlockedCount = () => (account.user ? D.unlockedAt(progress.level, BREEDS.length) : D.STARTER);
+
+/* ───────── sounds (made on the fly, no files) ───────── */
+let ac = null;
+function audio() {
+  if (!settings.sound) return null;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+  } catch { return null; }
+  return ac;
+}
+function tone(f0, f1, dur, { type = 'sine', vol = 0.25, at = 0, filter } = {}) {
+  const a = audio(); if (!a) return;
+  const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  let node = o;
+  if (filter) { const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = filter; f.Q.value = 5; o.connect(f); node = f; }
+  node.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+function noise(dur, freq, vol, at = 0) {
+  const a = audio(); if (!a) return;
+  const t = a.currentTime + at, len = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  s.buffer = buf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 1.5; g.gain.value = vol;
+  s.connect(f); f.connect(g); g.connect(a.destination); s.start(t);
+}
+function bark(b) {
+  if (b.howl) { tone(380, 720, 0.5, { type: 'triangle', vol: 0.3 }); tone(720, 480, 0.6, { type: 'triangle', vol: 0.28, at: 0.45 }); return; }
+  const p = b.pitch || 1, times = p > 1.5 ? [0, 0.16] : [0, 0.22];
+  for (const at of times) {
+    tone(520 * p, 190 * p, 0.17, { type: 'sawtooth', vol: 0.35, at, filter: 1500 * p });
+    noise(0.07, 1100 * p, 0.35, at);
+  }
+}
+const meow = () => { tone(600, 950, 0.22, { type: 'sawtooth', vol: 0.18, filter: 2200 }); tone(950, 520, 0.4, { type: 'sawtooth', vol: 0.18, at: 0.2, filter: 2200 }); };
+const thud = () => tone(160, 50, 0.3, { vol: 0.45 });
+const blip = () => tone(700, 900, 0.06, { vol: 0.12 });
+const sniffSnd = () => { for (let i = 0; i < 3; i++) noise(0.06, 2500, 0.25, i * 0.11); };
+const fanfare = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.32, { type: 'triangle', vol: 0.25, at: i * 0.13 }));
+const sadTrombone = () => [392, 370, 349, 294].forEach((f, i) => tone(f, f * 0.97, 0.4, { type: 'sawtooth', vol: 0.12, at: i * 0.35, filter: 900 }));
+function say(text) {
+  if (!settings.voice || !settings.sound || !window.speechSynthesis) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 0.95; u.pitch = 1.15; speechSynthesis.speak(u); } catch { /* */ }
+}
+
+/* ───────── little effects ───────── */
+function toast(msg, ms = 2200) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), ms);
+}
+const centerOf = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top, w: r.width }; };
+function burst(el, emojis, count = 12, spread = 110) {
+  const c = centerOf(el);
+  for (let i = 0; i < count; i++) {
+    const s = document.createElement('span'), a = Math.random() * Math.PI * 2, d = spread * (0.5 + Math.random() * 0.7);
+    s.className = 'pt'; s.textContent = emojis[i % emojis.length];
+    s.style.cssText = `left:${c.x}px;top:${c.y}px;--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d - 20}px;--rot:${Math.random() * 360 - 180}deg;animation-delay:${Math.random() * 0.08}s`;
+    $('fx').append(s); setTimeout(() => s.remove(), 1100);
+  }
+}
+function bubble(el, text, cls = '') {
+  const c = centerOf(el), b = document.createElement('div');
+  b.className = 'bubble ' + cls; b.textContent = text;
+  $('fx').append(b);
+  const w = b.offsetWidth / 2 + 8; // keep it on the screen
+  b.style.left = Math.max(w, Math.min(innerWidth - w, c.x)) + 'px'; b.style.top = Math.max(b.offsetHeight + 10, c.top - 4) + 'px';
+  setTimeout(() => b.remove(), 1950);
+}
+function confetti(n = 46) {
+  const em = ['🐾', '🦴', '⭐', '🎉', '❤️', '🐶', '🎈'];
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement('span');
+    s.className = 'conf'; s.textContent = em[i % em.length];
+    s.style.cssText = `left:${Math.random() * 100}vw;animation-duration:${1.8 + Math.random() * 1.6}s;animation-delay:${Math.random() * 0.6}s;--rot:${Math.random() * 720 - 360}deg;font-size:${22 + Math.random() * 18}px`;
+    $('fx').append(s); setTimeout(() => s.remove(), 4200);
+  }
+}
+const catSVG = () => `<svg class="cat" viewBox="0 0 100 100"><path d="M18 40 L22 8 L44 28 Z M82 40 L78 8 L56 28 Z" fill="#8d8d99" stroke="#444" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M24 32 L25 16 L37 27 Z M76 32 L75 16 L63 27 Z" fill="#f7b6c2"/><ellipse cx="50" cy="56" rx="34" ry="30" fill="#9d9daa" stroke="#444" stroke-width="2"/>
+  <ellipse cx="37" cy="50" rx="7" ry="8" fill="#9be15d"/><ellipse cx="63" cy="50" rx="7" ry="8" fill="#9be15d"/><ellipse cx="37" cy="50" rx="2" ry="7" fill="#111"/><ellipse cx="63" cy="50" rx="2" ry="7" fill="#111"/>
+  <path d="M45 62 L55 62 L50 67 Z" fill="#ff8fa8"/><path d="M50 67 q-5 6 -10 2 M50 67 q5 6 10 2" fill="none" stroke="#333" stroke-width="2" stroke-linecap="round"/>
+  <g stroke="#333" stroke-width="1.5"><path d="M30 64 L8 60 M30 68 L8 72 M70 64 L92 60 M70 68 L92 72"/></g></svg>`;
+
+/* ───────── the game being played ───────── */
+// G: { mode: 'path'|'replay'|'practice', level, diff, seed, breeds, found, marks, bad, lives, hints, hintCell, secs }
+let G = null, P = null;  // P is the puzzle (made again from the seed, so it isn't saved)
+let screen = 'menu';
+let tool = 'find';
+
+// A saved game still matches its puzzle (puzzles are made again from the seed, and a newer
+// version of the game can make a different puzzle for the same level).
+function stillFits(g) {
+  if (!g || g.over) return false;
+  try {
+    const p = puzzleFor(g);
+    return g.breeds?.length === p.n && g.found.every((i) => p.dogs.includes(i)) && g.bad.every((i) => i < p.n * p.n && !p.dogs.includes(i));
+  } catch { return false; }
+}
+function puzzleFor(g) { return g.mode === 'practice' ? D.practicePuzzle(g.diff, g.seed) : D.levelPuzzle(g.level); }
+function newGame(mode, opt = {}) {
+  usageStart(); // a new puzzle, for the 📈 Usage page
+  const g = { mode, level: opt.level || 0, diff: opt.diff || '', seed: opt.seed || 0, found: [], marks: [], bad: [], lives: LIVES, hints: HINTS, hintCell: -1, secs: 0 };
+  if (mode === 'practice') g.seed = (Math.random() * 2 ** 32) >>> 0;
+  const p = puzzleFor(g);
+  g.breeds = mode === 'practice'
+    ? D.levelBreeds(g.seed, p.n, unlockedCount()).map((i) => BREEDS[i].id)
+    : D.breedsForLevel(g.level, BREEDS.length).map((i) => BREEDS[i].id);
+  return g;
+}
+let t0 = Date.now();
+function saveGame() {
+  if (!G) return;
+  G.secs += (Date.now() - t0) / 1000; t0 = Date.now();
+  if (G.mode !== 'replay' && !G.over) store(playKey(G.mode), G);
+}
+function startGame(g) {
+  G = g; P = puzzleFor(g); t0 = Date.now(); tool = 'find';
+  screen = 'play'; saveGame(); render(); showLevelInfo();
+  // closed the page right as the level ended: finish it now
+  if (G.found.length === P.n) { G.over = true; winLevel(); return; }
+  if (G.lives <= 0) { G.over = true; loseLevel(); return; }
+  if (!settings.seenHelp) { settings.seenHelp = true; saveSettings(); showHelp(); return; }
+  introBanner();
+}
+function introBanner() {
+  if (!G || G.found.length || G.introShown) return;
+  G.introShown = true;
+  if (G.mode === 'path') {
+    const u = D.unlockedAt(G.level, BREEDS.length);
+    if (G.level > 1 && u > D.unlockedAt(G.level - 1, BREEDS.length)) {
+      const b = BREEDS[u - 1];
+      showPanel(`<h2>🆕 A new dog!</h2><div class="dancers">${dogSVG(b.id, { cls: 'dance happy' })}</div>
+        <div class="big1">Meet the ${esc(b.name)}!</div><p class="soft">${esc(b.fact)}</p><p>It's hiding somewhere in this level. Can you find it?</p>
+        <div class="row"><button class="btn huge" data-a="closePanel">🐾 Let's look!</button></div>`);
+      setTimeout(() => { bark(b); say(`Meet the ${b.name}!`); }, 300);
+    }
+  }
+}
+
+const cellsOfPen = (g) => P.reg.map((r, i) => (r === g ? i : -1)).filter((i) => i >= 0);
+const rc = (i) => [(i / P.n) | 0, i % P.n];
+function blockedBy(i) {
+  const n = P.n, [r, c] = rc(i), out = new Set();
+  for (let j = 0; j < n * n; j++) {
+    const [r2, c2] = rc(j);
+    if (j !== i && (r2 === r || c2 === c || P.reg[j] === P.reg[i] || (Math.abs(r2 - r) <= 1 && Math.abs(c2 - c) <= 1))) out.add(j);
+  }
+  return out;
+}
+function autoSet() {
+  const s = new Set();
+  if (!settings.auto || !G) return s;
+  for (const i of G.found) for (const j of blockedBy(i)) s.add(j);
+  return s;
+}
+const breedAt = (i) => BREED_BY_ID[G.breeds[P.reg[i]]];
+
+/* ───────── drawing ───────── */
+function topBar() {
+  const home = '<a class="icon" href="../" aria-label="All games">🏠</a>';
+  const snd = `<button class="icon" data-a="sound" aria-label="Sound">${settings.sound ? '🔊' : '🔇'}</button>`;
+  if (screen === 'play' && G) {
+    const title = G.mode === 'practice' ? `${D.PRACTICE[G.diff].label} <small>${P.n}×${P.n}</small>` : `Level ${G.level} <small>${P.n}×${P.n}${G.mode === 'replay' ? ' · replay' : ''}</small>`;
+    return `${home}<button class="icon" data-a="menu" aria-label="Menu">☰</button><h1>${title}</h1>${snd}<button class="icon" data-a="settings" aria-label="Settings">⚙️</button>`;
+  }
+  return `${home}<h1>🐶 Dogdoku</h1>${snd}<button class="icon" data-a="settings" aria-label="Settings">⚙️</button>`;
+}
+
+function render() {
+  $('top').innerHTML = topBar();
+  const v = $('view');
+  if (screen === 'play' && G) { v.innerHTML = playHTML(); drawBoard(); return; }
+  if (screen === 'menu' && account.user && !levelInfo.has(progress.level)) {
+    const L = progress.level;
+    fetchLevelInfo(L).then((i) => { if (i && screen === 'menu' && progress.level === L) render(); });
+  }
+  v.innerHTML = `<div class="wrap">${screen === 'book' ? bookHTML() : screen === 'badges' ? badgesHTML() : menuHTML()}</div>`;
+}
+
+function playHTML() {
+  const streak = G.mode === 'path' && account.user
+    ? `<span class="pill" title="Win streak">🔥 ${progress.streak}</span><span class="pill" title="Perfect streak">⭐ ${progress.perfectStreak}</span>` : '';
+  const tip = (G.mode === 'path' && G.level <= 3) || (G.mode === 'practice' && G.diff === 'easy')
+    ? `<div class="tip">${G.found.length ? '🐾 Paw prints show where dogs can’t be. Keep going!' : '👆 Tap where a dog is hiding. Tiny pens are a great place to start!'}</div>` : '';
+  return `<div class="play">
+    <div class="boardbox"><div id="board"></div></div>
+    <div class="side">
+      <div class="status"><div class="hearts" id="hearts">${heartsHTML()}</div>${streak}</div>
+      ${tip}
+      ${G.mode !== 'practice' && account.user ? '<div class="tip" id="lvlInfo" hidden></div>' : ''}
+      <div class="lineup" id="lineup"></div>
+      <div class="tools">
+        <div class="seg"><button class="${tool === 'find' ? 'on' : ''}" data-a="tool" data-v="find">🐶 Find</button><button class="${tool === 'mark' ? 'on' : ''}" data-a="tool" data-v="mark">✖️ Mark</button></div>
+      </div>
+      <div class="tools">
+        <button class="tbtn" data-a="hint" ${G.hints ? '' : 'disabled'}>👃 Sniff<span class="n">${G.hints}</span></button>
+        <button class="tbtn" data-a="clearMarks" aria-label="Clear marks">🧽 Clear ✖</button>
+      </div>
+    </div></div>`;
+}
+const heartsHTML = () => Array.from({ length: LIVES }, (_, i) => `<span class="${i < G.lives ? '' : 'gone'}">❤️</span>`).join('');
+
+// Thick lines between pens, thin lines inside a pen.
+function borderStyle(i, n, reg) {
+  const [r, c] = [(i / n) | 0, i % n], th = 'max(2px,calc(var(--cs) * .045))', tn = '.5px';
+  const side = (rr, cc) => (rr < 0 || cc < 0 || rr >= n || cc >= n ? '0' : reg[rr * n + cc] !== reg[i] ? th : tn);
+  return `border-width:${side(r - 1, c)} ${side(r, c + 1)} ${side(r + 1, c)} ${side(r, c - 1)}`;
+}
+function drawBoard() {
+  const b = $('board'); if (!b) return;
+  const n = P.n;
+  b.style.gridTemplateColumns = b.style.gridTemplateRows = `repeat(${n},1fr)`;
+  b.style.setProperty('--cs', `calc(var(--bs) / ${n})`);
+  b.parentElement.style.setProperty('--cs', `calc(var(--bs) / ${n})`);
+  b.innerHTML = P.reg.map((g, i) => `<div class="cell" data-i="${i}" style="background-color:${PEN[g]};${borderStyle(i, n, P.reg)}"><span class="mk"></span></div>`).join('');
+  for (const i of G.found) putDog(i, false);
+  refreshMarks(false);
+  drawLineup();
+  if (G.hintCell >= 0 && !G.found.includes(G.hintCell)) cellEl(G.hintCell).classList.add('hint');
+}
+const cellEl = (i) => document.querySelector(`#board .cell[data-i="${i}"]`);
+function putDog(i, fresh) {
+  const el = cellEl(i), b = breedAt(i);
+  el.insertAdjacentHTML('beforeend', dogSVG(b.id, { cls: fresh ? 'pop happy' : '' }));
+  el.querySelector('.dog').style.setProperty('--d', `${(-Math.random() * 5).toFixed(2)}s`);
+  for (const j of cellsOfPen(P.reg[i])) cellEl(j).classList.add('done-pen');
+  el.classList.remove('x', 'auto', 'hint');
+  if (fresh) setTimeout(() => el.querySelector('.dog')?.classList.remove('pop', 'happy'), 1500);
+}
+function refreshMarks(animate, from = -1) {
+  const auto = autoSet(), marks = new Set(G.marks), bad = new Set(G.bad), dogs = new Set(G.found);
+  document.querySelectorAll('#board .cell').forEach((el) => {
+    const i = +el.dataset.i;
+    const isAuto = auto.has(i) && !dogs.has(i) && !bad.has(i);
+    if (isAuto && animate && !el.classList.contains('auto') && from >= 0) {
+      const [r, c] = rc(i), [r0, c0] = rc(from);
+      el.style.setProperty('--ad', `${(Math.max(Math.abs(r - r0), Math.abs(c - c0)) * 0.07).toFixed(2)}s`);
+    }
+    el.classList.toggle('auto', isAuto);
+    el.classList.toggle('x', marks.has(i) && !dogs.has(i) && !bad.has(i) && !isAuto);
+    el.classList.toggle('bad', bad.has(i));
+  });
+}
+function drawLineup() {
+  const box = $('lineup'); if (!box) return;
+  const pens = [...new Set(P.reg)].sort((a, b) => a - b);
+  const got = new Set(G.found.map((i) => P.reg[i]));
+  box.innerHTML = pens.map((g) => {
+    const b = BREED_BY_ID[G.breeds[g]];
+    return `<button class="slot" data-a="slot" data-v="${g}" style="background:${PEN[g]}" aria-label="${got.has(g) ? esc(b.name) : 'Hidden dog'}">${got.has(g) ? dogSVG(b.id) : dogSVG(b.id, { shadow: 'rgba(0,0,0,.2)' }) + '<span class="q">?</span>'}</button>`;
+  }).join('');
+}
+
+/* ───────── playing ───────── */
+function findTap(i) {
+  if (!G || G.over) return;
+  if (G.found.includes(i) || G.bad.includes(i)) return;
+  const el = cellEl(i);
+  if (autoSet().has(i)) {
+    el.classList.remove('wiggle'); void el.offsetWidth; el.classList.add('wiggle'); blip();
+    if (!findTap.told) { findTap.told = true; toast('🐾 No dog can hide on a paw print'); }
+    return;
+  }
+  if (G.marks.includes(i)) { G.marks = G.marks.filter((x) => x !== i); refreshMarks(false); saveGame(); return; }
+  if (P.dogs.includes(i)) foundDog(i); else wrongSpot(i);
+}
+function foundDog(i) {
+  G.found.push(i);
+  G.marks = G.marks.filter((x) => x !== i);
+  if (G.hintCell === i) G.hintCell = -1;
+  const b = breedAt(i), el = cellEl(i);
+  putDog(i, true);
+  const pen = P.reg[i], [r0, c0] = rc(i);
+  for (const j of cellsOfPen(pen)) {
+    const c = cellEl(j), [r, cc] = rc(j);
+    c.style.setProperty('--rd', `${((Math.abs(r - r0) + Math.abs(cc - c0)) * 0.06).toFixed(2)}s`);
+    c.classList.remove('ripple'); void c.offsetWidth; c.classList.add('ripple');
+  }
+  refreshMarks(true, i);
+  burst(el, ['🐾', '❤️', '🦴', '⭐'], 12);
+  bubble(el, b.howl ? `Awoooo! I'm a ${b.name}!` : `Woof! I'm a ${b.name}!`);
+  bark(b); setTimeout(() => say(b.name), 450);
+  drawLineup();
+  const slot = document.querySelector(`.slot[data-v="${pen}"]`);
+  slot?.classList.add('got'); slot?.querySelector('.dog')?.classList.add('happy');
+  saveGame();
+  if (G.found.length === P.n) { G.over = true; setTimeout(winLevel, 1100); }
+  else if ((G.mode === 'path' && G.level <= 3) || G.diff === 'easy') { const t = document.querySelector('.tip'); if (t) t.textContent = '🐾 Paw prints show where dogs can’t be. Keep going!'; }
+}
+function wrongSpot(i) {
+  G.bad.push(i); G.lives--;
+  const el = cellEl(i);
+  el.insertAdjacentHTML('beforeend', catSVG());
+  setTimeout(() => el.querySelector('.cat')?.remove(), 1450);
+  bubble(el, 'Meow! Not a dog!', 'cat');
+  meow(); setTimeout(thud, 250);
+  const h = $('hearts')?.children[G.lives];
+  h?.classList.add('breaking');
+  $('board').classList.add('shake'); setTimeout(() => $('board')?.classList.remove('shake'), 450);
+  setTimeout(() => { refreshMarks(false); }, 900);
+  saveGame();
+  if (G.lives <= 0) { G.over = true; setTimeout(loseLevel, 1300); }
+}
+function hint() {
+  if (!G || G.over || !G.hints) return;
+  const cell = D.hintCell(P, G.found);
+  if (cell == null) return;
+  G.hints--; G.hintCell = cell;
+  G.marks = G.marks.filter((x) => x !== cell);
+  document.querySelectorAll('#board .cell.hint').forEach((c) => c.classList.remove('hint'));
+  refreshMarks(false);
+  const el = cellEl(cell);
+  el.classList.add('hint');
+  bubble(el, '👃 Sniff sniff… a dog is here!', 'sniff');
+  burst(el, ['💨', '👃', '🐾'], 6, 60);
+  sniffSnd();
+  saveGame();
+  const n = document.querySelector('[data-a="hint"]');
+  if (n) { n.querySelector('.n').textContent = G.hints; n.disabled = !G.hints; }
+}
+function setMark(i, on) {
+  if (G.found.includes(i) || G.bad.includes(i) || autoSet().has(i)) return;
+  const has = G.marks.includes(i);
+  if (on && !has) G.marks.push(i);
+  else if (!on && has) G.marks = G.marks.filter((x) => x !== i);
+  else return;
+  refreshMarks(false);
+}
+
+// Board touches: Find mode taps; Mark mode taps or drags. Holding a finger in Find mode marks a spot.
+let drag = null;
+const cellFromPoint = (x, y) => { const el = document.elementFromPoint(x, y)?.closest?.('#board .cell'); return el ? +el.dataset.i : -1; };
+document.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest?.('#board .cell');
+  if (!el || !G || G.over) return;
+  e.preventDefault();
+  audio();
+  const i = +el.dataset.i;
+  drag = { start: i, last: i, moved: false, long: false, id: e.pointerId };
+  if (tool === 'mark') { drag.paint = !G.marks.includes(i); setMark(i, drag.paint); }
+  else drag.timer = setTimeout(() => { if (!drag || drag.moved) return; drag.long = true; setMark(i, !G.marks.includes(i)); navigator.vibrate?.(20); saveGame(); }, 450);
+});
+document.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const i = cellFromPoint(e.clientX, e.clientY);
+  if (i < 0 || i === drag.last) return;
+  drag.last = i; drag.moved = true;
+  if (tool === 'mark') setMark(i, drag.paint);
+});
+document.addEventListener('pointerup', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  clearTimeout(drag.timer);
+  const d = drag; drag = null;
+  if (tool === 'mark') { saveGame(); return; }
+  if (!d.moved && !d.long) findTap(d.start);
+});
+document.addEventListener('pointercancel', () => { if (drag) clearTimeout(drag.timer); drag = null; });
+
+/* ───────── end of a level ───────── */
+function finishedDogs() { return G.found.map((i) => G.breeds[P.reg[i]]); }
+function noteSeen() {
+  if (G.mode !== 'practice') return;
+  const s = load(seenKey(), {});
+  for (const b of finishedDogs()) s[b] = (s[b] || 0) + 1;
+  store(seenKey(), s);
+}
+// Dog Path: count the result, save it, and send it to the account.
+function reportPath(won) {
+  const before = progress;
+  const r = { id: rid(), level: G.level, won, livesLost: LIVES - G.lives, hints: HINTS - G.hints, seconds: Math.round(G.secs), dogs: finishedDogs() };
+  progress = D.applyResult(progress, r);
+  saveProgress();
+  const q = load(pendKey(), []); q.push(r); store(pendKey(), q);
+  flushPending();
+  const had = new Set(D.earnedBadges(before).map((b) => b.id));
+  return { before, fresh: D.earnedBadges(progress).filter((b) => !had.has(b.id)) };
+}
+const medalColor = (b) => ({ streak: '#ff8a3d', perfect: '#ffc83d', levels: '#5c9dff', breeds: '#c084fc' }[b.kind]);
+const medalHTML = (b, cls = '') => `<div class="medal ${cls}" style="--m:${medalColor(b)}"><div class="disc">${b.ico}<b>${b.v}</b></div>${esc(b.name)}<small>${esc(b.need)}</small></div>`;
+function nextGoal(kind) {
+  const val = kind === 'streak' ? progress.streak : progress.perfectStreak;
+  const best = kind === 'streak' ? progress.bestStreak : progress.bestPerfect;
+  const b = D.BADGES.find((x) => x.kind === kind && x.v > best);
+  if (!b) return '';
+  const left = b.v - val;
+  return kind === 'streak' ? `${left} more win${left > 1 ? 's' : ''} in a row → 🔥 ${b.name}` : `${left} more perfect${left > 1 ? 's' : ''} in a row → ⭐ ${b.name}`;
+}
+function winLevel() {
+  saveGame();
+  const lost = LIVES - G.lives, stars = 3 - lost, mode = G.mode;
+  let extra = '', fresh = [];
+  if (mode === 'path') {
+    ({ fresh } = reportPath(true));
+    store(playKey('path'), null);
+    extra = `<div class="streakline">🔥 ${progress.streak} level${progress.streak === 1 ? '' : 's'} in a row</div>
+      <div class="streakline">⭐ ${progress.perfectStreak} perfect${progress.perfectStreak === 1 ? '' : 's'} in a row</div>
+      <p class="soft" style="margin:4px 0">${[nextGoal('streak'), nextGoal('perfect')].filter(Boolean).map(esc).join('<br>')}</p>`;
+    if (G.solvedBefore != null) {
+      const n = G.solvedBefore + 1;
+      extra = `<div class="big1">${n === 1 ? `🥇 You're the first in the family to beat Level ${G.level}!` : `🏅 You're the ${ordinal(n)} player to beat Level ${G.level}!`}</div>` + extra;
+    }
+    levelInfo.delete(G.level); levelInfo.delete(progress.level);
+  } else if (mode === 'practice') { noteSeen(); store(playKey('practice'), null); }
+  const dancers = P.dogs.map((i, k) => dogSVG(breedAt(i).id, { cls: 'dance happy' }).replace('<svg ', `<svg style="--dd:${k * 0.08}s" `)).join('');
+  document.querySelectorAll('#board .dog').forEach((d, k) => { d.style.setProperty('--dd', `${k * 0.1}s`); d.classList.add('dance', 'happy'); });
+  confetti(); fanfare();
+  const title = mode === 'practice' ? 'You found all the dogs!' : `Level ${G.level} done!`;
+  const btns = mode === 'path' ? `<button class="btn huge green" data-a="nextLevel">▶ Level ${progress.level}</button>`
+    : mode === 'practice' ? `<button class="btn huge green" data-a="practice" data-v="${G.diff}">🔁 New puzzle</button>` : '';
+  setTimeout(() => {
+    showPanel(`<h2>🎉 ${title}</h2>
+      <div class="stars">${[0, 1, 2].map((k) => `<span class="${k < stars ? '' : 'off'}" style="animation-delay:${0.2 + k * 0.25}s">⭐</span>`).join('')}</div>
+      ${lost === 0 && G.hints === HINTS ? '<div class="big1">💯 Perfect! No ❤️ lost and no sniffs!</div>' : lost === 0 && mode === 'path' ? '<div class="soft">👃 No ❤️ lost! (A perfect is with no sniffs, too.)</div>' : ''}
+      <div class="dancers">${dancers}</div>
+      ${extra}
+      ${fresh.length ? `<div class="big1">🏅 New badge${fresh.length > 1 ? 's' : ''}!</div><div class="medals">${fresh.map((b) => medalHTML(b, 'new')).join('')}</div>` : ''}
+      <div class="row">${btns}<button class="btn gray" data-a="menu">☰ Menu</button></div>`);
+    if (fresh.length) { setTimeout(() => { fanfare(); say(`New badge! ${fresh[0].name}!`); }, 700); confetti(30); }
+  }, 900);
+}
+function loseLevel() {
+  saveGame();
+  const mode = G.mode;
+  let extra = '';
+  if (mode === 'path') {
+    const { before } = reportPath(false);
+    store(playKey('path'), null);
+    extra = before.streak > 0 ? `<p class="big1">Your 🔥 streak of ${before.streak} ended.</p><p class="soft">Beat this level to start a new one!</p>` : '<p class="soft">Every try makes you a better dog finder!</p>';
+  } else if (mode === 'practice') store(playKey('practice'), { ...G, found: [], marks: [], bad: [], lives: LIVES, hints: HINTS, hintCell: -1, over: false, secs: 0 });
+  sadTrombone();
+  showPanel(`<h2>🙀 Oh no!</h2><div style="width:120px;margin:0 auto">${catSVG().replace('class="cat"', 'style="width:120px"')}</div>
+    <div class="big1">The sneaky cats scared the dogs away!</div>${extra}
+    <div class="row"><button class="btn huge green" data-a="retry">🔁 Try again</button>
+    ${mode === 'practice' ? `<button class="btn blue" data-a="practice" data-v="${G.diff}">🆕 New puzzle</button>` : ''}<button class="btn gray" data-a="menu">☰ Menu</button></div>`);
+}
+
+/* ───────── panels ───────── */
+function showPanel(html) { $('ov').innerHTML = `<div class="panel">${html}</div>`; $('ov').classList.add('on'); }
+function closePanel() { $('ov').classList.remove('on'); $('ov').innerHTML = ''; }
+
+function showHelp() {
+  const ex = D.generate(5, 0, 7);
+  const breeds = D.levelBreeds(7, 5, D.STARTER).map((i) => BREEDS[i].id);
+  const mini = ex.reg.map((g, i) => `<div class="cell" style="background-color:${PEN[g]};${borderStyle(i, 5, ex.reg)}">${ex.dogs.includes(i) ? dogSVG(breeds[g]) : ''}</div>`).join('');
+  showPanel(`<h2>❓ How to play</h2>
+    <div class="mini" style="grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(5,1fr)">${mini}</div>
+    <div class="helpgrid">
+      <div class="rule"><span class="ico">↔️</span><span>Every <b>row</b> has 1 dog.</span></div>
+      <div class="rule"><span class="ico">↕️</span><span>Every <b>column</b> has 1 dog.</span></div>
+      <div class="rule"><span class="ico">🎨</span><span>Every <b>color pen</b> has 1 dog.</span></div>
+      <div class="rule"><span class="ico">🚫</span><span>Dogs <b>never touch</b>, not even at the corners.</span></div>
+      <div class="rule"><span class="ico">👆</span><span>Tap where a dog is hiding. Wrong spot? A sneaky 🐱 cat! You lose a ❤️. Lose all 3 and you try again.</span></div>
+      <div class="rule"><span class="ico">✖️</span><span><b>Mark</b> crosses out spots with no dog. (Or hold your finger on a spot.)</span></div>
+      <div class="rule"><span class="ico">👃</span><span><b>Sniff</b> shows you where a dog is. You get 2 each level (but then the level can’t be ⭐ perfect).</span></div>
+      <div class="rule"><span class="ico">🔥</span><span>On the Dog Path, win levels <b>in a row</b> for streak badges. Win with no ❤️ lost and no 👃 sniffs for ⭐ perfect badges!</span></div>
+    </div>
+    <div class="row"><button class="btn huge" data-a="closePanel">🐾 Let's play!</button></div>`);
+}
+function toggleRow(k, label, sub) {
+  return `<button class="toggle${settings[k] ? ' on' : ''}" data-a="set" data-v="${k}"><span>${label}<br><small class="soft">${sub}</small></span><span class="sw"></span></button>`;
+}
+function showSettings() {
+  showPanel(`<h2>⚙️ Settings</h2>
+    ${toggleRow('sound', '🔊 Sounds', 'Barks, meows and music')}
+    ${toggleRow('voice', '🗣️ Say dog names', 'Hear each breed’s name')}
+    ${toggleRow('auto', '🐾 Paw prints', 'After you find a dog, cross out spots where dogs can’t be')}
+    <div class="row"><button class="btn" data-a="closePanel">✔ Done</button></div>`);
+}
+function showDog(id) {
+  const b = BREED_BY_ID[id], n = metCounts()[id] || 0;
+  showPanel(`<div class="dancers">${dogSVG(id, { cls: 'dance happy' }).replace('<svg ', '<svg style="width:170px;height:170px" ')}</div>
+    <h2>${esc(b.name)}</h2><p style="font-size:20px">${esc(b.fact)}</p><p class="soft">Found ${n} time${n === 1 ? '' : 's'}</p>
+    <div class="row"><button class="btn blue" data-a="bark" data-v="${id}">🔊 Woof!</button><button class="btn" data-a="closePanel">✔ OK</button></div>`);
+  bark(b); say(`${b.name}. ${b.fact}`);
+}
+
+/* ───────── menu, Dog Book, badges ───────── */
+function menuHTML() {
+  const pick = D.levelBreeds((Date.now() / 86400000) | 0, 4, unlockedCount()).map((i) => BREEDS[i].id);
+  const hero = `<div class="hero"><p class="title">Dogdoku</p><div class="dogs">${pick.map((id) => dogSVG(id, { cls: 'tongue-out' })).join('')}</div>
+    <p style="margin:6px 0 0;font-weight:800;font-size:19px">Find the hidden dogs! 🐾</p></div>`;
+  const pp = load(playKey('practice'));
+  const practice = `<div class="card"><h2>🎯 Quick play</h2>
+    ${pp && !pp.over && pp.diff in D.PRACTICE && (pp.found?.length || pp.bad?.length) ? `<button class="btn huge blue" data-a="resumePractice" style="margin-bottom:10px">▶ Keep going (${esc(D.PRACTICE[pp.diff].label)})</button>` : ''}
+    <div class="diffs">${Object.entries(D.PRACTICE).map(([k, d]) => `<button data-a="practice" data-v="${k}" style="background:${DIFF_COLORS[k]}">${k === 'easy' ? '🐶' : k === 'medium' ? '🐕' : '🦮'} ${d.label}<small>${d.n}×${d.n}</small></button>`).join('')}</div>
+    ${account.user ? '' : '<p class="note">🔑 Sign in to play the <b>Dog Path</b>: new levels every time, win streaks, ⭐ perfect streaks, badges and new dogs to meet!</p>'}</div>`;
+  return `${hero}${account.user ? pathCard() : ''}${practice}
+    <div class="card">${accountHTML()}</div>
+    <div class="menugrid">
+      <button class="btn blue" data-a="book">🐕 Dog Book</button>
+      ${account.user ? '<button class="btn" data-a="badges">🏅 Badges</button>' : ''}
+      <button class="btn green" data-a="help">❓ How to play</button>
+      <a class="btn white" href="../stats/">🏆 Leaderboard</a>
+      <a class="btn gray" href="../">🏠 All games</a>
+    </div>`;
+}
+function pathCard() {
+  const L = progress.level, stars = progress.stars || '';
+  let trail = '';
+  for (let l = Math.max(1, L - 3); l <= L + 2; l++) {
+    if (trail) trail += '<span class="dash"></span>';
+    trail += l < L ? `<span class="node done">${l}<i>${'⭐'.repeat(+stars[l - 1] || 0)}</i></span>` : l === L ? `<span class="node cur">${l}</span>` : `<span class="node">🔒</span>`;
+  }
+  const saved = load(playKey('path'));
+  const going = saved && saved.level === L && (saved.found?.length || saved.bad?.length);
+  const nBadges = D.earnedBadges(progress).length;
+  const goals = [nextGoal('streak'), nextGoal('perfect')].filter(Boolean);
+  const note = serverState === 'missing' ? '<p class="note">💾 Your Dog Path is saved on this device. (Grown-ups: run <code>dogdoku/supabase/dogdoku.sql</code> in Supabase to save it to the family account.)</p>' : '';
+  return `<div class="card"><h2>🐾 Dog Path</h2>
+    <div class="trail">${trail}</div>
+    <button class="btn huge" data-a="path">${going ? '▶ Keep going: ' : '▶ Play '}Level ${L}</button>
+    <div class="chips">
+      <span class="chip">🔥 Streak <b>${progress.streak}</b> <small>(best ${progress.bestStreak})</small></span>
+      <span class="chip">⭐ Perfect streak <b>${progress.perfectStreak}</b> <small>(best ${progress.bestPerfect})</small></span>
+      <span class="chip">🏅 <b>${nBadges}</b> badge${nBadges === 1 ? '' : 's'}</span>
+    </div>
+    ${goals.length ? `<p class="soft" style="margin:0">${goals.map(esc).join('<br>')}</p>` : ''}
+    ${L > 1 ? `<div class="row" style="margin-top:10px"><button class="btn small gray" data-a="replayPick">🔁 Replay a level</button></div>` : ''}
+    ${rankLine()}${note}</div>`;
+}
+const form = { signName: '', pin: '', showSignIn: false, msg: '' };
+function accountHTML() {
+  if (!account.enabled) return '<p class="soft" style="margin:0">Family accounts aren’t available right now. You can still play Quick play!</p>';
+  if (account.user) return `<div class="acct"><button class="avbtn" data-a="avatar" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button>
+    <span>Playing as <b>${esc(account.user.name)}</b></span><button class="btn small gray" data-a="avatar">🎨 Avatar</button><button class="btn small gray" data-a="signOut">Sign out</button></div>`;
+  if (!form.showSignIn) return '<div class="acct"><button class="btn" data-a="showSignIn">🔑 Sign in</button><span class="soft">Same name and PIN as Pinochle.</span></div>';
+  return `<p style="margin:0 0 8px;font-weight:800">🔑 Sign in with your family games account</p>
+    <div class="row" style="flex-wrap:nowrap"><input data-f="signName" value="${esc(form.signName)}" maxlength="20" placeholder="Name" autocomplete="username"><input data-f="pin" type="password" inputmode="numeric" value="${esc(form.pin)}" placeholder="PIN" autocomplete="current-password"></div>
+    ${form.msg ? `<p class="note">${esc(form.msg)}</p>` : ''}
+    <div class="row" style="margin-top:8px"><button class="btn small gray" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn small blue" data-a="signIn" data-v="1">New account</button></div>`;
+}
+function bookHTML() {
+  const met = metCounts(), u = unlockedCount();
+  const n = BREEDS.filter((b) => met[b.id]).length;
+  return `<div class="card"><h2>🐕 Dog Book</h2><p class="soft" style="margin:0 0 10px">You’ve met <b>${n}</b> of ${BREEDS.length} breeds. Tap a dog to hear about it!</p>
+    <div class="book">${BREEDS.map((b, i) => {
+      if (met[b.id]) return `<button class="bk" data-a="dog" data-v="${b.id}">${dogSVG(b.id)}${esc(b.name)}<small>Found ${met[b.id]}×</small></button>`;
+      const when = i < u ? 'Find it in a puzzle!' : account.user ? `Joins on Level ${D.debutLevel(i)}` : 'Sign in to meet';
+      return `<div class="bk locked">${dogSVG(b.id, { shadow: '#b9c4b4' })}???<small>${when}</small></div>`;
+    }).join('')}</div>
+    <div class="row" style="margin-top:14px"><button class="btn gray" data-a="home">☰ Back</button></div></div>`;
+}
+function badgesHTML() {
+  const have = new Set(D.earnedBadges(progress).map((b) => b.id));
+  const group = (kind, title) => `<h2 style="margin-top:14px">${title}</h2><div class="medals">${D.BADGES.filter((b) => b.kind === kind).map((b) => medalHTML(b, have.has(b.id) ? '' : 'locked')).join('')}</div>`;
+  return `<div class="card"><h2>🏅 Badges</h2><p class="soft" style="margin:0">You have <b>${have.size}</b> of ${D.BADGES.length}.
+    Best 🔥 streak: <b>${progress.bestStreak}</b> · Best ⭐ perfect streak: <b>${progress.bestPerfect}</b> · Levels beaten: <b>${progress.wins}</b></p>
+    ${group('streak', '🔥 Win streaks')}<p class="soft" style="margin:0">Levels in a row without running out of ❤️.</p>
+    ${group('perfect', '⭐ Perfect streaks')}<p class="soft" style="margin:0">Levels in a row without losing a single ❤️ or using a 👃 sniff.</p>
+    ${group('levels', '🏅 Levels beaten')}
+    ${group('breeds', '🐕 Dog friends')}
+    <div class="row" style="margin-top:14px;justify-content:center"><button class="btn gray" data-a="home">☰ Back</button></div></div>`;
+}
+function replayPicker() {
+  const stars = progress.stars || '', last = progress.level - 1;
+  const from = Math.max(1, last - 59);
+  let h = '';
+  for (let l = last; l >= from; l--) h += `<button class="btn small white" data-a="replay" data-v="${l}" style="min-width:76px;flex-direction:column;gap:0;min-height:60px">${l}<small style="font-size:11px">${'⭐'.repeat(+stars[l - 1] || 0)}</small></button>`;
+  showPanel(`<h2>🔁 Replay a level</h2><p class="soft">Just for fun: replays don’t change your streaks.</p><div class="row">${h}</div>
+    <div class="row"><button class="btn gray" data-a="closePanel">✖ Close</button></div>`);
+}
+
+/* ───────── buttons ───────── */
+async function act(a, v) {
+  switch (a) {
+    case 'closePanel': closePanel(); if (screen === 'play') introBanner(); return;
+    case 'sound': settings.sound = !settings.sound; saveSettings(); if (!settings.sound) speechSynthesis?.cancel(); render(); return;
+    case 'settings': showSettings(); return;
+    case 'set': settings[v] = !settings[v]; saveSettings(); showSettings(); if (screen === 'play') refreshMarks(false); $('top').innerHTML = topBar(); return;
+    case 'help': showHelp(); return;
+    case 'menu': case 'home': saveGame(); closePanel(); $('fx').innerHTML = ''; screen = 'menu'; G = null; render(); $('view').scrollTop = 0; return;
+    case 'book': screen = 'book'; render(); $('view').scrollTop = 0; return;
+    case 'badges': screen = 'badges'; render(); $('view').scrollTop = 0; return;
+    case 'dog': showDog(v); return;
+    case 'bark': bark(BREED_BY_ID[v]); return;
+    case 'tool': tool = v; document.querySelectorAll('[data-a="tool"]').forEach((b) => b.classList.toggle('on', b.dataset.v === v)); blip(); return;
+    case 'hint':
+      // on the Dog Path, the first sniff of a level still going perfectly spoils the ⭐ perfect: ask first
+      if (G?.mode === 'path' && account.user && G.hints === HINTS && G.lives === LIVES && !G.over) {
+        showPanel(`<h2>👃 Use a sniff?</h2><p style="font-size:19px">Then this level won’t count as ⭐ perfect${progress.perfectStreak ? `, and your ⭐ perfect streak of ${progress.perfectStreak} will end` : ''}.</p>
+          <div class="row"><button class="btn gray" data-a="closePanel">🐾 No, I’ll keep looking</button><button class="btn" data-a="hintYes">👃 Yes, sniff</button></div>`);
+        return;
+      }
+      hint(); return;
+    case 'hintYes': closePanel(); hint(); return;
+    case 'clearMarks':
+      if (!G.marks.length) { toast('No ✖ marks to clear'); return; }
+      showPanel(`<h2>🧽 Clear your ✖ marks?</h2><div class="row"><button class="btn gray" data-a="closePanel">No</button><button class="btn" data-a="clearYes">Yes, clear</button></div>`);
+      return;
+    case 'clearYes': G.marks = []; refreshMarks(false); saveGame(); closePanel(); return;
+    case 'slot': {
+      const b = BREED_BY_ID[G.breeds[+v]];
+      if (G.found.some((i) => P.reg[i] === +v)) { bark(b); say(b.name); const s = document.querySelector(`.slot[data-v="${v}"]`); s.classList.remove('got'); void s.offsetWidth; s.classList.add('got'); }
+      else toast('🐾 A dog is hiding in this color pen!');
+      return;
+    }
+    case 'path': case 'nextLevel': {
+      closePanel();
+      const saved = load(playKey('path'));
+      startGame(saved && saved.level === progress.level && stillFits(saved) ? saved : newGame('path', { level: progress.level }));
+      return;
+    }
+    case 'replayPick': replayPicker(); return;
+    case 'replay': closePanel(); startGame(newGame('replay', { level: +v })); return;
+    case 'practice': closePanel(); startGame(newGame('practice', { diff: v })); return;
+    case 'resumePractice': { const pp = load(playKey('practice')); startGame(stillFits(pp) ? pp : newGame('practice', { diff: pp?.diff in D.PRACTICE ? pp.diff : 'easy' })); return; }
+    case 'retry': {
+      closePanel();
+      if (G.mode === 'path') startGame(newGame('path', { level: progress.level }));
+      else { usageStart(); startGame({ ...G, found: [], marks: [], bad: [], lives: LIVES, hints: HINTS, hintCell: -1, over: false, secs: 0 }); }
+      return;
+    }
+    case 'avatar': if (await openAvatarBuilder()) render(); return;
+    case 'showSignIn': form.showSignIn = true; form.msg = ''; render(); return;
+    case 'hideSignIn': form.showSignIn = false; form.msg = ''; render(); return;
+    case 'signOut': await signOut(); switchedUser(); return;
+    case 'signIn':
+      form.msg = v === '1' ? 'Making your account…' : 'Signing in…'; render();
+      try { await signIn(form.signName, form.pin, v === '1'); form.pin = ''; form.showSignIn = false; form.msg = ''; toast(`Hi ${account.user.name}! 🐶`); switchedUser(); }
+      catch (e) { form.msg = e.message || String(e); render(); }
+      return;
+  }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-a]');
+  if (!b || b.disabled) return;
+  audio();
+  act(b.dataset.a, b.dataset.v);
+});
+document.addEventListener('input', (e) => { const f = e.target.dataset?.f; if (f) form[f] = e.target.value; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset?.f) act('signIn', '0'); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
+addEventListener('pagehide', saveGame);
+
+/* ───────── how many family players have beaten a level (dogdoku_level_info in dogdoku.sql) ───────── */
+const levelInfo = new Map(); // level → { solved, players }
+async function fetchLevelInfo(L, fresh = false) {
+  if (!sb || !account.user) return null;
+  if (levelInfo.has(L) && !fresh) return levelInfo.get(L);
+  try {
+    const { data, error } = await sb.rpc('dogdoku_level_info', { p_level: L });
+    if (error || !data) return null;
+    levelInfo.set(L, data);
+    return data;
+  } catch { return null; }
+}
+function levelInfoText(L, info) {
+  if (!info) return '';
+  if (!info.solved) return `🌟 Nobody in the family has beaten Level ${L} yet. Be the first!`;
+  return `🐾 ${info.solved} of ${info.players} player${info.players === 1 ? '' : 's'} ${info.solved === 1 ? 'has' : 'have'} beaten Level ${L}.`;
+}
+// Fill in the line under the hearts once the count arrives.
+async function showLevelInfo() {
+  if (!G || G.mode === 'practice') return;
+  const L = G.level, info = await fetchLevelInfo(L);
+  const el = $('lvlInfo');
+  if (!el || !G || G.level !== L || !info) return;
+  if (G.mode === 'path') G.solvedBefore = info.solved;
+  el.textContent = levelInfoText(L, info); el.hidden = false;
+}
+const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+function rankLine() {
+  const info = levelInfo.get(progress.level);
+  if (!info || !info.players) return '';
+  const place = info.solved + 1;
+  return `<p class="note" style="background:#e7f5ff">🏆 You're <b>#${place}</b> of ${Math.max(info.players, place)} on the Dog Path${place === 1 ? ' — the furthest of anyone!' : `. ${info.solved} player${info.solved === 1 ? ' is' : 's are'} further along.`}</p>`;
+}
+
+/* ───────── the family account: send results, fetch progress ───────── */
+const missingFn = (e) => /PGRST202|could not find the function|does not exist|schema cache/i.test(`${e?.code} ${e?.message}`);
+let flushing = false;
+async function flushPending() {
+  if (!account.user || !sb || flushing) return;
+  flushing = true;
+  const me = account.user.id;
+  try {
+    let q = load(pendKey(), []);
+    while (q.length) {
+      const { data, error } = await sb.rpc('dogdoku_report', { r: q[0] });
+      if (account.user?.id !== me) return;
+      if (error) {
+        if (missingFn(error)) { serverState = 'missing'; return; }
+        if (/bad|unknown|invalid/i.test(error.message || '')) { q.shift(); store(pendKey(), q); continue; } // a result the server will never take
+        serverState = 'offline'; return;
+      }
+      q.shift(); store(pendKey(), q);
+      if (data) { progress = { ...D.newProgress(), ...data }; saveProgress(); }
+    }
+    const { data, error } = await sb.rpc('dogdoku_my_progress');
+    if (account.user?.id !== me) return;
+    if (error) { serverState = missingFn(error) ? 'missing' : 'offline'; return; }
+    serverState = 'ok';
+    if (data) { progress = { ...D.newProgress(), ...data }; saveProgress(); }
+  } catch { serverState = 'offline'; } finally {
+    flushing = false;
+    if (screen === 'menu' || screen === 'badges' || screen === 'book') render();
+  }
+}
+function switchedUser() {
+  loadProgress(); serverState = 'unknown';
+  if (screen !== 'play') { screen = 'menu'; render(); }
+  flushPending();
+}
+onAvatars(() => { if (screen === 'menu') render(); });
+addEventListener('online', flushPending);
+
+render();
+if (account.user) wantAvatars([account.user.id]);
+verify().then(() => { if (account.user) wantAvatars([account.user.id]); switchedUser(); }).catch(() => flushPending());
+// for automated tests and the browser console
+window.dogdoku = { get game() { return G; }, get puzzle() { return P; }, get progress() { return progress; } };

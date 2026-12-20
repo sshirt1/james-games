@@ -295,6 +295,7 @@ function gameOver(){
 $('play').addEventListener('click',()=>{
   if(S&&S.paused){S.paused=false;$('ov').hidden=true;$('pause').textContent='Pause';return}
   reset(true);$('ov').hidden=true;$('pause').textContent='Pause';snd('start');
+  window.jgUsage?.start(); // a new run, for the 📈 Usage page
 });
 function pause(){if(!S||!S.running||S.paused)return;S.paused=true;$('pause').textContent='Resume';
   show('Paused','Take a breather. The batteries are waiting.','', 'Resume',false)}
@@ -310,5 +311,7 @@ function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;clock+=dt;
 requestAnimationFrame(frame);
 }
 </script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
 </body>
 </html>

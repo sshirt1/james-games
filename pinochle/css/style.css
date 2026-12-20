@@ -43,6 +43,11 @@ button { font: inherit; cursor: pointer; }
 #home, #lobby { display: flex; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at 50% 30%, #1f7a50, var(--felt-dark) 70%); }
 .home-card, .lobby-card { background: var(--paper); border-radius: 18px; padding: 28px; width: min(440px, 100%); box-shadow: 0 20px 60px rgba(0,0,0,.4); text-align: center; }
 .lobby-card { width: min(720px, 100%); text-align: left; }
+/* waiting-room help (pinochle/js/lobbyhelp.js brings dark-screen styles; the lobby card is light) */
+.lobby-card .lh-i { background: #1e7a4f; color: #fff; }
+.lobby-card .lh-row { background: #f1ede2; border: 1px solid #ddd6c6; }
+.lobby-card .lh-row:active { background: #e6dfcd; }
+#turnTimeRow .lh-list { flex: 1 1 100%; margin: 0; }
 .logo img { width: 96px; height: 96px; display: block; margin: 0 auto; }
 h1 { margin: .2em 0 .1em; font-family: Georgia, serif; }
 .tag { color: #555; margin-top: 0; }
@@ -99,6 +104,8 @@ body.is-host .client-only { display: none !important; }
 .avatar video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .avatar video.mirror { transform: scaleX(-1); }
 .avatar .initials { position: relative; z-index: 0; }
+.avatar .initials:has(.jg-av) { position: absolute; inset: 0; }
+.avbtn { width: 56px; height: 56px; padding: 0; border: 3px solid rgba(255,255,255,.7); border-radius: 50%; background: rgba(255,255,255,.15); font-size: 28px; cursor: pointer; overflow: hidden; vertical-align: middle; flex: none; }
 .plate.team0 .avatar { border-color: var(--t0); } .plate.team1 .avatar { border-color: var(--t1); }
 .plate.turn .avatar { box-shadow: 0 0 0 4px var(--gold), 0 0 22px var(--gold); }
 .pinfo { background: rgba(0,0,0,.45); border-radius: 10px; padding: 4px 8px; font-size: .8em; text-align: center; min-width: 92px; }
@@ -318,3 +325,4 @@ dialog form { text-align: right; margin-top: 10px; }
 .homelink { position: absolute; left: 12px; top: 12px; width: 52px; height: 52px; display: flex; align-items: center; justify-content: center;
   font-size: 28px; text-decoration: none; border-radius: 14px; background: #efe9da; }
 .homelink:active { transform: scale(.95); }
+.allgames { display: flex; align-items: center; justify-content: center; min-height: 52px; margin: 12px auto 0; width: 100%; text-decoration: none; font-size: 18px; }

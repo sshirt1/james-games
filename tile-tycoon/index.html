@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#14213d">
 <title>Tile Tycoon</title>
-<meta name="claude:search" content="Tile Tycoon is a turn-based board game of building companies and trading shares, for 2 to 6 players on iPad or the web. Play offline against computers, or online with each person on their own device (room codes, family accounts shared with Pinochle, voice chat, screen sharing, a board-screen mode for a TV, and secret or shown share counts). A main screen offers offline play, online play, stats for signed-in players (wins, places, best and average finish, bonuses, companies started, mergers, records against each person, recent games and a leaderboard) and the rules. During mergers players can peek at the board and see the surviving company's new share price, shares left and top owners. Players place lettered tiles (1A to 12I) on a 12 by 9 grid; tiles next to each other start one of seven companies (Rocket, Pizza, Dragon, Wave, Circus, Diamond, Crown), grow them, and merge a smaller company into a bigger one. Players buy up to three shares a turn; when a company is swallowed its biggest and second-biggest shareholders earn bonuses and everyone sells, trades two-for-one, or keeps their shares. The richest player at the end wins. Autosaves.">
+<meta name="claude:search" content="Tile Tycoon is a turn-based board game of building companies and trading shares, for 2 to 6 players on iPad or the web. Play offline against computers, or online with each person on their own device (room codes, family accounts shared with Pinochle, voice chat, screen sharing, a board-screen mode for a TV, and secret or shown share counts); the waiting room has a How to play button, and players can tap the host's settings to see what each one means. A main screen offers offline play, online play, stats for signed-in players (wins, places, best and average finish, bonuses, companies started, mergers, records against each person, recent games and a leaderboard) and the rules. During mergers players can peek at the board and see the surviving company's new share price, shares left and top owners. Players place lettered tiles (1A to 12I) on a 12 by 9 grid; tiles next to each other start one of seven companies (Rocket, Pizza, Dragon, Wave, Circus, Diamond, Crown), grow them, and merge a smaller company into a bigger one. Players buy up to three shares a turn; when a company is swallowed its biggest and second-biggest shareholders earn bonuses and everyone sells, trades two-for-one, or keeps their shares. The richest player at the end wins. Autosaves. Signed-in players can build a cartoon avatar (🎨 Avatar) that shows across the James Games card and board games.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -93,7 +93,7 @@ tr.off td{opacity:.45}
 .rank{display:flex;justify-content:space-between;font-size:22px;padding:8px 12px;border-radius:12px;margin:4px 0;background:rgba(255,255,255,.07)}
 .rank.win{background:#ffe066;color:#14213d;font-weight:800}
 #roomTag{font-weight:800;color:#8ce99a;white-space:nowrap}
-#micBtn.on{background:#2bb673}
+#micBtn.on,#camBtn.on{background:#2bb673}
 #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,40px);background:#ffe066;color:#14213d;font-weight:700;padding:12px 18px;border-radius:14px;opacity:0;transition:.25s;z-index:20;pointer-events:none;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 .tabs{display:flex;gap:6px;background:rgba(0,0,0,.25);border-radius:16px;padding:5px;margin-bottom:10px}
@@ -112,7 +112,13 @@ tr.off td{opacity:.45}
 #shareBtn.on{background:#2bb673}
 .soft{color:var(--muted);font-weight:400}
 .hint{font-size:13px;color:var(--muted);margin-top:6px}
-.pic{font-size:24px}
+.pic{font-size:24px;line-height:1;position:relative}
+/* camera pictures sit where a player's face goes (same as Yaniv, Casino and the others) */
+.has-video{min-width:96px;min-height:72px}
+.has-video>:not(video.cam){visibility:hidden}
+video.cam{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:96px;height:72px;object-fit:cover;border-radius:12px;background:#000;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
+.avbtn{width:56px;height:56px;padding:0;border:3px solid rgba(255,255,255,.7);border-radius:50%;background:rgba(255,255,255,.15);font-size:28px;cursor:pointer;overflow:hidden;vertical-align:middle}
 #mine{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;font-weight:700}
 #mine:empty{display:none}
 #mine span span{background:rgba(255,255,255,.1);border-radius:8px;padding:2px 6px;margin:0 2px}
@@ -174,6 +180,13 @@ body.tv #app{grid-template-columns:1fr 430px}
   .tile{width:58px;height:56px;font-size:20px}
   header h1{font-size:18px}
 }
+/* Phones: room for the host's 👥 in the top bar (phones can't share their screen anyway). */
+@media (max-width:500px){
+  header{gap:4px;padding:6px 8px}
+  header h1{display:none}
+  header .icon{width:42px;height:42px;font-size:20px;border-radius:12px}
+  #shareBtn{display:none!important}
+}
 </style>
 </head>
 <body>
@@ -184,6 +197,7 @@ body.tv #app{grid-template-columns:1fr 430px}
     <div id="turnBox"></div>
     <span id="roomTag"></span>
     <button class="icon" id="micBtn" aria-label="Microphone" style="display:none">🔇</button>
+    <button class="icon" id="camBtn" aria-label="Camera" style="display:none">🚫</button>
     <button class="icon" id="shareBtn" aria-label="Share my screen" style="display:none">🖥️</button>
     <button class="icon" id="viewBtn" aria-label="Show or hide the board" style="display:none">📋</button>
     <button class="icon" id="speedBtn" aria-label="Speed">🐢</button>
@@ -208,5 +222,7 @@ body.tv #app{grid-template-columns:1fr 430px}
 <script src="../pinochle/vendor/supabase.js"></script>
 <script src="./engine.js"></script>
 <script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
 </body>
 </html>

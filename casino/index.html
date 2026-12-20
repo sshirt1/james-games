@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f5132">
+<title>Casino</title>
+<meta name="claude:search" content="Casino (Cassino) is a classic fishing card game for 2 to 4 players on iPad or the web, made for kids. Players take table cards that match their card or add up to it, make builds (including raising a build and double builds), or drop a card. Jacks, queens and kings only pair one matching card. Scoring: most cards 3, most spades 1, Big Casino (10 of diamonds) 2, Little Casino (2 of spades) 1, and 1 per ace, with no sweep points; the first to 11, 21 or 31 wins. Four players play as two teams of partners sitting across. Play offline against 1 to 3 computer players (Easy, Medium or Hard), or online with room codes where each person uses their own device. The table cards you can take light up, a hint button suggests a move, a running count shows each player's cards, spades, casinos and aces, and there is a how-to-play guide with pictures. Family accounts (name and PIN, shared with Pinochle) keep stats. Autosaves. In the online waiting room there is a How to play button, and players can tap the host's settings (turn time, points to win) to see what each one means. Online players can turn on a microphone and camera (video shows where their avatar is), and signed-in players show their family-account cartoon avatar, which they can change with the 🎨 Avatar button.">
+<link rel="icon" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../icon-512.png">
+<style>
+:root{--ink:#fff;--muted:#b7d3c4;--cw:96px;--felt:#14774a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:#0b3d26;color:var(--ink);font:17px/1.3 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overflow:hidden;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;cursor:pointer;border-radius:14px}
+button:disabled{opacity:.35;cursor:default}
+#app{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px}
+header h1{margin:0;font-size:24px;white-space:nowrap}
+.icon{min-width:52px;height:52px;display:grid;place-items:center;font-size:24px;background:rgba(255,255,255,.13);border-radius:14px;text-decoration:none;color:#fff;flex:none;padding:0 10px}
+.icon.on{background:#2bb673}
+#turnBox{flex:1;text-align:center;font-weight:800;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#roomTag{font-weight:800;color:#ffe066;white-space:nowrap}
+/* other players */
+#others{display:flex;gap:10px;justify-content:center;padding:0 10px;flex-wrap:wrap}
+.seat{background:rgba(0,0,0,.25);border-radius:16px;padding:6px 10px;min-width:200px;flex:0 1 330px;border:3px solid transparent}
+.seat.cur{border-color:#ffd43b;background:rgba(255,212,59,.15)}
+.seat .top{display:flex;align-items:center;gap:6px;font-weight:800;font-size:18px}
+.seat .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat .sc{background:#ffd43b;color:#0b3d26;border-radius:10px;padding:1px 8px;font-size:18px}
+.backs{display:flex;gap:2px}
+.backs i{width:14px;height:20px;border-radius:3px;background:repeating-linear-gradient(45deg,#c92a2a 0 3px,#e03131 3px 6px);border:1.5px solid #fff}
+.chips{display:flex;gap:4px;flex-wrap:wrap;font-size:14px;margin-top:4px}
+.chips span{background:rgba(255,255,255,.12);border-radius:8px;padding:1px 6px;white-space:nowrap}
+.chips span.gold{background:#ffd43b;color:#0b3d26;font-weight:800}
+.tm{font-size:12px;border-radius:6px;padding:1px 5px;color:#0b3d26;font-weight:800}
+/* table */
+#felt{flex:1;min-height:0;margin:8px 12px;border-radius:28px;background:radial-gradient(ellipse at center,#1f9a60 0,var(--felt) 60%,#0f6038 100%);
+  box-shadow:inset 0 0 0 6px #6b3e1f,inset 0 0 0 10px #8a5530,inset 0 6px 30px rgba(0,0,0,.4);position:relative;overflow:auto;display:flex}
+#table{margin:auto;display:flex;flex-wrap:wrap;gap:calc(var(--cw)*.16);justify-content:center;align-items:center;padding:calc(var(--cw)*.3) 18px}
+#tableInfo{position:absolute;left:18px;top:12px;font-size:14px;font-weight:700;color:#d3f9d8;opacity:.9;pointer-events:none}
+.empty{color:#d3f9d8;opacity:.7;font-size:20px}
+.item{position:relative;border-radius:12px;cursor:pointer;transition:transform .15s}
+.item.glow{box-shadow:0 0 0 4px #ffd43b,0 0 18px #ffd43b}
+.item.sel{transform:translateY(-10px);box-shadow:0 0 0 5px #4dabf7,0 8px 18px rgba(0,0,0,.4)}
+.item.tgt{box-shadow:0 0 0 5px #ff6b6b,0 0 22px #ff6b6b;animation:wig .5s infinite alternate}
+@keyframes wig{to{transform:translateY(-6px)}}
+.build .stack{display:flex}
+.build .stack .cd+.cd{margin-left:calc(var(--cw)*-.62)}
+.build .tag{position:absolute;left:50%;top:calc(var(--cw)*-.22);transform:translateX(-50%);font-weight:900;font-size:calc(var(--cw)*.2);border-radius:10px;padding:2px 8px;white-space:nowrap;color:#0b3d26;box-shadow:0 2px 6px rgba(0,0,0,.4);z-index:2}
+.build .who{position:absolute;left:50%;bottom:calc(var(--cw)*-.2);transform:translateX(-50%);font-size:12px;font-weight:800;white-space:nowrap;background:rgba(0,0,0,.55);border-radius:6px;padding:0 5px;z-index:2}
+/* cards */
+.cd{width:var(--cw);height:calc(var(--cw)*1.4);border-radius:calc(var(--cw)*.11);background:#fff;color:#212529;position:relative;flex:none;
+  box-shadow:0 3px 0 rgba(0,0,0,.25),0 4px 10px rgba(0,0,0,.25);border:1px solid #ced4da}
+.cd.red{color:#d6336c}
+.cd .tl{position:absolute;left:6%;top:4%;font-weight:900;font-size:calc(var(--cw)*.21);line-height:.95;text-align:center}
+.cd .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;line-height:.95}
+.cd .mid b{font-size:calc(var(--cw)*.46)}
+.cd .mid i{font-style:normal;font-size:calc(var(--cw)*.34)}
+.cd .mid em{font-style:normal;font-size:calc(var(--cw)*.42)}
+.cd .star{position:absolute;right:4%;top:3%;font-size:calc(var(--cw)*.17)}
+.cd.back{background:repeating-linear-gradient(45deg,#c92a2a 0 6px,#e03131 6px 12px);border:4px solid #fff}
+.cd.mini{--cw:54px}
+/* playing area */
+#play{position:absolute;right:16px;bottom:12px;display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.45);border-radius:16px;padding:8px 12px;font-weight:800;font-size:18px;pointer-events:none;max-width:60%}
+#play:empty{display:none}
+#play .cd{--cw:64px}
+#msg{text-align:center;font-weight:800;font-size:18px;min-height:24px;padding:0 10px}
+#actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:6px 10px;min-height:72px;align-items:center}
+.btn{min-height:60px;padding:0 20px;font-size:20px;font-weight:800;background:#4c6ef5;box-shadow:0 5px 0 #364fc7}
+.btn.go{background:#2bb673;box-shadow:0 5px 0 #1d7f50}
+.btn.take{background:#f59f00;box-shadow:0 5px 0 #b87400;color:#1b1b1b}
+.btn.bld{background:#7048e8;box-shadow:0 5px 0 #5030b0}
+.btn.drop{background:#1c7ed6;box-shadow:0 5px 0 #1560a3}
+.btn.gray{background:#5c7a6b;box-shadow:0 5px 0 #3d5246}
+.btn:active:not(:disabled){transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
+.btn.small{min-height:48px;font-size:17px;padding:0 14px}
+#me{display:flex;align-items:flex-end;justify-content:center;gap:16px;padding:4px 12px 12px;flex-wrap:wrap}
+#myPanel{min-width:180px;flex:0 1 260px}
+#hand{display:flex;gap:calc(var(--cw)*.14);padding-top:12px}
+#hand .item{cursor:pointer}
+#hand .item.off{filter:brightness(.8)}
+/* overlay */
+#overlay{position:fixed;inset:0;background:rgba(3,20,12,.72);display:none;place-items:center;z-index:10;padding:16px}
+#overlay.show{display:grid}
+.modal{background:#155c3b;border-radius:24px;padding:22px;max-width:640px;width:100%;max-height:92dvh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5);text-align:center}
+.modal h2{margin:0 0 10px;font-size:28px}
+.modal h3{margin:12px 0 6px}
+.modal h4{margin:14px 0 6px;color:var(--muted)}
+.modal p{margin:8px 0;font-size:18px}
+.modal .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+.title{font-size:40px!important}
+.menugrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.big{min-height:92px;font-size:22px;font-weight:800;background:#1c7ed6;box-shadow:0 6px 0 #1560a3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px;width:100%}
+.big small{font-size:14px;font-weight:600;opacity:.9}
+.big.go{background:#2bb673;box-shadow:0 6px 0 #1d7f50;margin-top:10px}
+.big:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.3)}
+.prow{display:flex;gap:8px;align-items:center;margin:8px 0}
+.setup input,.prow input{flex:1;min-width:0;font:inherit;font-size:20px;padding:12px;border-radius:12px;border:0;background:#f1f3f5;color:#0b3d26}
+.lab2{min-width:100px;text-align:left;font-weight:700}
+.step{display:flex;align-items:center;justify-content:center;gap:12px;margin:10px 0;font-size:20px;font-weight:700}
+.step button{width:60px;height:60px;font-size:30px;font-weight:800;background:#4c6ef5;box-shadow:0 4px 0 #364fc7}
+.step .v{min-width:44px;font-size:30px}
+.bot{display:flex;align-items:center;gap:8px;justify-content:center;margin:6px 0;font-size:20px;font-weight:700}
+.bot .nm2{min-width:120px;text-align:left}
+.seg{display:inline-flex;background:rgba(0,0,0,.25);border-radius:14px;padding:4px;gap:4px}
+.seg button{min-height:52px;min-width:72px;padding:0 12px;font-weight:800;font-size:17px;background:transparent;color:var(--muted)}
+.seg button.on{background:#ffd43b;color:#0b3d26}
+.step .seg button{width:auto;height:52px;font-size:20px;box-shadow:none;background:transparent}
+.step .seg button.on{background:#ffd43b}
+/* The ❓ setting labels (lobbyhelp.js tip()) sit inside .step: keep them plain text, not big blue buttons. */
+.step .lh-q{width:auto;height:auto;min-height:44px;font-size:inherit;font-weight:inherit;background:none;box-shadow:none;border-radius:0}
+.acct{background:rgba(255,255,255,.08);border-radius:14px;padding:10px;margin:8px 0}
+.seat .mt{font-size:15px;white-space:nowrap}
+.av{position:relative;display:inline-flex;align-items:center;line-height:1}
+.has-video{min-width:80px;min-height:60px}
+.has-video>:not(video.cam){visibility:hidden}
+video.cam{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:80px;height:60px;object-fit:cover;border-radius:12px;background:#000;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
+.avbtn{width:56px;height:56px;padding:0;border:3px solid rgba(255,255,255,.7);border-radius:50%;background:rgba(255,255,255,.15);font-size:28px;cursor:pointer;overflow:hidden;vertical-align:middle}
+.note{color:#ffe066;font-weight:700}
+.soft{color:var(--muted);font-weight:400}
+.link{background:none;color:#a5d8ff;text-decoration:underline;padding:4px;font-size:15px}
+.you{font-size:12px;background:#4c6ef5;border-radius:6px;padding:1px 5px;vertical-align:2px}
+.lob{background:rgba(255,255,255,.08);border-radius:12px;padding:6px 10px;text-align:left}
+.nm2{flex:1;font-size:20px;font-weight:700}
+.code{font-size:56px;font-weight:900;letter-spacing:10px;color:#ffe066;margin:4px 0}
+table.score{width:100%;border-collapse:collapse;font-size:17px;margin:8px 0}
+table.score td,table.score th{padding:6px;border-bottom:1px solid rgba(255,255,255,.1)}
+table.score td:first-child,table.score th:first-child{text-align:left}
+table.score .pts{font-weight:900;color:#ffd43b}
+table.score tr.tot td{font-weight:900;font-size:20px;border:0}
+table.score small{color:var(--muted);font-weight:400}
+.rank{display:flex;justify-content:space-between;font-size:22px;padding:8px 12px;border-radius:12px;margin:4px 0;background:rgba(255,255,255,.08)}
+.rank.win{background:#ffd43b;color:#0b3d26;font-weight:800}
+.help{text-align:left}
+.help h3{margin:16px 0 6px}
+.ex{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(0,0,0,.2);border-radius:14px;padding:10px;margin:6px 0;font-size:16px}
+.ex .arrow{font-size:26px}
+.ex .cd{--cw:50px}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.stat{background:rgba(255,255,255,.08);border-radius:12px;padding:8px}
+.stat b{display:block;font-size:24px}
+.stat span{font-size:14px;color:var(--muted)}
+table.stable{width:100%;border-collapse:collapse;font-size:15px}
+table.stable td,table.stable th{padding:4px;border-bottom:1px solid rgba(255,255,255,.08)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,40px);background:#ffe066;color:#0b3d26;font-weight:700;padding:12px 18px;border-radius:14px;opacity:0;transition:.25s;z-index:20;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media (max-width:700px){
+  header h1{display:none}
+  #turnBox{font-size:16px;white-space:normal}
+  .seat{min-width:0;flex:1 1 100px;padding:4px 6px}
+  .seat .top{font-size:15px;gap:4px}
+  .seat .lvl,.backs,.lbl{display:none}
+  .seat .sc{font-size:14px;padding:0 5px}
+  .tm{font-size:10px}
+  #others .tm,#others .top>span:first-child{display:none}
+  .seat .sc{white-space:nowrap}
+  #felt{min-height:calc(var(--cw)*3.4);margin:6px}
+  #me{gap:6px;padding-bottom:8px}
+  #myPanel{flex-basis:100%;order:2}
+  .btn{min-height:54px;font-size:18px;padding:0 14px}
+  .menugrid{grid-template-columns:1fr}
+}
+/* Phones: room for the host's 👥 in the top bar (the room code is in the 👥 panel). */
+@media (max-width:500px){
+  header{gap:4px;padding:6px 8px}
+  header .icon{min-width:42px;height:42px;font-size:19px;padding:0 4px;border-radius:12px}
+  #roomTag{display:none}
+  .step{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <a class="icon" href="../" aria-label="All games">🏠</a>
+    <h1>🃏 Casino</h1>
+    <div id="turnBox"></div>
+    <span id="roomTag"></span>
+    <button class="icon" id="micBtn" aria-label="Microphone" style="display:none">🔇</button>
+    <button class="icon" id="camBtn" aria-label="Camera" style="display:none">🚫</button>
+    <button class="icon" id="hintBtn" aria-label="Hint">💡</button>
+    <button class="icon" id="helpBtn" aria-label="How to play">❓</button>
+    <button class="icon" id="menuBtn" aria-label="Menu">☰</button>
+  </header>
+  <div id="others"></div>
+  <div id="felt"><div id="tableInfo"></div><div id="table"></div><div id="play"></div></div>
+  <div id="msg"></div>
+  <div id="actions"></div>
+  <div id="me"><div id="myPanel"></div><div id="hand"></div></div>
+</div>
+<div id="overlay"><div class="modal" id="modal"></div></div>
+<div id="toast"></div>
+<div id="audio" hidden></div>
+<script src="../pinochle/vendor/peerjs.min.js"></script>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script src="./engine.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

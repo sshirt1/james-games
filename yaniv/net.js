@@ -41,7 +41,33 @@ export class NetHost {
     this.h = handlers; // { onJoin(conn, msg) -> seat|{error}, onMessage(seat, msg, conn), onLeave(seat) }
     this.conns = new Map(); // conn -> seat
     peer.on('connection', (conn) => this.accept(conn));
-    peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { /* ignore */ } });
+    // Players already in the room talk to the host directly, but NEW players can only find the room while the
+    // host is linked to the matchmaking server. The host's phone, tablet or computer drops that link whenever
+    // the browser goes to the background (sending the code in Messages, a locked screen, a sleeping laptop),
+    // and a quick reconnect can be refused for up to a minute
+    // while the server still holds the old link. So keep trying until it's back, and check again on return.
+    this.onStatus = handlers.onStatus || (() => {});
+    peer.on('disconnected', () => { this.onStatus(); this.relink(1500); });
+    peer.on('open', () => this.onStatus());
+    peer.on('error', () => { if (peer.disconnected) this.relink(3000); });
+    this.wake = () => { if (document.visibilityState === 'visible') this.relink(0, true); };
+    document.addEventListener('visibilitychange', this.wake);
+    addEventListener('online', this.wake);
+    this.relinkWatch = setInterval(() => this.relink(0), 5000);
+  }
+  // True while new players can find this room.
+  get linked() { return !this.peer.destroyed && !this.peer.disconnected && this.peer.open; }
+  relink(delay, fresh) {
+    if (this.peer.destroyed) return;
+    clearTimeout(this.relinkTimer);
+    this.relinkTimer = setTimeout(() => {
+      const p = this.peer;
+      if (p.destroyed) return;
+      // Coming back from the background, the old link may look open but be dead: start a clean one.
+      if (fresh && !p.disconnected && Date.now() - (this.lastFresh || 0) > 10000) { this.lastFresh = Date.now(); p.disconnect(); return; }
+      if (!p.disconnected) return;
+      try { p.reconnect(); } catch (e) { /* still connecting */ }
+    }, delay);
   }
   accept(conn) {
     conn.on('data', (msg) => {
@@ -66,12 +92,26 @@ export class NetHost {
     conn.on('error', () => {});
   }
   setSeat(conn, seat) { this.conns.set(conn, seat); }
+  // The host takes a player out: forget their connection first (so it doesn't count as leaving), tell them, close it.
+  kick(seat, msg) {
+    for (const [c, s] of [...this.conns]) {
+      if (s !== seat) continue;
+      this.conns.delete(c);
+      if (c.open) c.send(msg);
+      setTimeout(() => { try { c.close(); } catch (e) { /* */ } }, 600);
+    }
+  }
   send(seat, msg) { for (const [c, s] of this.conns) if (s === seat && c.open) c.send(msg); }
   sendConn(conn, msg) { if (conn.open) conn.send(msg); }
   broadcast(fnOrMsg) {
     for (const [c, s] of this.conns) if (c.open) c.send(typeof fnOrMsg === 'function' ? fnOrMsg(s) : fnOrMsg);
   }
-  close() { for (const c of this.conns.keys()) c.close(); this.peer.destroy(); }
+  close() {
+    clearInterval(this.relinkWatch); clearTimeout(this.relinkTimer);
+    document.removeEventListener('visibilitychange', this.wake); removeEventListener('online', this.wake);
+    for (const c of this.conns.keys()) c.close();
+    this.peer.destroy();
+  }
 }
 
 // ---------------------------------------------------------------- client side
@@ -83,21 +123,36 @@ export class NetClient {
     this.onClose = onClose;
     this.name = name; this.token = token; this.userId = userId; this.watch = watch;
   }
-  connect() {
+  // Tries twice: a room whose host just came back to the page can need a few seconds to be findable again.
+  async connect() {
+    try { await this.tryConnect(); } catch (e) {
+      if (!['timeout', 'peer-unavailable'].includes(e.type) || this.peer.destroyed) throw e;
+      await new Promise((r) => setTimeout(r, 4000));
+      if (this.peer.destroyed) throw e;
+      await this.tryConnect();
+    }
+  }
+  tryConnect() {
     return new Promise((resolve, reject) => {
+      const fail = (type, text) => { const e = new Error(text); e.type = type; reject(e); };
       const conn = this.peer.connect(PREFIX + this.code, { reliable: true });
       this.conn = conn;
-      const t = setTimeout(() => reject(new Error(`Couldn't find game ${this.code}. Check the code — the host must keep their page open.`)), 15000);
-      this.peer.on('error', (e) => {
-        if (e.type === 'peer-unavailable') { clearTimeout(t); reject(new Error(`No game found with code ${this.code}.`)); }
-      });
+      const again = 'go back to the game screen (and keep it open), wait 10 seconds, then tap Join again.';
+      const t = setTimeout(() => { this.peer.off('error', onErr); this.conn = null; try { conn.close(); } catch (x) { /* */ } fail('timeout', `Room ${this.code} didn't answer. Ask the host to ${again}`); }, 15000);
+      const onErr = (e) => {
+        if (e.type !== 'peer-unavailable') return;
+        clearTimeout(t); this.peer.off('error', onErr);
+        fail('peer-unavailable', `Can't find room ${this.code} right now. Check the code. If it's right, ask the host to ${again}`);
+      };
+      this.peer.on('error', onErr);
       conn.on('open', () => {
-        clearTimeout(t);
+        if (this.conn !== conn) return;
+        clearTimeout(t); this.peer.off('error', onErr);
         conn.send({ t: 'join', name: this.name, token: this.token, userId: this.userId, watch: this.watch });
         resolve();
       });
-      conn.on('data', (msg) => this.onMessage(msg));
-      conn.on('close', () => this.onClose?.());
+      conn.on('data', (msg) => { if (this.conn === conn) this.onMessage(msg); });
+      conn.on('close', () => { if (this.conn === conn) this.onClose?.(); });
       conn.on('error', () => {});
     });
   }

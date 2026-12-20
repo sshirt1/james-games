@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#123a5e">
+<title>Two Truths and a Lie</title>
+<meta name="claude:search" content="Two Truths and a Lie is an online party game for kids and families, 2 to 16 players, on iPad or the web, each person on their own device with a room code (with microphone and camera). At the start everyone secretly writes 3 sentences about themselves, 2 true and 1 a lie, and marks which one is the lie (with idea starters to help and a read-aloud button). Classic mode: each round shows one player's 3 sentences and everyone else taps the one they think is the lie. Mixed Up mode: each round mixes one player's lie with two other players' truths, with each writer's name shown, so you compare people to find the lie; every sentence is still used once. Rounds: the host picks 1 to 4 rounds; everyone writes that many sets of 2 truths and a lie at the start (each set is shown together in Classic), and the game goes around that many times without stopping. Scoring: 1 point for finding the lie, and 1 point to the writer for each person they fooled (in Mixed Up a truth picked as the lie also scores for its writer). Points add up over the whole game and the most points wins. Host tools so nobody gets stuck: time limits for writing, guessing and moving to the next round, skip-waiting buttons, add more time, and removing or bringing back a player. The waiting room has a How to play button, and players can tap the host’s settings to see what each one means. Late joiners can jump in and guess. Family accounts (name and PIN, shared with Pinochle) keep stats and show cartoon avatars.">
+<link rel="icon" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../icon-512.png">
+<style>
+:root{--ink:#fff;--muted:#b9d3ea;--bg:#123a5e;--panel:#1d4c78;--lie:#ff6b6b;--truth:#2bb673;--gold:#ffd43b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:linear-gradient(160deg,#16467a,#0c2440);color:var(--ink);font:17px/1.3 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overflow:hidden;touch-action:manipulation}
+textarea,input{-webkit-user-select:text;user-select:text}
+button{font:inherit;color:inherit;border:0;cursor:pointer;border-radius:14px}
+button:disabled{opacity:.35;cursor:default}
+#app{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px}
+header h1{margin:0;font-size:24px;white-space:nowrap}
+.icon{min-width:52px;height:52px;display:grid;place-items:center;font-size:24px;background:rgba(255,255,255,.13);border-radius:14px;text-decoration:none;color:#fff;flex:none;padding:0 10px}
+.icon.on{background:var(--truth)}
+#turnBox{flex:1;text-align:center;font-weight:800;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#roomTag{font-weight:800;color:#ffe066;white-space:nowrap}
+#timer{font-weight:900;font-size:20px;background:rgba(0,0,0,.3);border-radius:12px;padding:6px 10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#timer:empty{display:none}
+#timer.low{background:var(--lie);animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.08)}}
+/* players */
+#players{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:0 10px 6px}
+.pl{background:rgba(0,0,0,.25);border-radius:16px;padding:4px 10px 4px 6px;display:flex;align-items:center;gap:6px;border:3px solid transparent;font-weight:800;font-size:16px;white-space:nowrap}
+.pl.me{border-color:#4dabf7}
+.pl.turn{border-color:var(--gold);background:rgba(255,212,59,.18)}
+.pl .sc{background:var(--gold);color:#123a5e;border-radius:10px;padding:1px 8px;font-weight:900;font-size:17px}
+.pl .st{font-size:17px}
+.av{position:relative;display:inline-flex;align-items:center;justify-content:center;line-height:1;font-size:24px}
+/* main stage */
+#mainWrap{flex:1;min-height:0;overflow:auto;padding:6px 14px 20px;-webkit-overflow-scrolling:touch}
+#stage,#status{max-width:900px;margin:0 auto}
+#status{text-align:center;margin-top:10px}
+.bigq{text-align:center;font-size:30px;font-weight:900;margin:6px 0 4px}
+.sub{text-align:center;color:var(--muted);font-size:17px;margin:0 0 10px}
+.who{display:flex;align-items:center;justify-content:center;gap:10px}
+.who .av{font-size:48px;min-width:56px;min-height:56px}
+/* writing */
+.wrow{display:flex;align-items:stretch;gap:8px;margin:10px 0}
+.wnum{flex:none;width:44px;border-radius:12px;background:rgba(255,255,255,.12);display:grid;place-items:center;font-weight:900;font-size:22px}
+.wrow textarea{flex:1;min-width:0;font:inherit;font-size:20px;padding:10px 12px;border-radius:14px;border:3px solid transparent;background:#f1f3f5;color:#123a5e;resize:none;height:76px}
+.wrow.islie textarea{border-color:var(--lie);background:#fff0f0}
+.liebtn{flex:none;width:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:28px;font-weight:800;background:rgba(255,255,255,.12);border:3px dashed rgba(255,255,255,.3)}
+.liebtn small{font-size:13px}
+.wrow.islie .liebtn{background:var(--lie);border:3px solid #fff}
+.wrow:not(.islie) .liebtn .l2{display:none}
+.wrow.islie .liebtn .l1{display:none}
+.ideas{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}
+.chip{min-height:44px;padding:0 12px;background:rgba(255,255,255,.14);font-size:15px;font-weight:700}
+.mine{background:rgba(0,0,0,.2);border-radius:16px;padding:8px 12px;margin:10px auto;max-width:640px}
+/* Several rounds: a tab for each set you write */
+.settabs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:0 0 10px}
+.settab{min-height:52px;padding:0 16px;border-radius:14px;font-weight:800;font-size:18px;background:rgba(255,255,255,.12);color:#fff;border:3px solid transparent}
+.settab.done{background:rgba(64,192,87,.25)}
+.settab.on{border-color:#ffd43b;background:rgba(255,212,59,.2)}
+.sethead{display:flex;align-items:center;justify-content:center;gap:10px;margin:14px 0 0}
+.mine div{padding:6px 4px;font-size:18px;text-align:left}
+/* statements */
+.stmts{display:flex;flex-direction:column;gap:12px;margin:12px 0}
+.stmt{position:relative;display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;color:#123a5e;border-radius:20px;padding:14px 14px;min-height:84px;
+  box-shadow:0 5px 0 rgba(0,0,0,.35);border:5px solid #fff;font-size:23px;font-weight:700;transition:transform .1s}
+.stmt .num{flex:none;width:44px;height:44px;border-radius:50%;background:#4c6ef5;color:#fff;display:grid;place-items:center;font-weight:900;font-size:22px}
+.stmt .txt{flex:1;min-width:0;overflow-wrap:anywhere}
+.stmt .by{display:flex;flex-direction:column;align-items:center;font-size:13px;font-weight:800;color:#4c6ef5;max-width:90px;text-align:center;flex:none}
+.stmt .by .av{font-size:34px;min-width:40px;min-height:40px}
+.stmt .say{flex:none;width:48px;height:48px;border-radius:50%;background:#e7f5ff;font-size:22px;display:grid;place-items:center}
+button.stmt:active:not(:disabled){transform:scale(.98)}
+.stmt.picked{border-color:var(--lie);background:#fff0f0}
+.stmt.picked .num{background:var(--lie)}
+.stmt .tag{position:absolute;right:12px;top:-14px;background:var(--lie);color:#fff;border-radius:10px;padding:2px 10px;font-size:15px;font-weight:900}
+.stmt.isLie{border-color:var(--lie);background:#ffe3e3}
+.stmt.isLie .num{background:var(--lie)}
+.stmt.isTruth{border-color:var(--truth);background:#ebfbee;opacity:.9}
+.stmt.isTruth .num{background:var(--truth)}
+.stmt .verdict{flex:none;font-size:18px;font-weight:900;text-align:center;min-width:78px}
+.pickers{display:flex;flex-wrap:wrap;gap:4px;margin:-4px 8px 2px 64px}
+.pickers span{background:rgba(255,255,255,.15);border-radius:10px;padding:2px 8px;font-size:15px;font-weight:700;display:inline-flex;align-items:center;gap:4px}
+.pickers .av{font-size:18px}
+.gains{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0}
+.gain{background:rgba(255,212,59,.16);border:2px solid var(--gold);border-radius:14px;padding:6px 12px;font-weight:800;display:flex;align-items:center;gap:6px}
+.gain .av{font-size:22px}
+.sitout{background:rgba(255,255,255,.1);border-radius:16px;padding:12px;text-align:center;font-size:20px;font-weight:800;margin:10px 0}
+.btn{min-height:60px;padding:0 20px;font-size:20px;font-weight:800;background:#4c6ef5;box-shadow:0 5px 0 #364fc7;white-space:nowrap}
+.btn.go{background:var(--truth);box-shadow:0 5px 0 #1d7f50}
+.btn.gray{background:#47698c;box-shadow:0 5px 0 #2e4a68}
+.btn.red{background:#e03131;box-shadow:0 5px 0 #a51d1d}
+.btn.gold{background:var(--gold);color:#123a5e;box-shadow:0 5px 0 #c99a00}
+.btn:active:not(:disabled){transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
+.btn.small{min-height:48px;font-size:17px;padding:0 14px}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+.hostbar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px;padding:8px;border-radius:16px;background:rgba(255,212,59,.1);border:2px dashed rgba(255,212,59,.4)}
+.hostbar .lbl{width:100%;text-align:center;font-size:14px;font-weight:800;color:#ffe066}
+/* overlay */
+#overlay{position:fixed;inset:0;background:rgba(5,15,30,.75);display:none;place-items:center;z-index:10;padding:12px}
+#overlay.show{display:grid}
+.modal{background:var(--panel);border-radius:24px;padding:20px;max-width:640px;width:100%;max-height:94dvh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5);text-align:center}
+.modal h2{margin:0 0 10px;font-size:28px}
+.modal h3{margin:12px 0 6px}
+.modal h4{margin:14px 0 6px;color:var(--muted)}
+.modal p{margin:8px 0;font-size:18px}
+.title{font-size:40px!important}
+.menugrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.big{min-height:88px;font-size:22px;font-weight:800;background:#4c6ef5;box-shadow:0 6px 0 #364fc7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px;width:100%}
+.big small{font-size:14px;font-weight:600;opacity:.9}
+.big.go{background:var(--truth);box-shadow:0 6px 0 #1d7f50}
+.big:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.3)}
+.prow{display:flex;gap:8px;align-items:center;margin:8px 0}
+.prow input{flex:1;min-width:0;font:inherit;font-size:20px;padding:12px;border-radius:12px;border:0;background:#f1f3f5;color:#123a5e}
+.lab2{min-width:100px;text-align:left;font-weight:700}
+.step{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0;font-size:18px;font-weight:700;flex-wrap:wrap}
+.seg{display:inline-flex;background:rgba(0,0,0,.25);border-radius:14px;padding:4px;gap:4px;flex-wrap:wrap;justify-content:center}
+.seg button{min-height:50px;min-width:60px;padding:0 12px;font-weight:800;font-size:16px;background:transparent;color:var(--muted)}
+.seg button.on{background:var(--gold);color:#123a5e}
+.acct{background:rgba(255,255,255,.08);border-radius:14px;padding:10px;margin:8px 0}
+.has-video{min-width:80px;min-height:60px}
+.has-video>:not(video.cam){visibility:hidden}
+video.cam{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:80px;height:60px;object-fit:cover;border-radius:12px;background:#000;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
+.who .has-video,.stmt .by .has-video{min-width:120px;min-height:90px}
+.who video.cam,.stmt .by video.cam{width:120px;height:90px}
+.avbtn{width:56px;height:56px;padding:0;border:3px solid rgba(255,255,255,.7);border-radius:50%;background:rgba(255,255,255,.15);font-size:28px;cursor:pointer;overflow:hidden;vertical-align:middle}
+.note{color:#ffe066;font-weight:700}
+.soft{color:var(--muted);font-weight:400}
+.link{background:none;color:#a5d8ff;text-decoration:underline;padding:4px;font-size:15px}
+.you{font-size:12px;background:#4c6ef5;border-radius:6px;padding:1px 5px;vertical-align:2px}
+.lob{background:rgba(255,255,255,.08);border-radius:12px;padding:6px 10px;text-align:left}
+.lob.out{opacity:.55}
+.nm2{flex:1;font-size:20px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.kick{min-height:48px;min-width:48px;padding:0 12px;background:rgba(255,107,107,.25);font-weight:800;font-size:16px}
+.code{font-size:56px;font-weight:900;letter-spacing:10px;color:#ffe066;margin:4px 0}
+.rank{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:21px;padding:8px 12px;border-radius:12px;margin:4px 0;background:rgba(255,255,255,.08)}
+.rank.win{background:var(--gold);color:#123a5e;font-weight:800}
+.rank .l{display:flex;align-items:center;gap:8px;min-width:0}
+.rank small{font-size:14px;opacity:.8}
+.help{text-align:left}
+.help h3{margin:16px 0 6px}
+.help .stmt{font-size:18px;min-height:60px;padding:8px 10px}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.stat{background:rgba(255,255,255,.08);border-radius:12px;padding:8px}
+.stat b{display:block;font-size:24px}
+.stat span{font-size:14px;color:var(--muted)}
+table.stable{width:100%;border-collapse:collapse;font-size:15px}
+table.stable td,table.stable th{padding:4px;border-bottom:1px solid rgba(255,255,255,.08)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,40px);background:#ffe066;color:#123a5e;font-weight:700;padding:12px 18px;border-radius:14px;opacity:0;transition:.25s;z-index:40;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media (max-width:700px){
+  header{gap:5px;padding:6px 8px}
+  header h1{display:none}
+  .icon{min-width:44px;height:44px;font-size:20px;padding:0 6px}
+  #roomTag{font-size:14px}
+  #timer{font-size:16px;padding:4px 6px}
+  #turnBox{font-size:13px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2}
+  .bigq{font-size:24px}
+  .stmt{font-size:19px;gap:8px;padding:10px}
+  .stmt .num{width:36px;height:36px;font-size:18px}
+  .stmt .say{width:40px;height:40px}
+  .stmt .by{max-width:64px}
+  .pickers{margin-left:20px}
+  .liebtn{width:70px}
+  .wrow textarea{font-size:17px}
+  .btn{min-height:54px;font-size:18px;padding:0 14px}
+  .menugrid{grid-template-columns:1fr}
+  .pl{font-size:14px;padding:3px 8px 3px 4px}
+}
+@media (max-width:500px){
+  #turnBox,#roomTag{display:none}
+  header>a.icon{margin-right:auto}
+  .icon{min-width:42px;height:42px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <a class="icon" href="../" aria-label="All games">🏠</a>
+    <h1>🤥 Two Truths</h1>
+    <div id="turnBox"></div>
+    <span id="timer"></span>
+    <span id="roomTag"></span>
+    <button class="icon" id="micBtn" aria-label="Microphone" style="display:none">🔇</button>
+    <button class="icon" id="camBtn" aria-label="Camera" style="display:none">🚫</button>
+    <button class="icon" id="peopleBtn" aria-label="Players (host)" style="display:none">👥</button>
+    <button class="icon" id="helpBtn" aria-label="How to play">❓</button>
+    <button class="icon" id="menuBtn" aria-label="Menu">☰</button>
+  </header>
+  <div id="players"></div>
+  <div id="mainWrap"><div id="stage"></div><div id="status"></div></div>
+</div>
+<div id="overlay"><div class="modal" id="modal"></div></div>
+<div id="toast"></div>
+<div id="audio" hidden></div>
+<script src="../pinochle/vendor/peerjs.min.js"></script>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script src="./engine.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

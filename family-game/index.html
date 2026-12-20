@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#4a1d6b">
+<title>The Family Game</title>
+<meta name="claude:search" content="The Family Game is an online party game for families (kids about 6 and up and grown-ups) on iPad or the web, for 2 to 10 players, each on their own device, joined with a room code, with microphone and camera. Players take turns picking a question for everyone: one of about 160 built-in creative, open-ended questions that work for any group (like 'If school started at noon, kids would use the extra morning to ___', 'A rule our house should have but doesn’t' or 'Something I learned this year that surprised me'), one the family sent in from the lobby before the game (used only for that game), or one the picker writes on the spot. Everyone writes an answer before the timer runs out, then sees all the answers without names and votes for the best one (not their own). Scoring: +1 for each vote your answer gets, -1 for not sending an answer, -1 for sending an answer but not voting. The host chooses how long to pick (30-90 seconds), write (1-3 minutes) and vote (30-90 seconds), and how many times around the table (each player picks once per time around); the waiting room has a How to play button, and players can tap the host's settings to see what each one means. The highest score wins; ties share the win. At the end, a report shows every question, everyone's answer, who voted for each answer and the points, and can be saved as a PDF or printed. Optional sign-in with the family games account (shared with Pinochle) shows cartoon avatars and keeps stats: games won, votes for your answers, best answers of the round, votes per answer, best score and points lost, plus a family leaderboard (also on the site's Leaderboard page).">
+<link rel="icon" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../icon-512.png">
+<style>
+:root{--ink:#fff;--muted:#d6c3ea;--bg:#4a1d6b;--panel:#5b2a80;--gold:#ffd43b;--golddk:#c99a00;--dark:#2b0f40;--pink:#f06595}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:linear-gradient(160deg,#6a2c91,#2b0f40);color:var(--ink);font:17px/1.3 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overflow:hidden;touch-action:manipulation}
+input,textarea{-webkit-user-select:text;user-select:text}
+button{font:inherit;color:inherit;border:0;cursor:pointer;border-radius:14px}
+button:disabled{opacity:.35;cursor:default}
+#app{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px}
+header h1{margin:0;font-size:24px;white-space:nowrap}
+.icon{min-width:52px;height:52px;display:grid;place-items:center;font-size:24px;background:rgba(255,255,255,.13);border-radius:14px;text-decoration:none;color:#fff;flex:none;padding:0 10px}
+.icon.on{background:#2bb673}
+#turnBox{flex:1;text-align:center;font-weight:800;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#roomTag{font-weight:800;color:#ffe066;white-space:nowrap}
+/* question and clock */
+#bar{display:flex;align-items:center;justify-content:center;gap:14px;padding:2px 12px 8px;flex-wrap:wrap}
+#bar:empty{display:none}
+.qcard{flex:1 1 520px;max-width:900px;background:#fff;color:var(--dark);border-radius:20px;padding:12px 18px;box-shadow:0 6px 0 rgba(0,0,0,.25)}
+.qcard.pickwait{font-weight:900;font-size:24px;text-align:center;background:var(--gold)}
+.qtop{font-size:14px;font-weight:700;color:#7b5a94}
+.qtext{font-size:26px;font-weight:900;line-height:1.2;margin-top:2px}
+.blank{display:inline-block;width:90px;height:1em;border-bottom:3px solid #9c36b5;vertical-align:-3px}
+.sentq .blank,.rep .blank{border-color:currentColor;width:60px}
+.clock{display:flex;flex-direction:column;gap:6px;min-width:180px;flex:0 1 260px}
+.clock .t{font-weight:900;font-size:34px;display:flex;align-items:baseline;gap:10px}
+.clock .t small{font-size:15px;font-weight:700;color:var(--muted)}
+.clock .tbar{height:14px;border-radius:8px;background:rgba(255,255,255,.15);overflow:hidden}
+.clock .tbar i{display:block;height:100%;background:#2bb673;border-radius:8px;transition:width .25s linear}
+.clock.hurry .t{color:#ff8787}
+.clock.hurry .tbar i{background:#ff6b6b}
+/* players */
+#players{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 10px 6px}
+#players:empty{display:none}
+.pl{background:rgba(0,0,0,.25);border-radius:16px;padding:5px 10px;display:flex;align-items:center;gap:8px;border:3px solid transparent;min-width:0}
+.pl .nm{font-weight:800;font-size:16px;white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.pl .st{font-size:15px;color:var(--muted);white-space:nowrap;font-weight:800}
+.pl .sc{background:var(--gold);color:var(--dark);border-radius:10px;padding:1px 8px;font-weight:900;font-size:18px;white-space:nowrap}
+.pl.me{border-color:#4dabf7}
+.pl.picker{background:rgba(255,212,59,.3)}
+.pl.out{opacity:.5}
+.lob.out{opacity:.55}
+.kick{min-height:48px;min-width:48px;padding:0 12px;background:rgba(255,107,107,.25);font-weight:800;font-size:16px;flex:none}
+.av{position:relative;display:inline-flex;align-items:center;line-height:1;font-size:24px}
+/* the middle */
+#stageWrap{flex:1;min-height:0;overflow:auto;padding:4px 12px 20px;-webkit-overflow-scrolling:touch}
+#stage{max-width:1100px;margin:0 auto}
+.wait{text-align:center;font-size:26px;font-weight:800;margin:40px 10px;line-height:1.5}
+.lead{text-align:center;font-size:20px;font-weight:800;margin:6px 0 12px}
+.center{text-align:center}
+.picks h3{margin:12px 0 6px}
+.qpick{display:block;width:100%;text-align:left;background:#fff;color:var(--dark);font-size:21px;font-weight:800;padding:14px 18px;margin:8px 0;min-height:64px;box-shadow:0 5px 0 rgba(0,0,0,.3);border-radius:16px}
+.qpick.sent{background:#ffe8f0}
+.qpick small{display:block;font-size:14px;font-weight:700;color:#9c36b5;margin-top:2px}
+.qpick:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
+.write{max-width:760px;margin:10px auto;text-align:center}
+.write textarea{width:100%;font:inherit;font-size:26px;font-weight:800;padding:14px 16px;border-radius:18px;border:4px solid transparent;background:#fff;color:var(--dark);resize:none;min-height:120px}
+.write textarea:focus{outline:none;border-color:var(--gold)}
+.mycard{background:#fff;color:var(--dark);font-size:28px;font-weight:900;border-radius:20px;padding:18px;margin:10px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.acard{background:#fff;color:var(--dark);font-size:22px;font-weight:800;border-radius:18px;padding:16px;min-height:96px;text-align:left;box-shadow:0 5px 0 rgba(0,0,0,.3);display:flex;flex-direction:column;justify-content:center;gap:6px;overflow-wrap:anywhere;border:4px solid transparent}
+.acard small{font-size:15px;font-weight:800;color:#9c36b5}
+button.acard:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
+.acard.on{background:var(--gold);border-color:#fff}
+.acard.yours{background:rgba(255,255,255,.35);color:#fff;box-shadow:none}
+.acard.yours small{color:#fff}
+.acard.shown{justify-content:flex-start}
+.acard.best{border-color:var(--gold);background:#fff9db}
+.aby{display:flex;align-items:center;gap:6px;font-size:17px}
+.aby .pts{margin-left:auto;background:#2bb673;color:#fff;border-radius:10px;padding:2px 10px;font-weight:900}
+.voters{font-size:15px;font-weight:700;color:#5f3dc4}
+.pens{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0}
+.pens span{background:rgba(224,49,49,.35);border-radius:12px;padding:6px 12px;font-size:16px}
+.ranks{max-width:640px;margin:0 auto}
+.trophy{font-size:90px;text-align:center;margin-top:10px}
+.rank{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:22px;padding:8px 12px;border-radius:12px;margin:4px 0;background:rgba(255,255,255,.1)}
+.rank.win{background:var(--gold);color:var(--dark);font-weight:800}
+.rank small{font-size:15px;font-weight:700;opacity:.8}
+h3{text-align:center}
+.btn{min-height:60px;padding:0 20px;font-size:20px;font-weight:800;background:#1c7ed6;box-shadow:0 5px 0 #1864ab;white-space:nowrap}
+.btn.go{background:#2bb673;box-shadow:0 5px 0 #1d7f50}
+.btn.gray{background:#7a5a93;box-shadow:0 5px 0 #553d68}
+.btn.gold{background:var(--gold);color:var(--dark);box-shadow:0 5px 0 var(--golddk)}
+.btn.red{background:#e03131;box-shadow:0 5px 0 #a51d1d}
+.btn.big2{min-height:72px;font-size:24px;padding:0 28px}
+.btn:active:not(:disabled){transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
+.btn.small{min-height:48px;font-size:17px;padding:0 14px}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+/* overlay */
+#overlay{position:fixed;inset:0;background:rgba(20,5,30,.75);display:none;place-items:center;z-index:10;padding:12px}
+#overlay.show{display:grid}
+.modal{background:var(--panel);border-radius:24px;padding:20px;max-width:680px;width:100%;max-height:94dvh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5);text-align:center}
+.modal.wide{max-width:1000px}
+.modal h2{margin:0 0 10px;font-size:28px}
+.modal p{margin:8px 0;font-size:18px}
+.title{font-size:40px!important}
+.big{min-height:88px;font-size:22px;font-weight:800;background:#1c7ed6;box-shadow:0 6px 0 #1864ab;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px;width:100%;margin-top:12px}
+.big small{font-size:14px;font-weight:600;opacity:.9}
+.big.go{background:#2bb673;box-shadow:0 6px 0 #1d7f50}
+.big:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.3)}
+.prow{display:flex;gap:8px;align-items:center;margin:8px 0}
+.prow input{flex:1;min-width:0;font:inherit;font-size:20px;padding:12px;border-radius:12px;border:0;background:#f1f3f5;color:var(--dark);min-height:52px}
+.lab2{min-width:100px;text-align:left;font-weight:700}
+.step{display:flex;align-items:center;justify-content:center;gap:12px;margin:10px 0;font-size:19px;font-weight:700;flex-wrap:wrap}
+.seg{display:inline-flex;background:rgba(0,0,0,.25);border-radius:14px;padding:4px;gap:4px;flex-wrap:wrap;justify-content:center}
+.seg button{min-height:52px;min-width:64px;padding:0 12px;font-weight:800;font-size:17px;background:transparent;color:var(--muted)}
+.seg button.on{background:var(--gold);color:var(--dark)}
+.acct{background:rgba(255,255,255,.08);border-radius:14px;padding:10px;margin:8px 0}
+.has-video{min-width:80px;min-height:60px}
+.has-video>:not(video.cam){visibility:hidden}
+video.cam{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:80px;height:60px;object-fit:cover;border-radius:12px;background:#000;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
+.avbtn{width:56px;height:56px;padding:0;border:3px solid rgba(255,255,255,.7);border-radius:50%;background:rgba(255,255,255,.15);font-size:28px;cursor:pointer;overflow:hidden;vertical-align:middle}
+.note{color:#ffe066;font-weight:700}
+.soft{color:var(--muted);font-weight:400}
+.you{font-size:12px;background:#1c7ed6;border-radius:6px;padding:1px 5px;vertical-align:2px}
+.lob{background:rgba(255,255,255,.08);border-radius:12px;padding:6px 10px;text-align:left}
+.nm2{flex:1;font-size:20px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.code{font-size:56px;font-weight:900;letter-spacing:10px;color:#ffe066;margin:4px 0}
+.settings{background:rgba(0,0,0,.15);border-radius:16px;padding:6px 10px;margin-top:10px}
+.sentlist{text-align:left}
+.sentq{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);border-radius:12px;padding:4px 4px 4px 12px;margin:6px 0;font-weight:700}
+.sentq span{flex:1}
+.sentq button{min-width:48px;min-height:48px;background:rgba(0,0,0,.25);flex:none}
+.modal .sticky{position:sticky;bottom:-20px;background:var(--panel);padding:10px 0 14px;margin-bottom:-20px;z-index:2}
+.help{text-align:left}
+.modal h4{margin:14px 0 6px;color:var(--muted)}
+.link{background:none;color:#a5d8ff;text-decoration:underline;padding:4px;font-size:15px}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.stat{background:rgba(255,255,255,.08);border-radius:12px;padding:8px}
+.stat b{display:block;font-size:24px}
+.stat span{font-size:14px;color:var(--muted)}
+table.stable{width:100%;border-collapse:collapse;font-size:15px}
+table.stable td,table.stable th{padding:4px;border-bottom:1px solid rgba(255,255,255,.08)}
+.help h3{margin:16px 0 6px;text-align:left}
+.ex{background:#fff;color:var(--dark);border-radius:14px;padding:12px;margin:6px 0;font-size:19px;font-weight:800}
+/* the report */
+.rep{text-align:left}
+.rep h1{margin:0 0 4px;font-size:30px;text-align:center}
+.rep h2{font-size:22px!important;margin:0!important}
+.rmeta{font-size:15px!important;color:var(--muted);margin:2px 0!important}
+.rwin{font-size:20px!important;text-align:center}
+.rq{background:rgba(0,0,0,.18);border-radius:16px;padding:12px;margin:14px 0}
+.rqt{font-size:21px!important;font-weight:900;margin:4px 0!important}
+.rt{width:100%;border-collapse:collapse;font-size:16px;margin-top:8px}
+.rt th,.rt td{padding:6px;border-bottom:1px solid rgba(255,255,255,.15);text-align:left;vertical-align:top}
+.rt th{font-size:14px;color:var(--muted)}
+.rt tr.rbest td{background:rgba(255,212,59,.18)}
+.rt small{opacity:.8}
+#print{display:none}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,40px);background:#ffe066;color:var(--dark);font-weight:700;padding:12px 18px;border-radius:14px;opacity:0;transition:.25s;z-index:40;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media print{
+  @page{margin:14mm}
+  html,body{height:auto;overflow:visible;background:#fff!important;color:#000}
+  #app,#overlay,#toast,#audio{display:none!important}
+  #print{display:block;color:#000;font:12pt/1.35 system-ui,-apple-system,sans-serif}
+  #print .rmeta,#print .rt th{color:#555}
+  #print .rq{background:none;border:1px solid #bbb;border-radius:8px;page-break-inside:avoid;break-inside:avoid}
+  #print .rt th,#print .rt td{border-bottom:1px solid #ccc}
+  #print .rt tr.rbest td{background:#fff3bf;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print .blank{border-color:#000}
+}
+@media (max-width:700px){
+  header{gap:5px;padding:6px 8px}
+  header h1{display:none}
+  .icon{min-width:44px;height:44px;font-size:20px;padding:0 6px}
+  #roomTag{font-size:14px}
+  #turnBox{font-size:13px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2}
+  .qtext{font-size:21px}
+  .clock{min-width:140px}
+  .clock .t{font-size:26px}
+  .pl{padding:3px 6px;gap:4px}
+  .pl .nm{font-size:14px;max-width:80px}
+  .btn{min-height:54px;font-size:18px;padding:0 14px}
+  .cards{grid-template-columns:1fr}
+  .rt{font-size:13px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <a class="icon" href="../" aria-label="All games">🏠</a>
+    <h1>👨‍👩‍👧‍👦 The Family Game</h1>
+    <div id="turnBox"></div>
+    <span id="roomTag"></span>
+    <button class="icon" id="micBtn" aria-label="Microphone" style="display:none">🔇</button>
+    <button class="icon" id="camBtn" aria-label="Camera" style="display:none">🚫</button>
+    <button class="icon" id="peopleBtn" aria-label="Players (host)" style="display:none">👥</button>
+    <button class="icon" id="helpBtn" aria-label="How to play">❓</button>
+    <button class="icon" id="menuBtn" aria-label="Menu">☰</button>
+  </header>
+  <div id="bar"></div>
+  <div id="players"></div>
+  <div id="stageWrap"><div id="stage"></div></div>
+</div>
+<div id="overlay"><div class="modal" id="modal"></div></div>
+<div id="toast"></div>
+<div id="audio" hidden></div>
+<div id="print"></div>
+<script src="../pinochle/vendor/peerjs.min.js"></script>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script src="./questions.js"></script>
+<script src="./engine.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

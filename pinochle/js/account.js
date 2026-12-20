@@ -53,7 +53,9 @@ async function rpc(fn, args) {
 }
 
 async function loadProfile(userId, fallbackName) {
-  const { data } = await sb.from('pinochle_players').select('id, name').eq('id', userId).maybeSingle();
+  let { data, error } = await sb.from('pinochle_players').select('id, name, avatar').eq('id', userId).maybeSingle();
+  // before avatars were set up (pinochle.sql not re-run yet) there is no avatar column
+  if (error) ({ data } = await sb.from('pinochle_players').select('id, name').eq('id', userId).maybeSingle());
   if (data) return data;
   if (fallbackName) return rpc('pinochle_set_name', { p_name: fallbackName });
   return null;
@@ -81,7 +83,7 @@ export async function signIn(rawName, pin, create) {
     userId = data.user.id;
     account.user = await loadProfile(userId, name);
   }
-  account.user = { id: account.user.id, name: account.user.name };
+  account.user = { id: account.user.id, name: account.user.name, avatar: account.user.avatar || null };
   account.save();
   return account.user;
 }
@@ -97,8 +99,23 @@ export async function verify() {
   if (!data.session) { account.clear(); return; }
   try {
     const p = await loadProfile(data.session.user.id, account.user?.name);
-    if (p) { account.user = { id: p.id, name: p.name }; account.save(); }
+    if (p) { account.user = { id: p.id, name: p.name, avatar: p.avatar === undefined ? account.user?.avatar || null : p.avatar }; account.save(); }
   } catch { /* offline: keep the cached profile */ }
+}
+
+// Save the signed-in player's avatar (see avatar.js) on their account.
+export async function setAvatar(a) {
+  if (!sb || !account.user) throw new Error('Sign in first.');
+  try {
+    await rpc('pinochle_set_avatar', { p_avatar: a });
+  } catch (e) {
+    if (/pinochle_set_avatar|schema cache|does not exist/i.test(e.message)) throw new Error('Avatars aren\'t switched on yet. A grown-up needs to run pinochle/supabase/pinochle.sql in Supabase again.');
+    if (/not signed in/i.test(e.message)) throw new Error('Your sign-in ran out. Sign out and back in, then try again.');
+    throw e;
+  }
+  account.user = { ...account.user, avatar: a };
+  account.save();
+  return a;
 }
 
 // Report a finished game once (any signed-in player at the table may report; the server ignores duplicates).

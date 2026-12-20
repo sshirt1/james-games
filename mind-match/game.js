@@ -1,0 +1,1169 @@
+// Mind Match screens, controls, online play and stats. The rules live in engine.js (window.MindMatchEngine),
+// the picture bank in cards.js (window.MM_CARDS).
+// Online only: the host's browser runs the game and everyone else connects to it over PeerJS (like Casino
+// and Yaniv). Sign-in uses the same family accounts as Pinochle.
+import { NetHost, NetClient, createPeer, randomCode, hostPeerId } from './net.js';
+import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
+import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
+import { Media } from '../pinochle/js/media.js';
+// Host tools: the 👥 players panel and the countdown pill (shared by the online games).
+import { HostTools } from '../pinochle/js/hosttools.js';
+
+import { usageGame } from '../pinochle/js/usage.js';
+import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+const E = window.MindMatchEngine;
+const CARDS = window.MM_CARDS;
+const CARD = new Map(CARDS.map((c) => [c.id, c]));
+const ONLINE_KEY = 'mindMatch.online.v1', CFG_KEY = 'mindMatch.setup';
+const BEST_KEY = 'mindMatch.duoBest.v1';
+const DONE_KEY = 'mindMatch.reported', PENDING_KEY = 'mindMatch.pendingReports', NAME_KEY = 'mindMatch.name', TOKEN_KEY = 'mindMatch.token';
+const $ = (id) => document.getElementById(id);
+const MAX_PLAYERS = 8;
+const TEAM_COLORS = ['#4dabf7', '#ff8787', '#69db7c', '#ffa94d'];
+const TEAM_NAMES = ['Blue', 'Red', 'Green', 'Orange'];
+const PLAYER_COLORS = ['#4dabf7', '#ff8787', '#69db7c', '#ffa94d', '#da77f2', '#ffd43b', '#3bc9db', '#f783ac'];
+const TARGETS = { teams: [10, 15, 20, 25], everyone: [10, 20, 30, 50] };
+const ROUNDS = [5, 8, 10, 12];
+// Host time limits, so nobody gets stuck: how long to pick, and how long the picks stay up before the next round.
+const PICK_TIMES = [[60, '1 min'], [120, '2 min'], [180, '3 min'], [0, '∞ None']];
+const NEXT_TIMES = [[0, '👆 Host taps'], [20, '20 s'], [30, '30 s'], [60, '1 min']];
+const TIME_DEFAULTS = { pickTime: 120, nextTime: 30 };
+
+let S = null;            // the game (on a joined device: the host's copy, other picks hidden until the reveal)
+let mine = [];           // my picks so far, best first
+let mineRound = 0;       // which round `mine` belongs to
+// My shortlist (this device only): ⭐ the pictures that might fit, then show only those and pick from them.
+let stars = new Set(), starKey = '', marking = false, onlyStars = false;
+let ui = 'menu';         // screen on top: 'menu' | 'stats' | 'help' | 'topic' | 'confirmLeave' | null
+let uiBack = 'menu';
+let statsView = null;
+const cfg = Object.assign({ mode: 'teams', picks: 5, orderBonus: false, endType: 'points', endValue: 15, slow: true, ...TIME_DEFAULTS }, loadJSON(CFG_KEY) || {});
+for (const [k, opts] of [['pickTime', PICK_TIMES], ['nextTime', NEXT_TIMES]]) if (!opts.some((o) => o[0] === cfg[k])) cfg[k] = TIME_DEFAULTS[k];
+const form = { name: localStorage.getItem(NAME_KEY) || '', code: '', pin: '', signName: '', showSignIn: false, topic: '' };
+if (!localStorage.getItem(TOKEN_KEY)) localStorage.setItem(TOKEN_KEY, Math.random().toString(36).slice(2) + Date.now().toString(36));
+const myToken = localStorage.getItem(TOKEN_KEY);
+
+// mode: 'offline' (not in a room), 'host' or 'client'.
+const NET = { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, cfg: { ...cfg }, msg: '', busy: false, lost: false };
+const online = () => NET.mode !== 'offline';
+
+function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+function save() {
+  try { if (NET.mode === 'host' && S) localStorage.setItem(ONLINE_KEY, JSON.stringify(S)); } catch (e) { /* storage full */ }
+}
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const myName = () => (account.user?.name || form.name || '').trim().slice(0, 16);
+const isHost = () => NET.mode === 'host';
+
+/* ───────── who's who ───────── */
+const mySeat = () => (S && S.players[NET.seat] ? NET.seat : null);
+const awaySeats = () => (S ? S.players.map((p, k) => (p.away || p.out ? k : -1)).filter((k) => k >= 0) : []);
+const sideColor = (i) => (S.mode === 'teams' ? TEAM_COLORS[i % 4] : PLAYER_COLORS[i % 8]);
+const nameOf = (k) => (k === mySeat() ? 'You' : S.players[k].name);
+function sideName(i) {
+  if (S.mode === 'duo') return sideMembers(i);
+  if (S.mode !== 'teams') return nameOf(S.sides[i][0]);
+  return `${TEAM_NAMES[i]} team`;
+}
+const sideMembers = (i) => S.sides[i].map(nameOf).join(' & ');
+const pAvatar = (p) => (p.out ? '🚫' : p.away ? '💤' : avatarHTML(p.userId, '🙂'));
+
+/* ───────── Duo: your best score as a pair ───────── */
+// Kept on each device, for each pair of players and each set of rules (picks, bonus, rounds),
+// so scores are only compared with games played the same way.
+function duoKey(people, c) {
+  const who = people.map((p) => (p.userId ? 'u:' + p.userId : 'n:' + String(p.name).trim().toLowerCase())).sort().join('+');
+  return `${who}|${c.picks}${c.orderBonus ? 'b' : ''}|${c.rounds}`;
+}
+const gameDuoKey = () => duoKey(S.players, { picks: S.pickCount, orderBonus: S.orderBonus, rounds: S.end.value });
+const duoBest = (key) => (loadJSON(BEST_KEY) || {})[key] || null;
+// When a Duo game ends, remember it if it beat the pair's best. Each game counts once.
+function recordDuo() {
+  if (!S || S.mode !== 'duo' || S.phase !== 'over') return false;
+  const all = loadJSON(BEST_KEY) || {}, key = gameDuoKey(), rec = all[key];
+  if (rec && (rec.id === S.id || (rec.seen || []).includes(S.id))) return false;
+  const seen = [...(rec?.seen || []), S.id].slice(-30);
+  if (!rec || S.scores[0] > rec.score) all[key] = { score: S.scores[0], id: S.id, prev: rec ? rec.score : null, at: Date.now(), seen };
+  else all[key] = { ...rec, seen };
+  try { localStorage.setItem(BEST_KEY, JSON.stringify(all)); } catch (e) { /* */ }
+  return true;
+}
+// The score so far, out of the most you could have got.
+function duoSummaryHTML(final) {
+  const most = E.maxRound(S) * S.round, sc = S.scores[0], pctOf = most ? Math.round((100 * sc) / most) : 0;
+  const rec = duoBest(gameDuoKey());
+  let h = `<div class="rank ${final ? 'win' : ''}"><span>🤝 ${final ? 'Your score' : 'Score so far'} <small>(${sc} of ${most} possible · ${pctOf}%)</small></span><b>${sc}</b></div>`;
+  if (!final) return h + (rec ? `<div class="rank"><span>🏆 Your best</span><b>${rec.score}</b></div>` : '');
+  if (rec && rec.id === S.id) h += rec.prev == null ? `<h3>🏆 Your first record: ${sc} points! Can you beat it next time?</h3>` : `<h3>🎉 NEW BEST! You beat ${rec.prev} by ${sc - rec.prev}!</h3>`;
+  else if (rec) h += sc === rec.score ? `<h3>🤝 You tied your best: ${rec.score}!</h3>` : `<h3>🏆 Your best is ${rec.score}. Only ${rec.score - sc} more to beat it!</h3>`;
+  return h;
+}
+
+/* ───────── the game loop on the host ───────── */
+let revealTimer = 0, timerKey = '';
+let until = 0;   // this device's clock time when the picking (or the picks on show) runs out; 0 = no clock
+// A new step starts its clock: the host's time for picking, or for looking at the picks before the next round.
+function armTimer() {
+  const key = S.phase === 'over' ? '' : `${S.round}:${S.phase}`;
+  if (key === timerKey) return;
+  timerKey = key;
+  const secs = !S.timers ? 0 : S.phase === 'pick' ? S.timers.pick : S.phase === 'reveal' ? S.timers.next : 0;
+  // A one-by-one reveal gets its own time first, so the clock only counts once everything is showing.
+  S.deadline = secs ? Date.now() + secs * 1000 + (S.phase === 'reveal' ? revealTime() : 0) : 0;
+}
+// Time's up (checked twice a second on the host): show the picks of everyone who locked in, or start the next round.
+function timeUp() {
+  if (!isHost() || !S || !S.deadline || Date.now() < S.deadline) return;
+  S.deadline = 0;
+  if (S.phase === 'pick') {
+    if (!S.locked.some(Boolean)) { toast('⏱️ Time’s up, but nobody has locked in yet. Waiting…'); pump(); return; }
+    E.reveal(S); pump();
+  } else if (S.phase === 'reveal') { if (!E.nextRound(S)) pump(); }
+}
+setInterval(() => { timeUp(); }, 500);
+// The countdown sits inside the word box and the reveal (the shared clock pill covered the word on phones).
+setInterval(() => {
+  for (const el of document.querySelectorAll('[data-clock]')) {
+    const left = until ? Math.max(0, Math.ceil((until - Date.now()) / 1000)) : 0;
+    const label = el.dataset.clock;
+    const txt = until ? `⏱️ ${label ? label + ' ' : ''}${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '';
+    if (el.textContent !== txt) el.textContent = txt;
+    el.classList.toggle('low', !!until && left <= 10);
+  }
+}, 250);
+function pump() {
+  if (isHost() && S) { armTimer(); until = S.deadline || 0; }
+  save(); broadcast(); syncMine(); render(); ding(); maybeReport();
+  if (!isHost() || !S) return;
+  clearTimeout(revealTimer);
+  // Everyone here has locked in: show the picks (after a moment, so the last tap can be seen).
+  if (S.phase === 'pick' && E.allIn(S, awaySeats()) && S.locked.some(Boolean)) {
+    revealTimer = setTimeout(() => {
+      if (S && S.phase === 'pick' && E.allIn(S, awaySeats())) { E.reveal(S); pump(); }
+    }, 1200);
+  }
+}
+
+// A request from a player (or the host themselves). Returns an error message, or null.
+function handle(seat, msg) {
+  if (!S) return 'The game hasn’t started.';
+  switch (msg.t) {
+    case 'lock': return E.lockIn(S, seat, Array.isArray(msg.ids) ? msg.ids.slice(0, 5).map(String) : []) || (pump(), null);
+    case 'unlock': return E.unlock(S, seat) || (pump(), null);
+    case 'topic': {
+      if (seat !== 0) return 'Only the host can change the word.';
+      const err = E.setTopic(S, msg.text == null ? null : String(msg.text));
+      if (!err) pump();
+      return err;
+    }
+    case 'next': {
+      if (seat !== 0) return 'Only the host can start the next round.';
+      const err = E.nextRound(S);
+      if (!err) pump();
+      return err;
+    }
+    case 'more':
+      if (seat !== 0) return 'Only the host can do that.';
+      if (S.deadline) { S.deadline += (S.phase === 'pick' ? 30 : 15) * 1000; pump(); }
+      return null;
+    case 'hold':
+      if (seat !== 0) return 'Only the host can do that.';
+      S.deadline = 0; pump(); return null;
+    case 'reveal': {
+      // The host doesn't wait for players who are still picking.
+      if (seat !== 0 || S.phase !== 'pick') return null;
+      if (!S.locked.some(Boolean)) return 'Nobody has locked in yet.';
+      E.reveal(S); pump(); return null;
+    }
+  }
+  return 'Unknown move.';
+}
+function send(msg) {
+  if (NET.mode === 'client') { NET.net.send(msg); return; }
+  const err = handle(NET.seat, msg);
+  if (err) toast(err);
+}
+
+/* ───────── online: host ───────── */
+function lobbySeat(extra) { return { name: 'Player', host: false, token: null, userId: null, peerId: null, cam: false, mic: false, team: 0, ...extra }; }
+function shiftConns(from, delta) { for (const [c, s] of NET.net.conns) if (s >= from) NET.net.conns.set(c, s + delta); }
+
+// Teams: put everyone on a team of 2 in join order (or mixed up).
+function autoTeams(mix) {
+  const L = NET.lobby; if (!L) return;
+  const order = L.map((_, i) => i);
+  if (mix) E.shuffle(order, Math.random);
+  order.forEach((i, k) => { L[i].team = Math.floor(k / 2); });
+}
+// A new player joins the first team that isn't full.
+function freeTeam() {
+  const L = NET.lobby, n = Math.ceil((L.length + 1) / 2);
+  for (let t = 0; t < n; t++) if (L.filter((x) => x.team === t).length < 2) return t;
+  return 0;
+}
+function teamProblem(L) {
+  if (L.length < 4) return 'Teams need at least 4 players.';
+  if (L.length % 2) return 'Teams need an even number of players.';
+  const n = L.length / 2;
+  for (let t = 0; t < n; t++) if (L.filter((x) => x.team === t).length !== 2) return 'Each team needs exactly 2 players. Tap a team to move someone.';
+  return null;
+}
+
+async function hostGame(resume) {
+  if (!resume && !myName()) { NET.msg = 'Type your name first.'; render(); return; }
+  NET.busy = true; NET.msg = resume ? `Re-opening room ${resume.online.code}…` : 'Making a room…'; render();
+  try {
+    let peer = null, code = resume ? resume.online.code : '';
+    for (let i = 0; i < (resume ? 8 : 4) && !peer; i++) {
+      if (!resume) code = randomCode();
+      try { peer = await createPeer(hostPeerId(code)); } catch (e) {
+        if (e.type !== 'unavailable-id') throw e;
+        if (resume) await new Promise((r) => setTimeout(r, 3000)); // the old page may still hold the code
+      }
+    }
+    if (!peer) throw new Error('Could not re-open the room. Try again in a minute.');
+    leaveOnline(true);
+    Object.assign(NET, { mode: 'host', code, peer, msg: '', lost: false, seat: 0 });
+    NET.net = new NetHost(peer, code, { onJoin: hostOnJoin, onJoined: () => pump(), onMessage: hostOnMessage, onLeave: hostOnLeave, onStatus: () => render() });
+    setupMedia(peer);
+    if (resume) {
+      S = resume; NET.lobby = null;
+      S.players.forEach((p, k) => {
+        Object.assign(p, { cam: false, mic: false });
+        if (k === 0) p.peerId = peer.id;
+        else Object.assign(p, { away: true, peerId: null });
+      });
+    } else {
+      S = null; NET.cfg = { ...cfg };
+      NET.lobby = [lobbySeat({ name: myName(), host: true, token: myToken, userId: account.user?.id || null, peerId: peer.id })];
+    }
+    ui = null; setURL({ host: code });
+    pump();
+  } catch (e) {
+    NET.msg = e.message || String(e);
+    if (resume) setURL({});
+  } finally { NET.busy = false; render(); }
+}
+
+function hostOnJoin(conn, msg) {
+  const name = String(msg.name || 'Player').trim().slice(0, 16) || 'Player';
+  const token = typeof msg.token === 'string' ? msg.token.slice(0, 40) : null;
+  const userId = typeof msg.userId === 'string' && /^[0-9a-f-]{36}$/i.test(msg.userId) ? msg.userId : null;
+  if (!S) {
+    const L = NET.lobby;
+    let i = L.findIndex((x) => token && x.token === token && !x.host);
+    if (i < 0) {
+      if (L.length >= MAX_PLAYERS) return { error: `This room is full (${MAX_PLAYERS} players).` };
+      L.push(lobbySeat({ team: freeTeam() })); i = L.length - 1;
+    }
+    L[i] = lobbySeat({ name, token, userId, peerId: conn.peer, team: L[i].team });
+    return { seat: i };
+  }
+  const k = S.players.findIndex((p, j) => j > 0 && token && p.token === token);
+  if (k < 0) return { error: 'This game has already started. Ask the host to start a new one.' };
+  Object.assign(S.players[k], { name, userId: userId || S.players[k].userId, away: false, out: false, peerId: conn.peer, cam: false, mic: false });
+  return { seat: k };
+}
+
+function hostOnMessage(seat, msg, conn) {
+  if (msg.t === 'media') {
+    const x = S ? S.players[seat] : NET.lobby?.[seat];
+    if (x) { x.cam = !!msg.cam; x.mic = !!msg.mic; pump(); }
+    return;
+  }
+  if (!S) return;
+  const err = handle(seat, msg);
+  if (err) NET.net.sendConn(conn, { t: 'error', error: err });
+}
+
+function hostOnLeave(seat) {
+  if (!S) {
+    if (!NET.lobby[seat]) return;
+    NET.lobby.splice(seat, 1); shiftConns(seat + 1, -1);
+    pump(); return;
+  }
+  const p = S.players[seat]; if (!p) return;
+  Object.assign(p, { away: true, peerId: null, cam: false, mic: false });
+  pump();
+}
+
+// The host takes someone out: the game stops waiting for them. They come back by joining with the code.
+const tools = new HostTools({
+  before: $('helpBtn'),
+  code: () => NET.code,
+  rows: toolRows,
+  kickText: () => (S ? 'The game won’t wait for them anymore. Their points are kept.' : 'They leave the room.'),
+  onKick: kick,
+});
+function toolRows() {
+  if (!isHost()) return [];
+  if (!S) return (NET.lobby || []).map((x, k) => [x, k]).filter(([x]) => !x.host).map(([x, k]) => ({ seat: k, name: x.name, avatar: avatarHTML(x.userId, '🙂'), status: 'in the room', canKick: true }));
+  return S.players.map((p, k) => [p, k]).filter(([, k]) => k > 0).map(([p, k]) => ({
+    seat: k, name: p.name, avatar: pAvatar(p), canKick: !p.out,
+    status: p.out ? '🚫 taken out: they can join again with the code' : p.away ? '💤 away' : S.phase === 'pick' ? (S.locked[k] ? '✅ locked in' : '🤔 still picking') : '🙂 here',
+  }));
+}
+function kick(k) {
+  if (!isHost() || k <= 0) return;
+  const bye = (what) => ({ t: 'error', fatal: true, error: `The host took you out of this ${what}. You can join again with the code.` });
+  if (!S) {
+    const L = NET.lobby; if (!L?.[k]) return;
+    NET.net.kick(k, bye('room'));
+    L.splice(k, 1); shiftConns(k + 1, -1);
+    pump(); return;
+  }
+  const p = S.players[k]; if (!p || p.out) return;
+  NET.net.kick(k, bye('game'));
+  if (S.phase === 'pick' && S.locked[k]) E.unlock(S, k);
+  Object.assign(p, { out: true, away: false, peerId: null, cam: false, mic: false });
+  toast(`${p.name} is out of the game.`);
+  pump();
+}
+function renderHostTools() {
+  tools.show(isHost() && !!(S || NET.lobby));
+  tools.refresh();
+  const label = S?.phase === 'pick' ? (iAmLocked() ? 'Picks show in' : 'Pick in') : 'Next round in';
+  tools.clock(0, label);   // Mind Match shows its own clock in the word box and the reveal (see [data-clock])
+}
+
+function startOnline() {
+  const L = NET.lobby, c = NET.cfg;
+  if (L.length < 2) { toast('Wait for someone to join.'); return; }
+  let teams = null;
+  if (c.mode === 'teams') {
+    const err = teamProblem(L);
+    if (err) { toast(err); return; }
+    teams = [];
+    for (let t = 0; t < L.length / 2; t++) teams.push(L.map((x, i) => (x.team === t ? i : -1)).filter((i) => i >= 0));
+  }
+  try {
+    S = E.newGame({
+      players: L.map((x) => ({ name: x.name })), mode: c.mode, teams, picks: c.picks, orderBonus: c.orderBonus,
+      end: { type: c.endType, value: c.endValue }, bank: CARDS.map((x) => x.id), tags: Object.fromEntries(CARDS.map((x) => [x.id, (x.t || '').split(' ')])),
+    });
+  } catch (e) { toast(e.message); return; }
+  S.players.forEach((p, k) => Object.assign(p, { token: L[k].token, userId: L[k].userId, peerId: L[k].peerId, cam: L[k].cam, mic: L[k].mic, away: false }));
+  S.online = { code: NET.code };
+  S.timers = { pick: c.pickTime || 0, next: c.nextTime || 0 }; timerKey = '';
+  S.slow = c.slow !== false;
+  localStorage.setItem(CFG_KEY, JSON.stringify(c));
+  Object.assign(cfg, c);
+  NET.lobby = null;
+  pump();
+}
+function backToLobby() {
+  const keep = S.players.map((p, k) => k).filter((k) => k === 0 || (!S.players[k].away && !S.players[k].out));
+  NET.lobby = keep.map((k, i) => { const p = S.players[k]; return lobbySeat({ name: p.name, host: k === 0, token: p.token, userId: p.userId, peerId: p.peerId, cam: !!p.cam, mic: !!p.mic, team: Math.max(0, E.sideOf(S, k)) }); });
+  for (const [c, s] of NET.net.conns) { const i = keep.indexOf(s); if (i >= 0) NET.net.conns.set(c, i); else c.close(); }
+  if (NET.cfg.mode === 'teams' && teamProblem(NET.lobby)) autoTeams();
+  S = null; ui = null; localStorage.removeItem(ONLINE_KEY);
+  pump();
+}
+
+// What each device gets: no join tokens, no list of coming words, and no one else's picks until the reveal.
+function viewFor(seat) {
+  const v = JSON.parse(JSON.stringify(S));
+  delete v.topicBag; delete v.topicPool;
+  v.players.forEach((p) => { delete p.token; });
+  if (v.phase === 'pick') v.picks = v.picks.map((p, k) => (k === seat ? p : []));
+  v.timeLeft = S.deadline ? Math.max(0, S.deadline - Date.now()) : 0;
+  delete v.deadline;
+  return v;
+}
+function broadcast() {
+  if (!isHost() || !NET.net) return;
+  if (S) NET.net.broadcast((seat) => ({ t: 'state', seat, S: viewFor(seat), code: NET.code }));
+  else if (NET.lobby) {
+    const l = NET.lobby.map(({ name, host, userId, peerId, cam, mic, team }) => ({ name, host, userId, peerId, cam, mic, team }));
+    NET.net.broadcast((seat) => ({ t: 'lobby', seat, lobby: l, cfg: NET.cfg, code: NET.code }));
+  }
+}
+
+/* ───────── online: joining someone's room ───────── */
+async function joinGame(code) {
+  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!myName()) { NET.msg = 'Type your name first.'; render(); return; }
+  if (!/^[A-Z0-9]{5}$/.test(code)) { NET.msg = 'The room code has 5 letters and numbers.'; render(); return; }
+  NET.busy = true; NET.msg = `Joining ${code}…`; render();
+  let peer = null;
+  try {
+    let client = null;
+    // Try twice: a room whose host just came back to the page may need a few seconds to be findable again.
+    for (let attempt = 1; ; attempt++) {
+      peer = await createPeer();
+      const c = new NetClient(peer, code, {
+        name: myName(), token: myToken, userId: account.user?.id || null,
+        onMessage: clientOnMessage,
+        onClose: () => { if (NET.mode === 'client' && NET.net === c) { NET.lost = true; retries = 0; autoReconnect(); render(); } },
+      });
+      try { await c.connect(); client = c; break; } catch (e) {
+        try { peer.destroy(); } catch (x) { /* */ }
+        peer = null;
+        if (attempt >= 2 || NET.lost || !['timeout', 'peer-unavailable'].includes(e.type)) throw e;
+        NET.msg = `Still looking for room ${code}…`; render();
+        await new Promise((r) => setTimeout(r, 4000));
+      }
+    }
+    leaveOnline(true);
+    Object.assign(NET, { mode: 'client', code, peer, net: client, msg: '', lost: false, seat: 0 });
+    setupMedia(peer);
+    setURL({ join: code });
+    ui = null;
+  } catch (e) {
+    try { peer?.destroy(); } catch (x) { /* */ }
+    NET.msg = e.message || String(e);
+  } finally { NET.busy = false; render(); }
+}
+let retryTimer = 0, retries = 0;
+function autoReconnect() {
+  clearTimeout(retryTimer);
+  if (!NET.lost || retries >= 40) return;
+  retryTimer = setTimeout(async () => {
+    if (!NET.lost) return;
+    retries++;
+    await joinGame(NET.code);
+    if (NET.lost) autoReconnect(); else retries = 0;
+  }, 4000);
+}
+function clientOnMessage(msg) {
+  switch (msg.t) {
+    case 'welcome': NET.seat = msg.seat; break;
+    case 'state': NET.seat = msg.seat; NET.code = msg.code; NET.lobby = null; S = msg.S; until = S.timeLeft ? Date.now() + S.timeLeft : 0; syncMine(); render(); ding(); maybeReport(); break;
+    case 'lobby': NET.seat = msg.seat; NET.code = msg.code; NET.lobby = msg.lobby; NET.cfg = msg.cfg; S = null; render(); break;
+    case 'error': toast(msg.error);
+      if (msg.fatal) { leaveOnline(); NET.msg = msg.error; render(); }
+      break;
+  }
+}
+
+function leaveOnline(quiet) {
+  clearTimeout(revealTimer);
+  if (NET.media) {
+    mediaWant = quiet && (NET.media.cam || NET.media.mic) ? { cam: NET.media.cam, mic: NET.media.mic } : null;
+    NET.media.stopAll(); NET.media = null;
+  }
+  try { NET.net?.close(); } catch (e) { /* */ }
+  try { NET.peer?.destroy(); } catch (e) { /* */ }
+  const was = NET.mode;
+  Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false });
+  until = 0; timerKey = '';
+  if (quiet) return;
+  if (was === 'host') localStorage.removeItem(ONLINE_KEY);
+  setURL({});
+  S = null; mine = []; ui = 'menu';
+  render();
+}
+
+/* ───────── camera and microphone (Pinochle's Media class, as in Casino and Yaniv) ───────── */
+let mediaWant = null;
+function setupMedia(peer) {
+  NET.media = new Media(() => render());
+  NET.media.attach(peer);
+  if (mediaWant) { const w = mediaWant; mediaWant = null; NET.media.set(w).then(reportMedia, () => reportMedia()); }
+}
+function mediaPeople() {
+  if (S) return S.players.map((p, k) => ({ k, peerId: !p.away ? p.peerId : null, cam: p.cam, mic: p.mic }));
+  return (NET.lobby || []).map((x, k) => ({ k, peerId: x.peerId, cam: x.cam, mic: x.mic }));
+}
+function reportMedia() {
+  const cam = !!NET.media?.cam, mic = !!NET.media?.mic;
+  if (NET.mode === 'client') NET.net?.send({ t: 'media', cam, mic });
+  else if (isHost()) { const x = S ? S.players[NET.seat] : NET.lobby?.[NET.seat]; if (x) { x.cam = cam; x.mic = mic; } pump(); }
+  render();
+}
+let mediaQueue = Promise.resolve();
+function toggleMedia(kind) {
+  mediaQueue = mediaQueue.then(async () => {
+    const m = NET.media; if (!m) return;
+    try { await m.set({ cam: m.cam, mic: m.mic, [kind]: !m[kind] }); } catch (e) { toast(e.message); }
+    if (NET.media === m) reportMedia();
+  });
+  return mediaQueue;
+}
+// Puts each person's camera picture where their avatar is (data-vid="<seat>") and plays everyone's sound.
+const vids = new Map();
+function renderMedia() {
+  const m = NET.media, people = online() && m ? mediaPeople() : [];
+  if (m) m.setTargets(people.map((x) => x.peerId).filter(Boolean));
+  const me = NET.seat;
+  for (const x of people) {
+    const isMe = x.k === me;
+    const stream = isMe ? (m.cam ? m.local : null) : (x.cam && x.peerId ? m.remote.get(x.peerId) : null);
+    const spot = stream && stream.getVideoTracks().length ? document.querySelector(`[data-vid="${x.k}"]`) : null;
+    let v = vids.get(x.k);
+    if (!spot) { if (v) { v.parentElement?.classList.remove('has-video'); v.srcObject = null; v.remove(); vids.delete(x.k); } continue; }
+    if (!v) { v = document.createElement('video'); v.autoplay = true; v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.className = 'cam'; vids.set(x.k, v); }
+    v.classList.toggle('mirror', isMe);
+    if (v.srcObject !== stream) v.srcObject = stream;
+    if (v.parentElement !== spot) { v.parentElement?.classList.remove('has-video'); spot.append(v); spot.classList.add('has-video'); }
+    v.play().catch(() => {});
+  }
+  for (const [k, v] of vids) if (!people.some((x) => x.k === k)) { v.parentElement?.classList.remove('has-video'); v.srcObject = null; v.remove(); vids.delete(k); }
+  const box = $('audio');
+  const want = new Map(m ? [...m.remote].filter(([id, st]) => st.getAudioTracks().length && people.some((x) => x.peerId === id && x.mic)) : []);
+  for (const el of [...box.children]) { if (!want.has(el.dataset.peer) || el.srcObject !== want.get(el.dataset.peer)) el.remove(); else want.delete(el.dataset.peer); }
+  for (const [id, stream] of want) {
+    const a = document.createElement('audio');
+    a.autoplay = true; a.setAttribute('playsinline', ''); a.dataset.peer = id; a.srcObject = stream;
+    box.append(a); a.play().catch(() => {});
+  }
+  const show = online() && !!m;
+  $('micBtn').style.display = show ? '' : 'none';
+  $('camBtn').style.display = show ? '' : 'none';
+  $('micBtn').textContent = m?.mic ? '🎤' : '🔇';
+  $('camBtn').textContent = m?.cam ? '📷' : '🚫';
+  $('micBtn').classList.toggle('on', !!m?.mic);
+  $('camBtn').classList.toggle('on', !!m?.cam);
+}
+const mediaTags = (x) => (x?.mic ? ' 🎤' : '') + (x?.cam ? ' 📷' : '');
+
+function setURL(params) {
+  const u = new URL(location.href); u.search = '';
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  history.replaceState(null, '', u);
+}
+// The host's room can't take NEW players while its link to the matchmaking server is down (players already in still can play).
+const roomUnlinked = () => isHost() && NET.net && NET.net.linked === false;
+function shareLink() { const u = new URL(location.href); u.search = ''; u.searchParams.set('join', NET.code); return u.toString(); }
+
+/* ───────── my picks ───────── */
+// Keeps `mine` in step with the game: a new round clears it; once locked in, it shows what the host has.
+function syncMine() {
+  if (!S || mySeat() == null) { mine = []; return; }
+  if (S.round !== mineRound) { mine = []; mineRound = S.round; }
+  if (S.phase === 'pick' && S.locked[mySeat()] && S.picks[mySeat()]?.length) mine = S.picks[mySeat()].slice();
+  mine = mine.filter((id) => S.deck.includes(id));
+}
+// A new round or a new word starts a fresh shortlist.
+function syncStars() {
+  const key = S && S.phase === 'pick' ? `${S.id}:${S.round}:${S.topic}` : '';
+  if (key !== starKey) { starKey = key; stars = new Set(); marking = false; onlyStars = false; }
+}
+function shortBarHTML() {
+  if (!canPick()) return '';
+  const n = stars.size;
+  let h;
+  if (marking) h = `<span>⭐ Tap every picture that <b>might</b> fit.</span><button class="btn go small" data-a="starsDone">✅ Done${n ? ` (${n})` : ''}</button>`;
+  else if (onlyStars) h = `<span>⭐ Your ${n} finalist${n === 1 ? '' : 's'}: tap to pick.</span><button class="btn gray small" data-a="starsMark">⭐ Mark more</button><button class="btn gray small" data-a="starsAll">👁️ Show all</button>`;
+  else if (n) h = `<button class="btn small" data-a="starsOnly">🔍 Only ⭐ (${n})</button><button class="btn gray small" data-a="starsMark">⭐ Mark more</button><button class="btn gray small" data-a="starsClear">✖ Clear ⭐</button>`;
+  else h = '<button class="btn gray small" data-a="starsMark">⭐ Shortlist</button><span class="soft">Too many? Star the maybes first.</span>';
+  return `<div class="shortbar${marking ? ' on' : ''}">${h}</div>`;
+}
+const iAmLocked = () => !!(S && mySeat() != null && S.locked[mySeat()]);
+const canPick = () => !!(S && S.phase === 'pick' && mySeat() != null && !iAmLocked());
+
+/* ───────── sounds ───────── */
+let lastDing = '';
+function ding() {
+  const key = S ? `${S.round}.${S.phase}` : '';
+  if (!key || key === lastDing) { if (!key) lastDing = ''; return; }
+  const first = !lastDing; lastDing = key;
+  if (first) return;
+  try {
+    const ac = ding.ac || (ding.ac = new (window.AudioContext || window.webkitAudioContext)());
+    const notes = S.phase === 'pick' ? [660] : [523, 659, 784];
+    notes.forEach((f, i) => {
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * 0.12;
+      o.frequency.value = f; g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.32);
+    });
+  } catch (e) { /* no sound */ }
+}
+
+/* ───────── stats (family accounts in Supabase) ───────── */
+let lastReport = '';
+function maybeReport() {
+  if (S?.mode === 'duo') { if (recordDuo()) render(); return; } // practice as a pair: not a win or a loss
+  if (!S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
+  const me = mySeat(); if (me == null || S.players[me].userId !== account.user.id) return;
+  const done = loadJSON(DONE_KEY) || [];
+  if (done.includes(S.id)) { lastReport = lastReport || 'sent'; return; }
+  const g = {
+    id: S.id, mode: S.mode, picks: S.pickCount, orderBonus: S.orderBonus, endType: S.end.type, endValue: S.end.value,
+    rounds: S.round, startedAt: S.startedAt,
+    players: S.players.map((p, k) => {
+      const side = E.sideOf(S, k);
+      return { userId: p.userId || null, name: p.name, team: side, score: S.scores[side], matches: p.stats.matches, sameSpot: p.stats.sameSpot, perfect: p.stats.perfect };
+    }),
+  };
+  try { localStorage.setItem(DONE_KEY, JSON.stringify([...done, S.id].slice(-50))); } catch (e) { /* */ }
+  sendReport(g);
+}
+async function rpc(fn, args) {
+  if (!sb) throw new Error('Stats need the family games account system, which didn’t load. Check your internet.');
+  const { data, error } = await sb.rpc(fn, args);
+  if (error) throw error;
+  return data;
+}
+function statsError(e) {
+  const m = e?.message || String(e);
+  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run mind-match/supabase/mind_match.sql in the family Supabase project.)';
+  if (/failed to fetch|network|load failed/i.test(m)) return 'Could not reach the stats server. Check your internet.';
+  return m;
+}
+const permanent = (m) => /only report games|Bad game|Need 2|Unknown player/i.test(m);
+async function sendReport(g) {
+  lastReport = 'sending'; render();
+  try { await rpc('mind_match_report_game', { g }); lastReport = 'sent'; }
+  catch (e) {
+    const msg = statsError(e);
+    if (!permanent(msg)) {
+      const pend = (loadJSON(PENDING_KEY) || []).filter((x) => x.id !== g.id);
+      try { localStorage.setItem(PENDING_KEY, JSON.stringify([...pend, g].slice(-20))); } catch (x) { /* */ }
+    }
+    lastReport = 'later';
+  }
+  render();
+}
+async function flushPending() {
+  if (!account.user || !sb) return;
+  const pend = loadJSON(PENDING_KEY) || [];
+  if (!pend.length) return;
+  const keep = [];
+  for (const g of pend) {
+    if (!g.players.some((p) => p.userId === account.user.id)) { keep.push(g); continue; }
+    try { await rpc('mind_match_report_game', { g }); } catch (e) { if (!permanent(e?.message || '')) keep.push(g); }
+  }
+  try { localStorage.setItem(PENDING_KEY, JSON.stringify(keep)); } catch (e) { /* */ }
+}
+function reportNote() {
+  if (!account.user) return account.enabled ? '<p class="soft" style="font-size:14px">🔑 Sign in from the menu to keep stats for your games.</p>' : '';
+  if (mySeat() == null || S.players[mySeat()].userId !== account.user.id) return '';
+  return { sending: '<p class="soft" style="font-size:14px">📊 Saving to your stats…</p>', sent: '<p class="soft" style="font-size:14px">📊 Saved to your stats!</p>', later: '<p class="soft" style="font-size:14px">📊 Couldn’t save to your stats right now. It will try again later.</p>' }[lastReport] || '';
+}
+async function openStats(userId) {
+  uiBack = ui === 'stats' ? uiBack : ui; ui = 'stats'; statsView = { loading: true }; render();
+  await flushPending();
+  try {
+    const [d, lb] = await Promise.all([userId ? rpc('mind_match_stats', { p: userId }) : null, rpc('mind_match_leaderboard')]);
+    statsView = { d, lb: lb || [] };
+  } catch (e) { statsView = { err: statsError(e) }; }
+  if (ui === 'stats') render();
+}
+const pct = (x) => (x == null ? '—' : `${x}%`);
+const placeTxt = (n) => ['🥇', '🥈', '🥉'][n - 1] || `#${n}`;
+const day = (t) => (t ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
+const backBtn = '<button class="btn gray" data-a="back">↩️ Back</button>';
+function statsHTML() {
+  const v = statsView || {};
+  let h = '<h2>📊 Stats</h2>';
+  if (v.loading) return h + `<p class="soft">Loading…</p><div class="row">${backBtn}</div>`;
+  if (v.err) return h + `<p class="note">${esc(v.err)}</p><div class="row">${backBtn}</div>`;
+  const d = v.d;
+  if (d) {
+    const s = d.summary, me = account.user?.id === d.user.id;
+    h += `<h3>${esc(d.user.name)}${me ? ' (you)' : ''}</h3>`;
+    if (!s.games) h += '<p class="soft">No finished games yet.</p>';
+    else {
+      h += `<div class="statgrid">
+        <div class="stat"><b>${s.wins} / ${s.games}</b><span>🏆 games won (${pct(s.winPct)})</span></div>
+        <div class="stat"><b>${s.teamWins} / ${s.teamGames}</b><span>👥 team games won</span></div>
+        <div class="stat"><b>${s.matches}</b><span>🧠 pictures matched</span></div>
+        <div class="stat"><b>${s.sameSpot}</b><span>🎯 matched in the same spot</span></div>
+        <div class="stat"><b>${s.perfect}</b><span>💯 perfect rounds</span></div>
+        <div class="stat"><b>${s.rounds}</b><span>🔁 rounds played</span></div>
+      </div>`;
+      if (d.partners.length) {
+        h += '<h4>Best partners</h4><table class="stable"><tr><th>Partner</th><th>Games</th><th>Won</th><th>Matches</th></tr>'
+          + d.partners.map((o) => `<tr><td><button class="link" data-a="statsOf" data-v="${esc(o.user_id)}">${esc(o.name)}</button></td><td>${o.games}</td><td>${o.wins}</td><td>${o.matches}</td></tr>`).join('') + '</table>';
+      }
+      if (d.recent.length) {
+        h += '<h4>Recent games</h4><table class="stable"><tr><th>Date</th><th>Place</th><th>Score</th><th>Table</th></tr>'
+          + d.recent.map((r) => `<tr><td>${day(r.ended_at)} ${r.mode === 'teams' ? '👥' : '🙋'}</td><td>${placeTxt(r.place)}</td><td>${r.score}</td><td style="text-align:left">${r.table.map((p) => esc(p.name)).join(', ')}</td></tr>`).join('') + '</table>';
+      }
+    }
+  } else if (account.enabled) h += '<p class="soft">🔑 Sign in from the menu to get your own stats.</p>';
+  h += '<h4>Everyone</h4><table class="stable"><tr><th>Player</th><th>Wins</th><th>Win %</th><th>Matches</th></tr>'
+    + (v.lb.map((p) => `<tr><td><button class="link" data-a="statsOf" data-v="${esc(p.id)}">${esc(p.name)}</button></td><td>${p.wins} / ${p.games}</td><td>${pct(p.winPct)}</td><td>${p.matches}</td></tr>`).join('') || '<tr><td colspan="4" class="soft">Nobody has finished a game yet.</td></tr>') + '</table>';
+  h += `<div class="row">${d && account.user && d.user.id !== account.user.id ? '<button class="btn gray" data-a="stats">🙂 My stats</button>' : ''}${backBtn}</div>`;
+  return h;
+}
+
+/* ───────── drawing ───────── */
+let toastTimer = 0;
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3500); }
+
+// One picture card. opts: { n: order number, cls, badge, a: action, zoom }
+function cardHTML(id, o = {}) {
+  const c = CARD.get(id);
+  if (!c) return `<div class="pc empty">${o.n ?? ''}</div>`;
+  const act = o.a ? ` data-a="${o.a}" data-v="${esc(id)}"` : '';
+  return `<div class="pc ${o.cls || ''}"${act} data-z="${esc(id)}" role="img" aria-label="${esc(c.name)}"><img src="pics/${esc(id)}.jpg" alt=""${o.eager ? '' : ' loading="lazy"'} draggable="false">${o.n ? `<span class="n">${o.n}</span>` : ''}${o.badge ? `<span class="badge">${o.badge}</span>` : ''}</div>`;
+}
+
+function sizeCards() {
+  const w = innerWidth;
+  const cw = w < 500 ? Math.floor((w - 24 - 30) / 4) : w < 900 ? 104 : 118;
+  document.documentElement.style.setProperty('--cw', cw + 'px');
+}
+
+function render() {
+  usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  sizeCards();
+  renderTop();
+  renderBoard();
+  renderModal();
+  renderMedia();
+  renderHostTools();
+}
+
+function renderTop() {
+  $('roomTag').textContent = online() ? `🌐 ${NET.code}${NET.lost || roomUnlinked() ? ' ⚠️' : ''}` : '';
+  let t = '';
+  if (S) {
+    const me = mySeat();
+    if (S.phase === 'pick') {
+      const wait = E.waitingFor(S, awaySeats()).filter((k) => k !== me);
+      if (iAmLocked()) t = wait.length ? `⏳ Waiting for ${wait.map((k) => esc(S.players[k].name)).join(', ')}` : '🎉 Everyone’s in!';
+      else t = `👆 Pick ${S.pickCount} pictures`;
+    } else if (S.phase === 'reveal') t = `🎉 Round ${S.round} picks!`;
+    else if (S.mode === 'duo') t = `🏁 Done! ${S.scores[0]} points`;
+    else t = `🏆 ${esc(S.winners.map(sideName).join(' & '))} win${S.winners.length === 1 && !(S.mode !== 'teams' && S.sides[S.winners[0]][0] === me) ? 's' : ''}!`;
+  } else if (NET.lobby) t = `🌐 Room ${esc(NET.code)}`;
+  $('turnBox').innerHTML = t;
+}
+
+function playersHTML() {
+  const me = mySeat();
+  const goal = S.end.type === 'points' ? S.end.value : 0;
+  const st = (k) => {
+    const p = S.players[k];
+    if (p.out) return '🚫';
+    if (p.away) return '💤';
+    if (S.phase !== 'pick') return '';
+    return S.locked[k] ? '✅' : '🤔';
+  };
+  return S.sides.map((members, i) => {
+    const bar = goal ? `<div class="bar"><i style="width:${Math.min(100, (S.scores[i] / goal) * 100)}%"></i></div>` : '';
+    const people = members.map((k) => `<div class="row1"><span class="av" data-vid="${k}">${pAvatar(S.players[k])}</span><span>${esc(nameOf(k))}${mediaTags(S.players[k])}</span><span class="st">${st(k)}</span></div>`).join('');
+    return `<div class="pl ${S.mode !== 'everyone' ? 'team' : ''} ${members.includes(me) ? 'me' : ''}" style="border-left:8px solid ${sideColor(i)}"><div class="who">${people}${bar}</div><span class="sc">${S.scores[i]}</span></div>`;
+  }).join('');
+}
+
+function renderBoard() {
+  if (!S) { ['topicBar', 'players', 'grid', 'tray'].forEach((id) => { $(id).innerHTML = ''; }); return; }
+  wantAvatars(S.players.map((p) => p.userId));
+  const best = S.mode === 'duo' ? duoBest(gameDuoKey()) : null;
+  const roundTxt = (S.end.type === 'rounds' ? `Round ${S.round} of ${S.end.value}` : `Round ${S.round} · first to ${S.end.value}`) + (best ? ` · 🏆 best ${best.score}` : '');
+  $('topicBar').innerHTML = `<div class="topic">${esc(S.topic)}<small>${roundTxt}</small>${S.phase === 'pick' && until ? `<small class="tclock" data-clock="${iAmLocked() ? 'Picks show in' : ''}"></small>` : ''}</div>`
+    + (isHost() && S.phase === 'pick' ? '<button class="btn gray small" data-a="topicEdit" aria-label="Change the word">✏️<span> Word</span></button><button class="btn gray small" data-a="topicNew" aria-label="New random word">🎲</button>' : '');
+  $('players').innerHTML = playersHTML();
+
+  const pick = canPick();
+  syncStars();
+  const filter = pick && onlyStars && !marking;
+  $('grid').classList.toggle('marking', pick && marking);
+  $('grid').classList.toggle('few', filter);
+  const cards = S.deck.filter((id) => !filter || stars.has(id) || mine.includes(id)).map((id) => {
+    const i = mine.indexOf(id);
+    let cls = i >= 0 ? 'sel' : (!marking && (iAmLocked() || mine.length >= S.pickCount) ? 'off' : '');
+    if (pick && stars.has(id)) cls += ' star';
+    return { id, cls, n: i >= 0 ? i + 1 : 0 };
+  });
+  drawGrid(shortBarHTML(), cards);
+
+  // The tray: my picks in order, and the lock-in button.
+  let tray = '';
+  if (S.phase === 'pick' && mySeat() != null) {
+    const slots = Array.from({ length: S.pickCount }, (_, i) => (mine[i] ? cardHTML(mine[i], { n: i + 1, a: pick ? 'unpick' : '', eager: true }) : `<div class="pc empty">${i + 1}</div>`));
+    tray = `<div class="slots">${slots.join('')}</div>`;
+    if (iAmLocked()) tray += '<div class="msg">✅ Locked in!</div><button class="btn gray small" data-a="unlock">✏️ Change</button>';
+    else if (mine.length < S.pickCount) tray += `<div class="msg">${mine.length ? `${S.pickCount - mine.length} more…` : 'Tap the best one first!'}</div>`;
+    else tray += '<button class="btn go" data-a="lock">✅ Lock in</button>';
+    if (isHost() && S.locked.some(Boolean) && E.waitingFor(S, awaySeats()).length) tray += '<button class="btn gray small" data-a="revealNow">⏭️ Show picks now</button>';
+    if (isHost() && until) tray += '<button class="btn gray small" data-a="more">➕ Time</button>';
+  }
+  drawTray(tray);
+}
+// Only the parts of the tray that changed are replaced, so the pictures already in the slots don't flash.
+function drawTray(html) {
+  const t = $('tray');
+  if (t.dataset.html === html) return;
+  t.dataset.html = html;
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  const oldSlots = t.querySelector('.slots'), newSlots = tmp.querySelector('.slots');
+  if (oldSlots && newSlots && oldSlots.children.length === newSlots.children.length) {
+    [...newSlots.children].forEach((n, i) => { const o = oldSlots.children[i]; if (o.outerHTML !== n.outerHTML) o.replaceWith(n.cloneNode(true)); });
+    while (oldSlots.nextSibling) oldSlots.nextSibling.remove();
+    [...tmp.childNodes].slice(1).forEach((n) => t.append(n));
+  } else t.innerHTML = html;
+}
+
+// Redraws the picture grid. When the same pictures are showing, only their marks change (selected, star,
+// number), so the photos aren't rebuilt: rebuilding them made pictures flash when tapped.
+function drawGrid(bar, cards) {
+  const g = $('grid'), key = cards.map((c) => c.id).join(',');
+  if (g.dataset.key !== key || !g.querySelector('.pc')) {
+    g.innerHTML = bar + cards.map((c) => cardHTML(c.id, { n: c.n, cls: c.cls, a: 'card' })).join('');
+    g.dataset.key = key; g.dataset.bar = bar;
+    return;
+  }
+  if (g.dataset.bar !== bar) {
+    const old = g.querySelector('.shortbar');
+    if (old) old.outerHTML = bar || ''; else if (bar) g.insertAdjacentHTML('afterbegin', bar);
+    g.dataset.bar = bar;
+  }
+  const els = g.querySelectorAll('.pc');
+  cards.forEach((c, i) => {
+    const el = els[i];
+    const cls = `pc ${c.cls}`.trim();
+    if (el.className.trim() !== cls) el.className = cls;
+    let n = el.querySelector('.n');
+    if (c.n) { if (!n) { n = document.createElement('span'); n.className = 'n'; el.append(n); } if (n.textContent !== String(c.n)) n.textContent = c.n; } else if (n) n.remove();
+  });
+}
+
+/* ───────── overlay screens ───────── */
+function renderModal() {
+  let h = '', wide = false;
+  if (ui === 'stats') h = statsHTML();
+  else if (ui === 'help') h = helpHTML();
+  else if (ui === 'topic') h = topicHTML();
+  else if (ui === 'confirmLeave') h = `<h2>Leave the game?</h2><p>${isHost() ? 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p><div class="row"><button class="btn gray" data-a="close">↩️ Stay</button><button class="btn" data-a="leave">🚪 Leave</button></div>`;
+  else if (ui === 'menu' || (!S && !NET.lobby)) h = menuHTML();
+  else if (!S && NET.lobby) h = lobbyHTML();
+  else if (NET.lost) h = `<h2>⚠️ Lost the connection</h2><p>Trying to get back in…</p><div class="row"><button class="btn" data-a="reconnect">🔄 Reconnect</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
+  else if (S && S.phase !== 'pick') { h = revealHTML(); wide = true; }
+  $('modal').innerHTML = h;
+  $('modal').classList.toggle('wide', wide);
+  $('overlay').classList.toggle('show', !!h);
+}
+
+/* ───────── the reveal: all at once, or one team / player at a time ───────── */
+const REVEAL_STEP = 3500;   // ms each team or player is on show before the next one appears
+// Duo shows one partner, then the other; otherwise one team (or one player) at a time.
+const revealUnits = () => (S.mode === 'duo' ? 2 : S.sides.length);
+const revealTime = () => (S.slow ? (revealUnits() - 1) * REVEAL_STEP + 1000 : 0);
+let revealKey = '', revealStart = 0, revealTick = 0;
+function revealShown() {
+  const n = revealUnits();
+  if (!S.slow) return n;
+  const key = `${S.id}:${S.round}`;
+  if (key !== revealKey) { revealKey = key; revealStart = Date.now(); }
+  const shown = Math.min(n, 1 + Math.floor((Date.now() - revealStart) / REVEAL_STEP));
+  clearTimeout(revealTick);
+  if (shown < n) revealTick = setTimeout(() => { render(); document.querySelector('.rvrow.new')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, REVEAL_STEP - ((Date.now() - revealStart) % REVEAL_STEP) + 30);
+  return shown;
+}
+
+function revealHTML() {
+  const L = S.last, me = mySeat(), final = S.phase === 'over';
+  const units = revealUnits(), shown = revealShown(), all = shown >= units;
+  let h = `<h2>🎯 ${esc(L.topic)}</h2>`;
+  const row = (k, cards) => `<div class="rvp"><span class="nm"><span class="av" style="font-size:18px">${pAvatar(S.players[k])}</span>${esc(nameOf(k))}</span><div class="cards">${cards}</div></div>`;
+  const none = '<span class="soft">(didn’t pick)</span>';
+  // Order: best score this round first; one by one, the best comes last.
+  const order = S.sides.map((_, i) => i).sort((a, b) => L.sidePts[b] - L.sidePts[a]);
+  if (S.slow) order.reverse();
+  h += '<div class="rv">';
+  for (const [pos, i] of order.entries()) {
+    const members = S.sides[i];
+    const label0 = S.mode === 'duo' ? `🤝 ${esc(sideMembers(i))}` : S.mode === 'teams' ? `${TEAM_NAMES[i]} team · ${esc(sideMembers(i))}` : `<span class="av" style="font-size:20px">${pAvatar(S.players[members[0]])}</span> ${esc(sideName(i))}`;
+    if (S.mode !== 'duo' && pos >= shown) {
+      if (pos === shown) h += `<div class="rvrow wait" style="border-color:${sideColor(i)}"><div class="hd">🥁 Next: ${label0}…</div></div>`;
+      continue;
+    }
+    const isNew = S.slow && !all && (S.mode === 'duo' || pos === shown - 1);
+    let body = '';
+    if (S.mode !== 'everyone') {
+      const [a, b] = members;
+      const pa = L.picks[a], pb = L.picks[b];
+      const half = S.mode === 'duo' && !all;   // Duo, one by one: the first partner's picks, no matches marked yet
+      const top = S.orderBonus ? E.compare(pa, pb).same : [];   // matched in order from the 1st spot
+      const cls = (id, mineP, other) => (!half && other.includes(id) ? (top.includes(id) ? 'same' : 'match') : '');
+      body = row(a, pa.length ? pa.map((id, j) => cardHTML(id, { n: j + 1, cls: cls(id, pa, pb) })).join('') : none)
+        + (half ? `<div class="rvp wait">🥁 Next: ${esc(nameOf(b))}…</div>` : row(b, pb.length ? pb.map((id, j) => cardHTML(id, { n: j + 1, cls: cls(id, pb, pa) })).join('') : none));
+      if (half) { h += `<div class="rvrow new" style="border-color:${sideColor(i)}"><div class="hd">${label0}</div>${body}</div>`; continue; }
+    } else {
+      const k = members[0], p = L.picks[k];
+      // Green when someone else matched this one AND every spot above it, in order.
+      const sameSpot = (id, j) => S.orderBonus && L.picks.some((q, o) => o !== k && E.compare(p, q).same.length > j);
+      body = `<div class="rvp"><div class="cards">${p.length ? p.map((id, j) => {
+        const others = (L.counts[id] || 1) - 1;
+        // The badge shows the points this picture earned: 1 for each other player who picked it, +1 more with
+        // each one it matched in order from the 1st spot (when the bonus is on).
+        const pts = L.picks.reduce((t, q, o) => t + (o === k || !q.includes(id) ? 0 : 1 + (S.orderBonus && E.compare(p, q).same.length > j ? 1 : 0)), 0);
+        return cardHTML(id, { n: j + 1, cls: others ? (sameSpot(id, j) ? 'same' : 'match') : '', badge: pts ? `+${pts}` : '' });
+      }).join('') : none}</div></div>`;
+    }
+    h += `<div class="rvrow${isNew ? ' new' : ''}" style="border-color:${sideColor(i)}"><div class="hd">${label0}<span class="pts">+${L.sidePts[i]}</span></div>${body}</div>`;
+  }
+  h += '</div>';
+  // Scores wait until everyone is showing.
+  if (!all) return h + '<div class="row"><button class="btn gray small" data-a="showAll">⏩ Show all</button></div>';
+  h += `<p class="soft" style="font-size:15px">${S.mode !== 'everyone' ? '⭐ Gold = you both picked it.' : '⭐ Gold = someone else picked it too (+ the points it earned).'}${S.orderBonus ? ' 💚 Green = same spot, in order from the 1st, +1 more!' : ''}</p>`;
+  // Standings
+  const pl = E.places(S);
+  const rank = S.sides.map((_, i) => i).sort((a, b) => S.scores[b] - S.scores[a]);
+  if (S.mode === 'duo') h += duoSummaryHTML(final);
+  else h += `<h3>${final ? '🏆 Final scores' : '⭐ Scores'}</h3>` + rank.map((i) => `<div class="rank ${final && pl[i] === 1 ? 'win' : ''}"><span>${placeTxt(pl[i])} ${S.mode === 'teams' ? `${TEAM_NAMES[i]} team <small>(${esc(sideMembers(i))})</small>` : esc(sideName(i))}</span><b>${S.scores[i]}</b></div>`).join('');
+  if (final) {
+    if (S.mode !== 'duo') h += reportNote();
+    h += isHost() ? '<div class="row"><button class="btn go" data-a="lobbyAgain">🔄 Play again</button><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>'
+      : '<p class="soft">⏳ The host can start another game.</p><div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>';
+  } else {
+    h += `<p class="soft">${S.end.type === 'rounds' ? `${S.end.value - S.round} round${S.end.value - S.round === 1 ? '' : 's'} left.` : `First to ${S.end.value} wins.`}</p>`;
+    if (until) h += '<p class="clockline" data-clock="Next round in"></p>';
+    h += isHost() ? `<div class="row"><button class="btn go" data-a="next">▶️ Next round</button>${until ? '<button class="btn gray small" data-a="hold">✋ Wait</button>' : ''}<button class="btn gray small" data-a="people">👥 Players</button></div>` : '<p class="soft">⏳ Waiting for the host to start the next round…</p>';
+  }
+  return h;
+}
+
+function topicHTML() {
+  return `<h2>✏️ Change the word</h2><p class="soft">Type any word, or roll a new one. Everyone picks again.</p>
+    <div class="prow"><input data-f="topic" value="${esc(form.topic)}" maxlength="40" placeholder="Like: Pizza party" autocomplete="off"></div>
+    <div class="row"><button class="btn gray" data-a="close">↩️ Cancel</button><button class="btn gray" data-a="topicNew">🎲 Random</button><button class="btn go" data-a="topicSet">✅ Use it</button></div>`;
+}
+
+function menuHTML() {
+  return `<h2 class="title">🧠 Mind Match</h2><p class="soft">Pick the pictures that fit the word. Do you think alike?</p>
+    ${accountHTML()}
+    ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
+    <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room<small>Then share the code. 2 to 8 players, each on their own device</small></button>
+    <p style="margin-top:16px">…or join someone's room:</p>
+    <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
+      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button></div>
+    ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
+    <div class="menugrid">
+      <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
+      <button class="big" data-a="help">❓ How to play<small>With pictures</small></button>
+    </div>
+    <div class="row"><a class="btn gray small" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a><a class="btn gray small" href="credits.html" style="display:grid;place-items:center;text-decoration:none;color:#fff">📷 Photo credits</a></div>`;
+}
+function accountHTML() {
+  if (!account.enabled) return '';
+  if (account.user) return `<div class="acct"><button class="avbtn" data-a="avatar" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button> Playing as <b>${esc(account.user.name)}</b> <button class="btn gray small" data-a="avatar">🎨 Avatar</button> <button class="btn gray small" data-a="signOut">Sign out</button></div>`;
+  if (!form.showSignIn) return `<div class="acct"><button class="btn small" data-a="showSignIn">🔑 Sign in to keep your stats</button><div class="soft" style="font-size:14px;margin-top:4px">Same name and PIN as Pinochle.</div></div>`;
+  return `<div class="acct"><p style="margin:0 0 6px">🔑 Sign in with your family games account (the same one as Pinochle)</p>
+    <div class="prow"><input data-f="signName" value="${esc(form.signName)}" maxlength="20" placeholder="Name"><input data-f="pin" type="password" inputmode="numeric" value="${esc(form.pin)}" placeholder="PIN"></div>
+    ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
+    <div class="row" style="margin-top:6px"><button class="btn gray small" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn gray small" data-a="signIn" data-v="1">New account</button></div></div>`;
+}
+// What each waiting-room setting means, for the pop-up when someone taps it.
+const CFG_HELP = {
+  mode: 'How people play together.\n👥 Teams: teams of 2. Your team scores when you and your partner pick the same pictures. The host can tap a player’s team to change it.\n🙋 Everyone: no teams. You score a point for each picture you share with each other player.\n🤝 Duo: just 2 players on one team, trying to beat your best score.',
+  picks: 'How many pictures each player picks every round. Picking 5 gives you more chances to match.',
+  bonus: 'When this is On, matching in the same order from the top scores extra. Same picture in 1st place? +1 more. Same 2nd too? +1 more again. When it’s Off, only matching pictures count.',
+  slow: 'How the picks are shown at the end of a round. 🥁 One by one shows each team or player in turn. ⚡ All at once shows everybody straight away.',
+  end: 'How the game finishes. ⭐ At a score: the first to reach the points wins. 🔁 After rounds: play that many rounds, then the best score wins.',
+  points: 'How many points you need to win. A bigger number makes a longer game.',
+  rounds: 'How many rounds to play before the game ends. A bigger number makes a longer game.',
+  pickTime: 'How long everyone gets to pick their pictures. When time runs out, the picks of everyone who locked in are shown, and anyone who didn’t lock in scores 0 that round. “∞ None” means no time limit.',
+  nextTime: 'How long the picks stay on the screen before the next round starts by itself. “👆 Host taps” means the next round only starts when the host taps ▶️ Next round.',
+};
+const seg = (opts, cur, a) => `<div class="seg">${opts.map(([v, label]) => `<button class="${v === cur ? 'on' : ''}" data-a="${a}" data-v="${v}">${label}</button>`).join('')}</div>`;
+
+function lobbyHTML() {
+  const L = NET.lobby, host = isHost(), c = NET.cfg;
+  wantAvatars(L.map((x) => x.userId));
+  const person = (x, i) => `<div class="prow lob"><span class="av" data-vid="${i}" style="font-size:26px">${avatarHTML(x.userId, '🙂')}</span><span class="nm2">${esc(x.name)}${x.host ? ' <span class="you">host</span>' : ''}${i === NET.seat ? ' <span class="you">you</span>' : ''}${mediaTags(x)}</span>`
+    + (c.mode === 'teams' ? (host ? `<button class="teamchip" style="background:${TEAM_COLORS[x.team % 4]}" data-a="teamOf" data-v="${i}">${TEAM_NAMES[x.team % 4]} ↻</button>` : `<span class="you" style="background:${TEAM_COLORS[x.team % 4]};color:#2b1b5a">${TEAM_NAMES[x.team % 4]}</span>`) : '')
+    + '</div>';
+  let people = L.map(person).join('');
+  const tp = c.mode === 'teams' ? teamProblem(L) : c.mode === 'duo' && L.length !== 2 ? 'Duo is for exactly 2 players.' : null;
+  const duo = c.mode === 'duo';
+  const rec = duo && L.length === 2 ? duoBest(duoKey(L, { picks: c.picks, orderBonus: c.orderBonus, rounds: c.endValue })) : null;
+  const rounds = duo || c.endType === 'rounds';
+  const endOpts = rounds ? ROUNDS.map((v) => [v, `${v}`]) : TARGETS[c.mode].map((v) => [v, `${v}`]);
+  const settings = host ? `
+    <div class="step"><span>${tip('🎮 Mode', CFG_HELP.mode)}</span>${seg([['teams', '👥 Teams'], ['everyone', '🙋 Everyone'], ['duo', '🤝 Duo']], c.mode, 'cfgMode')}</div>
+    ${duo ? '<p class="soft" style="font-size:15px">🤝 Just the 2 of you on one team. Match as many as you can and beat your best score!</p>' : ''}
+    <div class="step"><span>${tip('🖼️ Pick', CFG_HELP.picks)}</span>${seg([[3, '3 cards'], [5, '5 cards']], c.picks, 'cfgPicks')}</div>
+    <div class="step"><span>${tip('🎯 Same spot bonus', CFG_HELP.bonus)}</span>${seg([[0, 'Off'], [1, 'On']], c.orderBonus ? 1 : 0, 'cfgBonus')}</div>
+    <div class="step"><span>${tip('🥁 Show picks', CFG_HELP.slow)}</span>${seg([[1, '🥁 One by one'], [0, '⚡ All at once']], c.slow === false ? 0 : 1, 'cfgSlow')}</div>
+    ${duo ? '' : `<div class="step"><span>${tip('🏁 Game ends', CFG_HELP.end)}</span>${seg([['points', '⭐ At a score'], ['rounds', '🔁 After rounds']], c.endType, 'cfgEnd')}</div>`}
+    <div class="step"><span>${rounds ? tip('🔁 Rounds', CFG_HELP.rounds) : tip('⭐ Points to win', CFG_HELP.points)}</span>${seg(endOpts, c.endValue, 'cfgValue')}</div>
+    <div class="step"><span>${tip('⏱️ Time to pick', CFG_HELP.pickTime)}</span>${seg(PICK_TIMES, c.pickTime ?? 0, 'cfgPickTime')}</div>
+    <div class="step"><span>${tip('⏭️ Next round', CFG_HELP.nextTime)}</span>${seg(NEXT_TIMES, c.nextTime ?? 0, 'cfgNextTime')}</div>
+    <p class="soft" style="font-size:14px">When time runs out, the picks are shown. 👥 lets you take out someone who’s stuck.</p>`
+    : settingsList([
+      { label: '🎮 Mode', value: duo ? '🤝 Duo' : c.mode === 'teams' ? '👥 Teams' : '🙋 Everyone', text: CFG_HELP.mode },
+      { label: '🖼️ Pick', value: `${c.picks} cards`, text: CFG_HELP.picks },
+      { label: '🎯 Same spot bonus', value: c.orderBonus ? 'On' : 'Off', text: CFG_HELP.bonus },
+      { label: '🥁 Show picks', value: c.slow === false ? '⚡ All at once' : '🥁 One by one', text: CFG_HELP.slow },
+      duo ? null : { label: '🏁 Game ends', value: c.endType === 'rounds' ? '🔁 After rounds' : '⭐ At a score', text: CFG_HELP.end },
+      rounds ? { label: '🔁 Rounds', value: `${c.endValue}`, text: CFG_HELP.rounds } : { label: '⭐ Points to win', value: `${c.endValue}`, text: CFG_HELP.points },
+      { label: '⏱️ Time to pick', value: (PICK_TIMES.find((o) => o[0] === (c.pickTime ?? 0)) || [, '?'])[1], text: CFG_HELP.pickTime },
+      { label: '⏭️ Next round', value: (NEXT_TIMES.find((o) => o[0] === (c.nextTime ?? 0)) || [, '?'])[1], text: CFG_HELP.nextTime },
+    ]);
+  const can = L.length >= 2 && !tp;
+  return `<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+    <p>Others open <b>James Games → Mind Match</b> and type this code, or open the link.</p>
+    ${roomUnlinked() ? '<p class="note">📡 Reconnecting the room… New players can’t join for a moment. Keep this screen open.</p>' : ''}
+    <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
+    <div style="margin:14px 0">${people}</div>
+    ${host && c.mode === 'teams' && L.length >= 4 ? '<div class="row" style="margin-top:0"><button class="btn gray small" data-a="mixTeams">🔀 Mix up teams</button></div>' : ''}
+    ${tp ? `<p class="note">${esc(tp)}${L.length === 2 ? ' Or play 🤝 Duo or 🙋 Everyone.' : L.length % 2 || L.length < 4 ? ' Or play 🙋 Everyone mode.' : ''}</p>` : ''}
+    ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
+    ${lobbyHelpButton()}
+    ${settings}
+    ${duo && L.length === 2 ? `<p class="note">🏆 ${rec ? `Your best with these rules: ${rec.score}. Beat it!` : 'No best score yet with these rules. Set one!'}</p>` : ''}
+    ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${can ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}
+    <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;
+}
+
+function helpHTML() {
+  const cs = (ids, mark = []) => ids.map((id, j) => cardHTML(id, { n: j + 1, cls: mark.includes(id) ? 'match' : '' })).join('');
+  return `<div class="help"><h2 style="text-align:center">❓ How to play Mind Match</h2>
+  <p>🎯 <b>Goal:</b> think alike! Pick the same pictures as your partner.</p>
+  <p>🖼️ Everyone gets the <b>same 54 pictures</b>. Each game picks 54 new ones from about 440, and only uses words that some of them fit.</p>
+  <p>💬 Each round shows a <b>word</b>, like <b>Summer</b>. Secretly tap the ${'3 or 5'} pictures that fit it best, best one first, then tap <b>✅ Lock in</b>.</p>
+  <div class="ex"><span>You:</span>${cs(['watermelon', 'pool-fun', 'sunflower'], ['watermelon', 'pool-fun'])}</div>
+  <div class="ex"><span>Partner:</span>${cs(['pool-fun', 'watermelon', 'sundae'], ['watermelon', 'pool-fun'])}</div>
+  <p>⭐ When everyone has locked in, the picks are shown one team (or player) at a time, or all at once if the host chooses. You both picked 🍉 and the pool, so your team gets <b>2 points</b>.</p>
+  <h3>⭐ Too many to choose from?</h3>
+  <p>Tap <b>⭐ Shortlist</b>, then tap every picture that <b>might</b> fit. Tap <b>✅ Done</b> and only your ⭐ pictures stay, so you can pick your best ones from them. Only you see your stars.</p>
+  <h3>👥 Teams mode</h3>
+  <p>Play in teams of 2. Your team scores a point for each picture you and your partner both picked.</p>
+  <h3>🙋 Everyone mode</h3>
+  <p>No teams, so any number can play. You score a point for each picture you share with each other player. If 2 other people picked the pool too, that's 2 points!</p>
+  <h3>🤝 Duo mode</h3>
+  <p>Just 2 players on the same team, with nobody to beat. Play some rounds, match as many as you can, and try to beat your best score!</p>
+  <h3>🎯 Same spot bonus</h3>
+  <p>If the host turns it on, matching <b>in order from the top</b> scores more. Both put the same picture 1st? +1 more. The same 2nd too? +1 more again, and so on. It stops at the first spot that's different, so a match only in 3rd place is just a normal match.</p>
+  <h3>🏁 The end</h3>
+  <p>The host chooses: the first to a score wins, or the best score after some rounds.</p>
+  <p>👀 Press and hold a picture to see it big. The host can ✏️ type their own word or 🎲 roll a new one.</p>
+  <div class="row"><button class="btn go" data-a="close">👍 Got it</button></div></div>`;
+}
+
+/* ───────── input ───────── */
+async function act(a, v) {
+  const n = +v;
+  switch (a) {
+    case 'card': {
+      if (!S || S.phase !== 'pick') return;
+      if (iAmLocked()) { toast('Tap ✏️ Change to change your picks.'); return; }
+      if (marking) { if (stars.has(v)) stars.delete(v); else stars.add(v); render(); return; }
+      const i = mine.indexOf(v);
+      if (i >= 0) mine.splice(i, 1);
+      else if (mine.length < S.pickCount) mine.push(v);
+      else { toast(`You already have ${S.pickCount}. Tap one to take it back.`); return; }
+      render(); return;
+    }
+    case 'starsMark': marking = true; onlyStars = false; render(); return;
+    case 'starsDone': marking = false; onlyStars = stars.size > 0; render(); $('gridWrap').scrollTo({ top: 0, behavior: 'smooth' }); return;
+    case 'starsOnly': onlyStars = true; marking = false; render(); return;
+    case 'starsAll': onlyStars = false; render(); return;
+    case 'starsClear': stars = new Set(); onlyStars = false; marking = false; render(); return;
+    case 'unpick': if (canPick()) { mine = mine.filter((x) => x !== v); render(); } return;
+    case 'lock': if (canPick() && mine.length === S.pickCount) send({ t: 'lock', ids: mine.slice() }); return;
+    case 'unlock': send({ t: 'unlock' }); return;
+    case 'revealNow': send({ t: 'reveal' }); return;
+    case 'more': send({ t: 'more' }); return;
+    case 'people': tools.open(); return;
+    case 'hold': send({ t: 'hold' }); return;
+    case 'topicEdit': form.topic = ''; uiBack = null; ui = 'topic'; render(); setTimeout(() => document.querySelector('[data-f="topic"]')?.focus(), 50); return;
+    case 'topicNew': ui = null; send({ t: 'topic', text: null }); render(); return;
+    case 'topicSet': if (!form.topic.trim()) { toast('Type a word first.'); return; } ui = null; send({ t: 'topic', text: form.topic }); render(); return;
+    case 'next': send({ t: 'next' }); return;
+    case 'showAll': revealStart = -1e15; render(); return;
+    case 'help': uiBack = ui; ui = 'help'; render(); return;
+    case 'mic': return toggleMedia('mic');
+    case 'cam': return toggleMedia('cam');
+    case 'avatar': if (await openAvatarBuilder()) render(); return;
+    case 'close': ui = uiBack === 'menu' && (S || NET.lobby) ? null : uiBack; uiBack = null; render(); return;
+    case 'back': ui = uiBack || ((S || NET.lobby) ? null : 'menu'); uiBack = null; render(); return;
+    case 'stats': openStats(account.user?.id || null); return;
+    case 'statsOf': openStats(v); return;
+    case 'host': rememberName(); hostGame(); return;
+    case 'join': rememberName(); joinGame(form.code); return;
+    case 'reconnect': { retries = 0; clearTimeout(retryTimer); const q = new URLSearchParams(location.search); joinGame(NET.code || q.get('join')); return; }
+    case 'askLeave': ui = 'confirmLeave'; render(); return;
+    case 'leave': clearTimeout(retryTimer); leaveOnline(); return;
+    case 'share': {
+      const link = shareLink();
+      try {
+        if (navigator.share) await navigator.share({ title: 'Mind Match', text: `Join my Mind Match game! Room code ${NET.code}`, url: link });
+        else { await navigator.clipboard.writeText(link); toast('Link copied! 📋'); }
+      } catch (e) { /* cancelled */ }
+      return;
+    }
+    // lobby settings (host)
+    case 'cfgMode':
+      if (!isHost()) return;
+      if (v === 'duo') Object.assign(NET.cfg, { mode: v, endType: 'rounds', endValue: ROUNDS.includes(NET.cfg.endValue) ? NET.cfg.endValue : 8 });
+      else { NET.cfg.mode = v; NET.cfg.endValue = NET.cfg.endType === 'rounds' ? NET.cfg.endValue : (v === 'teams' ? 15 : 20); }
+      if (v === 'teams') autoTeams();
+      pump(); return;
+    case 'cfgPicks': if (isHost()) { NET.cfg.picks = n; pump(); } return;
+    case 'cfgBonus': if (isHost()) { NET.cfg.orderBonus = !!n; pump(); } return;
+    case 'cfgSlow': if (isHost()) { NET.cfg.slow = !!n; pump(); } return;
+    case 'cfgEnd': if (isHost()) { NET.cfg.endType = v; NET.cfg.endValue = v === 'rounds' ? 8 : (NET.cfg.mode === 'teams' ? 15 : 20); pump(); } return;
+    case 'cfgValue': if (isHost()) { NET.cfg.endValue = n; pump(); } return;
+    case 'cfgPickTime': if (isHost() && PICK_TIMES.some((o) => o[0] === n)) { NET.cfg.pickTime = n; pump(); } return;
+    case 'cfgNextTime': if (isHost() && NEXT_TIMES.some((o) => o[0] === n)) { NET.cfg.nextTime = n; pump(); } return;
+    case 'teamOf': {
+      if (!isHost()) return;
+      const L = NET.lobby, teams = Math.max(1, Math.ceil(L.length / 2));
+      if (L[n]) L[n].team = (L[n].team + 1) % teams;
+      pump(); return;
+    }
+    case 'mixTeams': if (isHost()) { autoTeams(true); pump(); } return;
+    case 'startOnline': startOnline(); return;
+    case 'lobbyAgain': lastReport = ''; backToLobby(); return;
+    case 'showSignIn': form.showSignIn = true; form.signName = form.signName || form.name; render(); return;
+    case 'hideSignIn': form.showSignIn = false; NET.msg = ''; render(); return;
+    case 'signIn':
+      NET.msg = n ? 'Making your account…' : 'Signing in…'; render();
+      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); }
+      catch (e) { NET.msg = e.message || String(e); }
+      render(); return;
+    case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; render(); return;
+  }
+}
+function rememberName() { if (form.name.trim()) localStorage.setItem(NAME_KEY, form.name.trim()); }
+
+// Press and hold a picture to see it big.
+let holdTimer = 0, held = false;
+document.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('[data-z]'); held = false;
+  if (!el) return;
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => {
+    held = true;
+    const id = el.dataset.z, z = $('zoom');
+    z.querySelector('img').src = `pics/${id}.jpg`;
+    z.querySelector('img').alt = CARD.get(id)?.name || '';
+    z.classList.add('show');
+  }, 450);
+});
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) document.addEventListener(ev, () => clearTimeout(holdTimer));
+document.addEventListener('scroll', () => clearTimeout(holdTimer), true);
+document.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-z]')) e.preventDefault(); });
+$('zoom').onclick = () => $('zoom').classList.remove('show');
+
+document.addEventListener('click', (e) => {
+  if (held) { held = false; return; } // that tap was a press-and-hold
+  const el = e.target.closest('[data-a]');
+  if (el && !el.disabled) act(el.dataset.a, el.dataset.v);
+});
+document.addEventListener('input', (e) => {
+  const f = e.target.dataset.f;
+  if (f) form[f] = f === 'code' ? e.target.value.toUpperCase() : e.target.value;
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const f = e.target.dataset?.f;
+  if (f === 'topic') act('topicSet');
+  else if (f === 'code') act('join');
+});
+$('helpBtn').onclick = () => act('help');
+$('micBtn').onclick = () => act('mic');
+$('camBtn').onclick = () => act('cam');
+$('menuBtn').onclick = () => { ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
+onAvatars(() => render());
+addEventListener('resize', render);
+addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */ } });
+
+// Start: re-open a room after the host reloads, join a room from a link, or show the menu.
+const q = new URLSearchParams(location.search);
+const savedOnline = loadJSON(ONLINE_KEY);
+if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') && savedOnline.phase !== 'over') {
+  hostGame(savedOnline);
+} else if (q.get('join')) {
+  form.code = q.get('join').toUpperCase();
+  if (myName()) joinGame(form.code); else { NET.msg = 'Type your name, then tap Join.'; render(); }
+} else render();
+verify().then(() => { render(); flushPending(); }).catch(() => {});
+window.__mm = { get S() { return S; }, NET, E, act, get mine() { return mine; } };

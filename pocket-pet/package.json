@@ -1,0 +1,1 @@
+{ "name": "pocket-pet", "private": true, "type": "module", "scripts": { "test": "node test/pet.test.js" } }
