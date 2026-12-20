@@ -27,6 +27,7 @@ create table if not exists public.jg_usage (
 );
 create index if not exists jg_usage_at on public.jg_usage (at);
 create index if not exists jg_usage_device on public.jg_usage (device, game, kind, at);
+alter table public.jg_usage enable row level security;    -- no policies: nobody can read or change rows directly
 
 -- Added later (safe to run again): which game a start or join belongs to, and the device's time zone.
 alter table public.jg_usage add column if not exists gid text;   -- a scrambled number for one game: host and joiners share it
