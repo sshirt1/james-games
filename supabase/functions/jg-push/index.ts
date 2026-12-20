@@ -141,6 +141,11 @@ async function notifyResume(id, me) {
   if (!/^[0-9a-f-]{36}$/.test(String(id))) return { sent: 0 };
   const [g] = await db(`jg_paused_games?id=eq.${id}&select=id,game,label,players,status,host,code,updated_at`);
   if (!g || g.status !== 'open' || g.host !== me || !g.code || Date.now() - Date.parse(g.updated_at) > 5 * 60000) return { sent: 0 };
+  // claim the notification: at most one per paused game every 10 minutes, so it can't be used to spam anyone
+  const since = new Date(Date.now() - 10 * 60000).toISOString();
+  const claimed = await db(`jg_paused_games?id=eq.${id}&host=eq.${me}&or=(notified_at.is.null,notified_at.lt.${encodeURIComponent(since)})&select=id`, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ notified_at: new Date().toISOString() }) });
+  if (!claimed?.length) return { sent: 0 };
   const [host] = await db(`pinochle_players?id=eq.${me}&select=name`);
   const to = g.players.filter((p) => p !== me);
   if (!to.length) return { sent: 0 };

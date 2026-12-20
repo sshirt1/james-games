@@ -23,6 +23,8 @@ create table if not exists public.jg_paused_games (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- When the last "ready to finish" notification went out (jg-push sends at most one per game every 10 minutes).
+alter table public.jg_paused_games add column if not exists notified_at timestamptz;
 create index if not exists jg_paused_games_players on public.jg_paused_games using gin (players);
 alter table public.jg_paused_games enable row level security;   -- read and write only through the functions below
 revoke all on public.jg_paused_games from anon, authenticated;
