@@ -22,6 +22,8 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
+// 👀 Watch mode: people who join only to watch (no seat, no turn, never the secret word).
+import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 const GAME_TAG = gameNameTag('🎨 Draw & Guess'); // shown at the top of what ☰ opens and of the waiting room
 const E = window.DrawGuessEngine;
 const WORDS = window.DrawGuessWords;
@@ -227,6 +229,7 @@ async function savePause() {
 // The game is saved: close the room on this device and show where to find it.
 function closePaused() {
   if (!PV()?.pause?.saved) return;
+  if (watching()) { clearTimeout(retryTimer); leaveOnline(); NET.msg = '⏸️ The players saved this game to finish later.'; render(); return; }   // 👀
   pausedGuests = !!PV().pause.guests;
   if (isHost()) localStorage.removeItem(ONLINE_KEY);
   clearTimeout(retryTimer);
@@ -303,6 +306,7 @@ function hostOp(seat, raw) {
     if (k === seat || p.out || p.away || E.canvasFor(S, k) !== seat) return;
     result(k, msg);
   });
+  if (watchPicSeats().includes(seat)) toWatchers(msg);   // 👀 watchers see the same picture as a guesser
   saveSoon();
 }
 function sendPics(seat, want) {
@@ -310,6 +314,28 @@ function sendPics(seat, want) {
   const data = {};
   for (const d of want.map(Number)) if (ok.includes(d)) data[d] = { strokes: S.pics[d], n: S.picSeq[d] };
   result(seat, { t: 'pics', v: S.picVer, data: JSON.parse(JSON.stringify(data)) });
+}
+
+// 👀 Watchers: which pictures they may see (while drawing: the first drawer's, like a guesser; then all of them).
+function watchPicSeats() {
+  if (!S) return [];
+  if (S.phase === 'draw') return S.drawers.length && S.pics?.[S.drawers[0]] ? [S.drawers[0]] : [];
+  return picsFor(-1);
+}
+function toWatchers(msg) { NET.watch?.toWatchers(msg); }
+// Watchers ask for pictures the same way players do; pinochle/js/watch.js ignores that message, so it's answered here.
+function watchDrawings() {
+  const onWatch = NET.net.h.onWatch;
+  NET.net.h.onWatch = (conn, msg) => {
+    onWatch(conn, msg);
+    if (!NET.watch?.w.has(conn)) return;
+    conn.on('data', (m) => {
+      if (!m || m.t !== 'pics' || !S || !NET.watch?.w.has(conn) || !Array.isArray(m.seats)) return;
+      const ok = watchPicSeats(), data = {};
+      for (const d of m.seats.map(Number)) if (ok.includes(d)) data[d] = { strokes: S.pics[d], n: S.picSeq[d] };
+      if (conn.open) conn.send({ t: 'pics', v: S.picVer, data: JSON.parse(JSON.stringify(data)) });
+    });
+  };
 }
 
 /* ───────── drawings (every device) ───────── */
@@ -418,6 +444,8 @@ async function hostGame(resume) {
     leaveOnline(true);
     Object.assign(NET, { mode: 'host', code, peer, msg: '', lost: false, seat: 0 });
     NET.net = new NetHost(peer, code, { onJoin: hostOnJoin, onJoined: () => pump(), onMessage: hostOnMessage, onLeave: hostOnLeave });
+    NET.watch = new WatchHost(NET.net, { view: watchView, seatFree: () => !S && !!NET.lobby && NET.lobby.length < MAX_PLAYERS, onChange: pump });
+    watchDrawings();
     setupMedia(peer);
     timerKey = '';
     if (resume) {
@@ -609,17 +637,33 @@ function viewFor(seat) {
   v.pause = S.pause || null; v.hold = holding() ? holdPeople() : null; v.hostSeat = HS();
   return v;
 }
+const lobbyList = () => NET.lobby.map(({ name, host, userId, peerId, cam, mic, team, vote }) => ({ name, host, userId, peerId, cam, mic, team, vote }));
+// 👀 What a watcher gets: a guesser's view (never the word or the word choices, never anyone's "so close"),
+// with the first drawer's picture (in 🏁 Team Race too).
+function watchView() {
+  if (S) {
+    const v = viewFor(-1);
+    v.word = null; v.choices = null;
+    v.canvas = S.phase === 'draw' ? (S.drawers[0] ?? null) : null;
+    v.picSeq = {};
+    for (const d of watchPicSeats()) v.picSeq[d] = S.picSeq?.[d] ?? 0;
+    return { t: 'state', seat: -1, S: v, code: NET.code };
+  }
+  if (NET.lobby) return { t: 'lobby', seat: -1, lobby: lobbyList(), cfg: NET.cfg, step: NET.step, code: NET.code };
+  return null;
+}
 function broadcast() {
   if (!isHost() || !NET.net) return;
   if (S) NET.net.broadcast((seat) => ({ t: 'state', seat, S: viewFor(seat), code: NET.code }));
   else if (NET.lobby) {
-    const l = NET.lobby.map(({ name, host, userId, peerId, cam, mic, team, vote }) => ({ name, host, userId, peerId, cam, mic, team, vote }));
+    const l = lobbyList();
     NET.net.broadcast((seat) => ({ t: 'lobby', seat, lobby: l, cfg: NET.cfg, step: NET.step, code: NET.code }));
   }
+  NET.watch?.send();
 }
 
 /* ───────── online: joining someone's room ───────── */
-async function joinGame(code) {
+async function joinGame(code, watch = false) {
   code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!myName()) { NET.msg = 'Type your name first.'; render(); return; }
   if (!/^[A-Z0-9]{5}$/.test(code)) { NET.msg = 'The room code has 5 letters and numbers.'; render(); return; }
@@ -628,15 +672,17 @@ async function joinGame(code) {
   try {
     peer = await createPeer();
     const client = new NetClient(peer, code, {
-      name: myName(), token: myToken, userId: account.user?.id || null,
+      name: myName(), token: myToken, userId: account.user?.id || null, watch,
       onMessage: clientOnMessage,
       onClose: () => { if (NET.mode === 'client' && NET.net === client) { NET.lost = true; retries = 0; autoReconnect(); render(); } },
     });
+    // 👀 the watcher list, and the host giving a watcher a seat (they join again as a player)
+    watchClient(client, { onChange: render, onSeat: () => joinGame(code) });
     await client.connect();
     leaveOnline(true);
-    Object.assign(NET, { mode: 'client', code, peer, net: client, msg: '', lost: false, seat: 0 });
+    Object.assign(NET, { mode: 'client', code, peer, net: client, msg: '', lost: false, seat: watch ? -1 : 0, watching: watch });
     setupMedia(peer);
-    setURL({ join: code });
+    setURL(watch ? { watch: code } : { join: code });
     ui = null;
   } catch (e) {
     try { peer?.destroy(); } catch (x) { /* */ }
@@ -650,7 +696,7 @@ function autoReconnect() {
   retryTimer = setTimeout(async () => {
     if (!NET.lost) return;
     retries++;
-    await joinGame(NET.code);
+    await joinGame(NET.code, NET.watching);
     if (NET.lost) autoReconnect(); else retries = 0;
   }, 4000);
 }
@@ -694,7 +740,7 @@ function leaveOnline(quiet) {
   try { NET.net?.close(); } catch (e) { /* */ }
   try { NET.peer?.destroy(); } catch (e) { /* */ }
   const was = NET.mode;
-  Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false });
+  Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false, watch: null, watching: quiet ? NET.watching : false });
   if (quiet) return;
   if (was === 'host') {
     localStorage.removeItem(ONLINE_KEY);
@@ -736,7 +782,7 @@ function toggleMedia(kind) {
 const vids = new Map();
 function renderMedia() {
   const m = NET.media, people = online() && m ? mediaPeople() : [];
-  if (m) m.setTargets(people.map((x) => x.peerId).filter(Boolean));
+  if (m) m.setTargets([...people.map((x) => x.peerId).filter(Boolean), ...watchPeers()]);
   const me = NET.seat;
   for (const x of people) {
     const isMe = x.k === me;
@@ -766,6 +812,7 @@ function renderMedia() {
   $('camBtn').textContent = m?.cam ? '📷' : '🚫';
   $('micBtn').classList.toggle('on', !!m?.mic);
   $('camBtn').classList.toggle('on', !!m?.cam);
+  watchMedia(m);
 }
 const mediaTags = (x) => (x?.mic ? ' 🎤' : '') + (x?.cam ? ' 📷' : '');
 
@@ -809,7 +856,7 @@ function burst(t) {
 /* ───────── stats (accounts in Supabase) ───────── */
 let lastReport = '';
 function maybeReport() {
-  if (!V || V.phase !== 'over' || !V.id || !account.user || !sb) return;
+  if (watching() || !V || V.phase !== 'over' || !V.id || !account.user || !sb) return;
   const me = mySeat(); if (me == null || V.players[me].out || V.players[me].userId !== account.user.id) return;
   const done = loadJSON(DONE_KEY) || [];
   if (done.includes(V.id)) { lastReport = lastReport || 'sent'; return; }
@@ -863,6 +910,7 @@ async function flushPending() {
   try { localStorage.setItem(PENDING_KEY, JSON.stringify(keep)); } catch (e) { /* */ }
 }
 function reportNote() {
+  if (watching()) return '';
   if (!account.user) return account.enabled ? '<p class="soft" style="font-size:14px;text-align:center">🔑 Sign in from the menu to keep stats for your games.</p>' : '';
   if (mySeat() == null || V.players[mySeat()].userId !== account.user.id) return '';
   return { sending: '<p class="soft" style="font-size:14px;text-align:center">📊 Saving to your stats…</p>', sent: '<p class="soft" style="font-size:14px;text-align:center">📊 Saved to your stats!</p>', later: '<p class="soft" style="font-size:14px;text-align:center">📊 Couldn’t save to your stats right now. It will try again later.</p>' }[lastReport] || '';
@@ -916,7 +964,7 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 function paint(el, html, key = html) { if (!el || el._key === key) return; el._key = key; el.innerHTML = html; }
 
 function render() {
-  usageGame(V?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (!watching()) usageGame(V?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
   if (isHost() && S?.phase === 'over') {
     logGameLength('draw-guess', S.id, lengthGuess({ mode: S.mode, turns: S.turns, nTeams: S.teams.length, ...S.timers }, S.startPlayers || S.players.length, S.nRounds), S.startedAt, { skip: !!S.resumed });
@@ -1025,6 +1073,7 @@ function drawStage() {
   const d = V.canvas;
   const role = drawer ? 'draw' : can ? 'guess' : 'watch';
   const T = me != null ? teamOf(me) : null;
+  const WT = watching() && d != null ? teamOf(d) : null;   // 👀 a watcher sees the first team's drawing in Team Race
   const skelKey = `draw:${V.id}:${V.round}:${V.picVer}:${role}:${d}`;
   const padHTML = d == null
     ? `<div class="pad"><div class="nopic">${V.mode === 'teams' ? '🙈 Your team sits this one out.<br>Read the guesses!' : '👀 Watching'}</div></div>`
@@ -1033,7 +1082,7 @@ function drawStage() {
     ? '<div class="tools" id="tools"></div><div id="actBox"></div>'
     : `<form class="gbox" id="gform" ${can ? '' : 'hidden'}><input id="gin" maxlength="${E.MAX_GUESS}" placeholder="Type your guess" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send"><button class="btn pink" type="submit" aria-label="Guess">➤</button></form><div id="actBox"></div>`;
   paint($('stage'), `<div class="play"><div class="left"><div class="wordline" id="wordLine"></div>${padHTML}</div>
-    <div class="side">${T ? `<div class="card" style="background:color-mix(in srgb,${T.color} 45%,transparent)">${T.emoji} You’re on the ${esc(T.name)} team</div>` : ''}${side}<div class="feed" id="feed"></div></div></div>`, skelKey);
+    <div class="side">${T ? `<div class="card" style="background:color-mix(in srgb,${T.color} 45%,transparent)">${T.emoji} You’re on the ${esc(T.name)} team</div>` : ''}${WT ? `<div class="card" style="background:color-mix(in srgb,${WT.color} 45%,transparent)">👀 ${WT.emoji} ${esc(WT.name)} team’s drawing</div>` : ''}${side}<div class="feed" id="feed"></div></div></div>`, skelKey);
   // The word (drawer) or the hint.
   let wl;
   if (drawer) wl = `<span>✏️ Draw:</span><span class="secret">${esc(V.word || '')}</span>`;
@@ -1054,7 +1103,7 @@ function drawStage() {
       <p class="soft" style="font-size:14px;margin:0;text-align:center">Only if they said it out loud. Typed guesses are checked for you.</p>`;
   } else if (me != null && V.mode === 'points' && V.got.includes(me)) act = `<div class="card good">🎉 You got it! +${V.gains?.[me] ?? ''} ⭐ Watch the others…</div>`;
   else if (can && V.mode === 'points') act = `<div class="card">⭐ Guess now for <b style="font-size:24px;color:#ffe066">${V.worth}</b> points!<br><small class="soft">It goes down as time passes and letters show.</small></div>`;
-  else if (role === 'watch') act = `<div class="card">${V.mode === 'teams' ? '🙈 Your team isn’t playing this round.' : '👀 You’re watching this one.'}</div>`;
+  else if (role === 'watch') act = `<div class="card">${watching() ? '👀 You’re watching. Guesses show below.' : V.mode === 'teams' ? '🙈 Your team isn’t playing this round.' : '👀 You’re watching this one.'}</div>`;
   paint($('actBox'), act);
   // Everyone's guesses.
   const fe = $('feed'), was = fe?._key;
@@ -1146,7 +1195,7 @@ function overStage() {
     }).join('');
   }
   h += '</div>' + reportNote();
-  h += friendButton(V.players);   // 👥 ask the other players to be friends
+  if (!watching()) h += friendButton(V.players);   // 👥 ask the other players to be friends
   h += isHost() ? '<div class="row"><button class="btn go" data-a="lobbyAgain">🔄 Play again</button><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>'
     : '<p class="soft" style="text-align:center">⏳ The host can start another game.</p><div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>';
   if (V.last) h += `<h3 style="text-align:center;margin-top:24px" class="soft">Last round</h3>${answerHTML(V.last)}`;
@@ -1159,14 +1208,14 @@ function renderModal() {
   let h = '';
   const PS = PV(), hold = isHost() ? (holding() ? holdPeople() : null) : PS?.hold;
   if (ui === 'paused') h = pauseHTML({ saved: true, guests: pausedGuests }, null, () => '', esc);
-  else if (PS?.pause && online() && PS.phase !== 'over' && !(PS.pause.no != null && pauseNoSeen === PS.pause.at)) h = pauseHTML(PS.pause, NET.seat, (k) => PS.players[k]?.name || '', esc, { leave: 'continue', host: isHost() });
+  else if (PS?.pause && online() && PS.phase !== 'over' && (!watching() || PS.pause.saved) && !(PS.pause.no != null && pauseNoSeen === PS.pause.at)) h = pauseHTML(PS.pause, NET.seat, (k) => PS.players[k]?.name || '', esc, { leave: 'continue', host: isHost() });
   else if (PS && hold && !NET.lost) h = waitHTML(hold, NET.code, isHost(), esc);
   else if (ui === 'stats') h = statsHTML();
   else if (ui === 'help') h = helpHTML();
   else if (ui === 'people' && isHost() && S) h = peopleHTML();
   else if (ui === 'kick' && isHost()) h = kickHTML();
   else if (ui === 'gotWho' && V?.phase === 'draw') h = gotWhoHTML();
-  else if (ui === 'confirmLeave') h = `${GAME_TAG}<h2>Leave the game?</h2><p>${isHost() ? 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${PV() && PV().phase !== 'over' ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${PV() && PV().phase !== 'over' ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn" data-a="leave">🚪 Leave</button></div>`;
+  else if (ui === 'confirmLeave') h = `${GAME_TAG}<h2>Leave the game?</h2><p>${isHost() ? 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${PV() && PV().phase !== 'over' && !watching() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${PV() && PV().phase !== 'over' && !watching() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'menu' || (!V && !NET.lobby)) h = menuHTML();
   else if (!V && NET.lobby) h = lobbyHTML();
   else if (NET.lost) h = '<h2>⚠️ Lost the connection</h2><p>Trying to get back in…</p><div class="row"><button class="btn" data-a="reconnect">🔄 Reconnect</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>';
@@ -1245,7 +1294,8 @@ function menuHTML() {
     <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room<small>Then share the code. 2 to ${MAX_PLAYERS} players, each on their own device</small></button>
     <p style="margin-top:16px">…or join someone's room:</p>
     <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
-      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button></div>
+      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>
+    <p class="soft" style="font-size:15px;margin:4px 0 0">👀 Watch: see the game without playing.</p>
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="menugrid">
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
@@ -1306,10 +1356,10 @@ function lobbyHTML() {
   if (teams) {
     const cols = Array.from({ length: c.nTeams }, (_, t) => L.map((x, i) => [x, i]).filter(([x]) => x.team === t));
     if (c.who === 'vote') top = `<p class="bigq" style="font-size:24px">🏁 Team Race won! Pick your team.</p>`;
-    people = `<p class="soft" style="margin:10px 0 0">👆 Tap <b>Join</b> on the team you want to be on.</p><div class="teams">${cols.map((m, t) => {
+    people = `${watching() ? '' : '<p class="soft" style="margin:10px 0 0">👆 Tap <b>Join</b> on the team you want to be on.</p>'}<div class="teams">${cols.map((m, t) => {
       const T = E.TEAMS[t], mine = L[me]?.team === t;
       return `<div class="teamcol ${m.length < 2 ? 'short' : ''}" ${tStyle(T)}><h3>${T.emoji} ${T.name}</h3>${m.map(([x, i]) => person(x, i)).join('') || '<p class="soft" style="font-size:15px">Nobody yet</p>'}
-        ${mine ? '<p class="soft" style="font-size:15px;margin:6px 0">⭐ Your team</p>' : `<button class="btn small" data-a="joinTeam" data-v="${t}" style="width:100%;margin-top:6px;background:${T.color}">➕ Join ${T.name}</button>`}</div>`;
+        ${watching() ? '' : mine ? '<p class="soft" style="font-size:15px;margin:6px 0">⭐ Your team</p>' : `<button class="btn small" data-a="joinTeam" data-v="${t}" style="width:100%;margin-top:6px;background:${T.color}">➕ Join ${T.name}</button>`}</div>`;
     }).join('')}</div>`;
     if (cols.some((m) => m.length < 2)) warn = `<p class="note">⚠️ Every team needs at least 2 players.${L.length < c.nTeams * 2 ? ` ${c.nTeams} teams need ${c.nTeams * 2} people.` : ''}</p>`;
     if (host) people += `<div class="row" style="margin-top:0"><button class="btn gray small" data-a="mixTeams">🔀 Mix up teams</button>${c.who === 'vote' ? '<button class="btn gray small" data-a="voteAgain">🗳️ Vote again</button>' : ''}</div><p class="soft" style="font-size:14px">⭐ Host: tap 🔁 to move someone to the next team.</p>`;
@@ -1318,9 +1368,9 @@ function lobbyHTML() {
     const mine = L[me]?.vote;
     top = `<h3 style="margin-top:14px">🗳️ Vote for the game!</h3><div class="votes">${MODES.map(([m, label]) => {
       const who = L.map((x, i) => [x, i]).filter(([x]) => x.vote === m);
-      return `<button class="vote ${mine === m ? 'on' : ''}" data-a="vote" data-v="${m}"><b>${label}</b><small>${MODE_INFO[m]}</small>
+      return `<button class="vote ${mine === m ? 'on' : ''}" data-a="vote" data-v="${m}" ${watching() ? 'disabled' : ''}><b>${label}</b><small>${MODE_INFO[m]}</small>
         <span class="tally">${who.map(([x]) => `<span class="av" style="font-size:22px">${avatarHTML(x.userId, '🙂')}</span>`).join('')}<b>${who.length} vote${who.length === 1 ? '' : 's'}</b></span></button>`;
-    }).join('')}</div><p class="soft" style="font-size:14px;margin:4px 0">${mine ? 'Tap again to take your vote back.' : 'Tap the one you want to play!'}</p>`;
+    }).join('')}</div><p class="soft" style="font-size:14px;margin:4px 0">${watching() ? '👀 The players are voting.' : mine ? 'Tap again to take your vote back.' : 'Tap the one you want to play!'}</p>`;
   }
   const maxTeam = teams ? Math.max(1, ...Array.from({ length: c.nTeams }, (_, t) => L.filter((x) => x.team === t).length)) : 0;
   const rounds = teams ? maxTeam * c.turns : L.length * c.turns;
@@ -1368,6 +1418,7 @@ function lobbyHTML() {
     ${warn}
     ${timeEstimate('draw-guess', lengthGuess(c, Math.max(2, L.length), rounds))}
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
+    ${watchLobbyHTML()}
     ${host ? go + (L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : '') : `<p class="soft">⏳ Waiting for the host to ${vote ? 'count the votes' : 'start'}…</p>`}
     ${lobbyHelpButton('help', '', 'All 3 ways to play')}${inviteButton(NET.code)}
     ${settings}
@@ -1420,7 +1471,8 @@ async function act(a, v) {
     case 'statsOf': openStats(v); return;
     case 'host': rememberName(); hostGame(); return;
     case 'join': rememberName(); joinGame(form.code); return;
-    case 'reconnect': { retries = 0; clearTimeout(retryTimer); const q = new URLSearchParams(location.search); joinGame(NET.code || q.get('join')); return; }
+    case 'watch': rememberName(); joinGame(form.code, true); return;
+    case 'reconnect': { retries = 0; clearTimeout(retryTimer); const q = new URLSearchParams(location.search); joinGame(NET.code || q.get('join') || q.get('watch'), NET.watching || (!NET.code && !!q.get('watch'))); return; }
     case 'askLeave': ui = 'confirmLeave'; render(); return;
     case 'pauseAsk': case 'pauseYes': ui = null; send({ t: 'pause', ok: true }); render(); return;
     case 'pauseNo':
@@ -1511,6 +1563,9 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
 } else if (q.get('join')) {
   form.code = q.get('join').toUpperCase();
   if (myName()) joinGame(form.code); else { NET.msg = 'Type your name, then tap Join.'; render(); }
+} else if (q.get('watch')) { // 👀 a watch link
+  form.code = q.get('watch').toUpperCase();
+  if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
 verify().then(() => { render(); flushPending(); }).catch(() => {});
 window.__dg = { get S() { return S; }, get V() { return V; }, NET, E, act, get PIC() { return PIC; }, pads };
