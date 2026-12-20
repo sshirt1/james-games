@@ -847,7 +847,7 @@ function updatePlay() {
   updateClock();
 }
 // Four times a second: the 3-2-1 count, the clock, a frozen board.
-let lastCountNum = null;
+let lastCountNum = null, goFlash = 0;
 function updateClock() {
   if (!S || !$('cover')) return;
   const cov = $('cover'), t = now();
@@ -861,10 +861,11 @@ function updateClock() {
   } else if (S.phase === 'play' && frozenLeft() > 0) {
     light = true;
     html = `<div>🐱 Frozen!<br>${Math.ceil(frozenLeft() / 1000)}</div>`;
-  } else if (lastCountNum != null && S.phase === 'play' && t - goAt() < 900) {
+  } else if (S.phase === 'play' && t < goFlash) {
+    light = true;
     html = '<div class="n">GO!</div>';
   }
-  if (S.phase === 'play' && t >= goAt() && lastCountNum != null && lastCountNum <= 3) { lastCountNum = null; tick(true); }
+  if (S.phase === 'play' && t >= goAt() && lastCountNum != null && lastCountNum <= 3) { lastCountNum = null; goFlash = t + 800; tick(true); }
   if (cov.dataset.h !== html) { cov.dataset.h = html; cov.innerHTML = html; cov.hidden = !html; cov.classList.toggle('light', light); }
   const clk = $('clock');
   if (clk) {
