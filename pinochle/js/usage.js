@@ -9,11 +9,14 @@
 // 'open' / 'start' / 'join', whether someone is signed in, the device's time zone setting (like
 // America/Chicago, for "where people are") and, for usageGame, a scrambled number made from the game's id,
 // so the host and everyone who joined one online game can be counted together. No names, nothing typed in the games.
-// Nothing is sent when testing on localhost (add ?usageTest to the address to send anyway).
+// Nothing is sent when testing on localhost or from a test tool's browser (add ?usageTest to the address to send anyway).
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const DEVICE_KEY = 'jamesGames.device';
-const off = /^(localhost|127\.|\[::1\])/.test(location.hostname) && !new URLSearchParams(location.search).has('usageTest');
+// Nothing is counted from browsers run by test tools (Claude's own browser checks, for example), so they
+// don't show up as people.
+const off = (/^(localhost|127\.|\[::1\])/.test(location.hostname) || navigator.webdriver === true)
+  && !new URLSearchParams(location.search).has('usageTest');
 
 function device() {
   try {
