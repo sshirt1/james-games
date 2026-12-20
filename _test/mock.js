@@ -69,6 +69,8 @@
   const chain = (result) => { const c = { select: () => c, eq: () => c, in: () => c, order: () => c, limit: () => c, maybeSingle: () => Promise.resolve(result), single: () => Promise.resolve(result), then: (f, g) => Promise.resolve(result).then(f, g) }; return c; };
   const client = {
     rpc: async (fn, args = {}) => {
+      (window.__calls = window.__calls || []).push(fn);
+      if (new URLSearchParams(location.search).has('debug')) { let d = document.getElementById('dbg'); if (!d) { d = document.createElement('pre'); d.id = 'dbg'; d.style.cssText = 'position:fixed;right:0;top:0;z-index:99999;background:#ffe;color:#000;font-size:11px;max-width:50vw;margin:0'; document.body.append(d); } d.textContent = window.__calls.join('\n'); }
       if (!R[fn]) return { data: fn.endsWith('_leaderboard') ? [] : null, error: fn.endsWith('_leaderboard') || fn === 'jg_trophies' ? null : null };
       if (!me() && fn !== 'jg_night_get') return err('Sign in first.');
       try { const data = R[fn](args); save(); return { data: data === undefined ? null : data, error: null }; } catch (e) { return err(e.message); }

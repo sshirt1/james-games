@@ -5,7 +5,7 @@
   const q = new URLSearchParams(location.search);
   const page = q.get('page') || 'index.html';
   const [path, qs] = page.split('?');
-  const extra = ['reset', 'guest'].filter((k) => q.has(k));
+  const extra = ['reset', 'guest', 'debug'].filter((k) => q.has(k));
   let html = await (await fetch('../' + path)).text();
   const dir = path.includes('/') ? '../' : '';
   html = html.replace(`<script src="${dir}pinochle/vendor/supabase.js"><\/script>`, `<script src="${dir}_test/mock.js"><\/script>`)
