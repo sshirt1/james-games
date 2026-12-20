@@ -48,7 +48,7 @@ with games (game, fn, title) as (values
   ('letterlists', 'letter_lists_leaderboard', 'Letter Lists'), ('gemhunt', 'gem_hunt_leaderboard', 'Gem Hunt'), ('mindmatch', 'mind_match_leaderboard', 'Mind Match'),
   ('tiletycoon', 'tiletycoon_leaderboard', 'Tile Tycoon'), ('drawguess', 'draw_guess_leaderboard', 'Draw & Guess'),
   ('twotruths', 'two_truths_leaderboard', 'Two Truths'), ('islandbuilders', 'island_builders_leaderboard', 'Island Builders'),
-  ('bingo', 'bingo_leaderboard', 'Bingo')),
+  ('bingo', 'bingo_leaderboard', 'Bingo'), ('germpatrol', 'germ_patrol_leaderboard', 'Germ Patrol')),
 common (field, min, name, ico, need, tier, sort) as (values
   ('wins', 1, 'First Win', '🏆', 'Win a game of %s', 1, 1),
   ('wins', 5, 'High Five', '🖐️', 'Win 5 games of %s', 1, 2),
@@ -111,6 +111,11 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('bingo', 'bingos', 50, 'Bingo Legend', '🌟', 'Get 50 bingos (any place)', 3, 21),
   ('bingo', 'blackouts', 1, 'Blackout!', '⬛', 'Win a place in a Blackout round', 2, 22),
   ('bingo', 'blackouts', 10, 'Lights Out', '🌑', 'Win a place in 10 Blackout rounds', 3, 23),
+  ('germpatrol', 'cures', 5, 'Cure Finder', '💊', 'Find 5 cures', 1, 20),
+  ('germpatrol', 'cures', 25, 'Super Scientist', '🧪', 'Find 25 cures', 3, 21),
+  ('germpatrol', 'cleaned', 100, 'Germ Buster', '🧽', 'Clean 100 germs', 1, 22),
+  ('germpatrol', 'cleaned', 500, 'Clean Machine', '🫧', 'Clean 500 germs', 3, 23),
+  ('germpatrol', 'hardWins', 1, 'Hard Mode Hero', '🦸', 'Win Germ Patrol on Hard', 3, 24),
   -- Dogdoku (the Dog Path)
   ('dogdoku', 'bestStreak', 3, 'Good Pup', '🔥', 'Win 3 levels in a row', 1, 1),
   ('dogdoku', 'bestStreak', 5, 'Fetch Fan', '🔥', 'Win 5 levels in a row', 1, 2),
@@ -223,7 +228,7 @@ begin
     ('letterlists', 'letter_lists_game_players'), ('gemhunt', 'gem_hunt_game_players'), ('mindmatch', 'mind_match_game_players'),
     ('tiletycoon', 'tiletycoon_game_players'), ('drawguess', 'draw_guess_game_players'),
     ('twotruths', 'two_truths_game_players'), ('islandbuilders', 'island_builders_game_players'),
-    ('bingo', 'bingo_game_players'),
+    ('bingo', 'bingo_game_players'), ('germpatrol', 'germ_patrol_game_players'),
     ('dogdoku', 'dogdoku_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
   loop
     if to_regclass('public.' || t.tbl) is null then continue; end if;
