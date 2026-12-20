@@ -7,8 +7,9 @@
 --     select jg_make_owner('James');
 --
 -- What is recorded: a made-up device number (kept only in that device's browser), the game,
--- whether the page was opened or a game was started, whether someone was signed in, and the time.
--- No names, no IP addresses, nothing typed in the games.
+-- whether the page was opened or a game was started or joined, a scrambled game number (so the people
+-- in one online game can be counted together), whether someone was signed in, the device's time zone
+-- setting (like America/Chicago) and the time. No names, no IP addresses, nothing typed in the games.
 
 create table if not exists public.jg_owners (
   player_id uuid primary key references public.pinochle_players (id) on delete cascade,
@@ -26,25 +27,47 @@ create table if not exists public.jg_usage (
 );
 create index if not exists jg_usage_at on public.jg_usage (at);
 create index if not exists jg_usage_device on public.jg_usage (device, game, kind, at);
-alter table public.jg_usage enable row level security;    -- no policies: nobody can read or change rows directly
+
+-- Added later (safe to run again): which game a start or join belongs to, and the device's time zone.
+alter table public.jg_usage add column if not exists gid text;   -- a scrambled number for one game: host and joiners share it
+alter table public.jg_usage add column if not exists tz text;    -- the device's time zone setting, like America/Chicago
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'jg_usage_gid_ok') then
+    alter table public.jg_usage add constraint jg_usage_gid_ok check (gid is null or gid ~ '^[a-z0-9]{1,24}$');
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'jg_usage_tz_ok') then
+    alter table public.jg_usage add constraint jg_usage_tz_ok check (tz is null or (length(tz) <= 40 and tz ~ '^[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}$'));
+  end if;
+end $$;
+create index if not exists jg_usage_gid on public.jg_usage (game, gid) where gid is not null;
 
 -- Called by every page: kind 'open' (page opened), 'start' (a game started on this device, offline
--- or as the host) or 'join' (an online game started for someone who joined it).
-create or replace function public.jg_log(p_device text, p_kind text, p_game text, p_signed boolean default false)
+-- or as the host) or 'join' (an online game started for someone who joined it). p_gid and p_tz are optional
+-- (older copies of the site don't send them).
+drop function if exists public.jg_log(text, text, text, boolean);   -- the old version without p_gid / p_tz
+create or replace function public.jg_log(p_device text, p_kind text, p_game text, p_signed boolean default false,
+                                         p_gid text default null, p_tz text default null)
 returns void
 language plpgsql security definer set search_path = public as $$
+declare
+  g text := case when p_gid ~ '^[a-z0-9]{1,24}$' then p_gid end;
+  z text := case when length(p_tz) <= 40 and p_tz ~ '^[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}$' then p_tz end;
 begin
   if p_device !~ '^[a-z0-9]{8,32}$' or p_kind not in ('open', 'start', 'join') or p_game !~ '^[a-z0-9-]{1,32}$' then
     return;   -- quietly ignore anything odd
   end if;
+  if p_kind = 'open' then g := null; end if;
+  if g is not null then
+    -- one start or join per device for each game
+    if exists (select 1 from jg_usage where device = p_device and game = p_game and gid = g and kind in ('start', 'join')) then return; end if;
   -- don't count reloads: one 'open' per device and game every 30 minutes, one start every 15 seconds
-  if exists (select 1 from jg_usage where device = p_device and game = p_game and kind = p_kind
+  elsif exists (select 1 from jg_usage where device = p_device and game = p_game and kind = p_kind
              and at > now() - case when p_kind = 'open' then interval '30 minutes' else interval '15 seconds' end) then
     return;
   end if;
-  insert into jg_usage (device, kind, game, signed_in) values (p_device, p_kind, p_game, coalesce(p_signed, false));
+  insert into jg_usage (device, kind, game, signed_in, gid, tz) values (p_device, p_kind, p_game, coalesce(p_signed, false), g, z);
 end $$;
-grant execute on function public.jg_log(text, text, text, boolean) to anon, authenticated;
+grant execute on function public.jg_log(text, text, text, boolean, text, text) to anon, authenticated;
 
 -- Is the signed-in player an owner? (The Leaderboard shows the 📈 Usage button only to owners.)
 create or replace function public.jg_am_owner()
@@ -67,51 +90,112 @@ begin
 end $$;
 revoke all on function public.jg_make_owner(text) from public, anon, authenticated;
 
+-- Games played from p_from on: totals for the whole site and a row for each game. Used by jg_usage_summary only.
+--   people = different devices that started or joined a game; games = each game once (an online game counts once
+--   however many join it); online = games that 2 or more devices played together; hosts / joiners = devices that
+--   started / joined a game; avgPeople = average devices in one game (games that send a game number only).
+create or replace function public.jg_usage_period(p_from timestamptz)
+returns jsonb
+language sql stable set search_path = public as $$
+  with r as (select * from jg_usage where kind in ('start', 'join') and (p_from is null or at >= p_from)),
+  per as (select game, gid, count(distinct device) as n from r where gid is not null group by game, gid),
+  agg as (select game,
+            count(distinct device) as people,
+            count(*) filter (where kind = 'start' and gid is null) as loose,
+            count(*) filter (where kind = 'join') as joins,
+            count(distinct device) filter (where kind = 'start') as hosts,
+            count(distinct device) filter (where kind = 'join') as joiners
+          from r group by game),
+  gg as (select game, count(*) as gids, count(*) filter (where n > 1) as online, avg(n) as avgn from per group by game),
+  rows as (select a.game, a.people, a.joins, a.hosts, a.joiners,
+             coalesce(g.gids, 0) + a.loose as games, coalesce(g.online, 0) as online, round(g.avgn, 1) as avgn
+           from agg a left join gg g using (game))
+  select jsonb_build_object(
+    'people', (select count(distinct device) from r),
+    'hosts', (select count(distinct device) from r where kind = 'start'),
+    'joiners', (select count(distinct device) from r where kind = 'join'),
+    'signed', (select count(distinct device) from r where signed_in),
+    'games', (select coalesce(sum(games), 0) from rows),
+    'online', (select coalesce(sum(online), 0) from rows),
+    'joins', (select count(*) from r where kind = 'join'),
+    'avgOnline', (select round(avg(n), 1) from per where n > 1),
+    'sizes', jsonb_build_array(
+      (select count(*) from per where n = 1), (select count(*) from per where n = 2), (select count(*) from per where n = 3),
+      (select count(*) from per where n = 4), (select count(*) from per where n >= 5)),
+    'rows', coalesce((select jsonb_agg(jsonb_build_object('game', game, 'people', people, 'games', games, 'online', online,
+        'joins', joins, 'hosts', hosts, 'joiners', joiners, 'avgPeople', avgn) order by games desc, people desc, game) from rows), '[]'::jsonb));
+$$;
+revoke all on function public.jg_usage_period(timestamptz) from public, anon, authenticated;
+
 -- Everything the Usage page shows, for owners only. p_tz is the viewer's time zone, so "today" is their today.
+-- The % changes compare with the same point in the period before (today so far with yesterday up to this time).
 create or replace function public.jg_usage_summary(p_tz text default 'UTC')
 returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare
-  tz text := case when exists (select 1 from pg_timezone_names where name = p_tz) then p_tz else 'UTC' end;
-  today timestamptz := date_trunc('day', now() at time zone tz) at time zone tz;
+  vtz text := case when exists (select 1 from pg_timezone_names where name = p_tz) then p_tz else 'UTC' end;
+  today timestamptz := date_trunc('day', now() at time zone vtz) at time zone vtz;
   res jsonb;
 begin
   if not exists (select 1 from jg_owners where player_id = auth.uid()) then
     raise exception 'not_owner';
   end if;
   select jsonb_build_object(
-    'tz', tz,
+    'tz', vtz,
     'since', (select min(at) from jg_usage),
     'people', jsonb_build_object(
       'today', (select count(distinct device) from jg_usage where at >= today),
+      'todayPrev', (select count(distinct device) from jg_usage where at >= today - interval '1 day' and at < now() - interval '1 day'),
       'week', (select count(distinct device) from jg_usage where at >= today - interval '6 days'),
+      'weekPrev', (select count(distinct device) from jg_usage where at >= today - interval '13 days' and at < now() - interval '7 days'),
       'month', (select count(distinct device) from jg_usage where at >= today - interval '29 days'),
+      'monthPrev', (select count(distinct device) from jg_usage where at >= today - interval '59 days' and at < now() - interval '30 days'),
       'all', (select count(distinct device) from jg_usage),
-      'signedWeek', (select count(distinct device) from jg_usage where at >= today - interval '6 days' and signed_in)),
+      'signedWeek', (select count(distinct device) from jg_usage where at >= today - interval '6 days' and signed_in),
+      'signedWeekPrev', (select count(distinct device) from jg_usage where at >= today - interval '13 days' and at < now() - interval '7 days' and signed_in)),
+    'accounts', jsonb_build_object(
+      'total', (select count(*) from pinochle_players),
+      'newWeek', (select count(*) from pinochle_players where created_at >= today - interval '6 days'),
+      'newWeekPrev', (select count(*) from pinochle_players where created_at >= today - interval '13 days' and created_at < now() - interval '7 days'),
+      'newMonth', (select count(*) from pinochle_players where created_at >= today - interval '29 days')),
+    'periods', jsonb_build_object(
+      'today', jg_usage_period(today),
+      'week', jg_usage_period(today - interval '6 days'),
+      'all', jg_usage_period(null)),
+    -- when people play, over the last 30 days: games started or joined by hour of the day and by day of the week (1 = Monday)
+    'hours', (select jsonb_agg(coalesce(c, 0) order by h) from generate_series(0, 23) h
+              left join (select extract(hour from at at time zone vtz)::int as hr, count(*) as c from jg_usage
+                         where kind in ('start', 'join') and at >= today - interval '29 days' group by 1) x on x.hr = h),
+    'weekdays', (select jsonb_agg(coalesce(c, 0) order by d) from generate_series(1, 7) d
+              left join (select extract(isodow from at at time zone vtz)::int as dw, count(*) as c from jg_usage
+                         where kind in ('start', 'join') and at >= today - interval '29 days' group by 1) x on x.dw = d),
+    -- where people are, from each device's time zone setting (last 30 days)
+    'places', coalesce((select jsonb_agg(jsonb_build_object('tz', tz2, 'people', n) order by n desc, tz2) from (
+        select u.tz as tz2, count(distinct u.device) as n from jg_usage u
+        where u.at >= today - interval '29 days' and u.tz is not null group by u.tz order by 2 desc limit 20) x), '[]'::jsonb),
+    'placesUnknown', (select count(distinct device) from jg_usage u where at >= today - interval '29 days'
+        and not exists (select 1 from jg_usage v where v.device = u.device and v.tz is not null and v.at >= today - interval '29 days')),
+    -- kept for older copies of the Usage page
     'games', coalesce((select jsonb_agg(g order by (g ->> 'startsWeek')::int desc, (g ->> 'opensWeek')::int desc, g ->> 'game') from (
       select jsonb_build_object(
         'game', game,
-        'opensToday', count(*) filter (where kind = 'open' and at >= today),
         'opensWeek', count(*) filter (where kind = 'open' and at >= today - interval '6 days'),
-        'opensAll', count(*) filter (where kind = 'open'),
-        'startsToday', count(*) filter (where kind = 'start' and at >= today),
         'startsWeek', count(*) filter (where kind = 'start' and at >= today - interval '6 days'),
         'startsAll', count(*) filter (where kind = 'start'),
         'joinsWeek', count(*) filter (where kind = 'join' and at >= today - interval '6 days'),
         'joinsAll', count(*) filter (where kind = 'join'),
-        'peopleWeek', count(distinct device) filter (where at >= today - interval '6 days'),
-        'peopleAll', count(distinct device)) as g
+        'peopleWeek', count(distinct device) filter (where at >= today - interval '6 days')) as g
       from jg_usage group by game) x), '[]'::jsonb),
     'days', (select jsonb_agg(jsonb_build_object(
         'day', to_char(d, 'YYYY-MM-DD'),
-        'people', (select count(distinct device) from jg_usage where at >= (d at time zone tz) and at < ((d + interval '1 day') at time zone tz)),
-        'starts', (select count(*) from jg_usage where kind in ('start', 'join') and at >= (d at time zone tz) and at < ((d + interval '1 day') at time zone tz)))
+        'people', (select count(distinct device) from jg_usage where at >= (d at time zone vtz) and at < ((d + interval '1 day') at time zone vtz)),
+        'starts', (select count(*) from jg_usage where kind in ('start', 'join') and at >= (d at time zone vtz) and at < ((d + interval '1 day') at time zone vtz)))
         order by d)
-      from generate_series((today at time zone tz) - interval '29 days', (today at time zone tz), interval '1 day') d),
+      from generate_series((today at time zone vtz) - interval '29 days', (today at time zone vtz), interval '1 day') d),
     -- games played per day and game over the last 30 days, so the page can split them into
     -- card, board and kids games (the page knows which game is which)
     'dayGames', coalesce((select jsonb_agg(jsonb_build_object('day', dd, 'game', game, 'starts', s, 'joins', j) order by dd, game) from (
-      select to_char(at at time zone tz, 'YYYY-MM-DD') as dd, game,
+      select to_char(at at time zone vtz, 'YYYY-MM-DD') as dd, game,
              count(*) filter (where kind = 'start') as s, count(*) filter (where kind = 'join') as j
       from jg_usage
       where kind in ('start', 'join') and at >= today - interval '29 days'
