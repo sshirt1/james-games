@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="James Games">
 <meta name="theme-color" content="#1b2a4a">
 <title>James Games</title>
-<meta name="claude:search" content="James Games is a home page for a family collection of small touch games made for kids on iPad, with a big tile for each game: Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 🏆 Leaderboard button opens a scoreboard across the card and board games, with a toggle to see just your own stats. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
+<meta name="claude:search" content="James Games is a home page for a family collection of small touch games made for kids on iPad, with a big tile for each game: Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right and bottom of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private inbox (stats/feedback.html); a game can open it pre-set with a link to ../#feedback=<folder>. A 🏆 Leaderboard button opens a scoreboard across the card and board games, with a toggle to see just your own stats. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-512.png">
@@ -54,13 +54,64 @@ footer{text-align:center;opacity:.6;font-size:14px;margin-top:36px}
 section.fav{background:rgba(255,212,59,.14);outline:3px solid rgba(255,212,59,.45)}
 .hint{text-align:center;margin:-16px 0 24px;opacity:.75;font-size:17px}
 .allfav{opacity:.75;font-size:17px;margin:0}
+/* 💬 Feedback: a button at the top and bottom of the page opens a 3-step box (what kind → which game → tell us) */
+.fbtop{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right))}
+.fbbtn{display:inline-flex;align-items:center;gap:8px;min-height:60px;padding:0 20px;border:0;border-radius:20px;background:rgba(255,255,255,.16);color:#fff;
+  font:inherit;font-size:20px;font-weight:800;cursor:pointer}
+.fbbtn:active{transform:scale(.95)}
+.fbfoot{margin:0 auto 14px;background:#ffd43b;color:#1b2a4a;box-shadow:0 6px 0 rgba(0,0,0,.25)}
+dialog.fb{width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:28px;padding:0;background:#fff;color:#1b2a4a;
+  box-shadow:0 20px 60px rgba(0,0,0,.5);-webkit-user-select:text;user-select:text}
+dialog.fb::backdrop{background:rgba(10,18,40,.7)}
+.fbhead{display:flex;align-items:center;gap:10px;padding:14px 14px 6px}
+.fbhead h2{flex:1;margin:0;font-size:clamp(22px,4.5vw,30px);text-align:center}
+.fbx{width:56px;height:56px;border:0;border-radius:18px;background:#eef1f7;color:#1b2a4a;font-size:26px;cursor:pointer;flex:none}
+.fbx[hidden]{visibility:hidden;display:block}
+.fbbody{padding:8px 18px 20px}
+.fbkinds{display:grid;gap:14px}
+.fbkind{display:flex;align-items:center;gap:16px;min-height:84px;padding:12px 20px;border:0;border-radius:22px;background:var(--k);color:#fff;font:inherit;
+  font-size:24px;font-weight:800;text-align:left;cursor:pointer;box-shadow:0 6px 0 rgba(0,0,0,.2)}
+.fbkind:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.2)}
+.fbkind .e{font-size:42px}
+.fbkind small{display:block;font-size:16px;font-weight:600;opacity:.9}
+.fbgames{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.fbgame{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:96px;padding:8px;border:3px solid #e4e8f1;border-radius:18px;
+  background:#f6f8fc;color:#1b2a4a;font:inherit;font-size:17px;font-weight:800;line-height:1.15;cursor:pointer;text-align:center}
+.fbgame .e{font-size:34px;line-height:1}
+.fbgame .e img{width:36px;height:36px;border-radius:9px}
+.fbgame.site{background:#fff7d6;border-color:#ffd43b}
+.fbgame:active{transform:scale(.96)}
+.fbpicked{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;font-size:18px;font-weight:700}
+.fbpicked span{background:#eef1f7;border-radius:14px;padding:6px 12px}
+.fbbody label{display:block;font-weight:800;margin:12px 0 6px}
+.fbbody textarea,.fbbody input{width:100%;font:inherit;font-size:19px;color:#1b2a4a;border:3px solid #d6dcea;border-radius:18px;padding:12px 14px;background:#fff}
+.fbbody textarea{min-height:170px;resize:vertical}
+.fbbody textarea:focus,.fbbody input:focus{outline:none;border-color:#4c6ef5}
+.fbhint{font-size:15px;color:#4a5878;margin:6px 0 0}
+.fbsend{display:block;width:100%;min-height:68px;margin-top:18px;border:0;border-radius:22px;background:#2f9e44;color:#fff;font:inherit;font-size:24px;font-weight:800;
+  cursor:pointer;box-shadow:0 6px 0 rgba(0,0,0,.2)}
+.fbsend:disabled{opacity:.5}
+.fbsend:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.2)}
+.fberr{color:#c92a2a;font-weight:700;margin:12px 0 0;text-align:center}
+.fbdone{text-align:center;font-size:20px;padding:10px 0}
+.fbdone .big{font-size:80px}
+@media (max-width:640px){ .fbtop .t{display:none} .fbtop{padding:0 14px;min-height:52px} h1{margin-top:58px} }
 </style>
 </head>
 <body>
 <h1><span>🎮</span> James Games <span style="animation-delay:.6s">🎉</span></h1>
 <p class="sub">Pick a game!</p>
+<button class="fbbtn fbtop" data-feedback aria-label="Feedback: report a problem or send an idea">💬<span class="t"> Feedback</span></button>
 <main id="games"></main>
-<footer>Tip: tap Share ⬆️ then “Add to Home Screen” to keep James Games on your iPad.</footer>
+<footer><button class="fbbtn fbfoot" data-feedback>💬 Found a problem? Have an idea?</button><br>Tip: tap Share ⬆️ then “Add to Home Screen” to keep James Games on your iPad.</footer>
+<dialog class="fb" id="fb" aria-labelledby="fbTitle">
+  <div class="fbhead">
+    <button class="fbx" id="fbBack" aria-label="Back">⬅️</button>
+    <h2 id="fbTitle">💬 Feedback</h2>
+    <button class="fbx" id="fbClose" aria-label="Close">✖️</button>
+  </div>
+  <div class="fbbody" id="fbBody"></div>
+</dialog>
 <script>
 // ── The list of games. To add a game: put it in its own folder (with index.html
 //    and a 16:10 thumb.jpg) and add one entry here. Each section shows its games A–Z by name.
@@ -169,6 +220,114 @@ main.addEventListener('click', (e) => {
   }
 });
 render();
+
+// ── 💬 Feedback: bug reports, game ideas and other notes go to the site owner's inbox (stats/feedback.html),
+//    saved in Supabase by jg_send_feedback (stats/supabase/feedback.sql). Anyone can send; only owners can read.
+//    A game can open this box straight on its own page with a link to "../#feedback=<its folder>".
+const FB_KINDS = {
+  bug:   { e: '🐞', label: 'Something is broken', sub: 'A bug, a freeze or something that looks wrong', color: '#e03131',
+           ask: 'What went wrong?', hint: 'What were you doing? What did you expect to happen? What happened instead?' },
+  idea:  { e: '💡', label: 'I have an idea', sub: 'A new game, or something to add to a game', color: '#f08c00',
+           ask: 'What’s your idea?', hint: 'What should it do? Why would it be fun?' },
+  other: { e: '💬', label: 'Something else', sub: 'Anything else about James Games', color: '#4c6ef5',
+           ask: 'What would you like to tell us?', hint: '' },
+};
+const FB_DRAFT = 'jamesGames.feedbackDraft';
+const fb = { step: 'kind', kind: null, game: null, text: '', name: '' };
+try { Object.assign(fb, JSON.parse(localStorage.getItem(FB_DRAFT)) || {}); } catch (e) { /* */ }
+const fbSave = () => { try { localStorage.setItem(FB_DRAFT, JSON.stringify({ kind: fb.kind, game: fb.game, text: fb.text, name: fb.name })); } catch (e) { /* */ } };
+const fbEl = document.getElementById('fb'), fbBody = document.getElementById('fbBody');
+const escH = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const gameLabel = (f) => f === 'site' ? '🌐 The whole site' : (() => { const g = GAMES.find((x) => x.folder === f); return g ? `${g.icon ? '🎮' : g.emoji} ${g.name}` : f; })();
+function accountName() { try { return JSON.parse(localStorage.getItem('pinochle.account') || 'null')?.name || ''; } catch (e) { return ''; } }
+
+function fbRender() {
+  const back = document.getElementById('fbBack'), title = document.getElementById('fbTitle');
+  back.hidden = fb.step === 'kind' || fb.step === 'done';
+  if (fb.step === 'kind') {
+    title.textContent = '💬 Tell us!';
+    fbBody.innerHTML = '<div class="fbkinds">' + Object.entries(FB_KINDS).map(([k, v]) =>
+      `<button class="fbkind" data-kind="${k}" style="--k:${v.color}"><span class="e">${v.e}</span><span>${v.label}<small>${v.sub}</small></span></button>`).join('') + '</div>';
+  } else if (fb.step === 'game') {
+    title.textContent = fb.kind === 'idea' ? '💡 Idea for which game?' : '🎮 Which game?';
+    const site = `<button class="fbgame site" data-game="site"><span class="e">🌐</span>${fb.kind === 'idea' ? 'A new game, or the whole site' : 'The whole site'}</button>`;
+    fbBody.innerHTML = '<div class="fbgames">' + site + [...GAMES].sort(byName).map((g) =>
+      `<button class="fbgame" data-game="${g.folder}"><span class="e">${g.icon ? `<img src="${g.icon}" alt="">` : g.emoji}</span>${escH(g.name)}</button>`).join('') + '</div>';
+  } else if (fb.step === 'write') {
+    const k = FB_KINDS[fb.kind];
+    title.textContent = `${k.e} ${k.ask}`;
+    if (!fb.name) fb.name = accountName();
+    fbBody.innerHTML = `<p class="fbpicked"><span>${k.e} ${k.label}</span><span>${escH(gameLabel(fb.game))}</span></p>
+      <label for="fbText">${k.ask}</label>
+      <textarea id="fbText" maxlength="2000" placeholder="Type here…">${escH(fb.text)}</textarea>
+      ${k.hint ? `<p class="fbhint">${k.hint}</p>` : ''}
+      <label for="fbName">Your name <span style="font-weight:600;color:#4a5878">(if you want)</span></label>
+      <input id="fbName" maxlength="40" autocomplete="off" value="${escH(fb.name)}">
+      <button class="fbsend" id="fbSend">📨 Send</button>
+      <p class="fberr" id="fbErr" hidden></p>`;
+    const t = document.getElementById('fbText'), send = document.getElementById('fbSend');
+    const upd = () => { fb.text = t.value; fb.name = document.getElementById('fbName').value; send.disabled = !fb.text.trim(); fbSave(); };
+    t.oninput = upd; document.getElementById('fbName').oninput = upd; upd();
+    send.onclick = fbSend;
+    setTimeout(() => t.focus(), 50);
+  } else if (fb.step === 'done') {
+    title.textContent = '🎉 Thank you!';
+    fbBody.innerHTML = `<div class="fbdone"><div class="big">📬</div><p>We got it! Thanks for helping make James Games better.</p>
+      <button class="fbsend" id="fbOk">👍 OK</button></div>`;
+    document.getElementById('fbOk').onclick = fbClose;
+  }
+}
+
+async function fbSend() {
+  const btn = document.getElementById('fbSend'), err = document.getElementById('fbErr');
+  btn.disabled = true; btn.textContent = '⏳ Sending…'; err.hidden = true;
+  const info = { screen: `${screen.width}×${screen.height}`, window: `${innerWidth}×${innerHeight}`, ua: navigator.userAgent.slice(0, 300),
+    standalone: !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches), lang: navigator.language, online: navigator.onLine };
+  let device = null; try { device = localStorage.getItem('jamesGames.device'); } catch (e) { /* */ }
+  const body = JSON.stringify({ p_kind: fb.kind, p_game: fb.game, p_message: fb.text.trim(), p_name: fb.name.trim() || null, p_device: device, p_info: info });
+  try {
+    const { SUPABASE_URL, SUPABASE_KEY } = await import('./pinochle/js/config.js');
+    const post = (token) => fetch(`${SUPABASE_URL}/rest/v1/rpc/jg_send_feedback`, { method: 'POST', body,
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+    // signed in? send the account's sign-in too, so the owner sees whose account it came from
+    let token = null; try { token = JSON.parse(localStorage.getItem('pinochle-auth') || 'null')?.access_token || null; } catch (e) { /* */ }
+    let res = await post(token);
+    if (!res.ok && token && res.status === 401) res = await post(null);   // sign-in ran out: send without it
+    if (!res.ok) {
+      const t = await res.text();
+      throw new Error(/too_much/.test(t) ? 'That’s a lot of messages today! Please try again tomorrow.'
+        : /jg_send_feedback|schema cache|404/.test(t + res.status) ? 'Feedback isn’t switched on yet. A grown-up needs to set it up (stats/supabase/feedback.sql).'
+          : 'Couldn’t send it. Check the internet and try again.');
+    }
+    fb.kind = fb.game = null; fb.text = ''; fbSave();
+    fb.step = 'done'; fbRender();
+  } catch (e) {
+    btn.disabled = false; btn.textContent = '📨 Send';
+    err.textContent = '😕 ' + (/fetch|network|load/i.test(e.message) ? 'Couldn’t send it. Check the internet and try again.' : e.message) + ' (Your message is saved.)';
+    err.hidden = false;
+  }
+}
+
+function fbOpen(game) {
+  const ok = game && (game === 'site' || GAMES.some((g) => g.folder === game));
+  if (ok) fb.game = game; else if (!fb.text) { fb.kind = null; fb.game = null; }   // a fresh start
+  fb.step = fb.text && fb.kind && fb.game ? 'write' : 'kind';   // carry on with a message that wasn't sent
+  fbRender();
+  if (!fbEl.open) fbEl.showModal();
+}
+function fbClose() { if (fb.step === 'done') fb.step = 'kind'; fbEl.close(); }
+document.querySelectorAll('[data-feedback]').forEach((b) => { b.onclick = () => fbOpen(); });
+document.getElementById('fbClose').onclick = fbClose;   // the typed message stays saved, so nothing is lost
+document.getElementById('fbBack').onclick = () => { fb.step = fb.step === 'write' ? 'game' : 'kind'; fbRender(); };
+fbBody.addEventListener('click', (e) => {
+  const k = e.target.closest('[data-kind]'), g = e.target.closest('[data-game]');
+  if (k) { fb.kind = k.dataset.kind; fb.step = fb.game ? 'write' : 'game'; fbSave(); fbRender(); }
+  if (g) { fb.game = g.dataset.game; fb.step = 'write'; fbSave(); fbRender(); }
+});
+fbEl.addEventListener('close', () => { if (location.hash.startsWith('#feedback')) history.replaceState(null, '', location.pathname + location.search); });
+function fbFromHash() { const m = location.hash.match(/^#feedback(?:=([a-z0-9-]+))?$/); if (m) fbOpen(m[1]); }
+addEventListener('hashchange', fbFromHash);
+fbFromHash();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});

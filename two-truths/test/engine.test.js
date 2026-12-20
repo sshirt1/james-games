@@ -16,12 +16,12 @@ t('writing checks', () => {
   assert.match(E.submitSet(S, 0, ['one', 'ONE', 'three'], 0), /different/);
   assert.match(E.submitSet(S, 0, ['one', 'two', 'three'], 5), /lie/);
   assert.equal(E.submitSet(S, 0, ['  one  ', 'two', 'x'.repeat(200)], '1'), null);
-  assert.deepEqual(S.players[0].set.items.slice(0, 2), ['one', 'two']);
-  assert.equal(S.players[0].set.items[2].length, E.MAX_LEN);
-  assert.equal(S.players[0].set.lie, 1);
+  assert.deepEqual(S.players[0].sets[0].items.slice(0, 2), ['one', 'two']);
+  assert.equal(S.players[0].sets[0].items[2].length, E.MAX_LEN);
+  assert.equal(S.players[0].sets[0].lie, 1);
   assert.deepEqual(E.waitingFor(S), [1, 2]);
   assert.equal(E.unsubmit(S, 0), null);
-  assert.equal(S.players[0].set, null);
+  assert.equal(S.players[0].sets[0], null);
 });
 
 t('cannot start until someone has written', () => {
@@ -79,12 +79,12 @@ t('mixed up: every sentence used once, 3 different writers a round', () => {
         assert.equal(new Set(R.items.map((x) => x.author)).size, 3);
         used.push(...R.items.map((x) => x.text));
       }
-      const all = S.players.flatMap((p) => (p.set ? p.set.items : []));
+      const all = S.players.flatMap((p) => E.filled(p).flatMap((x) => x.items));
       assert.deepEqual(used.sort(), all.sort());
       // each lie is shown as the lie
       for (const R of S.rounds) {
         const L = R.items.find((x) => x.lie);
-        const set = S.players[L.author].set;
+        const set = S.players[L.author].sets[0];
         assert.equal(L.text, set.items[set.lie]);
       }
     }
@@ -183,6 +183,94 @@ t('places share ties', () => {
   const S = E.newGame({ players: P(4) });
   S.players.forEach((p, i) => { p.score = [3, 5, 3, 1][i]; });
   assert.deepEqual(E.places(S), [2, 1, 2, 4]);
+});
+
+// ---------------------------------------------------------------- several rounds (sets) each
+const writeSets = (S, who = E.active(S)) => who.forEach((k) => {
+  for (let i = 0; i < S.sets; i++) assert.equal(E.submitSet(S, k, [`p${k} s${i} a`, `p${k} s${i} b`, `p${k} s${i} c`], (k + i) % 3, i), null);
+});
+
+t('rounds: everyone writes one set per round, and waits until all are in', () => {
+  const S = E.newGame({ players: P(3), sets: 3 });
+  assert.equal(S.sets, 3);
+  assert.equal(S.players[0].sets.length, 3);
+  assert.equal(E.submitSet(S, 0, ['a one', 'a two', 'a three'], 0, 0), null);
+  assert.deepEqual(E.waitingFor(S), [0, 1, 2]);       // set 1 of 3 isn't done
+  assert.match(E.submitSet(S, 0, ['a one', 'b two', 'b three'], 0, 1), /another set/);
+  assert.equal(E.submitSet(S, 0, ['b one', 'b two', 'b three'], 1), null);   // no index: the next empty one
+  assert.equal(S.players[0].sets[1].lie, 1);
+  assert.equal(E.unsubmit(S, 0, 1), null);
+  assert.equal(S.players[0].sets[1], null);
+  assert.equal(E.okSets(9), E.MAX_SETS);
+  assert.equal(E.okSets('x'), 1);
+});
+
+t('rounds: classic goes around once per set, each set kept together', () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const S = E.newGame({ players: P(4), sets: 3 });
+    writeSets(S);
+    assert.deepEqual(E.waitingFor(S), []);
+    assert.equal(E.startPlay(S, seed), null);
+    assert.equal(S.rounds.length, 12);
+    for (let L = 0; L < 3; L++) {
+      const lap = S.rounds.slice(L * 4, L * 4 + 4);
+      assert.ok(lap.every((R) => R.lap === L));
+      assert.deepEqual(lap.map((R) => R.owner).sort(), [0, 1, 2, 3]);
+      for (const R of lap) {
+        const set = S.players[R.owner].sets[L];
+        assert.deepEqual(R.items.map((x) => x.text).sort(), set.items.slice().sort());
+        assert.equal(R.items.find((x) => x.lie).text, set.items[set.lie]);
+      }
+    }
+    for (let i = 1; i < S.rounds.length; i++) assert.notEqual(S.rounds[i].owner, S.rounds[i - 1].owner);
+  }
+});
+
+t('rounds: mixed up uses every sentence once, lap by lap', () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const S = E.newGame({ players: P(5), mode: 'mixed', sets: 2 });
+    writeSets(S);
+    E.startPlay(S, seed);
+    assert.equal(S.mode, 'mixed');
+    assert.equal(S.rounds.length, 10);
+    const used = S.rounds.flatMap((R) => R.items.map((x) => x.text)).sort();
+    const all = S.players.flatMap((p) => E.filled(p).flatMap((x) => x.items)).sort();
+    assert.deepEqual(used, all);
+    for (const R of S.rounds) {
+      assert.equal(new Set(R.items.map((x) => x.author)).size, 3);
+      const L = R.items.find((x) => x.lie);
+      assert.equal(L.text, S.players[L.author].sets[R.lap].items[S.players[L.author].sets[R.lap].lie]);
+    }
+  }
+});
+
+t('rounds: someone who wrote fewer sets is only in the first laps; the game plays to the end', () => {
+  const S = E.newGame({ players: P(3), sets: 3 });
+  writeSets(S, [0, 1]);
+  E.submitSet(S, 2, ['c one', 'c two', 'c three'], 2, 0);
+  assert.equal(E.startPlay(S, 3), null);
+  assert.equal(S.rounds.length, 7);
+  assert.ok(S.rounds.filter((R) => R.owner === 2).every((R) => R.lap === 0));
+  let n = 0;
+  while (S.phase !== 'over') {
+    for (const k of E.guessers(S)) E.guess(S, k, 0);
+    E.reveal(S); n++;
+    if (S.phase === 'reveal') E.nextRound(S);
+  }
+  assert.equal(n, 7);
+  // Classic scoring: a liar gets 1 per fooled person (no truth-writer points in a Classic round).
+  assert.ok(S.players.every((p) => p.score >= 0));
+});
+
+t('rounds: a saved one-set game from before still loads', () => {
+  const S = E.newGame({ players: P(2) });
+  S.players.forEach((p) => { p.set = { items: ['a a', 'b b', 'c c'], lie: 0 }; delete p.sets; });
+  delete S.sets;
+  E.upgrade(S);
+  assert.equal(S.sets, 1);
+  assert.equal(S.players[1].sets[0].lie, 0);
+  assert.equal(E.startPlay(S, 1), null);
+  assert.equal(S.rounds.length, 2);
 });
 
 console.log(`\n${ok} checks passed`);
