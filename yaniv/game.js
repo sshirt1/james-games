@@ -21,7 +21,10 @@ const BOTS = [{ name: 'Bolt', av: '🤖' }, { name: 'Pixel', av: '👾' }, { nam
 const PEOPLE_AV = ['🙂', '😎', '🤠', '🥳'];
 const LEVELS = ['easy', 'medium', 'hard'];
 const LEVEL_TXT = { easy: '🟢 Easy', medium: '🔵 Medium', hard: '🔴 Hard' };
-const MAX_PLAYERS = 4, BOT_DELAY = 1100, SHOUT_MS = 1700;
+const MAX_PLAYERS = 4, SHOUT_MS = 1700;
+// How long a computer player waits before its move: slow enough to see what it did.
+const SPEED_KEY = 'yaniv.speed', DELAYS = { slow: 2600, fast: 1100 };
+let speed = localStorage.getItem(SPEED_KEY) === 'fast' ? 'fast' : 'slow';
 
 let S = null;          // the game (on a joined device: the host's copy, with other hands hidden)
 let sel = [];          // cards I've picked to throw
@@ -146,7 +149,7 @@ function pump() {
   clearTimeout(timer);
   if (NET.mode === 'host' && S) { S.turnEnds = turnClock.update(); turnUntil = S.turnEnds; }
   if (S && S.phase === 'play' && NET.mode !== 'client' && computerPlays(S.cur)) {
-    const wait = Math.max(BOT_DELAY, shoutUntil - Date.now());
+    const wait = Math.max(DELAYS[speed], shoutUntil - Date.now());
     timer = setTimeout(() => {
       if (!S || S.phase !== 'play' || !computerPlays(S.cur)) return;
       const k = S.cur, p = S.players[k];
@@ -645,16 +648,35 @@ function seatsAround() {
   const spots = others.length === 1 ? ['top'] : others.length === 2 ? ['left', 'right'] : ['left', 'top', 'right'];
   return others.map((k, i) => [k, spots[i]]);
 }
-function didTxt(k) {
-  const m = S.lastMove;
-  if (!m || m.seat !== k) return '';
-  return `threw ${m.threw.length > 1 ? m.threw.length + ' cards' : YV.name(m.threw[0])} · took ${m.took === 'deck' ? 'from the deck' : YV.name(m.took)}`;
+// A player's latest move this round, as little cards: what they threw and what they took.
+const movesOf = (k) => (S.moves || []).filter((m) => m.seat === k);
+function tookHTML(m, who) {
+  const me = mySeat();
+  if (m.took === 'deck') return `<span class="tk">took from the deck 🂠</span>`;
+  const mineCard = m.from === me && m.seat !== me;
+  return `<span class="tk ${mineCard ? 'yours' : ''}">took ${mineCard ? '<b>YOUR</b> ' : m.from == null ? 'the first card ' : ''}${cardHTML(m.took, 'mini')}${mineCard ? ' 👀' : ''}</span>`;
+}
+function moveHTML(m) {
+  return `<div class="mv mvthrew"><span class="tk">threw</span><span class="minis">${m.threw.map((c) => cardHTML(c, 'mini')).join('')}</span></div>
+    <div class="mv">${tookHTML(m)}</div>`;
+}
+// Every move this round, newest first.
+function movesHTML() {
+  const me = mySeat(), list = (S.moves || []).slice().reverse();
+  const rows = list.map((m) => {
+    const p = S.players[m.seat];
+    return `<div class="mvrow ${m.from === me && m.took !== 'deck' && m.seat !== me ? 'yours' : ''}"><span class="who">${pAv(p, m.seat)} ${m.seat === me ? 'You' : esc(p.name)}</span>
+      <span class="tk">threw</span><span class="minis">${m.threw.map((c) => cardHTML(c, 'mini')).join('')}</span>${tookHTML(m)}</div>`;
+  }).join('');
+  return `<h2>📜 Moves this round</h2><p class="soft">Newest at the top.</p>
+    <div class="mvlist">${rows || '<p class="soft">Nobody has played yet this round.</p>'}</div>
+    <div class="row"><button class="btn go" data-a="close">👍 OK</button></div>`;
 }
 
 function sizeCards() {
   if (!S) return;
   const n = Math.max(5, S.players[mySeat() ?? 0].hand.length), gap = innerWidth <= 900 ? 4 : 8, w = $('table').clientWidth - 24;
-  const cw = Math.max(38, Math.min(104, Math.floor((w - gap * (n - 1)) / n), Math.floor(innerHeight * 0.135)));
+  const cw = Math.max(38, Math.min(innerWidth <= 900 ? 62 : 104, Math.floor((w - gap * (n - 1)) / n), Math.floor(innerHeight * 0.135)));
   document.documentElement.style.setProperty('--cw', cw + 'px');
 }
 
@@ -669,24 +691,26 @@ function renderMain() {
   sizeCards();
   checkShout();
   const me = mySeat(), P = S.players[me], playing = S.phase === 'play';
+  const throwKey = S.round + ':' + (S.lastMove?.n || 0);
+  const isNew = throwKey !== lastThrowKey, isNewMove = isNew && !!S.lastMove; lastThrowKey = throwKey;
   wantAvatars(S.players.map((p) => p.userId));
   // other players
   for (const spot of ['left', 'top', 'right']) $('seat-' + spot).innerHTML = '';
   for (const [k, spot] of seatsAround()) {
     const p = S.players[k];
     const backs = p.out ? '' : p.hand.map(() => '<div class="back"></div>').join('');
-    $('seat-' + spot).innerHTML = `<div class="opp ${playing && S.cur === k ? 'cur' : ''} ${p.out ? 'out' : ''}">
+    const last = playing ? movesOf(k).pop() : null;
+    const just = !!last && !!S.lastMove && S.lastMove.n === last.n && S.lastMove.seat === k;
+    $('seat-' + spot).innerHTML = `<div class="opp ${playing && S.cur === k ? 'cur' : ''} ${p.out ? 'out' : ''} ${just && isNewMove ? 'just' : ''}">
       <div class="av" data-vid="${k}">${p.out ? '👋' : pAv(p, k)}</div>
       <div class="nm">${esc(p.name)} ${p.ai && !p.sub ? `<span class="lv">${LEVEL_TXT[p.level].split(' ')[1]}</span>` : ''}${p.away ? ' <span class="away">away</span>' : ''}${online() ? mediaTags(p) : ''}</div>
       <div class="sc">${p.out ? 'out' : `${p.score} pts`}</div>
       <div class="backs">${backs}</div>
-      <div class="did">${playing ? esc(didTxt(k)) : ''}</div></div>`;
+      <div class="did">${last ? moveHTML(last) : ''}</div></div>`;
   }
   // deck and the last throw
   const mine = myTurn(), takes = YV.takeOptions(S), ready = mine && selValid();
   const hintTake = hintMove && hintMove.t === 'play' ? hintMove.take : null;
-  const throwKey = S.round + ':' + (S.lastMove?.n || 0);
-  const isNew = throwKey !== lastThrowKey; lastThrowKey = throwKey;
   const lm = S.lastMove;
   const throwLab = lm ? `${lm.seat === me ? 'You' : esc(S.players[lm.seat].name)} threw:` : 'First card:';
   const L = S.last;
@@ -698,7 +722,8 @@ function renderMain() {
         const end = takes.includes(c) && (i === 0 || i === L.length - 1);
         return cardHTML(c, `${ready && end ? 'glow' : ''} ${hintTake === c ? 'hintTake' : ''}`, end ? `data-a="take" data-v="${c}"` : '');
       }).join('')}</div>
-      <div class="lab" style="font-size:13px">${L.length > 1 ? 'You can take the first or last card' : '&nbsp;'}</div></div>`;
+      <div class="lab took">${lm ? `${lm.seat === me ? 'You' : esc(S.players[lm.seat].name)} ${tookHTML(lm)}` : '&nbsp;'}</div>
+      ${mine && L.length > 1 ? '<div class="lab" style="font-size:13px">You can take the first or last card</div>' : ''}</div>`;
   // my hand
   const hintCards = hintMove && hintMove.t === 'play' ? hintMove.cards : [];
   $('hand').innerHTML = P.out ? '<p style="font-size:22px;font-weight:800">👋 You’re out this game. Watch the others finish!</p>'
@@ -737,11 +762,15 @@ function renderHeader() {
   let st = '';
   if (S) {
     const alive = YV.alive(S).length;
-    st = `Round ${S.round} · Yaniv at ${S.opts.limit} or less · Out over ${S.opts.out}${alive < S.players.length ? ` · ${alive} left` : ''}`;
+    st = `Round ${S.round}<span class="long"> · Yaniv at ${S.opts.limit} or less · Out over ${S.opts.out}</span>${alive < S.players.length ? ` · ${alive} left` : ''}`;
   } else if (NET.lobby) st = 'Waiting for players…';
-  $('status').textContent = st;
+  $('status').innerHTML = st;
   $('roomTag').textContent = online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
   $('scoreBtn').style.display = S ? '' : 'none';
+  $('movesBtn').style.display = S ? '' : 'none';
+  $('speedBtn').style.display = online() ? 'none' : '';
+  $('speedBtn').textContent = speed === 'slow' ? '🐢' : '🐇';
+  $('speedBtn').setAttribute('aria-label', speed === 'slow' ? 'Computers play slowly. Tap to speed up.' : 'Computers play fast. Tap to slow down.');
 }
 
 // The pop-up on top of the table, if any.
@@ -756,6 +785,7 @@ function renderModal() {
   else if (ui === 'stats') { h = statsHTML(); wide = true; }
   else if (ui === 'help') { h = helpHTML(); wide = true; }
   else if (ui === 'scores') { h = scoresHTML(); wide = true; }
+  else if (ui === 'moves' && S) { h = movesHTML(); wide = true; }
   else if (ui === 'confirmNew') h = `<h2>Start a new game?</h2><p>Your game in progress will be lost.</p><div class="row"><button class="btn gray" data-a="go" data-v="offline">↩️ No</button><button class="btn go" data-a="startNow">✅ Yes, new game</button></div>`;
   else if (ui === 'confirmLeave') h = `<h2>Leave the online game?</h2><p>${NET.mode === 'host' ? 'You are the host: the game ends for everyone.' : 'You can come back with the same room code.'}</p><div class="row"><button class="btn gray" data-a="close">↩️ Stay</button><button class="btn go" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'confirmYaniv') h = `<h2>📣 Call Yaniv?</h2><p>Your hand is <b>${YV.total(S.players[mySeat()].hand)}</b> points. If someone has the same or less, it’s an <b>Assaf</b> and you get +${S.opts.assaf}!</p><div class="row"><button class="btn gray" data-a="close">↩️ Not yet</button><button class="btn go" data-a="yanivNow">📣 YANIV!</button></div>`;
@@ -930,6 +960,7 @@ function helpHTML() {
     <p>✂️ Land <b>exactly</b> on 50, 100, 150 or 200 and your score is cut in half (if that rule is on).</p>
     <h3>💡 Tips</h3>
     <p>Throw your big cards (10, J, Q, K) early. Keep sets and runs to throw lots of points at once. Tap 💡 Hint if you’re stuck!</p>
+    <p>👀 Watch what the others pick up: each player’s box shows what they threw and took. If someone takes <b>your</b> card, it lights up yellow. Tap 📜 to see every move this round, and 🐢 / 🐇 to make the computers slower or faster.</p>
     <div class="row"><button class="btn go" data-a="close">👍 Got it</button></div></div>`;
 }
 
@@ -1060,6 +1091,13 @@ $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
 onAvatars(() => render());
 $('scoreBtn').onclick = () => act('scores');
+$('movesBtn').onclick = () => { ui = 'moves'; render(); };
+$('speedBtn').onclick = () => {
+  speed = speed === 'slow' ? 'fast' : 'slow';
+  localStorage.setItem(SPEED_KEY, speed);
+  toast(speed === 'slow' ? '🐢 Computers play slowly' : '🐇 Computers play fast');
+  render();
+};
 $('menuBtn').onclick = () => { ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
 addEventListener('resize', render);
 addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */ } });
