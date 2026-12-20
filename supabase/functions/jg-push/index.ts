@@ -1,0 +1,180 @@
+// James Games notifications: "It's your move!" on phones, iPads and computers that turned on 🔔.
+// A Supabase Edge Function (Deno). No libraries: web push is done here with the built-in WebCrypto.
+//
+// Deploy: Supabase → Edge Functions → Deploy a new function → name it jg-push → paste this file → Deploy,
+// then in the function's Settings turn OFF "Verify JWT" (this function checks the sign-in itself).
+// Or with the CLI: supabase functions deploy jg-push --no-verify-jwt
+// Needs stats/supabase/async_games.sql. No keys to set up: the first time it runs it makes its own
+// notification keys and keeps them in the jg_push_keys table.
+//
+// POST { action: 'key' }                → { publicKey }   (the site needs it to subscribe a device)
+// POST { action: 'notify', game: id }   → { sent }        (called by the site after every move, signed in)
+//   Sends to the player whose move it is now, or to everyone else when the game is over, once per move.
+
+const SITE = (globalThis.Deno?.env.get('SITE_URL')) || 'https://sshirt1.github.io/james-games/';
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+const enc = new TextEncoder();
+const b64u = (buf) => {
+  const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  let s = '';
+  for (const b of u8) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+const concat = (...parts) => {
+  const out = new Uint8Array(parts.reduce((t, p) => t + p.length, 0));
+  let k = 0;
+  for (const p of parts) { out.set(p, k); k += p.length; }
+  return out;
+};
+
+// ---------------------------------------------------------------- web push (RFC 8291 + RFC 8292)
+export async function makeVapidKeys() {
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+  const publicKey = b64u(concat(new Uint8Array([4]), fromB64u(jwk.x), fromB64u(jwk.y)));
+  return { publicKey, privateJwk: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y, d: jwk.d } };
+}
+
+async function vapidHeader(endpoint, keys) {
+  const aud = new URL(endpoint).origin;
+  const header = b64u(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const claims = b64u(enc.encode(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: SITE })));
+  const key = await crypto.subtle.importKey('jwk', { ...keys.privateJwk, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(`${header}.${claims}`));
+  return `vapid t=${header}.${claims}.${b64u(sig)}, k=${keys.publicKey}`;
+}
+
+async function hkdf(salt, ikm, info, bytes) {
+  const key = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, key, bytes * 8));
+}
+
+// Encrypt a message for one subscription ("aes128gcm" content coding).
+export async function encryptPayload(sub, text) {
+  const uaPublic = fromB64u(sub.p256dh), authSecret = fromB64u(sub.auth);
+  const local = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const asPublic = new Uint8Array(await crypto.subtle.exportKey('raw', local.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', uaPublic, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, local.privateKey, 256));
+  const ikm = await hkdf(authSecret, shared, concat(enc.encode('WebPush: info\0'), uaPublic, asPublic), 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, enc.encode('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = await hkdf(salt, ikm, enc.encode('Content-Encoding: nonce\0'), 12);
+  const aes = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, aes, concat(enc.encode(text), new Uint8Array([2]))));
+  const rs = new Uint8Array([0, 0, 16, 0]); // record size 4096
+  return concat(salt, rs, new Uint8Array([asPublic.length]), asPublic, cipher);
+}
+
+export async function sendPush(sub, payload, keys, topic) {
+  const body = await encryptPayload(sub, JSON.stringify(payload));
+  const headers = {
+    Authorization: await vapidHeader(sub.endpoint, keys),
+    'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'normal',
+  };
+  if (topic) headers.Topic = topic;
+  const res = await fetch(sub.endpoint, { method: 'POST', headers, body });
+  return res.status;
+}
+
+// ---------------------------------------------------------------- the database (with the service key)
+function env() {
+  const D = globalThis.Deno.env;
+  let key = D.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!key) { try { key = Object.values(JSON.parse(D.get('SUPABASE_SECRET_KEYS') || '{}'))[0]; } catch (e) { /* */ } }
+  return { url: D.get('SUPABASE_URL'), key };
+}
+async function db(path, init = {}) {
+  const { url, key } = env();
+  const headers = { apikey: key, 'Content-Type': 'application/json', ...(init.headers || {}) };
+  if (/^eyJ/.test(key)) headers.Authorization = `Bearer ${key}`;
+  const res = await fetch(`${url}/rest/v1/${path}`, { ...init, headers });
+  if (!res.ok) throw new Error(`${path.split('?')[0]}: ${res.status} ${await res.text()}`);
+  const t = await res.text();
+  return t ? JSON.parse(t) : null;
+}
+
+async function getKeys() {
+  let rows = await db('jg_push_keys?id=eq.1&select=public_key,private_jwk');
+  if (!rows.length) {
+    const k = await makeVapidKeys();
+    await db('jg_push_keys', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' },
+      body: JSON.stringify({ id: 1, public_key: k.publicKey, private_jwk: k.privateJwk }) });
+    rows = await db('jg_push_keys?id=eq.1&select=public_key,private_jwk');   // another call may have made them first
+  }
+  return { publicKey: rows[0].public_key, privateJwk: rows[0].private_jwk };
+}
+
+async function signedInUser(req) {
+  const auth = req.headers.get('Authorization') || '';
+  if (!/^Bearer eyJ/.test(auth)) return null;
+  const { url, key } = env();
+  const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: auth } });
+  if (!res.ok) return null;
+  return (await res.json())?.id || null;
+}
+
+async function notify(gameId, me) {
+  if (!/^[0-9a-f-]{36}$/.test(String(gameId))) return { sent: 0 };
+  const [g] = await db(`jg_async_games?id=eq.${gameId}&select=id,game,label,players,turn,status,version,summary,pushed,winners`);
+  if (!g || !g.players.includes(me) || g.version <= g.pushed) return { sent: 0 };
+  // claim this version, so the same move never notifies twice
+  const claimed = await db(`jg_async_games?id=eq.${gameId}&pushed=lt.${g.version}`, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ pushed: g.version }) });
+  if (!claimed?.length) return { sent: 0 };
+  const to = g.status === 'done' ? g.players.filter((p) => p !== me) : (g.turn && g.turn !== me ? [g.turn] : []);
+  if (!to.length) return { sent: 0 };
+  const keys = await getKeys();
+  const subs = await db(`jg_push_subs?player_id=in.(${to.join(',')})&select=endpoint,player_id,p256dh,auth`);
+  let sent = 0;
+  for (const p of to) {
+    const mine = subs.filter((s) => s.player_id === p);
+    if (!mine.length) continue;
+    const waiting = await db(`jg_async_games?status=eq.active&turn=eq.${p}&select=id`);
+    const won = g.status === 'done' && (g.winners || []).includes(p);
+    const payload = {
+      title: g.label || 'James Games',
+      body: g.status === 'done' ? `${g.summary || 'The game is over.'} ${won ? '🏆 You won!' : ''}`.trim() : `${g.summary ? g.summary + ' ' : ''}Your move!`,
+      url: `${g.game}/?g=${g.id}`,
+      tag: g.id,
+      badge: waiting.length,
+    };
+    for (const s of mine) {
+      try {
+        const status = await sendPush(s, payload, keys, g.id.replace(/-/g, ''));
+        if (status === 404 || status === 410) await db(`jg_push_subs?endpoint=eq.${encodeURIComponent(s.endpoint)}`, { method: 'DELETE' });
+        else if (status < 300) {
+          sent++;
+          await db(`jg_push_subs?endpoint=eq.${encodeURIComponent(s.endpoint)}`, { method: 'PATCH', body: JSON.stringify({ last_sent: new Date().toISOString() }) });
+        } else console.warn('push refused', status, new URL(s.endpoint).host);
+      } catch (e) { console.warn('push failed', e.message); }
+    }
+  }
+  return { sent };
+}
+
+export async function handle(req) {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+  try {
+    const body = await req.json().catch(() => ({}));
+    if (body.action === 'key') return json({ publicKey: (await getKeys()).publicKey });
+    if (body.action === 'notify') {
+      const me = await signedInUser(req);
+      if (!me) return json({ error: 'Not signed in.' }, 401);
+      return json(await notify(body.game, me));
+    }
+    return json({ error: 'Unknown action.' }, 400);
+  } catch (e) {
+    console.error(e);
+    return json({ error: 'Something went wrong.' }, 500);
+  }
+}
+
+if (globalThis.Deno?.serve) globalThis.Deno.serve(handle);
