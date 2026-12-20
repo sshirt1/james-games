@@ -12,6 +12,7 @@ import { usageGame } from '../pinochle/js/usage.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { BREEDS, BREED_BY_ID, dogSVG } from '../dogdoku/dogs.js';
 
 const D = window.Dogdoku, R = window.DogRace;
@@ -283,6 +284,7 @@ function closePaused() {
   S = null; L = null; ui = 'paused';
   render();
 }
+let resumedId = null;   // a resumed ⏸️ race's clock includes the time it was paused, so it isn't counted
 async function resumeFromList(id) {
   await verify().catch(() => {});
   if (!account.user) { ui = 'menu'; NET.msg = 'Sign in with your account to finish a paused race.'; render(); return; }
@@ -296,7 +298,7 @@ async function resumeFromList(id) {
   if (k < 0) { NET.msg = 'You aren’t in that race.'; render(); return; }
   Object.assign(st.players[k], { token: myToken, out: false });
   st.code = code; st.hostSeat = k;
-  st.resumeId = id; st.holdFrom = st.pausedAt || now();
+  st.resumeId = id; resumedId = st.id; st.holdFrom = st.pausedAt || now();
   delete st.pause; delete st.pausedAt;
   hostGame(st);
 }
@@ -683,6 +685,8 @@ function render() {
   renderModal();
   renderMedia();
   renderHostTools();
+  // ⏱ the host sends how long the online race took, so the waiting room's time guess learns (not for a resumed ⏸️ race)
+  if (isHost() && S?.phase === 'over') logGameLength('dogdoku-race', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: S.id === resumedId });
 }
 function renderTop() {
   let t = '🏁 Dogdoku Race';
@@ -1123,6 +1127,22 @@ function settingsHTML(c, edit) {
     <p class="soft14">During the race, you can ➕ add a minute or ⏹️ end the puzzle, and 👥 take out someone who is stuck.</p>
   </div>`;
 }
+// ⏱ How long a race takes with these rules (pinochle/js/gametime.js learns from real games and fixes this guess).
+// A puzzle lasts until the slowest player finishes (about 2.5 min for Easy 5×5, 6 for Medium 7×7, 10 for Hard 8×8, a bit
+// longer with more players), or the time limit; out-on-a-wrong-tap ends it sooner. Plus the 3-2-1 count and the results.
+function lengthGuess(cfg, players) {
+  const c = R.cleanCfg(cfg);
+  const SOLVE = { easy: 2.5, medium: 6, hard: 10 };
+  let solve = c.diff === 'mix' ? (SOLVE.easy + SOLVE.medium + SOLVE.hard) / 3 : SOLVE[c.diff];
+  solve *= (1 + 0.06 * Math.max(0, players - 2)) * ({ out: 0.75, hearts: 0.9, any: 1 }[c.wrong]) * (1 - 0.05 * c.sniffs);
+  const puzzleMin = c.time ? Math.min(solve, c.time / 60) : solve;
+  const roundMin = puzzleMin + (R.COUNTDOWN_MS / 1000 + 25) / 60;
+  return {
+    minutes: c.rounds * roundMin, players,
+    key: `diff=${c.diff}|rounds=${c.rounds}|sniffs=${c.sniffs}|wrong=${c.wrong}|time=${c.time}`,
+    how: `${c.rounds} ${c.rounds === 1 ? 'puzzle' : 'puzzles'} of about ${Math.max(1, Math.round(roundMin))} min each with ${players} players. A puzzle ends when everyone has found all the dogs or time runs out.`,
+  };
+}
 function lobbyHTML() {
   const Lb = NET.lobby, host = isHost();
   wantAvatars(Lb.map((x) => x.userId));
@@ -1133,6 +1153,7 @@ function lobbyHTML() {
     <div style="margin:14px 0">${people}</div>
     ${NET.media ? `<div class="row" style="justify-content:center"><button class="btn small ${NET.media.mic ? 'green' : 'gray'}" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn small ${NET.media.cam ? 'green' : 'gray'}" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${lobbyHelpButton()}${inviteButton(NET.code)}
+    ${timeEstimate('dogdoku-race', lengthGuess(NET.cfg, Lb.length))}
     ${settingsHTML(NET.cfg, host)}
     ${host ? `<div class="row" style="justify-content:center"><button class="btn huge green" data-a="startOnline" ${Lb.length >= 2 ? '' : 'disabled'}>🏁 Start the race!</button></div>${Lb.length < 2 ? '<p class="soft" style="text-align:center">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft" style="text-align:center">⏳ Waiting for the host to start…</p>'}
     <div class="row" style="justify-content:center"><button class="btn small gray" data-a="askLeave">🚪 Leave</button></div>`;

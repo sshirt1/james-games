@@ -9,6 +9,7 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
@@ -191,6 +192,7 @@ async function resumeFromList(id) {
   Object.assign(st.players[k], { token: myToken, out: false });
   st.online = { ...st.online, code, hostSeat: k };
   st.resumeId = id; st.holdFrom = st.pausedAt || Date.now();
+  st.wasPaused = true;   // its clock includes the pause, so its length isn't sent for the ⏱ time guess
   delete st.pause; delete st.pausedAt;
   hostGame(st);
 }
@@ -718,6 +720,8 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 
 function render() {
   usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
+  if (isHost() && S?.phase === 'over') logGameLength('family-game', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: !!S.wasPaused });
   syncDraft();
   const g = G();
   renderTop(g);
@@ -1036,6 +1040,22 @@ function settingsHTML(c, edit, people) {
   </div>`;
 }
 
+// ⏱ How long a game takes with these settings (pinochle/js/gametime.js learns from real games and fixes this guess).
+// One question per person each time around. A question: picking it (about 20 s), writing (about 70% of the time,
+// up to 1.5 min), voting (reading everyone's answers, less with a short vote time) and the results (about 25 s until the host taps).
+function lengthGuess(c, players) {
+  const n = Math.max(2, players), laps = c.laps || 1;
+  const pickSec = c.pickTime ? Math.min(20, c.pickTime * 0.7) : 20;
+  const writeSec = c.writeTime ? Math.min(90, c.writeTime * 0.7) : 75;
+  const voteSec = c.voteTime ? Math.min(10 + 3 * n, c.voteTime * 0.7) : 10 + 3 * n;
+  const turnMin = (pickSec + writeSec + voteSec + 2.4 + 25) / 60;
+  const turns = n * laps;
+  return {
+    minutes: turns * turnMin, players: n,
+    key: `laps=${laps}|pick=${c.pickTime || 0}|write=${c.writeTime || 0}|vote=${c.voteTime || 0}`,
+    how: `${turns} questions (one for each player${laps > 1 ? ` each time around, ${laps} times` : ''}) of about ${Math.max(1, Math.round(turnMin * 2) / 2)} min each with ${n} players.`,
+  };
+}
 function lobbyHTML() {
   const L = NET.lobby, host = isHost(), c = NET.cfg;
   wantAvatars(L.map((x) => x.userId));
@@ -1054,6 +1074,7 @@ function lobbyHTML() {
       <div class="prow"><input data-f="newQ" value="${esc(form.newQ)}" maxlength="${E.MAX_Q}" placeholder="The best thing about Grandpa is ___." autocomplete="off" enterkeyhint="send"><button class="btn go" data-a="addQ">➕ Add</button></div>
       <div class="sentlist">${sent || '<p class="soft" style="font-size:15px">None yet.</p>'}</div></div>
     ${lobbyHelpButton()}${inviteButton(NET.code)}
+    ${timeEstimate('family-game', lengthGuess(c, L.length))}
     ${settingsHTML(c, host, L.length)}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${L.length >= 2 ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;

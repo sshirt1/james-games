@@ -14,6 +14,7 @@ import { usageGame } from '../pinochle/js/usage.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 const GAME_LABEL = '🦠 Germ Patrol';
 
 const { LANDS, PLACES, ROADS, ROLES, EVENTS } = GP;
@@ -215,6 +216,7 @@ function closePaused() {
   S = null; ui = 'paused'; pop = null; pick = null;
   render();
 }
+let resumedId = null;   // a resumed ⏸️ game's clock includes the time it was paused, so it isn't counted
 // Open a paused game from the home page's ⏸️ list (?resume=<id>): this device becomes the host.
 async function resumeFromList(id) {
   await verify().catch(() => {});
@@ -230,7 +232,7 @@ async function resumeFromList(id) {
   st.players.forEach((p, i) => { p.host = i === k; });
   Object.assign(st.players[k], { token: myToken, out: false });
   st.online = { ...st.online, code, hostSeat: k };
-  st.resumeId = id;
+  st.resumeId = id; resumedId = st.id;
   delete st.pause;
   hostGame(st);
 }
@@ -921,6 +923,20 @@ function renderHeader() {
   $('status').textContent = st;
   $('roomTag').textContent = online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
 }
+// ⏱ How long a game takes with these rules (pinochle/js/gametime.js learns from real games and fixes this guess).
+// The deck runs out after about (52 cards − the cards dealt) ÷ 2 turns; most games end (won or lost) about 70% of the way
+// there, sooner when it's harder. A turn: 4 actions of about 15 seconds (less with a short timer), then drawing and spreading.
+function lengthGuess(level, players, turnTime) {
+  const n = Math.min(4, Math.max(2, players));
+  const turns = ((52 - GP.DEAL[n] * n) / 2) * 0.7 * ({ easy: 1, medium: 0.93, hard: 0.85 }[level] || 1);
+  const actionSec = turnTime ? Math.min(15, turnTime / 4) : 15;
+  const turnMin = (GP.ACTIONS * actionSec + 12) / 60;
+  return {
+    minutes: turns * turnMin + 1, players,
+    key: `level=${GP.LEVELS[level] ? level : 'easy'}|turn=${turnTime || 0}`,
+    how: `About ${Math.round(turns)} turns of about ${Math.max(1, Math.round(turnMin))} min each with ${players} players. The game ends when all 4 cures are found or the germs win.`,
+  };
+}
 function renderLobby() {
   const wrap = $('mapWrap');
   let box = $('lobbyBox');
@@ -935,6 +951,7 @@ function renderLobby() {
     ${media}
     <p class="soft">${L.length} of 4 people here. ${L.length < 2 ? 'You need at least 2.' : ''}</p>
     ${lobbyHelpButton()}${inviteButton(NET.code)}
+    ${timeEstimate('germ-patrol', lengthGuess(NET.level, L.length, NET.turnTime))}
     ${turnTimeHTML(host)}
     ${host ? `<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>`
       : '<p class="soft">⏳ Waiting for the host to start…</p><div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>'}`;
@@ -1148,6 +1165,8 @@ function render() {
   renderHeader(); renderTrack(); renderLobby(); renderMap(); renderBar(); renderPeople(); renderNews(); renderModal(); renderChat();
   renderMedia(); renderHostTools();
   usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not for a resumed ⏸️ game)
+  if (NET.mode === 'host' && over()) logGameLength('germ-patrol', S.id, lengthGuess(S.level, S.players.length, S.turnTime), S.startedAt, { skip: S.id === resumedId });
 }
 
 /* ───────── input ───────── */
