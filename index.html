@@ -460,8 +460,8 @@ function acBoxRender() {
       <button class="frbtn" data-friends>👥 Friends<span class="frbadge" id="frBadge" hidden></span></button>
       <a class="frbtn ln" href="groups/">🏘️ Groups${window.jgGroupAsks ? `<span class="frbadge">${window.jgGroupAsks}</span>` : ''}</a>
       <a class="frbtn ln" href="night/?new=1">📅 Game night</a>
-      <button class="frbtn" data-acct="settings" aria-label="Account settings">⚙️ Account</button>
-      ${INBOX.owner ? `<a class="frbtn" href="inbox/" aria-label="Feedback inbox${INBOX.count ? ', ' + INBOX.count + ' new' : ''}">📬 Inbox${INBOX.count ? `<span class="frbadge">${INBOX.count}</span>` : ''}</a>` : ''}`;
+      ${INBOX.owner ? `<a class="frbtn" href="inbox/" aria-label="Feedback inbox${INBOX.count ? ', ' + INBOX.count + ' new' : ''}">📬 Inbox${INBOX.count ? `<span class="frbadge">${INBOX.count}</span>` : ''}</a>
+      <a class="frbtn" href="stats/usage.html" aria-label="Usage numbers">📈 Usage</a>` : ''}`;
     return;
   }
   let later = 0; try { later = +localStorage.getItem(AC_LATER) || 0; } catch (e) { /* */ }
@@ -534,41 +534,8 @@ document.addEventListener('click', (e) => { if (e.target.closest('[data-friends]
 function friendsFromHash() { if (location.hash === '#friends' && acUser()) { history.replaceState(null, '', location.pathname + location.search); openFriendsPanel(); } }
 addEventListener('hashchange', friendsFromHash);
 setTimeout(friendsFromHash, 0);
-// ⚙️ Account settings: 🙈 hide me from the public trophies (stats/supabase/hide_me.sql), and sign out.
-async function acSettings() {
-  const u = acUser(); if (!u?.name) return acOpen('signin');
-  document.getElementById('acTitle').textContent = '⚙️ Your account';
-  acBody.innerHTML = `<p style="font-size:20px;margin:4px 0">Signed in as <b>${acEsc(u.name)}</b></p>
-    <label class="acset"><input type="checkbox" id="acHide" disabled><span>🙈 Hide me from the public trophies
-      <small>Your name stays off the 🌟 trophy leaders that everyone sees. Your 👥 friends still see your stats, and your wins and 🏅 medals still count.</small></span></label>
-    <p class="fberr" id="acErr" hidden></p>
-    <button class="fbsend" id="acDone">✅ Done</button>
-    <button type="button" class="acswitch" id="acOut">🚪 Sign out on this device</button>`;
-  if (!acEl.open) acEl.showModal();
-  const box = document.getElementById('acHide'), err = document.getElementById('acErr');
-  const oops = (m) => { err.textContent = '😕 ' + m; err.hidden = false; };
-  document.getElementById('acDone').onclick = () => acEl.close();
-  document.getElementById('acOut').onclick = async () => {
-    if (!confirm('Sign out on this device? You can sign in again with your name and PIN.')) return;
-    try { const m = await acLoad(); await m.signOut(); } catch (x) { try { localStorage.removeItem('pinochle.account'); } catch (y) { /* */ } }
-    acBoxRender(); acEl.close();
-  };
-  try {
-    const m = await acLoad();
-    const { data, error } = await m.supabaseClient.rpc('jg_my_hidden');
-    if (error) throw error;
-    box.checked = !!data; box.disabled = false;
-  } catch (x) { return oops('Couldn’t reach the account server. Check the internet and try again.'); }
-  box.onchange = async () => {
-    const want = box.checked; box.disabled = true; err.hidden = true;
-    try {
-      const m = await acLoad();
-      const { error } = await m.supabaseClient.rpc('jg_set_hidden', { p_hidden: want });
-      if (error) throw error;
-    } catch (x) { box.checked = !want; oops('That didn’t save. Check the internet and try again.'); }
-    box.disabled = false;
-  };
-}
+// ⚙️ Account settings (🙈 hide me, sign out) live in the ⚙️ My account part of your 👤 Profile page.
+function acSettings() { location.href = 'profile/#account'; }
 function acOpen(mode) { if (mode === 'settings') return acSettings(); acMode = mode; acForm(); if (!acEl.open) acEl.showModal(); setTimeout(() => document.getElementById('acName')?.focus(), 50); }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-acct]'); if (!b) return;
