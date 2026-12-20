@@ -42,13 +42,25 @@ export function pauseVote(S, seat, ok, voters) {
 }
 
 // The box everyone sees while the game is being paused. nameOf(seat) → a name. Buttons: data-a="pauseYes" / "pauseNo".
-export function pauseHTML(P, me, nameOf, esc = (s) => s) {
+// If someone says no, the one who asked can keep playing or leave (data-a="pauseLeave"). opts.leave says what happens
+// then: 'bot' (a computer plays their seat), 'continue' (the game goes on without them) or 'end' (the game ends);
+// opts.host: they're the host, so leaving ends the game for everyone.
+export function pauseHTML(P, me, nameOf, esc = (s) => s, opts = {}) {
   if (!P) return '';
   if (P.saved) return `<h2>⏸️ Paused!</h2><p>The game is saved. To finish it, tap <b>▶️ Resume</b> in <b>⏸️ Paused games</b> at the top of the
     home page${P.guests ? ' (people without a family account can join with the room code once it’s open again)' : ''}.</p>
     <div class="row"><a class="btn go" href="../">🏠 Home page</a></div>`;
   if (P.failed) return `<h2>😕 Couldn’t pause</h2><p>${esc(P.failed)}</p><div class="row"><button class="btn go" data-a="pauseNo">▶️ Keep playing</button></div>`;
-  if (P.no != null) return `<h2>▶️ Keep playing!</h2><p>${esc(nameOf(P.no))} wants to keep playing.</p><div class="row"><button class="btn go" data-a="pauseOk">👍 OK</button></div>`;
+  if (P.no != null) {
+    if (P.by === me) {
+      const then = opts.host ? 'Because you’re the host, the game ends for everyone.'
+        : opts.leave === 'end' ? 'The game can’t go on without you, so it ends for everyone.'
+          : opts.leave === 'continue' ? 'The others keep playing without you.' : 'A computer plays for you, and you can come back with the room code.';
+      return `<h2>▶️ Keep playing?</h2><p>${esc(nameOf(P.no))} wants to keep playing. You can stay, or leave now. ${then}</p>
+        <div class="row"><button class="btn gray" data-a="pauseLeave">🚪 Leave</button><button class="btn go" data-a="pauseOk">▶️ Keep playing</button></div>`;
+    }
+    return `<h2>▶️ Keep playing!</h2><p>${esc(nameOf(P.no))} wants to keep playing.</p><div class="row"><button class="btn go" data-a="pauseOk">👍 OK</button></div>`;
+  }
   if (P.agreed) return '<h2>⏸️ Pausing…</h2><p>Saving the game so you can finish it later.</p>';
   const asker = P.by === me ? 'You' : esc(nameOf(P.by));
   if (P.yes.includes(me)) {
@@ -57,6 +69,16 @@ export function pauseHTML(P, me, nameOf, esc = (s) => s) {
   }
   return `<h2>⏸️ Finish later?</h2><p><b>${asker}</b> needs to go and wants to stop and finish this game later. Is that OK?</p>
     <div class="row"><button class="btn gray" data-a="pauseNo">▶️ Keep playing</button><button class="btn go" data-a="pauseYes">👍 OK, finish later</button></div>`;
+}
+
+// After ▶️ Resume the game waits until everyone is back (no computer moves, no turn timer), unless the host taps
+// ▶️ Play now. people: [{ name, back }] for the people in the game. Button: data-a="goNow" (host only).
+export function waitHTML(people, code, isHost, esc = (s) => s) {
+  const left = people.filter((p) => !p.back);
+  return `<h2>⏳ Waiting for everyone</h2><p>This paused game is open again. It starts as soon as everyone is back.</p>
+    <p style="font-size:20px;line-height:1.6">${people.map((p) => `${p.back ? '✅' : '⏳'} ${esc(p.name)}`).join('<br>')}</p>
+    <p>${left.length === 1 ? `${esc(left[0].name)} can` : 'They can'} tap ▶️ Join at the top of the home page, or use room code <b>${esc(code)}</b>.</p>
+    ${isHost ? '<div class="row"><button class="btn gray" data-a="goNow">▶️ Play now without waiting</button></div>' : ''}`;
 }
 
 // ---------------------------------------------------------------- saving and resuming

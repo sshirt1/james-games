@@ -11,7 +11,7 @@ import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../p
 
 import { usageGame } from '../pinochle/js/usage.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
-import { pauseVote, pauseHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
+import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
 const KEY = 'tileTycoon.v1', ONLINE_KEY = 'tileTycoon.online.v1', SETUP_KEY = 'tileTycoon.solo';
 const DONE_KEY = 'tileTycoon.reported', PENDING_KEY = 'tileTycoon.pendingReports';
@@ -159,7 +159,7 @@ const seesCounts = (k) => !!(S.opts?.show || k === mySeat() || S.phase === 'over
 
 /* ───────── game loop (on this device, or on the host) ───────── */
 function pump() {
-  if (NET.mode === 'host' && S) { S.turnEnds = turnClock.update(); turnUntil = S.turnEnds; checkAllBack(); }
+  if (NET.mode === 'host' && S) { checkAllBack(); S.turnEnds = holding() ? (turnClock.reset(), 0) : turnClock.update(); turnUntil = S.turnEnds; }
   clearTimeout(timer); save(); broadcast(); render(); turnDing(); maybeReport();
   if (!S || S.phase === 'over' || NET.mode === 'client') return;
   const wait = fast ? 350 : 1100;
@@ -168,7 +168,7 @@ function pump() {
     return;
   }
   const d = TT.decider(S);
-  if (d != null && computerPlays(d)) timer = setTimeout(function go() {
+  if (d != null && computerPlays(d) && !holding()) timer = setTimeout(function go() {
     if (ui === 'help' && !online()) { timer = setTimeout(go, 400); return; }
     TT.aiAct(S); pump();
   }, wait);
@@ -176,7 +176,7 @@ function pump() {
 
 // Apply one move for a seat. Returns an error message, or null when it worked.
 function applyAction(seat, a) {
-  if (a?.t === 'pause') return pauseAction(seat, !!a.ok);
+  if (a?.t === 'pause') return pauseAction(seat, !!a.ok, !!a.leave);
   if (!S || S.phase === 'over' || !a) return 'The game is over.';
   const d = TT.decider(S), mine = seat === d;
   const n = (x) => (Number.isInteger(x) ? x : -1);
@@ -213,15 +213,16 @@ function applyAction(seat, a) {
 // The people who must say OK: everyone in the room (not computers, and not anyone who's away).
 const pauseVoters = () => S.players.map((p, k) => k).filter((k) => !S.players[k].ai && !S.players[k].away);
 let pausedGuests = false, pauseNoSeen = 0;
-function pauseAction(seat, ok) {
+function pauseAction(seat, ok, leave = false) {
   if (!S) return 'No game.';
   if (NET.mode !== 'host') return 'Only online games can be paused.';
   if (S.phase === 'over') return 'The game is over.';
   if (S.pause?.agreed && !S.pause.failed) return null;
+  if (leave) { if (seat !== NET.seat) { kick(seat); if (S.pause?.by === seat) S.pause = null; pump(); } return null; }
   if (ok && !S.pause && !canPause()) return 'To finish later, the host needs to sign in with a family account.';
   if (S.pause?.failed) S.pause = null;
   const r = pauseVote(S, seat, ok, pauseVoters());
-  if (r === 'no') setTimeout(() => { if (S?.pause?.no != null) { S.pause = null; pump(); } }, 5000);
+  if (r === 'no') setTimeout(() => { if (S?.pause?.no != null) { S.pause = null; pump(); } }, 20000);
   if (r === 'agreed') savePause();
   pump();
   return null;
@@ -273,11 +274,15 @@ async function resumeFromList(id) {
   delete st.pause;
   hostGame(st);
 }
+// A paused game that was just resumed waits for everyone (no computer moves, no turn timer) until they're back,
+// or until the host taps ▶️ Play now.
+const awayPerson = (p) => !p.ai && p.away;
+const holding = () => NET.mode !== 'offline' && !!S?.resumeId && !S.goNow && S.players.some(awayPerson);
 // When everyone is back, the game comes off the home page's ⏸️ list.
 function checkAllBack() {
   if (NET.mode !== 'host' || !S?.resumeId) return;
-  if (S.players.every((p) => p.ai || !p.away)) {
-    donePaused(S.resumeId); delete S.resumeId;
+  if (!S.players.some(awayPerson)) {
+    donePaused(S.resumeId); delete S.resumeId; delete S.goNow;
     S.log.push('Everyone is back! 🎉');
   }
 }
@@ -874,7 +879,8 @@ function renderModal() {
   let m = '';
   $('peekBar').classList.remove('show');
   if (ui === 'paused') m = pauseHTML({ saved: true, guests: pausedGuests }, null, () => '', esc);
-  else if (S?.pause && online() && !(S.pause.no != null && pauseNoSeen === S.pause.at)) m = pauseHTML(S.pause, mySeat(), (k) => S.players[k]?.name || '', esc);
+  else if (S?.pause && online() && !(S.pause.no != null && pauseNoSeen === S.pause.at)) m = pauseHTML(S.pause, mySeat(), (k) => S.players[k]?.name || '', esc, { leave: 'bot', host: NET.mode === 'host' });
+  else if (S && holding()) m = waitHTML(S.players.filter((p) => !p.ai).map((p) => ({ name: p.name, back: !p.away })), NET.code, NET.mode === 'host', esc);
   else if (NET.lost) m = `<h2>📡 Lost the connection</h2><p>The host's game isn't answering. They may have closed or reloaded the page.</p><p class="soft">${retries < 40 ? '🔁 Trying to reconnect by itself…' : 'Tap Reconnect when they’re back.'} ${isScreen() ? '' : 'Your seat is saved.'}</p><div class="row"><button class="btn gray" data-a="leave">🚪 Leave</button><button class="btn go" data-a="reconnect">🔁 Reconnect</button></div>`;
   else if (ui === 'help') m = helpHTML();
   else if (ui === 'stats') m = statsHTML();
@@ -1098,6 +1104,10 @@ async function act(a, v) {
     case 'pauseNo':
       if (NET.mode === 'host' && S?.pause?.failed) { S.pause = null; pump(); return; }
       doAction({ t: 'pause', ok: false }); return;
+    case 'goNow': if (NET.mode === 'host' && S) { S.goNow = true; pump(); } return;
+    case 'pauseLeave':
+      if (NET.mode === 'client') { doAction({ t: 'pause', leave: true }); setTimeout(() => { clearTimeout(retryTimer); leaveOnline(); }, 300); } else { ui = null; leaveOnline(); }
+      return;
     case 'pauseOk': pauseNoSeen = S?.pause?.at || 0; render(); return;
     case 'leave': ui = null; clearTimeout(retryTimer); leaveOnline(); return;
     case 'mic': toggleMic(); return;
