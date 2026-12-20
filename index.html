@@ -100,7 +100,7 @@ dialog.fb::backdrop{background:rgba(10,18,40,.7)}
 .fbdone .big{font-size:80px}
 /* 🔔 Your move: take-your-time games waiting on the signed-in player (pinochle/js/async.js) */
 section.turns{background:rgba(64,192,87,.18);outline:3px solid rgba(105,219,124,.55)}
-.tlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.tlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:14px}
 .titem{display:flex;align-items:center;gap:14px;min-height:84px;padding:12px 16px;border-radius:22px;background:#fff;color:#1b2a4a;text-decoration:none;
   box-shadow:0 6px 0 rgba(0,0,0,.2)}
 .titem:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.2)}
@@ -583,7 +583,7 @@ function renderInProgress() {
     let names = '';
     try { names = (x.who(save) || []).map((p) => (typeof p === 'string' ? p : p?.name || '')).filter(Boolean).join(', '); } catch (e) { /* */ }
     items.push(`<div class="titem invite"><span class="e">${g.icon ? `<img src="${g.icon}" alt="" style="width:40px;height:40px;border-radius:10px">` : g.emoji}</span>
-      <a class="w" href="${g.folder}/"><b>${escH(g.name)}</b><span>${names ? escH(names) : escH(x.text || 'Your game is saved')}</span></a><a class="go" href="${g.folder}/">▶️ Keep playing</a>
+      <a class="w" href="${g.folder}/"><b>${escH(g.name)}</b><span>${names ? escH(names) : escH(x.text || 'Your game is saved')}</span></a><a class="go" href="${g.folder}/">▶️ Play</a>
       <button class="invx" data-iprm="${escH(saveKey)}" data-name="${escH(g.name)}" aria-label="Remove ${escH(g.name)} from Keep playing">✖</button></div>`);
   }
   box.innerHTML = items.length ? `<div class="sechead"><div><h2 class="sec">▶️ Keep playing</h2><p class="secsub">Games you started on this device. Pick up where you left off!</p></div></div><div class="tlist">${items.join('')}</div>` : '';
