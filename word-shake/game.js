@@ -11,6 +11,8 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
 import { usageGame } from '../pinochle/js/usage.js';
 import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { gameNameTag } from '../pinochle/js/gamename.js';
+const GAME_LABEL = '🔠 Word Shake';
 
 const E = window.WordShakeEngine;
 const LOCAL_KEY = 'wordShake.local.v1', ONLINE_KEY = 'wordShake.online.v1', CFG_KEY = 'wordShake.setup', BOTS_KEY = 'wordShake.bots';
@@ -907,7 +909,7 @@ function renderModal() {
   if (ui === 'stats') h = statsHTML();
   else if (ui === 'help') h = helpHTML();
   else if (ui === 'setup') h = setupHTML();
-  else if (ui === 'confirmLeave') h = `<h2>Leave the game?</h2><p>${isHost() ? 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p><div class="row"><button class="btn gray" data-a="close">↩️ Stay</button><button class="btn red" data-a="leave">🚪 Leave</button></div>`;
+  else if (ui === 'confirmLeave') h = `${gameNameTag(GAME_LABEL)}<h2>Leave the game?</h2><p>${isHost() ? 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p><div class="row"><button class="btn gray" data-a="close">↩️ Stay</button><button class="btn red" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'confirmNew') h = '<h2>Start a new game?</h2><p>The game you are playing now will end.</p><div class="row"><button class="btn gray" data-a="menu">↩️ No</button><button class="btn red" data-a="newGame">🆕 New game</button></div>';
   else if (ui === 'confirmEnd') h = '<h2>End this game?</h2><p>It won’t count, and you can’t pick it up again.</p><div class="row"><button class="btn gray" data-a="menu">↩️ No</button><button class="btn red" data-a="endLocal">🗑️ End it</button></div>';
   else if (ui === 'menu' || (!S && !NET.lobby)) h = menuHTML();
@@ -1059,7 +1061,7 @@ function lobbyHTML() {
   const L = NET.lobby, host = isHost(), c = NET.cfg;
   wantAvatars(L.map((x) => x.userId));
   const people = L.map((x, i) => `<div class="prow lob"><span class="av" data-vid="${i}" style="font-size:26px">${avatarHTML(x.userId, '🙂')}</span><span class="nm2">${esc(x.name)}${x.host ? ' <span class="you">host</span>' : ''}${i === NET.seat ? ' <span class="you">you</span>' : ''}${mediaTags(x)}</span></div>`).join('');
-  return `<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  return `${gameNameTag(GAME_LABEL)}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
     <p>Others open <b>James Games → Word Shake</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${people}</div>

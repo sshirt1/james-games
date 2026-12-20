@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="icon" href="icon-512.png">
 <title>Domino Rally</title>
-<meta name="claude:search" content="A 3D domino-building game for kids, made for iPad. Build domino runs by tapping, placing 5 or 10 at a time, drawing a path, or adding tricks like stairs, spirals, loops, towers and pyramids, then knock them down with a finger, stick, ball or toy car. Includes colors and rainbow patterns, slow motion, a follow camera and a rewind-and-replay button. A domino rally or domino toppling toy.">
+<meta name="claude:search" content="A 3D domino-building game for kids, made for iPad. Build domino runs by tapping, placing 5 or 10 at a time, drawing a path, or adding tricks like stairs, spirals, loops, towers and pyramids, then knock them down with a finger, stick, ball or toy car. Includes colors and rainbow patterns, slow motion, a follow camera and a rewind-and-replay button. A domino rally or domino toppling toy. The ☰ menu shows the game's name at the top.">
 
 <style>
   :root {
@@ -264,6 +264,7 @@
 <!-- menu sheet -->
 <div class="sheetWrap" id="menuSheet">
   <div class="sheet">
+    <div class="gn-tag" role="note" aria-label="You are playing Domino Rally">🎲 Domino Rally</div>
     <h2>☰ Menu</h2>
     <div class="row">
       <button class="big primary" id="buildsBtn">💾 My builds</button>
@@ -354,6 +355,8 @@
 </div>
 
 <script type="module" src="./game.js"></script>
+<!-- styles the small game-name pill at the top of the ☰ menu (separate tag so the game still runs if it fails offline) -->
+<script type="module" src="../pinochle/js/gamename.js"></script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
 <script type="module" src="../pinochle/js/usage.js"></script>
 </body>

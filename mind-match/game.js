@@ -13,6 +13,8 @@ import { usageGame } from '../pinochle/js/usage.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { gameNameTag } from '../pinochle/js/gamename.js';
+const NAME_TAG = gameNameTag('🧠 Mind Match');   // shown at the top of what ☰ opens and of the waiting room
 const E = window.MindMatchEngine;
 const CARDS = window.MM_CARDS;
 const CARD = new Map(CARDS.map((c) => [c.id, c]));
@@ -918,7 +920,7 @@ function renderModal() {
   else if (ui === 'stats') h = statsHTML();
   else if (ui === 'help') h = helpHTML();
   else if (ui === 'topic') h = topicHTML();
-  else if (ui === 'confirmLeave') h = `<h2>Leave the game?</h2><p>${isHost() ? 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${PV() && PV().phase !== 'over' ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${PV() && PV().phase !== 'over' ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn" data-a="leave">🚪 Leave</button></div>`;
+  else if (ui === 'confirmLeave') h = `${NAME_TAG}<h2>Leave the game?</h2><p>${isHost() ? 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${PV() && PV().phase !== 'over' ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${PV() && PV().phase !== 'over' ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'menu' || (!S && !NET.lobby)) h = menuHTML();
   else if (!S && NET.lobby) h = lobbyHTML();
   else if (NET.lost) h = `<h2>⚠️ Lost the connection</h2><p>Trying to get back in…</p><div class="row"><button class="btn" data-a="reconnect">🔄 Reconnect</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
@@ -1086,7 +1088,7 @@ function lobbyHTML() {
       { label: '⏭️ Next round', value: (NEXT_TIMES.find((o) => o[0] === (c.nextTime ?? 0)) || [, '?'])[1], text: CFG_HELP.nextTime },
     ]);
   const can = L.length >= 2 && !tp;
-  return `<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  return `${NAME_TAG}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
     <p>Others open <b>James Games → Mind Match</b> and type this code, or open the link.</p>
     ${roomUnlinked() ? '<p class="note">📡 Reconnecting the room… New players can’t join for a moment. Keep this screen open.</p>' : ''}
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>

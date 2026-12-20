@@ -5,6 +5,7 @@ import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinoc
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { BREEDS, BREED_BY_ID, dogSVG } from './dogs.js';
 import { usageStart } from '../pinochle/js/usage.js';
+import { gameNameTag } from '../pinochle/js/gamename.js';
 
 const D = window.Dogdoku;
 const KEY = 'dogdoku.v1';
@@ -506,7 +507,7 @@ function toggleRow(k, label, sub) {
   return `<button class="toggle${settings[k] ? ' on' : ''}" data-a="set" data-v="${k}"><span>${label}<br><small class="soft">${sub}</small></span><span class="sw"></span></button>`;
 }
 function showSettings() {
-  showPanel(`<h2>⚙️ Settings</h2>
+  showPanel(`${gameNameTag('🐶 Dogdoku')}<h2>⚙️ Settings</h2>
     ${toggleRow('sound', '🔊 Sounds', 'Barks, meows and music')}
     ${toggleRow('voice', '🗣️ Say dog names', 'Hear each breed’s name')}
     ${toggleRow('auto', '🐾 Paw prints', 'After you find a dog, cross out spots where dogs can’t be')}

@@ -13,6 +13,8 @@ import { usageGame } from '../pinochle/js/usage.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { gameNameTag } from '../pinochle/js/gamename.js';
+const GAME_LABEL = '🦠 Germ Patrol';
 
 const { LANDS, PLACES, ROADS, ROLES, EVENTS } = GP;
 const ONLINE_KEY = 'germPatrol.online.v1', SETUP_KEY = 'germPatrol.setup';
@@ -927,7 +929,7 @@ function renderLobby() {
   if (!box) { box = document.createElement('div'); box.id = 'lobbyBox'; wrap.append(box); }
   const L = NET.lobby, host = NET.mode === 'host';
   const media = NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : '';
-  const h = `<h2 style="margin:0">🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  const h = `${gameNameTag(GAME_LABEL)}<h2 style="margin:0">🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
     <p>Others open <b>James Games → Germ Patrol → 🌐 Join</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="shareRoom">📤 Share link</button></div>
     ${media}
@@ -951,7 +953,7 @@ function renderModal() {
   else if (ui === 'online') h = onlineHTML();
   else if (ui === 'stats') { h = statsHTML(); wide = true; }
   else if (ui === 'help') { h = helpHTML(); wide = true; }
-  else if (ui === 'confirmLeave') h = `<h2>Leave the game?</h2><p>${NET.mode === 'host' ? 'You are the host: the game ends for everyone.' : 'You can come back with the same room code.'}</p>${S && !over() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && !over() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn red" data-a="leave">🚪 Leave</button></div>`;
+  else if (ui === 'confirmLeave') h = `${gameNameTag(GAME_LABEL)}<h2>Leave the game?</h2><p>${NET.mode === 'host' ? 'You are the host: the game ends for everyone.' : 'You can come back with the same room code.'}</p>${S && !over() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && !over() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn red" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'confirmEnd') h = `<h2>End your turn?</h2><p>You still have <b>${S?.actionsLeft}</b> action${S?.actionsLeft > 1 ? 's' : ''} left. Then you draw 2 cards and the germs spread.</p><div class="row"><button class="btn gray" data-a="close">↩️ Not yet</button><button class="btn go" data-a="endNow">⏭️ End turn</button></div>`;
   else if (ui === 'end' && over()) { h = endHTML(); wide = true; }
   else if (S && myDiscard() && pop?.kind !== 'event' && pop?.kind !== 'trash') h = discardHTML();

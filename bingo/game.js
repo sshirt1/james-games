@@ -14,6 +14,8 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 import { usageGame } from '../pinochle/js/usage.js';
 import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { gameNameTag } from '../pinochle/js/gamename.js';
+const GAME_TAG = gameNameTag('🎱 Bingo'); // shown at the top of the ☰ menu (and its leave check) and of the waiting room
 
 const q = new URLSearchParams(location.search);
 // Supabase's free plan allows 200 connections at once; leave a few for the host, a backup and big screens.
@@ -830,7 +832,7 @@ function lobbyHTML() {
   const share = `<div class="row"><button class="btn gray small" data-a="share">📤 Share link</button>${host ? '<button class="btn gray small" data-a="open" data-v="people">👥 Players &amp; cards</button>' : ''}</div>`;
   const names = L.slice(0, 40).map((x) => `<span class="chip">${avatarHTML(x.u, '🙂')} ${esc(x.n)}${x.p === R.st.h ? ' 👑' : ''}${x.p === R.st.b ? ' ⭐' : ''}${x.c !== c.cards ? ` <small>${x.c === 0 ? '👀' : `🎫×${x.c}`}</small>` : ''}</span>`).join('') + (L.length > 40 ? `<span class="chip">+ ${L.length - 40} more</span>` : '');
   const media = NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : '';
-  const head = `<div class="panel center"><h2>🔑 Room code</h2><div class="code">${esc(NET.code)}</div>
+  const head = `<div class="panel center">${GAME_TAG}<h2>🔑 Room code</h2><div class="code">${esc(NET.code)}</div>
     <p class="soft">Everyone opens <b>James Games → Bingo</b> and types this code.</p>${share}
     <p><b>${plural(L.length, 'player')}</b> <span class="soft">(up to ${MAX_PLAYERS})</span></p><div class="chips">${names}</div>${media}</div>`;
   if (NET.role === 'screen') return head + `<div class="panel center"><p class="soft">📺 This screen will show the calls when the game starts.</p><p>${th.emoji} ${esc(th.name)} · ${patInfo(c.pattern).emoji} ${esc(patInfo(c.pattern).name)}</p><div class="row"><button class="btn gray small" data-a="leave">🚪 Leave</button></div></div>`;
@@ -1031,7 +1033,7 @@ function renderModal() {
   box.classList.remove('hidden');
   const html = { menu: menuModal, people: peopleModal, check: checkModal, calls: callsModal, help: helpModal, report: reportModal, reports: reportsModal,
     custom: customModal, imported: importedModal, preview: previewModal, stats: () => '<h2>📊 Stats</h2><div id="statsBox"><p class="soft">Loading…</p></div><div class="row"><button class="btn" data-a="close">👍 OK</button></div>',
-    leave: () => confirmHTML(isHost() ? 'Close the room? Everyone’s game will stop (the report is saved on this device).' : 'Leave this game?', 'leave', isHost() ? '🚪 Close it' : '🚪 Leave'),
+    leave: () => GAME_TAG + confirmHTML(isHost() ? 'Close the room? Everyone’s game will stop (the report is saved on this device).' : 'Leave this game?', 'leave', isHost() ? '🚪 Close it' : '🚪 Leave'),
     endRound: () => confirmHTML('End this round now?', 'endRound', '🏁 End round'),
     finish: () => confirmHTML('Finish the game? You’ll see the final winners and the report.', 'finish', '🏁 Finish'),
   }[ui];
@@ -1041,7 +1043,7 @@ function renderModal() {
 const confirmHTML = (text, a, yes) => `<h2>🤔 Are you sure?</h2><p>${esc(text)}</p><div class="row"><button class="btn gray" data-a="close">↩️ No</button><button class="btn warn" data-a="${a}">${yes}</button></div>`;
 
 function menuModal() {
-  return `<h2>☰ Menu</h2>
+  return `${GAME_TAG}<h2>☰ Menu</h2>
     <div class="col">
       <button class="btn" data-a="close">▶️ Back to the game</button>
       <button class="btn gray" data-a="open" data-v="help">❓ How to play</button>

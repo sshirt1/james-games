@@ -12,7 +12,9 @@ import { usageGame } from '../pinochle/js/usage.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { gameNameTag } from '../pinochle/js/gamename.js';
 const { RES, RES_EMOJI, COST, CARDS } = IB;
+const GAME_LABEL = '🏝️ Island Builders';
 const KEY = 'islandBuilders.v1', ONLINE_KEY = 'islandBuilders.online.v1', SETUP_KEY = 'islandBuilders.setup';
 const NAME_KEY = 'islandBuilders.name', TOKEN_KEY = 'islandBuilders.token';
 const DONE_KEY = 'islandBuilders.reported', PENDING_KEY = 'islandBuilders.pendingReports';
@@ -1086,8 +1088,8 @@ function modalHTML(k) {
     case 'lobby': return lobbyHTML();
     case 'stats': return statsHTML();
     case 'confirmNew': return `<h2>Start a new island?</h2><p>The game you’re playing now will be lost.</p><div class="row"><button class="btn gray" data-a="go" data-v="menu">⬅️ No, go back</button><button class="btn red" data-a="go" data-v="setup">🆕 Yes, new game</button></div>`;
-    case 'confirmLeave': return `<h2>Leave the online game?</h2><p>${NET.mode === 'host' ? 'You are the host: the game ends for everyone.' : 'You can come back with the same room code.'}</p>${S && S.phase !== 'over' ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn go" data-a="leave">🚪 Leave</button></div>`;
-    case 'gameMenu': return `<h2>☰ Menu</h2><p class="soft">Your game is saved. You can keep playing later.</p><div class="menugrid">
+    case 'confirmLeave': return `${gameNameTag(GAME_LABEL)}<h2>Leave the online game?</h2><p>${NET.mode === 'host' ? 'You are the host: the game ends for everyone.' : 'You can come back with the same room code.'}</p>${S && S.phase !== 'over' ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn go" data-a="leave">🚪 Leave</button></div>`;
+    case 'gameMenu': return `${gameNameTag(GAME_LABEL)}<h2>☰ Menu</h2><p class="soft">Your game is saved. You can keep playing later.</p><div class="menugrid">
       <button class="big green" data-a="close">▶️ Keep playing</button><button class="big" data-a="go" data-v="menu">🏝️ Start screen</button></div>
       <div class="row"><button class="btn small gray" data-a="help">❓ How to play</button><a class="btn small gray" href="../">🏠 All games</a></div>`;
     case 'cover': { const c = actorNow(); return `<div class="cover">📱</div><h2>Pass to ${nm(c)}!</h2><p class="soft">${S.phase === 'discard' ? 'Too many cards: time to give some back.' : 'It’s your turn.'}</p>
@@ -1194,7 +1196,7 @@ function lobbyHTML() {
     <span class="nm2">${esc(x.name)}${x.host ? ' <span class="you">host</span>' : ''}${i === NET.seat ? ' <span class="you">you</span>' : ''}${mediaTags(x)}</span>
     ${x.bot ? (host ? `<button class="chip${x.level === 'easy' ? ' on' : ''}" data-a="botLvl" data-v="${i}:easy">🐣 Easy</button><button class="chip${x.level === 'smart' ? ' on' : ''}" data-a="botLvl" data-v="${i}:smart">🦉 Smart</button><button class="chip" data-a="botDel" data-v="${i}" aria-label="Remove">✖</button>` : `<span class="soft">${x.level === 'easy' ? '🐣 Easy' : '🦉 Smart'}</span>`) : ''}</div>`).join('');
   const media = NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'green' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'green' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : '';
-  return `<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  return `${gameNameTag(GAME_LABEL)}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
     <p>Others open <b>James Games → Island Builders → 🌐 Play online</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:12px 0;text-align:left">${rows}</div>
