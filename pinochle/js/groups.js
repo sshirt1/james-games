@@ -92,6 +92,17 @@ export function whenText(iso, { weekday = 'long' } = {}) {
   const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   return `${day} at ${time}`;
 }
+// Short, for a list row: "Today 7:00 PM", "Tomorrow 7:00 PM", "Sat 7:00 PM" (this week) or "Jan 9, 7:00 PM".
+export function shortWhen(iso) {
+  const d = new Date(iso), now = new Date();
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(d) - day(now)) / 864e5);
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  if (diff === 0) return `Today ${time}`;
+  if (diff === 1) return `Tomorrow ${time}`;
+  if (diff > 1 && diff < 7) return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${time}`;
+  return `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${time}`;
+}
 // "in 3 days", "in 20 minutes", "now", "2 hours ago"
 export function fromNow(iso) {
   const m = Math.round((Date.parse(iso) - Date.now()) / 60000), a = Math.abs(m);

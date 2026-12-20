@@ -77,7 +77,7 @@ function listHTML() {
   h += mine.length ? mine.map((g) => {
     const n = groupNights(g)[0];
     return `<button class="row" data-a="open" data-id="${esc(g.id)}"><span class="e">${esc(g.emoji)}</span>
-      <span class="w"><b>${esc(g.name)}</b><span>${g.count} ${g.count === 1 ? 'person' : 'people'}${n ? ` · 📅 ${esc(G.whenText(n.startsAt, { weekday: 'short' }))}` : ''}</span></span><span class="tag">›</span></button>`;
+      <span class="w"><b>${esc(g.name)}</b><span>${g.count} ${g.count === 1 ? 'person' : 'people'}${n ? ` · 📅 ${esc(G.shortWhen(n.startsAt))}` : ''}</span></span><span class="tag">›</span></button>`;
   }).join('') : '<p>You aren’t in any groups yet. Make one for your team, your class or your family, then share its link!</p>';
   if (!st.making) h += '<button class="btn go wide" data-a="make">➕ Make a group</button>';
   else {
