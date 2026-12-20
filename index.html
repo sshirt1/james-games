@@ -294,6 +294,7 @@ const fbEl = document.getElementById('fb'), fbBody = document.getElementById('fb
 const escH = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const gameLabel = (f) => f === 'site' ? '🌐 The whole site' : (() => { const g = GAMES.find((x) => x.folder === f); return g ? `${g.icon ? '🎮' : g.emoji} ${g.name}` : f; })();
 function accountName() { try { return JSON.parse(localStorage.getItem('pinochle.account') || 'null')?.name || ''; } catch (e) { return ''; } }
+function accountId() { try { return JSON.parse(localStorage.getItem('pinochle.account') || 'null')?.id || ''; } catch (e) { return ''; } }
 
 function fbRender() {
   const back = document.getElementById('fbBack'), title = document.getElementById('fbTitle');
@@ -484,6 +485,10 @@ const IN_PROGRESS = [
   { folder: 'island-builders', key: 'islandBuilders.v1', live: (s) => s.v === 1 && s.phase !== 'over', who: (s) => s.players },
   { folder: 'capture-the-flag', key: 'captureFlag.v1', live: (s) => s.st && s.st.phase !== 'over' && !s.pass, who: (s) => s.st?.seats },
   { folder: 'pinochle', key: 'pinochle.solo', live: (s) => s.phase && s.phase !== 'lobby', who: (s) => s.seats },
+  { folder: 'letter-dash', key: 'letterDash.v1.game', live: (s) => s.phase && s.phase !== 'over', who: (s) => s.players },
+  // Dogdoku keeps a puzzle in progress for each account (or 'guest') and mode
+  { folder: 'dogdoku', key: () => ['path', 'practice'].map((m) => `dogdoku.v1.play.${accountId() || 'guest'}.${m}`), live: (s) => !s.over && s.mode !== 'replay', who: () => [] },
+  { folder: 'dominoes', key: 'dominoRally.v1', live: (s) => Array.isArray(s.pieces) && s.pieces.length > 0, who: () => [], text: 'Your dominoes are where you left them' },
   { folder: 'word-garden', key: 'wordGarden.v1.solo', live: (s) => s.board && !s.over, who: (s) => s.players },
   { folder: 'gem-hunt', key: 'gemHunt.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: (s) => s.S.players },
   { folder: 'letter-lists', key: 'letterLists.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: (s) => s.S.players },
@@ -494,12 +499,16 @@ function renderInProgress() {
   for (const x of IN_PROGRESS) {
     const g = GAMES.find((y) => y.folder === x.folder);
     let save = null;
-    try { save = JSON.parse(localStorage.getItem(x.key)); } catch (e) { /* */ }
-    try { if (!g || !save || !x.live(save)) continue; } catch (e) { continue; }
+    for (const key of typeof x.key === 'function' ? x.key() : [x.key]) {
+      let one = null;
+      try { one = JSON.parse(localStorage.getItem(key)); } catch (e) { /* */ }
+      try { if (one && x.live(one)) { save = one; break; } } catch (e) { /* */ }
+    }
+    if (!g || !save) continue;
     let names = '';
     try { names = (x.who(save) || []).map((p) => (typeof p === 'string' ? p : p?.name || '')).filter(Boolean).join(', '); } catch (e) { /* */ }
     items.push(`<a class="titem" href="${g.folder}/"><span class="e">${g.icon ? `<img src="${g.icon}" alt="" style="width:40px;height:40px;border-radius:10px">` : g.emoji}</span>
-      <span class="w"><b>${escH(g.name)}</b><span>${names ? escH(names) : 'Your game is saved'}</span></span><span class="go">▶️ Keep playing</span></a>`);
+      <span class="w"><b>${escH(g.name)}</b><span>${names ? escH(names) : escH(x.text || 'Your game is saved')}</span></span><span class="go">▶️ Keep playing</span></a>`);
   }
   box.innerHTML = items.length ? `<div class="sechead"><div><h2 class="sec">▶️ Keep playing</h2><p class="secsub">Games you started on this device. Pick up where you left off!</p></div></div><div class="tlist">${items.join('')}</div>` : '';
   box.hidden = !items.length;
