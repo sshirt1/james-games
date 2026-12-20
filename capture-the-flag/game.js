@@ -11,8 +11,10 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 import { usageStart } from '../pinochle/js/usage.js';
 import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { gameNameTag } from '../pinochle/js/gamename.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
+const NAME_TAG = gameNameTag('🚩 Capture the Flag');   // shown at the top of what ☰ opens and of the waiting room
 
 const C = window.CTF;
 const KEY = 'captureFlag.v1', NAME_KEY = 'captureFlag.name', OPTS_KEY = 'captureFlag.opts';
@@ -556,7 +558,7 @@ const MODALS = {
     if (!L) return '<p>⏳ Connecting…</p>';
     const host = NET.mode === 'host';
     wantAvatars(L.seats.map((p) => p.userId));
-    let h = `<h2>🌐 ${L.mode === 'team' ? 'Team Battle' : '1 vs 1'} online</h2><p>Room code:</p><div class="code">${esc(NET.code)}</div>
+    let h = `${NAME_TAG}<h2>🌐 ${L.mode === 'team' ? 'Team Battle' : '1 vs 1'} online</h2><p>Room code:</p><div class="code">${esc(NET.code)}</div>
       <p class="soft">Others open Capture the Flag, choose 🌐 Online and type this code.</p>`;
     const seatBox = (s) => {
       const p = L.seats[s], col = C.teamOf(L, s) === 0 ? 'red' : 'blue';
@@ -612,7 +614,7 @@ const MODALS = {
   gameMenu() {
     const host = G && G.role === 'host';
     const playing = G && view() && view().phase !== 'over';
-    let h = '<h2>☰ Menu</h2><div style="display:flex;flex-direction:column;gap:10px">';
+    let h = NAME_TAG + '<h2>☰ Menu</h2><div style="display:flex;flex-direction:column;gap:10px">';
     h += '<button class="btn" data-a="close">↩️ Back to the game</button>';
     h += '<button class="btn gray" data-a="help">❓ How to play</button>';
     h += '<button class="btn gray" data-a="stats">📊 Stats</button>';

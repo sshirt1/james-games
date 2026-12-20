@@ -13,6 +13,7 @@ import { usageGame } from '../pinochle/js/usage.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, TURN_TIME_TEXT } from '../pinochle/js/lobbyhelp.js';
+import { gameNameTag } from '../pinochle/js/gamename.js';
 const E = window.CasinoEngine;
 const KEY = 'casino.v1', ONLINE_KEY = 'casino.online.v1', SETUP_KEY = 'casino.setup';
 const DONE_KEY = 'casino.reported', PENDING_KEY = 'casino.pendingReports', NAME_KEY = 'casino.name', TOKEN_KEY = 'casino.token';
@@ -802,7 +803,7 @@ function renderModal() {
   else if (ui === 'stats') h = statsHTML();
   else if (ui === 'help') h = helpHTML();
   else if (ui === 'confirmNew') h = `<h2>Start a new game?</h2><p>Your game in progress will be lost.</p><div class="row"><button class="btn gray" data-a="go" data-v="offline">↩️ No, go back</button><button class="btn" data-a="startNow">✅ Yes, new game</button></div>`;
-  else if (ui === 'confirmLeave') h = `<h2>Leave the online game?</h2><p>${NET.mode === 'host' ? 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${S && S.phase !== 'over' ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' ? '<button class="btn" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn" data-a="leave">🚪 Leave</button></div>`;
+  else if (ui === 'confirmLeave') h = `${gameNameTag('♦️ Casino')}<h2>Leave the online game?</h2><p>${NET.mode === 'host' ? 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${S && S.phase !== 'over' ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' ? '<button class="btn" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn" data-a="leave">🚪 Leave</button></div>`;
   else if (!S && NET.lobby) h = lobbyHTML();
   else if (NET.lost) h = `<h2>⚠️ Lost the connection</h2><p>Trying to get back in…</p><div class="row"><button class="btn" data-a="reconnect">🔄 Reconnect</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
   else if (S && S.phase === 'handover') h = scoreHTML(false);
@@ -888,7 +889,7 @@ function lobbyHTML() {
   const L = NET.lobby, host = NET.mode === 'host';
   wantAvatars(L.map((x) => x.userId));
   const rows = L.map((x, i) => `<div class="prow lob"><span class="av" data-vid="${i}" style="font-size:26px">${avatarHTML(x.userId, '🙂')}</span><span class="nm2">${esc(x.name)}${x.host ? ' <span class="you">host</span>' : ''}${i === NET.seat ? ' <span class="you">you</span>' : ''}${mediaTags(x)}</span>${L.length === 4 ? `<span class="tm" style="background:${SEAT_COLORS[i % 2]}">Team ${i % 2 + 1}</span>` : ''}</div>`).join('');
-  return `<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  return `${gameNameTag('♦️ Casino')}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
     <p>Others open <b>James Games → Casino → 🌐 Play online</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${rows}</div>

@@ -13,6 +13,7 @@ import { usageGame } from '../pinochle/js/usage.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { gameNameTag } from '../pinochle/js/gamename.js';
 const KEY = 'tileTycoon.v1', ONLINE_KEY = 'tileTycoon.online.v1', SETUP_KEY = 'tileTycoon.solo';
 const DONE_KEY = 'tileTycoon.reported', PENDING_KEY = 'tileTycoon.pendingReports';
 const FAST_KEY = 'tileTycoon.fast', NAME_KEY = 'tileTycoon.name', TOKEN_KEY = 'tileTycoon.token', HANDVIEW_KEY = 'tileTycoon.handView';
@@ -888,7 +889,7 @@ function renderModal() {
   else if (ui === 'online') m = onlineHTML();
   else if (ui === 'menu' || (!S && !NET.lobby)) m = menuHTML();
   else if (ui === 'confirmNew') m = `<h2>Start a new game?</h2><p>Your game in progress will be thrown away.</p><div class="row"><button class="btn gray" data-a="go" data-v="offline">↩️ No</button><button class="btn warn" data-a="startNow">🔄 New game</button></div>`;
-  else if (ui === 'confirmLeave') m = `<h2>🚪 Leave the online game?</h2><p>${NET.mode === 'host' ? 'You are the host: the game ends for everyone.' : isScreen() ? 'This device stops showing the board.' : 'A computer will play for you. You can come back with the same code.'}</p>${S && S.phase !== 'over' && !isScreen() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' && !isScreen() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn warn" data-a="leave">🚪 Leave</button></div>`;
+  else if (ui === 'confirmLeave') m = `${gameNameTag('🏢 Tile Tycoon')}<h2>🚪 Leave the online game?</h2><p>${NET.mode === 'host' ? 'You are the host: the game ends for everyone.' : isScreen() ? 'This device stops showing the board.' : 'A computer will play for you. You can come back with the same code.'}</p>${S && S.phase !== 'over' && !isScreen() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' && !isScreen() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn warn" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'confirmEnd') m = `<h2>🏁 End the game?</h2><p>Everyone gets their bonuses and sells all their shares. The richest player wins!</p><div class="row"><button class="btn gray" data-a="close">↩️ Not yet</button><button class="btn warn" data-a="endNow">🏁 End it</button></div>`;
   else if (!S && NET.lobby) m = lobbyHTML();
   else if (S.phase === 'over') m = overHTML();
@@ -1018,7 +1019,7 @@ function lobbyHTML() {
   const media = isScreen() ? '' : `<button class="btn ${NET.media?.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media?.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button>`
     + `<button class="btn ${NET.media?.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media?.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button>`
     + (Media.canShareScreen() ? `<button class="btn ${NET.media?.screen ? 'go' : 'gray'} small" data-a="screen">${NET.media?.screen ? '🖥️ Sharing screen' : '🖥️ Share screen'}</button>` : '');
-  return `<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  return `${gameNameTag('🏢 Tile Tycoon')}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
     <p>Others open <b>James Games → Tile Tycoon → 🌐 Online</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button>${media}</div>
     <div style="margin:14px 0">${rows}${screens}</div>

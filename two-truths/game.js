@@ -13,6 +13,8 @@ import { usageGame } from '../pinochle/js/usage.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton } from '../pinochle/js/lobbyhelp.js';
+import { gameNameTag } from '../pinochle/js/gamename.js';
+const NAME_TAG = gameNameTag('🤥 Two Truths & a Lie');   // shown at the top of what ☰ opens and of the waiting room
 const E = window.TwoTruthsEngine;
 const ONLINE_KEY = 'twoTruths.online.v1', CFG_KEY = 'twoTruths.setup', DRAFT_KEY = 'twoTruths.draft';
 const DONE_KEY = 'twoTruths.reported', PENDING_KEY = 'twoTruths.pendingReports', NAME_KEY = 'twoTruths.name', TOKEN_KEY = 'twoTruths.token';
@@ -910,7 +912,7 @@ function renderModal() {
   else if (ui === 'help') h = helpHTML();
   else if (ui === 'people' && isHost()) h = peopleHTML();
   else if (ui === 'kick' && isHost()) h = kickHTML();
-  else if (ui === 'confirmLeave') h = `<h2>Leave the game?</h2><p>${isHost() ? 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${PV() && PV().phase !== 'over' ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${PV() && PV().phase !== 'over' ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn" data-a="leave">🚪 Leave</button></div>`;
+  else if (ui === 'confirmLeave') h = `${NAME_TAG}<h2>Leave the game?</h2><p>${isHost() ? 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${PV() && PV().phase !== 'over' ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${PV() && PV().phase !== 'over' ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'menu' || (!V && !NET.lobby)) h = menuHTML();
   else if (!V && NET.lobby) h = lobbyHTML();
   else if (NET.lost) h = '<h2>⚠️ Lost the connection</h2><p>Trying to get back in…</p><div class="row"><button class="btn" data-a="reconnect">🔄 Reconnect</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>';
@@ -1028,7 +1030,7 @@ function lobbyHTML() {
       { label: '🤔 Guessing', value: labelOf(GUESS_TIMES, c.guess), text: CFG_HELP.guess },
       { label: '⏭️ Next round', value: labelOf(NEXT_TIMES, c.next), text: CFG_HELP.next },
     ]) + mixedNote;
-  return `<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  return `${NAME_TAG}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
     <p>Others open <b>James Games → Two Truths</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${L.map(person).join('')}</div>

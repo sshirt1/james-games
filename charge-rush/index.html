@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Charge Rush</title>
-<meta name="claude:search" content="Charge Rush is a simple touch game for iPad and the web. Phones, tablets, laptops, headphones and other gadgets sit around a cartoon living room with their batteries draining, and the player drags each one onto a charging pad before it dies. Every device charged to 100% scores a point; three dead devices end the game. A casual drag-and-drop time-management arcade game.">
+<meta name="claude:search" content="Charge Rush is a simple touch game for iPad and the web. Phones, tablets, laptops, headphones and other gadgets sit around a cartoon living room with their batteries draining, and the player drags each one onto a charging pad before it dies. Every device charged to 100% scores a point; three dead devices end the game. A casual drag-and-drop time-management arcade game. It has no ☰ menu; the name is in the top bar and on the Paused and game-over card.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -63,6 +63,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
     <canvas id="cv"></canvas>
     <div class="ov" id="ov">
       <div class="card">
+        <div class="gn-tag" id="gnTag" role="note" aria-label="You are playing Charge Rush" style="display:none">🔋 Charge Rush</div>
         <h2 id="ovTitle">Charge Rush</h2>
         <p id="ovText">Gadgets all over the room are running out of power. Get them onto a charger before their battery hits zero.</p>
         <div id="ovScore"></div>
@@ -281,6 +282,7 @@ function hud(){
   $('lives').innerHTML=[0,1,2].map(i=>`<div class="life${i<S.lives?'':' off'}"><i></i></div>`).join('');
 }
 function show(title,text,scoreHtml,btn,steps){
+  $('gnTag').style.display=title==='Charge Rush'?'none':''; // game name on the Paused / game-over card
   $('ovTitle').textContent=title;$('ovText').textContent=text;$('ovScore').innerHTML=scoreHtml||'';
   $('play').textContent=btn;$('steps').hidden=!steps;$('ov').hidden=false;
 }
@@ -311,6 +313,8 @@ function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;clock+=dt;
 requestAnimationFrame(frame);
 }
 </script>
+<!-- styles the small game-name pill on the Paused / game-over card -->
+<script type="module" src="../pinochle/js/gamename.js"></script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
 <script type="module" src="../pinochle/js/usage.js"></script>
 </body>

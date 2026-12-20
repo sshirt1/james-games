@@ -7,6 +7,7 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import * as P from './pet.js';
 import { petSVG, eggSVG } from './draw.js';
 import { ROOMS } from './rooms.js';
+import { gameNameTag } from '../pinochle/js/gamename.js';
 
 const DEMO = new URLSearchParams(location.search).has('demo');
 const TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })();
@@ -412,7 +413,7 @@ function confirmBuy(id) {
 function menuSheet() {
   const p = live();
   const hasPet = !!p;
-  openSheet('menu', `<h2>☰ Menu</h2>
+  openSheet('menu', `${gameNameTag('🐣 Pocket Pet')}<h2>☰ Menu</h2>
     <div class="menu">
       <a class="btn gray" href="../">🏠 All games</a>
       ${hasPet && p.hatched_at ? '<button class="btn gray" data-a="book">📖 Pet book</button>' : ''}

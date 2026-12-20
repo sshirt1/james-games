@@ -12,6 +12,7 @@ import { usageGame } from './usage.js';
 // Host tools: a turn time limit and the 👥 players panel (shared with the other online games).
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from './hosttools.js';
 import { tip, settingsList, lobbyHelpButton } from './lobbyhelp.js';
+import './gamename.js'; // styles for the small game-name tag in the ☰ menu and the waiting room
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from './pause.js';
 
