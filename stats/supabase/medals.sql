@@ -292,7 +292,7 @@ create or replace function public.jg_medals_of(p uuid)
 returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object('medal', medal, 'earnedAt', earned_at, 'early', early) order by earned_at), '[]'::jsonb)
-  from jg_medals where player_id = p;
+  from jg_medals where player_id = p and not jg_hidden_from_me(p);
 $$;
 
 -- Medal counts for everyone (for the "most medals" trophy).
@@ -300,7 +300,8 @@ create or replace function public.jg_medal_counts()
 returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_object_agg(player_id, n), '{}'::jsonb)
-  from (select player_id, count(*) as n from jg_medals group by player_id) s;
+  from (select m.player_id, count(*) as n from jg_medals m join pinochle_players pl on pl.id = m.player_id
+        where not pl.hidden or pl.id = auth.uid() group by m.player_id) s;
 $$;
 
 -- The signed-in player: catch up on any medals a trigger missed, then list them.

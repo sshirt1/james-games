@@ -145,7 +145,7 @@ $$;
 create or replace function public.casino_stats(p uuid)
 returns jsonb
 language sql stable security definer set search_path = public as $$
-  select case when not exists (select 1 from pinochle_players where id = p) then null else jsonb_build_object(
+  select case when not exists (select 1 from pinochle_players where id = p) or jg_hidden_from_me(p) then null else jsonb_build_object(
     'user', (select jsonb_build_object('id', id, 'name', name) from pinochle_players where id = p),
     'summary', casino_summary(p),
     -- against each other signed-in person (not your partner): who finished ahead
@@ -158,14 +158,14 @@ language sql stable security definer set search_path = public as $$
         from casino_game_players me
         join casino_game_players o on o.game_id = me.game_id and o.seat <> me.seat and o.team <> me.team
           and o.player_id is not null and o.player_id <> me.player_id
-        join pinochle_players pl on pl.id = o.player_id
+        join pinochle_players pl on pl.id = o.player_id and (not pl.hidden or pl.id = auth.uid())
         where me.player_id = p
         group by o.player_id, pl.name
       ) x), '[]'::jsonb),
     'recent', coalesce((
       select jsonb_agg(x order by x.ended_at desc) from (
         select g.id, g.mode, g.ended_at, g.players, g.people, me.place, me.score,
-          (select jsonb_agg(jsonb_build_object('name', q.name, 'bot', q.is_bot, 'place', q.place, 'score', q.score) order by q.place, q.seat)
+          (select jsonb_agg(jsonb_build_object('name', case when jg_hidden_from_me(q.player_id) then '🙈 Hidden' else q.name end, 'bot', q.is_bot, 'place', q.place, 'score', q.score) order by q.place, q.seat)
              from casino_game_players q where q.game_id = g.id) as table
         from casino_game_players me join casino_games g on g.id = me.game_id
         where me.player_id = p
@@ -181,7 +181,7 @@ language sql stable security definer set search_path = public as $$
   from (
     select jsonb_build_object('id', pl.id, 'name', pl.name) || casino_summary(pl.id) as x
     from pinochle_players pl
-    where exists (select 1 from casino_game_players gp where gp.player_id = pl.id)
+    where (not pl.hidden or pl.id = auth.uid()) and (exists (select 1 from casino_game_players gp where gp.player_id = pl.id))
   ) s;
 $$;
 

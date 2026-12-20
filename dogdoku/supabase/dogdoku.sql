@@ -150,7 +150,7 @@ language sql stable security definer set search_path = public as $$
       'perfects', pr.perfects, 'bestPerfect', pr.best_perfect,
       'breeds', (select count(*) from jsonb_object_keys(pr.dogs))) as x
     from dogdoku_progress pr join pinochle_players pl on pl.id = pr.player_id
-    where pr.plays > 0
+    where pr.plays > 0 and (not pl.hidden or pl.id = auth.uid())
   ) s;
 $$;
 
