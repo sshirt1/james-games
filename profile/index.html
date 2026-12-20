@@ -186,6 +186,7 @@ import { medals, loadMedals, medalDisc } from '../stats/medals.js';
 // it has an online waiting room (so "Play together" can invite a friend), and Word Garden starts a take-your-time game.
 const GAMES = [
   { key: 'bingo', folder: 'bingo', name: 'Bingo', emoji: '🎱', color: '#6741d9', online: true },
+  { key: 'brain_wager', folder: 'brain-wager', name: 'Brain Wager', emoji: '💡', color: '#1c7ed6', online: true },
   { key: 'capture_the_flag', folder: 'capture-the-flag', name: 'Capture the Flag', emoji: '🚩', color: '#2f9e44', online: true },
   { key: 'casino', folder: 'casino', name: 'Casino', emoji: '♦️', color: '#14774a', online: true },
   { key: 'chinese_patience', folder: 'chinese-patience', name: 'Chinese Patience', emoji: '🐉', color: '#c92a2a', online: true },
@@ -403,7 +404,7 @@ function showcaseHTML() {
 // medal games use the Leaderboard's keys (stats/index.html GAMES); map them to this page's keys
 const MEDAL_GAME = { chinesepatience: 'chinese_patience', ctf: 'capture_the_flag', familygame: 'family_game', letterlists: 'letter_lists', gemhunt: 'gem_hunt',
   mindmatch: 'mind_match', drawguess: 'draw_guess', twotruths: 'two_truths', islandbuilders: 'island_builders', mindmeter: 'mind_meter', germpatrol: 'germ_patrol',
-  letterdash: 'letter_dash', doodletelephone: 'doodle_telephone', wordgarden: 'word_garden', wordshake: 'word_shake', dogdokurace: 'dogdoku_race', franchisefrenzy: 'franchise_frenzy' };
+  letterdash: 'letter_dash', doodletelephone: 'doodle_telephone', wordgarden: 'word_garden', wordshake: 'word_shake', dogdokurace: 'dogdoku_race', franchisefrenzy: 'franchise_frenzy', brainwager: 'brain_wager' };
 const GAME_OF_MEDAL = (k) => MEDAL_GAME[k] || k;
 byKey.set('franchise_frenzy', { key: 'franchise_frenzy', folder: 'franchise-frenzy', name: 'Franchise Frenzy', emoji: '🏟️', color: '#f08c00' });
 

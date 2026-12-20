@@ -52,7 +52,7 @@ with games (game, fn, title) as (values
   ('germpatrol', 'germ_patrol_leaderboard', 'Germ Patrol'), ('letterdash', 'letter_dash_leaderboard', 'Letter Dash'),
   ('doodletelephone', 'doodle_telephone_leaderboard', 'Doodle Telephone'),
   ('wordgarden', 'word_garden_leaderboard', 'Word Garden'), ('wordshake', 'word_shake_leaderboard', 'Word Shake'),
-  ('dogdokurace', 'dogdoku_race_leaderboard', 'Dogdoku Race')),
+  ('dogdokurace', 'dogdoku_race_leaderboard', 'Dogdoku Race'), ('brainwager', 'brain_wager_leaderboard', 'Brain Wager')),
 common (field, min, name, ico, need, tier, sort) as (values
   ('wins', 1, 'First Win', '🏆', 'Win a game of %s', 1, 1),
   ('wins', 5, 'High Five', '🖐️', 'Win 5 games of %s', 1, 2),
@@ -153,6 +153,13 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('wordshake', 'longest', 6, 'Six Letters', '📏', 'Find a word with 6 letters or more in Word Shake', 1, 24),
   ('wordshake', 'longest', 8, 'Mega Word', '🦕', 'Find a word with 8 letters or more in Word Shake', 3, 25),
   ('wordshake', 'bestRound', 15, 'Big Shake', '⚡', 'Score 15 points in one round of Word Shake', 2, 26),
+  -- Brain Wager (brain-wager/supabase/brain_wager.sql, which adds these too): right answers, perfect rounds, tournaments won
+  ('brainwager', 'correct', 50, 'Smarty Pants', '🤓', 'Get 50 Brain Wager questions right', 1, 20),
+  ('brainwager', 'correct', 250, 'Walking Encyclopedia', '📖', 'Get 250 Brain Wager questions right', 2, 21),
+  ('brainwager', 'correct', 1000, 'Know-It-All', '🧠', 'Get 1,000 Brain Wager questions right', 4, 22),
+  ('brainwager', 'perfect', 1, 'Perfect Round', '💯', 'Get every question right in a Brain Wager round', 3, 23),
+  ('brainwager', 'titles', 1, 'Tournament Champ', '🏆', 'Win a Brain Wager tournament', 2, 24),
+  ('brainwager', 'titles', 5, 'Dynasty', '👑', 'Win 5 Brain Wager tournaments', 4, 25),
   -- Dogdoku Race (dogdoku-race/supabase/dogdoku_race.sql): puzzles finished first, puzzles finished, dogs found
   ('dogdokurace', 'firsts', 5, 'Quick Paws', '⚡', 'Finish first in 5 Dogdoku Race puzzles', 1, 20),
   ('dogdokurace', 'firsts', 25, 'Speedy Sniffer', '🏎️', 'Finish first in 25 Dogdoku Race puzzles', 3, 21),
@@ -279,7 +286,7 @@ begin
     ('bingo', 'bingo_game_players'), ('mindmeter', 'mind_meter_game_players'),
     ('germpatrol', 'germ_patrol_game_players'), ('letterdash', 'letter_dash_game_players'), ('letterdash', 'letter_dash_solo'),
     ('doodletelephone', 'doodle_telephone_game_players'), ('wordgarden', 'word_garden_game_players'), ('wordshake', 'word_shake_game_players'),
-    ('dogdokurace', 'dogdoku_race_game_players'),
+    ('dogdokurace', 'dogdoku_race_game_players'), ('brainwager', 'brain_wager_game_players'),
     ('dogdoku', 'dogdoku_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
   loop
     if to_regclass('public.' || t.tbl) is null then continue; end if;

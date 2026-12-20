@@ -25,6 +25,9 @@
 // POST { action: 'night_cancel', id }   → { sent }        (the host just cancelled a game night, signed in). Once.
 // POST { action: 'nights_due' }         → { sent }        (no sign-in: run every 5 minutes by game_nights_cron.sql)
 //   "⏰ 🃏 Yaniv starts in 15 minutes!" for game nights starting soon. Each game night once, so calling it often is safe.
+// POST { action: 'trivia_due' }         → { sent }        (no sign-in: run every 5 minutes by brain-wager/supabase/brain_wager_cron.sql)
+//   🧠 Brain Wager: "Round 2 of Office Cup is ready!" when a tournament round opens, and "closes soon" to players who
+//   haven't finished a round (brain_wager_due() claims each one once, so calling it often is safe).
 // POST { action: 'feedback', id: n }    → { sent }        (someone just sent 💬 Feedback; guests too)
 //   Tells the site owners who have alerts on (stats/supabase/feedback.sql). Each item once, only while it's new.
 
@@ -347,6 +350,30 @@ async function notifyFeedback(id) {
   return { sent };
 }
 
+// 🧠 Brain Wager rounds that just opened or close soon (brain-wager/supabase/brain_wager.sql brain_wager_due), each once.
+async function triviaDue() {
+  const due = (await db('rpc/brain_wager_due', { method: 'POST', body: '{}' })) || [];
+  let sent = 0;
+  for (const d of due.slice(0, 100)) {
+    const to = (d.to || []).filter(isId);
+    if (!to.length || !/^[A-Z0-9]{6}$/.test(String(d.code))) continue;
+    const round = d.rounds > 1 ? `Round ${d.no} of ${d.name}` : d.name;
+    const hours = Math.max(1, Math.round((Date.parse(d.closesAt) - Date.now()) / 3600000));
+    sent += await sendTo(to, d.kind === 'soon' ? {
+      title: `⏰ ${round} closes soon`,
+      body: `About ${hours} hour${hours === 1 ? '' : 's'} left to play. Tap to take your turn.`,
+      url: `brain-wager/?t=${d.code}`,
+      tag: `bw${d.code}${d.no}`,
+    } : {
+      title: `🧠 ${round} is ready!`,
+      body: 'A new Brain Wager quiz is waiting for you. Tap to play.',
+      url: `brain-wager/?t=${d.code}`,
+      tag: `bw${d.code}${d.no}`,
+    }, `bw${d.code}${d.no}`);
+  }
+  return { sent };
+}
+
 async function notify(gameId, me) {
   if (!/^[0-9a-f-]{36}$/.test(String(gameId))) return { sent: 0 };
   const [g] = await db(`jg_async_games?id=eq.${gameId}&select=id,game,label,players,turn,status,version,summary,pushed,winners`);
@@ -409,6 +436,7 @@ export async function handle(req) {
       return json(body.action === 'invite' ? await notifyInvites(body.ids, me) : await notifyFriend(body.to, me));
     }
     if (body.action === 'nights_due') return json(await nightsDue());
+    if (body.action === 'trivia_due') return json(await triviaDue());
     if (['group', 'night', 'night_open', 'night_cancel'].includes(body.action)) {
       const me = await signedInUser(req);
       if (!me) return json({ error: 'Not signed in.' }, 401);
