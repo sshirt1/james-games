@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="James Games">
 <meta name="theme-color" content="#1b2a4a">
 <title>James Games</title>
-<meta name="claude:search" content="James Games is a home page for a family collection of small touch games made for kids on iPad, with a big tile for each game: Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right and bottom of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private inbox (stats/feedback.html); a game can open it pre-set with a link to ../#feedback=<folder>. A 🏆 Leaderboard button at the top of the page, above the sections, opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in three sections, in this order: Board Games, Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
+<meta name="claude:search" content="James Games is a home page for a family collection of small touch games made for kids on iPad, with a big tile for each game: Word Garden (a take-your-time crossword tile word game: make words with letter tiles in a garden, against the computer or with family online, each player moving whenever they can), Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right and bottom of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private inbox (stats/feedback.html); a game can open it pre-set with a link to ../#feedback=<folder>. Signed-in family players see a 🔔 Your move list at the top with the take-your-time games (like Word Garden) waiting for them to play, and can turn on notifications for when it's their move. A 🏆 Leaderboard button at the top of the page, above the sections, opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in three sections, in this order: Board Games, Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-512.png">
@@ -98,6 +98,21 @@ dialog.fb::backdrop{background:rgba(10,18,40,.7)}
 .fberr{color:#c92a2a;font-weight:700;margin:12px 0 0;text-align:center}
 .fbdone{text-align:center;font-size:20px;padding:10px 0}
 .fbdone .big{font-size:80px}
+/* 🔔 Your move: take-your-time games waiting on the signed-in player (pinochle/js/async.js) */
+section.turns{background:rgba(64,192,87,.18);outline:3px solid rgba(105,219,124,.55)}
+.tlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.titem{display:flex;align-items:center;gap:14px;min-height:84px;padding:12px 16px;border-radius:22px;background:#fff;color:#1b2a4a;text-decoration:none;
+  box-shadow:0 6px 0 rgba(0,0,0,.2)}
+.titem:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.2)}
+.titem .e{font-size:40px;line-height:1}
+.titem .w{flex:1;min-width:0}
+.titem .w b{display:block;font-size:21px}
+.titem .w span{display:block;font-size:15px;color:#4a5878;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.titem .go{background:#2f9e44;color:#fff;font-weight:800;border-radius:16px;padding:10px 14px;font-size:18px;white-space:nowrap}
+.titem.wait{background:rgba(255,255,255,.75)}
+.titem.wait .go{background:#adb5bd}
+.tmore{margin:14px 0 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:17px}
+.tmore button{min-height:52px;padding:0 16px;border:0;border-radius:16px;background:#fff;color:#1b2a4a;font:inherit;font-weight:800;cursor:pointer}
 @media (max-width:640px){ .fbtop .t{display:none} .fbtop{padding:0 14px;min-height:52px} h1{margin-top:58px} }
 /* 🔑 accounts: a friendly box for guests (make one in a few taps, right here), a hello for signed-in players */
 .acct{max-width:1140px;margin:-12px auto 28px;padding:16px 20px;border-radius:26px;background:linear-gradient(135deg,#ffd43b,#ffa94d);color:#1b2a4a;
@@ -127,6 +142,7 @@ dialog.fb::backdrop{background:rgba(10,18,40,.7)}
 <p class="sub">Pick a game!</p>
 <div class="acct" id="acct" hidden></div>
 <button class="fbbtn fbtop" data-feedback aria-label="Feedback: report a problem or send an idea">💬<span class="t"> Feedback</span></button>
+<section class="turns" id="turns" hidden></section>
 <main id="games"></main>
 <footer><button class="fbbtn fbfoot" data-feedback>💬 Found a problem? Have an idea?</button><br><button class="fbbtn acctfoot" id="acctFoot" hidden data-acct="create">🔑 Make a free account</button><br>Tip: tap Share ⬆️ then “Add to Home Screen” to keep James Games on your iPad.</footer>
 <dialog class="fb" id="ac" aria-labelledby="acTitle">
@@ -156,6 +172,8 @@ const SECTIONS = [
   { id: 'kids',  title: '🧸 Kids Games',  sub: 'Quick, fun games to tap and play.' },
 ];
 const GAMES = [
+  { folder: 'word-garden', section: 'board', name: 'Word Garden', emoji: '🌻', color: '#2f9e44',
+    blurb: 'Make words with your letter tiles! Play the computer or family.' },
   { folder: 'doodle-telephone', section: 'board', name: 'Doodle Telephone', emoji: '📞', color: '#16697a',
     blurb: 'Draw it, guess it, pass it on. Watch your word change!' },
   { folder: 'letter-dash', section: 'kids', name: 'Letter Dash', emoji: '🔤', color: '#ff5c8a',
@@ -456,6 +474,62 @@ acBoxRender();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+</script>
+<!-- 🔔 Your move: for signed-in family players, the take-your-time games (like Word Garden) waiting on them,
+     right at the top. Reads Supabase through pinochle/js/async.js (stats/supabase/async_games.sql). -->
+<script type="module">
+let saved = null;
+try { saved = JSON.parse(localStorage.getItem('pinochle.account') || 'null'); } catch (e) { /* */ }
+if (saved) {
+  const sc = document.createElement('script');
+  sc.src = 'pinochle/vendor/supabase.js';
+  sc.onload = () => startTurns().catch(() => {});
+  document.head.appendChild(sc);
+}
+async function startTurns() {
+  const [A, { account, verify }] = await Promise.all([import('./pinochle/js/async.js'), import('./pinochle/js/account.js')]);
+  await verify().catch(() => {});
+  if (!account.user) return;
+  const box = document.getElementById('turns');
+  const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let showWaiting = false, push = 'off', pushErr = '';
+  const item = (g, mine) => {
+    const label = g.label || g.game, emoji = label.split(' ')[0], name = label.split(' ').slice(1).join(' ') || label;
+    const others = g.players.filter((p) => p.id !== account.user.id).map((p) => esc(p.name)).join(', ');
+    const whose = g.players.find((p) => p.id === g.turn)?.name || '';
+    return `<a class="titem${mine ? '' : ' wait'}" href="${esc(g.game)}/?g=${esc(g.id)}"><span class="e">${esc(emoji)}</span>
+      <span class="w"><b>${esc(name)}</b><span>with ${others}</span><span>${esc(g.summary || '')}</span></span>
+      <span class="go">${mine ? '▶️ Your move' : '⏳ ' + esc(whose)}</span></a>`;
+  };
+  async function draw() {
+    let games;
+    try { games = await A.listGames(); } catch (e) { return; }
+    const live = games.filter((g) => g.status === 'active');
+    const mine = live.filter((g) => g.turn === account.user.id), theirs = live.filter((g) => g.turn !== account.user.id);
+    A.setBadge(mine.length);
+    if (!live.length) { box.hidden = true; return; }
+    const pushBtn = push === 'off' ? '<button data-push>🔔 Tell me when it’s my move</button>'
+      : push === 'install' ? '<span>🔔 Tip: add James Games to your Home Screen to get a buzz when it’s your move.</span>' : '';
+    const errTxt = pushErr ? `<span>😕 ${esc(pushErr)}</span>` : '';
+    box.innerHTML = `<div class="sechead"><div><h2 class="sec">${mine.length ? `🔔 Your move! (${mine.length})` : '⏳ Waiting for others'}</h2>
+      <p class="secsub">${mine.length ? 'These games are waiting for you to play.' : 'Nothing is waiting for you right now.'}</p></div></div>
+      ${mine.length ? `<div class="tlist">${mine.map((g) => item(g, true)).join('')}</div>` : ''}
+      ${theirs.length && (showWaiting || !mine.length) ? `<div class="tlist" style="margin-top:14px">${theirs.map((g) => item(g, false)).join('')}</div>` : ''}
+      <div class="tmore">${theirs.length && mine.length ? `<button data-waiting>${showWaiting ? '🙈 Hide' : '⏳ Show'} ${theirs.length} waiting for others</button>` : ''}${pushBtn}${errTxt}</div>`;
+    box.hidden = false;
+  }
+  box.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-waiting]')) { showWaiting = !showWaiting; draw(); }
+    if (e.target.closest('[data-push]')) {
+      pushErr = '';
+      try { push = await A.notifications.enable(); } catch (err) { pushErr = err.message; push = await A.notifications.status(); }
+      draw();
+    }
+  });
+  push = await A.notifications.status().catch(() => 'off');
+  await draw();
+  A.watchGames(draw);
 }
 </script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
