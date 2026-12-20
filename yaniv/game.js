@@ -11,6 +11,7 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, TURN_TIME_TEXT } from '../pinochle/js/lobbyhelp.js';
@@ -236,7 +237,7 @@ async function resumeFromList(id) {
   st.players.forEach((p, i) => { p.host = i === k; });
   Object.assign(st.players[k], { token: myToken, ai: false, sub: false });
   st.online = { ...st.online, code, hostSeat: k };
-  st.resumeId = id;
+  st.resumeId = id; st.resumed = true; // ⏱ its clock includes the paused time, so its length isn't sent
   delete st.pause;
   shownResult = st.id + ':' + st.round;
   hostGame(st);
@@ -768,7 +769,11 @@ function sizeCards() {
   document.documentElement.style.setProperty('--cw', cw + 'px');
 }
 
-function render() { renderMain(); renderMedia(); renderHostTools(); usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); } // the usageGame call counts this game once for the 📈 Usage page
+function render() {
+  renderMain(); renderMedia(); renderHostTools(); usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // the usageGame call counts this game once for the 📈 Usage page
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
+  if (NET.mode === 'host' && S?.phase === 'over') logGameLength('yaniv', S.id, lengthGuess(S.opts, S.players.length, S.turnTime), S.startedAt, { skip: !!S.resumed });
+}
 function renderMain() {
   renderHeader();
   if (!S) {
@@ -1007,6 +1012,21 @@ function accountHTML() {
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="row" style="margin-top:6px"><button class="btn gray small" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn gray small" data-a="signIn" data-v="1">New account</button></div></div>`;
 }
+// ⏱ How long a game takes with these rules (pinochle/js/gametime.js learns from real games and fixes this guess).
+// A round: each person takes about (cards − 2) turns of about 12 seconds (less with a short turn timer), plus the scores.
+// Rounds: until all but one go over "Out over": about that many points ÷ the points a player usually takes in a round.
+function lengthGuess(o, players, turnTime) {
+  const turnSec = turnTime ? Math.min(12, turnTime / 4) : 12;
+  const turns = Math.max(3, o.hand - 2) * (1 + (7 - o.limit) * 0.08);
+  const roundMin = (players * turns * turnSec + 25) / 60;
+  const ptsPerRound = 14 + (o.hand - 5) * 3 + (o.assaf || 0) * 0.1;
+  const rounds = Math.max(2, (o.out / ptsPerRound) * 1.1 * (o.halve ? 1.15 : 1));
+  return {
+    minutes: rounds * roundMin, players,
+    key: `out=${o.out}|limit=${o.limit}|hand=${o.hand}|halve=${o.halve ? 1 : 0}|turn=${turnTime || 0}`,
+    how: `About ${Math.round(rounds)} rounds of about ${Math.max(1, Math.round(roundMin))} min each with ${players} players. A bigger "Out over" number means more rounds.`,
+  };
+}
 function lobbyHTML() {
   const L = NET.lobby, host = NET.mode === 'host';
   wantAvatars(L.map((x) => x.userId));
@@ -1016,6 +1036,7 @@ function lobbyHTML() {
     <p>Others open <b>James Games → Yaniv → 🌐 Play online</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${rows}</div>${media}
+    ${timeEstimate('yaniv', lengthGuess(NET.opts, Math.max(2, L.length), NET.turnTime))}
     ${turnTimeHTML(host)}
     ${L.length < MAX_PLAYERS ? `<p class="soft">Room for ${MAX_PLAYERS - L.length} more.</p>` : '<p class="soft">The room is full.</p>'}
     ${host ? `<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">You need at least 2 people.</p>' : ''}`

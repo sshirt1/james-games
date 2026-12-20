@@ -10,6 +10,7 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
@@ -249,6 +250,7 @@ async function resumeFromList(id) {
   Object.assign(st.players[k], { token: myToken, out: false });
   st.online = { ...st.online, code, hostSeat: k };
   st.resumeId = id; st.holdFrom = st.pausedAt || Date.now();
+  st.wasPaused = true;   // its clock includes the pause, so its length isn't sent for the ⏱ time guess
   delete st.pause; delete st.pausedAt;
   hostGame(st);
 }
@@ -796,6 +798,8 @@ function sizeCards() {
 
 function render() {
   usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
+  if (isHost() && S?.phase === 'over') logGameLength('mind-match', S.id, lengthGuess(gameCfg(), S.players.length), S.startedAt, { skip: !!S.wasPaused });
   sizeCards();
   renderTop();
   renderBoard();
@@ -1055,6 +1059,29 @@ const CFG_HELP = {
 };
 const seg = (opts, cur, a) => `<div class="seg">${opts.map(([v, label]) => `<button class="${v === cur ? 'on' : ''}" data-a="${a}" data-v="${v}">${label}</button>`).join('')}</div>`;
 
+// ⏱ How long a game takes with these settings (pinochle/js/gametime.js learns from real games and fixes this guess).
+// A round: picking (about 70% of the pick time, or 1 to 1.5 min with no limit), the one-by-one reveal, then looking at
+// the picks (the next-round time, or about 20 s until the host taps). Rounds: as set, or the target ÷ the leader's points a round.
+function lengthGuess(c, players) {
+  const duo = c.mode === 'duo', everyone = c.mode === 'everyone', picks = c.picks === 3 ? 3 : 5;
+  const n = Math.max(2, players), sides = duo ? 2 : everyone ? n : Math.max(2, Math.floor(n / 2));
+  const pickSec = c.pickTime ? c.pickTime * 0.7 : picks === 5 ? 90 : 60;
+  const showSec = (c.slow !== false ? (sides - 1) * 3.5 + 1 : 0) + (c.nextTime || 20) + 2;
+  const roundMin = (pickSec + showSec) / 60;
+  // A pair usually shares about 1.6 of 5 pictures (1 of 3); everyone scores with every other player; the leader gets a bit more.
+  const pairPts = (picks === 5 ? 1.6 : 1) * (c.orderBonus ? 1.25 : 1);
+  const leadPts = pairPts * (everyone ? n - 1 : 1) * 1.2;
+  const byRounds = duo || c.endType === 'rounds';
+  const rounds = byRounds ? Math.max(1, c.endValue || 8) : Math.max(2, Math.ceil((c.endValue || 15) / leadPts));
+  return {
+    minutes: rounds * roundMin, players: n,
+    key: `mode=${duo ? 'duo' : everyone ? 'everyone' : 'teams'}|picks=${picks}|bonus=${c.orderBonus ? 1 : 0}|end=${byRounds ? 'rounds' : 'points'}|to=${c.endValue || 0}|pick=${c.pickTime || 0}|next=${c.nextTime || 0}|slow=${c.slow === false ? 0 : 1}`,
+    how: `About ${rounds} rounds of about ${Math.max(1, Math.round(roundMin * 2) / 2)} min each with ${n} players.${byRounds ? '' : ' A bigger "Points to win" number means more rounds.'}`,
+  };
+}
+// The settings a game started with, in the waiting room's shape (for the ⏱ guess when it ends).
+const gameCfg = () => ({ mode: S.mode, picks: S.pickCount, orderBonus: S.orderBonus, endType: S.end.type, endValue: S.end.value,
+  pickTime: S.timers?.pick || 0, nextTime: S.timers?.next || 0, slow: S.slow !== false });
 function lobbyHTML() {
   const L = NET.lobby, host = isHost(), c = NET.cfg;
   wantAvatars(L.map((x) => x.userId));
@@ -1098,6 +1125,7 @@ function lobbyHTML() {
     ${tp ? `<p class="note">${esc(tp)}${L.length === 2 ? ' Or play 🤝 Duo or 🙋 Everyone.' : L.length % 2 || L.length < 4 ? ' Or play 🙋 Everyone mode.' : ''}</p>` : ''}
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${lobbyHelpButton()}${inviteButton(NET.code)}
+    ${timeEstimate('mind-match', lengthGuess(c, Math.max(2, L.length)))}
     ${settings}
     ${duo && L.length === 2 ? `<p class="note">🏆 ${rec ? `Your best with these rules: ${rec.score}. Beat it!` : 'No best score yet with these rules. Set one!'}</p>` : ''}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${can ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}

@@ -10,6 +10,7 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, TURN_TIME_TEXT } from '../pinochle/js/lobbyhelp.js';
@@ -233,6 +234,7 @@ async function resumeFromList(id) {
   Object.assign(st.players[k], { token: myToken, away: false });
   st.online = { ...st.online, code, hostSeat: k };
   st.resumeId = id;
+  st.resumed = true;   // ⏱ this game's clock includes the pause, so its length isn't sent
   delete st.pause;
   hostGame(st);
 }
@@ -712,6 +714,8 @@ function sizeCards() {
 
 function render() {
   usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
+  if (NET.mode === 'host' && S?.phase === 'over') logGameLength('casino', S.id, lengthGuess(S.target, S.players.length, S.turnTime || 0), S.startedAt, { skip: !!S.resumed });
   sizeCards();
   renderTop();
   renderTable();
@@ -886,6 +890,20 @@ function accountHTML() {
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="row" style="margin-top:6px"><button class="btn gray small" data-a="hideSignIn">Cancel</button><button class="btn small" data-a="signIn" data-v="0">Sign in</button><button class="btn gray small" data-a="signIn" data-v="1">New account</button></div></div>`;
 }
+// ⏱ How long a game takes (pinochle/js/gametime.js learns from real games and fixes this guess).
+// A hand: all 48 cards are played, one a turn, about 8 seconds each (less with a short turn timer), plus the score screen.
+// A hand gives out 11 points; the leading side gets about 1.2 times its share, so hands = points to win ÷ that.
+function lengthGuess(target, players, turnTime) {
+  const sides = players === 4 ? 2 : Math.max(2, players);
+  const turnSec = turnTime ? Math.min(8, turnTime / 4) : 8;
+  const handMin = (48 * turnSec + 30) / 60;
+  const hands = Math.max(1, target / (11 / sides * 1.2));
+  return {
+    minutes: hands * handMin, players,
+    key: `target=${target}|turn=${turnTime || 0}`,
+    how: `About ${Math.max(1, Math.round(hands))} ${Math.round(hands) > 1 ? 'hands' : 'hand'} of about ${Math.max(1, Math.round(handMin))} min each to reach ${target} points with ${players} players. Fewer points to win means a shorter game.`,
+  };
+}
 function lobbyHTML() {
   const L = NET.lobby, host = NET.mode === 'host';
   wantAvatars(L.map((x) => x.userId));
@@ -896,6 +914,7 @@ function lobbyHTML() {
     <div style="margin:14px 0">${rows}</div>
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${L.length === 4 ? '<p class="soft" style="font-size:15px">👥 4 players: Team 1 and Team 2. Partners sit across from each other and share cards and score.</p>' : ''}
+    ${timeEstimate('casino', lengthGuess(NET.target, Math.max(2, L.length), NET.turnTime || 0))}
     ${turnTimeHTML(host)}
     ${host ? `<div class="step"><span>${tip('🎯 Points to win', TARGET_HELP)}</span>${targetSeg(NET.target, 'onlineTarget')}</div>
       <div class="row"><button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>

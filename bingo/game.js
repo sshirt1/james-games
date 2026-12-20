@@ -13,6 +13,7 @@ import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinoc
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { Media } from '../pinochle/js/media.js';
 import { usageGame } from '../pinochle/js/usage.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 const GAME_TAG = gameNameTag('🎱 Bingo'); // shown at the top of the ☰ menu (and its leave check) and of the waiting room
@@ -684,6 +685,8 @@ function render() {
   renderMedia();
   // counts each round once for the 📈 Usage page (every device sees the round's seed)
   if (rd()?.seed) usageGame('bingo-' + rd().seed, isHost() ? 'start' : 'join');
+  // ⏱ the host sends how long the game took (from the first round to the end), so the waiting room's time guess learns
+  if (isHost() && S?.phase === 'over' && S.hist[0]?.started) logGameLength('bingo', S.gid, bingoGuess(), S.hist[0].started);
 }
 
 function renderTop() {
@@ -827,6 +830,30 @@ const CFG_HELP = {
   myMarks: '🤖 Auto-mark: your squares get marked for you.\n✋ I’ll tap: you tap each square yourself when it’s called.',
 };
 
+// ⏱ How long a game takes with these settings (pinochle/js/gametime.js learns from real games and fixes this guess).
+// The host decides when to stop, so this guesses 3 rounds. A round: the calls until the winners are found (from
+// test games: CALLS, out of 75 things to call, for 1, 4, 16, 64 and 256 cards in play), one call every few seconds.
+const CALLS = { line: [40, 31, 23, 18, 13], two: [49, 40, 34, 30, 25], corners: [62, 48, 37, 29, 23], x: [67, 60, 53, 47, 39],
+  plus: [68, 59, 51, 45, 39], frame: [71, 67, 63, 59, 55], stamp: [45, 32, 24, 18, 13], t: [67, 60, 52, 44, 40], l: [68, 61, 53, 48, 41],
+  blackout: [73, 70, 68, 65, 62], mystery: [62, 53, 46, 40, 34] };
+const GUESS_ROUNDS = 3;
+function lengthGuess(c, players, cards, th) {
+  const poolN = th.cols.reduce((n, col) => n + (c.pool && col.items.length > c.pool ? c.pool : col.items.length), 0) || 75;
+  const t = CALLS[c.pattern] || CALLS.line, at = Math.min(4, Math.max(0, Math.log(Math.max(1, cards)) / Math.log(4)));
+  const i = Math.min(3, Math.floor(at)), first = (t[i] + (t[i + 1] - t[i]) * (at - i)) * poolN / 75;
+  const calls = Math.round(Math.min(poolN, first * (c.winners === 1 ? 1 : c.winners === 3 ? 1.3 : 1.6)));
+  const callSec = c.auto || 8;   // 👆 the host taps: about 8 s a call
+  const roundSec = 4 + calls * callSec + (c.claim === 'auto' ? 4 : 6) + 40;   // + the winners, and setting up the next round
+  return {
+    minutes: GUESS_ROUNDS * roundSec / 60, players,
+    key: `pat=${c.pattern}|pool=${poolN}|win=${c.winners}|call=${c.auto}|cards=${c.cards}`,
+    how: `About ${GUESS_ROUNDS} rounds (the host decides when to stop) of about ${Math.max(1, Math.round(roundSec / 60))} min each: about ${calls} calls, one every ${callSec} seconds, with ${players} ${players === 1 ? 'player' : 'players'} and ${cards} ${cards === 1 ? 'card' : 'cards'}.`,
+  };
+}
+function bingoGuess() {
+  const withCards = active().filter((x) => x.c > 0);
+  return lengthGuess(cfg(), withCards.length, withCards.reduce((n, x) => n + x.c, 0), lobbyTheme());
+}
 function lobbyHTML() {
   const host = isHost(), c = cfg(), L = roster(), th = lobbyTheme(), me = meP();
   const share = `<div class="row"><button class="btn gray small" data-a="share">📤 Share link</button>${host ? '<button class="btn gray small" data-a="open" data-v="people">👥 Players &amp; cards</button>' : ''}</div>`;
@@ -834,7 +861,7 @@ function lobbyHTML() {
   const media = NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : '';
   const head = `<div class="panel center">${GAME_TAG}<h2>🔑 Room code</h2><div class="code">${esc(NET.code)}</div>
     <p class="soft">Everyone opens <b>James Games → Bingo</b> and types this code.</p>${share}
-    <p><b>${plural(L.length, 'player')}</b> <span class="soft">(up to ${MAX_PLAYERS})</span></p><div class="chips">${names}</div>${media}</div>`;
+    <p><b>${plural(L.length, 'player')}</b> <span class="soft">(up to ${MAX_PLAYERS})</span></p><div class="chips">${names}</div>${timeEstimate('bingo', bingoGuess())}${media}</div>`;
   if (NET.role === 'screen') return head + `<div class="panel center"><p class="soft">📺 This screen will show the calls when the game starts.</p><p>${th.emoji} ${esc(th.name)} · ${patInfo(c.pattern).emoji} ${esc(patInfo(c.pattern).name)}</p><div class="row"><button class="btn gray small" data-a="leave">🚪 Leave</button></div></div>`;
   if (!host) {
     return head + `<div class="panel center">
