@@ -40,9 +40,31 @@ button:disabled{opacity:.35;cursor:default}
 .logo p{margin:10px 0 0;opacity:.9}
 .panel{max-width:760px;margin:0 auto 14px;background:rgba(0,0,0,.22);border-radius:24px;padding:14px 16px}
 .panel h2{margin:0 0 10px;font-size:20px}
-#players{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+#players{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
 .pl{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.1);border-radius:18px;padding:6px}
 .pl .face{font-size:30px;min-width:56px;min-height:56px;background:rgba(255,255,255,.15)}
+#players .me-on{background:var(--sun);color:#3b1f7a}
+.pl .me{min-width:44px;min-height:44px;font-size:18px;background:rgba(255,255,255,.1)}
+.pl .acctname{flex:1;font-weight:800;padding:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl .face svg,.pp .e svg,#hubE svg{display:block}
+.acct{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.acct .av{width:52px;height:52px;display:grid;place-items:center;font-size:30px;padding:0}
+.acct .grow{flex:1;min-width:160px}
+.signin{display:grid;gap:10px;max-width:420px}
+.signin input{min-height:52px;border:0;border-radius:14px;background:rgba(255,255,255,.92);color:#2a1660;padding:0 12px;font-weight:700}
+.signin .row{display:flex;gap:8px;flex-wrap:wrap}
+.signin .row button{flex:1;padding:0 12px}
+.msg{color:#ffd0dc;font-weight:700}
+.small{font-size:15px;opacity:.85}
+.card .note{font-size:15px;color:#6b5aa0;margin:0 0 12px}
+.lb{width:100%;border-collapse:collapse;font-size:16px;text-align:left;margin:6px 0 12px}
+.lb td,.lb th{padding:6px 4px;border-bottom:1px solid #eee6ff}
+.lb th{font-size:13px;color:#7a5cc7}
+.lb td.n{text-align:center;font-weight:800}
+.lb tr.mine td{background:#fff6d6}
+.mystats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:8px 0 12px}
+.mystats div{background:#f4efff;border-radius:14px;padding:8px}
+.mystats b{display:block;font-size:24px}
 .pl input{flex:1;min-height:48px;border:0;border-radius:12px;background:rgba(255,255,255,.92);color:#2a1660;padding:0 10px;font-weight:700;font-size:18px;width:100%}
 .pl .x{min-width:44px;min-height:44px;font-size:18px;background:transparent}
 #addPl{margin-top:10px}
@@ -101,7 +123,7 @@ button:disabled{opacity:.35;cursor:default}
 /* overlays */
 .ov{position:fixed;inset:0;display:grid;place-items:center;background:rgba(20,8,50,.72);padding:16px;z-index:5}
 .ov[hidden]{display:none}
-.card{background:#fff;color:#2a1660;border-radius:28px;padding:24px;max-width:480px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.45);animation:in .25s}
+.card{background:#fff;color:#2a1660;border-radius:28px;padding:24px;max-width:480px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.45);animation:in .25s;max-height:90vh;overflow:auto}
 @keyframes in{from{transform:scale(.85);opacity:0}}
 .card .em{font-size:64px;line-height:1.1}
 .card h2{margin:6px 0;font-size:32px;line-height:1.1}
@@ -155,6 +177,11 @@ button:disabled{opacity:.35;cursor:default}
     <div class="go-row">
       <button class="big" id="play">▶ Play</button>
       <button class="big alt" id="resume" hidden>⏯ Keep playing</button>
+    </div>
+
+    <div class="panel" id="acctPanel" hidden>
+      <h2>🔑 Family account</h2>
+      <div id="acctBox"></div>
     </div>
 
     <div class="panel">
@@ -223,6 +250,7 @@ button:disabled{opacity:.35;cursor:default}
 <div class="ov" id="ov" hidden><div class="card" id="ovCard"></div></div>
 <div class="toast" id="toast" hidden></div>
 
+<script src="../pinochle/vendor/supabase.js"></script>
 <script>
 'use strict';
 // ── topics: emoji | name | e (easy) or t (tricky) ──
@@ -408,12 +436,18 @@ let sound = load(KEY_SND, true);
 
 function renderSetup() {
   const box = $('players');
+  const u = signedIn(), meSeat = mySeat();
   box.innerHTML = setup.players.map((p, i) => `
     <div class="pl">
-      <button class="face" data-face="${i}" aria-label="Change face">${p.e}</button>
-      <input data-name="${i}" maxlength="14" value="${esc(p.name)}" aria-label="Name of player ${i + 1}">
+      ${i === meSeat
+        ? `<button class="face" data-avatar="1" aria-label="Change my avatar">${A.avatarHTML(u.id, p.e, '34px')}</button>
+           <span class="acctname">${esc(u.name)}</span>`
+        : `<button class="face" data-face="${i}" aria-label="Change face">${p.e}</button>
+           <input data-name="${i}" maxlength="14" value="${esc(p.name)}" aria-label="Name of player ${i + 1}">`}
+      ${u ? `<button class="me ${i === meSeat ? 'me-on' : ''}" data-me="${i}" aria-label="${i === meSeat ? 'This is ' + esc(u.name) : 'Make this ' + esc(u.name)}" title="Who is ${esc(u.name)}?">🔑</button>` : ''}
       ${setup.players.length > 1 ? `<button class="x" data-del="${i}" aria-label="Remove player">✖</button>` : ''}
     </div>`).join('');
+  renderAcct();
   $('addPl').hidden = setup.players.length >= 8;
   document.querySelectorAll('.seg').forEach((seg) => {
     const k = seg.dataset.opt, o = OPTS[k];
@@ -423,9 +457,11 @@ function renderSetup() {
   $('play').textContent = setup.players.length === 1 ? '▶ Play alone' : '▶ Play';
 }
 $('players').addEventListener('click', (e) => {
-  const f = e.target.closest('[data-face]'), d = e.target.closest('[data-del]');
+  const f = e.target.closest('[data-face]'), d = e.target.closest('[data-del]'), m = e.target.closest('[data-me]');
+  if (e.target.closest('[data-avatar]')) { A.openAvatarBuilder().then((ok) => ok && renderSetup()); return; }
   if (f) { const p = setup.players[+f.dataset.face]; p.e = FACES[(FACES.indexOf(p.e) + 1) % FACES.length]; }
-  else if (d) setup.players.splice(+d.dataset.del, 1);
+  else if (m) setup.me = setup.me === +m.dataset.me ? -1 : +m.dataset.me;   // tap again: the account isn't playing
+  else if (d) { const k = +d.dataset.del; setup.players.splice(k, 1); if (setup.me === k) setup.me = 0; else if (setup.me > k) setup.me--; }
   else return;
   save(KEY_SETUP, setup); renderSetup();
 });
@@ -476,8 +512,11 @@ const solo = () => G.players.length === 1;
 const turnTime = () => Math.max(3, G.opts.time - G.speed * 2) * 1000;   // gets 2 s faster each time the letters run out
 
 function newGame() {
-  const players = setup.players.map((p, i) => ({ name: (p.name || '').trim() || 'Player ' + (i + 1), e: p.e, stars: 0 }));
-  G = { players, opts: { time: setup.time, target: setup.target, letters: setup.letters, cats: setup.cats },
+  const u = signedIn(), meSeat = mySeat();
+  const players = setup.players.map((p, i) => ({
+    name: i === meSeat ? u.name : (p.name || '').trim() || 'Player ' + (i + 1), e: p.e, stars: 0, letters: 0,
+    userId: i === meSeat ? u.id : null }));
+  G = { id: newId(), startedAt: Date.now(), players, opts: { time: setup.time, target: setup.target, letters: setup.letters, cats: setup.cats },
         round: 0, recent: [], first: -1, phase: 'ready' };
   window.jgUsage?.start();
   newRound();
@@ -538,7 +577,7 @@ function drawTimer(left) {
 function tapLetter(L) {
   if (!G || G.phase !== 'play' || G.used.includes(L)) return;
   sTap();
-  G.used.push(L); G.letterCount++;
+  G.used.push(L); G.letterCount++; G.players[G.turn].letters = (G.players[G.turn].letters || 0) + 1;
   G.history.push({ L, p: G.turn, speed: G.speed });
   const k = document.querySelector(`.key[data-l="${L}"]`);
   if (k) { k.classList.add('used', 'pop'); setTimeout(() => k.classList.remove('pop'), 400); }
@@ -559,7 +598,7 @@ function undo() {
   const h = G.history.pop();
   if (h.speed !== G.speed) { G.speed = h.speed; G.used = G.letters.filter((l) => l !== h.L); }
   else G.used = G.used.filter((l) => l !== h.L);
-  G.letterCount--;
+  G.letterCount--; G.players[h.p].letters = Math.max(0, (G.players[h.p].letters || 1) - 1);
   G.turn = h.p;
   toast(`↩️ ${esc(G.players[h.p].name)}, try again!`);
   startTurn();
@@ -596,8 +635,9 @@ function roundWon(w, lastOut) {
   persist(); render(); confetti();
   const table = G.players.map((q) => `${q.e} ${esc(q.name)}: ${'⭐'.repeat(q.stars) || '—'}`).join('<br>');
   if (won) {
+    queueReport(gameReport(), 12000);
     speak(p.name + ' wins the game!');
-    showCard(`<div class="em">🏆</div><h2>${esc(p.name)} wins!</h2><p>${p.e} got ${G.opts.target} ⭐ first.</p><p style="font-size:17px">${table}</p>
+    showCard(`<div class="em">🏆</div><h2>${esc(p.name)} wins!</h2><p>${p.e} got ${G.opts.target} ⭐ first.</p><p style="font-size:17px">${table}</p>${statNote()}
       <div class="btns"><button class="big" data-act="again">🔁 Play again</button><button class="soft" data-act="menu">☰ Menu</button>
       <button class="soft" data-act="notout">🙋 Oops, ${esc(lastOut.name)} said one in time</button></div>`);
   } else {
@@ -609,6 +649,7 @@ function roundWon(w, lastOut) {
 }
 function undoRoundWin() {   // "not out" after a round ended: take the star back
   const w = G.alive[0];
+  unqueueReport(G.id);
   G.players[w].stars--;
   notOut();
 }
@@ -616,9 +657,11 @@ function soloOver() {
   const best = load(KEY_BEST, 0), score = G.letterCount, isBest = score > best;
   if (isBest) save(KEY_BEST, score);
   G.phase = 'over'; persist(); render();
+  if (G.players[0].userId && score > 0) queueReport({ kind: 'solo', uid: G.players[0].userId, name: G.players[0].name,
+    g: { id: G.id || newId(), score, time: G.opts.time, letters: G.opts.letters, topics: G.opts.cats } }, 0);
   if (isBest && score > 0) { sWin(); confetti(); }
   showCard(`<div class="em">${isBest && score > 0 ? '🏆' : '⏰'}</div><h2>${score} letter${score === 1 ? '' : 's'}!</h2>
-    <p>${isBest && score > 0 ? 'A new best! 🎉' : 'Your best: ' + best}</p>
+    <p>${isBest && score > 0 ? 'A new best! 🎉' : 'Your best: ' + best}</p>${score > 0 ? statNote() : ''}
     <div class="btns"><button class="big" data-act="again">🔁 Try again</button><button class="soft" data-act="menu">☰ Menu</button></div>`);
 }
 
@@ -633,9 +676,9 @@ function render() {
   $('roundLbl').textContent = solo() ? 'Solo' : 'Round ' + G.round;
   $('catE').textContent = G.topic.e; $('catN').textContent = G.topic.n;
   $('plist').innerHTML = G.players.map((p, i) => `<div class="pp ${i === G.turn && G.phase !== 'roundEnd' && G.phase !== 'over' ? 'now' : ''} ${G.alive.includes(i) ? '' : 'out'}">
-      <span class="e">${p.e}</span><span class="n">${esc(p.name)}</span><span class="s">${solo() ? '🔤 ' + G.letterCount : '⭐'.repeat(p.stars)}</span></div>`).join('');
+      <span class="e">${p.userId ? A.avatarHTML(p.userId, p.e, '28px') : p.e}</span><span class="n">${esc(p.name)}</span><span class="s">${solo() ? '🔤 ' + G.letterCount : '⭐'.repeat(p.stars)}</span></div>`).join('');
   const cur = G.players[G.turn];
-  $('hubE').textContent = cur.e; $('hubN').textContent = cur.name;
+  $('hubE').innerHTML = cur.userId ? A.avatarHTML(cur.userId, cur.e, '1em') : cur.e; $('hubN').textContent = cur.name;
   document.querySelectorAll('.key').forEach((k) => k.classList.toggle('used', G.used.includes(k.dataset.l)));
   $('undo').disabled = !G.history.length || G.phase !== 'play';
   $('pause').disabled = G.phase !== 'play';
@@ -730,8 +773,10 @@ $('ov').addEventListener('click', (e) => {
   else if (act === 'notout') { if (G.phase === 'out') notOut(); else undoRoundWin(); }
   else if (act === 'round') { hideCard(); newRound(); }
   else if (act === 'resume') resumePlay();
-  else if (act === 'again') { hideCard(); newGame(); }
-  else if (act === 'menu') { G = null; localStorage.removeItem(KEY_GAME); showStart(); }
+  else if (act === 'again') { hideCard(); flushReports(); newGame(); }
+  else if (act === 'menu') { G = null; localStorage.removeItem(KEY_GAME); flushReports(); showStart(); }
+  else if (act === 'close') hideCard();
+  else if (act === 'stats') showStats();
   else if (act === 'leave') { G = null; localStorage.removeItem(KEY_GAME); showStart(); }
   else if (act === 'leaveKeep') { showStart(); }
   else if (act === 'stay') { if (G.phase === 'paused') resumePlay(); else hideCard(); }
@@ -770,7 +815,168 @@ addEventListener('keydown', (e) => {
   if (/^[A-Z]$/.test(L) && G.letters.includes(L)) tapLetter(L);
 });
 
+// ── family accounts and stats (shared with the other games: pinochle/js/account.js) ──
+// The module script at the bottom fills in A; until then (or if it can't load) the game works without stats.
+let A = { account: { user: null, enabled: false }, avatarHTML: (id, f) => f, wantAvatars() {}, openAvatarBuilder: async () => false };
+const KEY_PENDING = 'letterDash.v1.pending';
+const signedIn = () => (A.account.enabled && A.account.user) || null;
+function mySeat() {   // which player is the signed-in account (-1: they aren't playing)
+  if (!signedIn()) return -1;
+  if (typeof setup.me !== 'number') setup.me = 0;
+  return setup.me >= 0 && setup.me < setup.players.length ? setup.me : -1;
+}
+const newId = () => 'ld-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+let form = { open: false, name: '', msg: '' };
+
+function renderAcct() {
+  $('acctPanel').hidden = !A.account.enabled;
+  if (!A.account.enabled) return;
+  const u = signedIn();
+  if (u) {
+    $('acctBox').innerHTML = `<div class="acct">
+      <button class="av" data-acct="avatar" aria-label="Change my avatar">${A.avatarHTML(u.id, '🎨', '44px')}</button>
+      <div class="grow">Playing as <b>${esc(u.name)}</b><div class="small">🔑 marks ${esc(u.name)} in the players. Their games go on the 🏆 Leaderboard.</div></div>
+      <button data-acct="stats" style="padding:0 14px">📊 Stats</button>
+      <button data-acct="out" style="padding:0 14px">Sign out</button></div>`;
+  } else if (form.open) {
+    $('acctBox').innerHTML = `<div class="signin">
+      <input id="fName" placeholder="Name" maxlength="20" autocomplete="username" value="${esc(form.name)}">
+      <input id="fPin" placeholder="PIN" type="password" inputmode="numeric" maxlength="12" autocomplete="current-password">
+      <div class="row"><button data-acct="in">🔑 Sign in</button><button data-acct="new">✨ New account</button><button data-acct="cancel">Cancel</button></div>
+      ${form.msg ? `<div class="msg">${esc(form.msg)}</div>` : ''}</div>`;
+  } else {
+    $('acctBox').innerHTML = `<div class="acct"><div class="grow">Sign in to keep stats and win 🏅 medals. Same account as the other family games.</div>
+      <button data-acct="open" style="padding:0 16px">🔑 Sign in</button><button data-acct="stats" style="padding:0 14px">📊 Stats</button></div>`;
+  }
+}
+$('acctBox').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-acct]'); if (!b) return;
+  const a = b.dataset.acct;
+  if (a === 'open') { form.open = true; form.msg = ''; renderAcct(); $('fName').focus(); }
+  else if (a === 'cancel') { form.open = false; renderAcct(); }
+  else if (a === 'avatar') { if (await A.openAvatarBuilder()) renderSetup(); }
+  else if (a === 'stats') showStats();
+  else if (a === 'out') { await A.signOut(); renderSetup(); }
+  else if (a === 'in' || a === 'new') {
+    form.name = $('fName').value; const pin = $('fPin').value;
+    form.msg = '⏳ …'; b.disabled = true;
+    try {
+      await A.signIn(form.name, pin, a === 'new');
+      form = { open: false, name: '', msg: '' };
+      if (typeof setup.me !== 'number' || setup.me < 0) setup.me = 0;
+      save(KEY_SETUP, setup);
+      A.wantAvatars([A.account.user.id]);
+      flushReports();
+    } catch (err) { form.msg = err.message || String(err); }
+    renderSetup();
+  }
+});
+$('acctBox').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'fPin') $('acctBox').querySelector('[data-acct=in]')?.click(); });
+
+// A finished game waits a few seconds before it is sent, so an "Oops, they said one in time" can still take it back.
+function gameReport() {
+  const me = G.players.find((p) => p.userId);
+  if (!me) return null;
+  return { kind: 'game', uid: me.userId, name: me.name, g: {
+    id: G.id, rounds: G.round, target: G.opts.target, time: G.opts.time, letters: G.opts.letters, topics: G.opts.cats, startedAt: G.startedAt,
+    players: G.players.map((p) => ({ userId: p.userId || null, name: p.name, stars: p.stars, letters: p.letters || 0,
+      place: 1 + G.players.filter((q) => q.stars > p.stars).length })) } };
+}
+let reportT = 0, reportState = '';
+function queueReport(r, delay) {
+  if (!r || !r.g.id) return;
+  const pend = load(KEY_PENDING, []).filter((x) => x.g.id !== r.g.id);
+  save(KEY_PENDING, [...pend, r].slice(-30));
+  reportState = signedIn() && signedIn().id === r.uid ? 'waiting' : 'signin';
+  clearTimeout(reportT); reportT = setTimeout(flushReports, delay);
+}
+function unqueueReport(id) {
+  clearTimeout(reportT);
+  save(KEY_PENDING, load(KEY_PENDING, []).filter((x) => x.g.id !== id));
+}
+function statNote() {
+  const me = G && G.players.find((p) => p.userId);
+  if (!me) return A.account.enabled && !signedIn() ? '<p class="note">🔑 Sign in on the start screen to keep stats.</p>' : '';
+  const t = { waiting: `📊 Saving to ${esc(me.name)}’s stats…`, sent: `📊 Saved to ${esc(me.name)}’s stats!`,
+    later: '📊 Couldn’t save the stats right now. It will try again later.', signin: `📊 Will save when ${esc(me.name)} signs in again.` }[reportState] || '';
+  return t ? `<p class="note" id="statNote">${t}</p>` : '';
+}
+function setNote() { const n = $('statNote'); if (n) n.outerHTML = statNote(); }
+let flushing = false;
+async function flushReports() {
+  clearTimeout(reportT);
+  const u = signedIn();
+  if (!u || !A.sb || flushing) return;
+  flushing = true;
+  const keep = [], batch = load(KEY_PENDING, []);
+  for (const r of batch) {
+    if (r.uid !== u.id) { keep.push(r); continue; }
+    try {
+      const { error } = await A.sb.rpc(r.kind === 'solo' ? 'letter_dash_report_solo' : 'letter_dash_report_game', r.kind === 'solo' ? { r: r.g } : { g: r.g });
+      if (error) throw error;
+      if (G && r.g.id === G.id) reportState = 'sent';
+    } catch (e) {
+      if (!/Bad game|Need 2|only report|Only your own/i.test(e?.message || '')) keep.push(r);
+      if (G && r.g.id === G.id) reportState = 'later';
+    }
+  }
+  // keep anything queued (and drop anything taken back) while we were sending
+  const now = load(KEY_PENDING, []);
+  save(KEY_PENDING, [...keep.filter((k) => now.some((x) => x.g.id === k.g.id)), ...now.filter((x) => !batch.some((b) => b.g.id === x.g.id))]);
+  flushing = false;
+  setNote();
+}
+function statsError(e) {
+  const m = e?.message || String(e);
+  if (/could not find the function|does not exist|PGRST202|schema cache/i.test(m)) return 'Stats aren’t switched on yet. (One-time setup: run letter-dash/supabase/letter_dash.sql in the family Supabase project.)';
+  if (/failed to fetch|network|load failed/i.test(m)) return 'Could not reach the stats. Check the internet.';
+  return m;
+}
+async function showStats() {
+  showCard('<div class="em">📊</div><h2>Letter Dash stats</h2><p>⏳ Loading…</p>');
+  if (!A.sb) { showCard('<div class="em">📊</div><h2>Stats</h2><p>Family accounts didn’t load. Check the internet.</p><div class="btns"><button class="big" data-act="close">👍 OK</button></div>'); return; }
+  await flushReports();
+  let lb;
+  try { const { data, error } = await A.sb.rpc('letter_dash_leaderboard'); if (error) throw error; lb = data || []; }
+  catch (e) { showCard(`<div class="em">📊</div><h2>Stats</h2><p>${esc(statsError(e))}</p><div class="btns"><button class="big" data-act="close">👍 OK</button></div>`); return; }
+  const u = signedIn(), mine = u && lb.find((r) => r.id === u.id);
+  A.wantAvatars(lb.map((r) => r.id));
+  const draw = () => {
+    let h = '<h2>📊 Letter Dash stats</h2>';
+    if (u) {
+      h += mine ? `<div class="mystats">
+        <div><b>${mine.wins} / ${mine.games}</b>🏆 games won</div><div><b>${mine.rounds}</b>⭐ rounds won</div>
+        <div><b>${mine.letters}</b>🔤 letters tapped</div><div><b>${mine.bestSolo}</b>🙋 best solo score</div></div>`
+        : `<p class="note">No games saved for ${esc(u.name)} yet. Finish a game with 🔑 next to ${esc(u.name)}!</p>`;
+    } else h += '<p class="note">🔑 Sign in to keep your own stats.</p>';
+    h += lb.length ? `<table class="lb"><tr><th></th><th>Player</th><th>🏆 Wins</th><th>🎮 Games</th><th>🙋 Best</th></tr>
+      ${lb.slice(0, 15).map((r, i) => `<tr class="${u && r.id === u.id ? 'mine' : ''}"><td class="n">${['🥇', '🥈', '🥉'][i] || i + 1}</td>
+        <td>${A.avatarHTML(r.id, '🙂', '1.4em')} ${esc(r.name)}</td><td class="n">${r.wins}</td><td class="n">${r.games}</td><td class="n">${r.bestSolo}</td></tr>`).join('')}</table>`
+      : '<p class="note">Nobody has saved a game yet.</p>';
+    h += '<div class="btns"><button class="big" data-act="close">👍 Done</button><a class="homebtn" style="background:#efe8ff;color:#3b1f7a" href="../stats/">🏆 All games’ Leaderboard</a></div>';
+    showCard(h);
+  };
+  draw();
+  if (A.onAvatars) A.onAvatars(() => { if (!$('ov').hidden && $('ovCard').querySelector('.lb')) draw(); });
+}
+// the shared account code is a module; it announces itself with this event
+function accountReady() {
+  A = window.LD_ACCT;
+  if (signedIn()) A.wantAvatars([A.account.user.id]);
+  if (A.onAvatars) A.onAvatars(() => { if (!$('start').hidden) renderSetup(); });
+  renderSetup();
+  A.verify().then(() => { renderSetup(); flushReports(); }).catch(() => {});
+}
+if (window.LD_ACCT) accountReady(); else addEventListener('ld-account', accountReady, { once: true });
+
 renderSound(); renderSetup();
+</script>
+<script type="module">
+// Family accounts, avatars and the Supabase client shared with the other games.
+import { account, signIn, signOut, verify, supabaseClient } from '../pinochle/js/account.js';
+import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
+window.LD_ACCT = { account, signIn, signOut, verify, sb: supabaseClient, avatarHTML, wantAvatars, onAvatars, openAvatarBuilder };
+window.dispatchEvent(new Event('ld-account'));
 </script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
 <script type="module" src="../pinochle/js/usage.js"></script>
