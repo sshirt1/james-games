@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#3b1f7a">
 <title>Letter Dash</title>
-<meta name="claude:search" content="Letter Dash is a fast word game for 1 to 8 players, played online (each person on their own device, talking over the microphone and camera, with a room code or invite link) or by passing one iPad around the room. A category appears (like Animals or Things at the beach); on your turn you say something in that category that starts with a letter nobody has used yet, then tap that letter on the round letter wheel to pass the turn before the countdown ends. Run out of time and you're out for the round; the last player left wins a star, and the first to the chosen number of stars wins. When every letter is used the timer speeds up. Options: 5–20 second timer, 1/3/5 stars to win, 20 easy letters or all 26, easy or tricky categories (about 150, read aloud), undo for disputed words, and a one-player mode that keeps a best score. Autosaves. The ☰ menu shows the game’s name.">
+<meta name="claude:search" content="Letter Dash is a fast word game for 1 to 8 players, played online (each person on their own device, talking over the microphone and camera, with a room code or invite link) or by passing one iPad around the room. A category appears (like Animals or Things at the beach); on your turn you say something in that category that starts with a letter nobody has used yet, then tap that letter on the round letter wheel to pass the turn before the countdown ends. Run out of time and you're out for the round; the last player left wins a star, and the first to the chosen number of stars wins. When every letter is used the timer speeds up. Options: 5–20 second timer, 1/3/5 stars to win, 20 easy letters or all 26, easy or tricky categories (about 150, read aloud), undo for disputed words, and a one-player mode that keeps a best score. Autosaves.">
 <style>
 :root{color-scheme:dark;--bg:#3b1f7a;--bg2:#24124f;--ink:#fff;--sun:#ffc93c;--pink:#ff5c8a;--mint:#3ee6a7;--sky:#46b5ff;--red:#ff4d4d}
 *{box-sizing:border-box;min-width:0}
@@ -131,6 +131,9 @@ video.cam.mirror{transform:scaleX(-1)}
 .pp.out .n{text-decoration:line-through}
 .tools{display:flex;gap:8px}
 .tools button{flex:1;font-size:17px}
+#chal{background:#ff8a3d;color:#3b1f7a}
+.vote{font-size:17px;margin:4px 0 10px}
+.gtag{font-weight:800;color:#7a5cc7;font-size:15px;letter-spacing:.5px;margin-bottom:4px}
 .wheelbox{position:relative;display:grid;place-items:center;min-height:0;min-width:0}
 #wheel{position:relative;border-radius:50%;background:conic-gradient(from 9deg,#ff5c8a,#ffc93c,#3ee6a7,#46b5ff,#a77bff,#ff5c8a);padding:0;box-shadow:0 14px 40px rgba(0,0,0,.45),inset 0 0 0 10px rgba(255,255,255,.25)}
 #wheel::before{content:"";position:absolute;inset:4%;border-radius:50%;background:#2c1563;box-shadow:inset 0 6px 20px rgba(0,0,0,.6)}
@@ -192,6 +195,7 @@ video.cam.mirror{transform:scaleX(-1)}
 @media (max-width:600px){
   .bar{padding:8px 10px;gap:6px}.bar h1{font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .bar .icon{min-width:44px;min-height:44px;font-size:20px}
+  .gname{display:none}
   .modes{grid-template-columns:1fr}.mode{min-height:0}
   .cat .row button{padding:0 8px}
   .opt > b{min-width:100%}
@@ -256,7 +260,8 @@ video.cam.mirror{transform:scaleX(-1)}
         <li>👆 <b>Tap</b> that letter. That passes the turn to the next player.</li>
         <li>⏰ Too slow? You’re <b>out</b> this round. The last player left wins a ⭐.</li>
         <li>⚡ All the letters gone? They all come back and the timer gets faster!</li>
-        <li>↩️ If everyone agrees a word didn’t count, tap <b>Undo</b>. (Online, the host taps it.)</li>
+        <li>⚠️ Tapped a letter without saying a real word? Tap <b>Challenge</b> before the next player taps. If it didn’t count, that player is out this round.</li>
+        <li>↩️ A word that was a bit off? Tap <b>Undo</b> to let them try again. (Online, the host taps it.)</li>
         <li>🌐 <b>Online</b>, everyone plays on their own device and says their word out loud with the 🎤 mic on. Only the player whose turn it is can tap.</li>
         <li>🙋 Playing alone on this device? See how many letters you can get before time runs out.</li>
       </ul>
@@ -282,7 +287,7 @@ video.cam.mirror{transform:scaleX(-1)}
   <div class="bar">
     <a class="icon" href="../" aria-label="All games">🏠</a>
     <button class="icon" id="menu" aria-label="Menu">☰</button>
-    <h1 id="roundLbl">Round 1</h1>
+    <h1><span class="gname">Letter <b>Dash</b> · </span><span id="roundLbl">Round 1</span></h1>
     <button class="icon" id="micG" aria-label="Microphone" hidden>🔇</button>
     <button class="icon" id="camG" aria-label="Camera" hidden>🚫</button>
     <button class="icon" id="sndB" aria-label="Sound">🔊</button>
@@ -298,6 +303,7 @@ video.cam.mirror{transform:scaleX(-1)}
       <div id="plist"></div>
       <div class="tools">
         <button id="undo">↩️ Undo</button>
+        <button id="chal" hidden>⚠️ Challenge</button>
       </div>
     </div>
     <div class="wheelbox" id="wheelbox">
@@ -697,13 +703,71 @@ function undo() {
   startTurn();
 }
 
+// ── ⚠️ challenge: the last player tapped a letter without saying a real word ──
+// Anyone else can challenge until the next player taps. The clock stops; on one device the players decide
+// together, online everyone but the challenged player votes (a tie means the word counts). If it didn't count,
+// the letter comes back and that player is out of the round, just like running out of time.
+function lastTap() { return G && G.history.length ? G.history[G.history.length - 1] : null; }
+function canChallenge(seat) {
+  const h = lastTap();
+  if (!G || G.phase !== 'play' || !h || solo() || !G.alive.includes(h.p) || h.p === G.turn) return false;
+  return !G.online || (seat !== h.p && G.players[seat] && !G.players[seat].away);
+}
+function challenge(seat) {
+  if (G && G.online && NET.mode === 'client') { if (canChallenge(NET.seat)) NET.net && NET.net.send({ t: 'act', a: { k: 'challenge' } }); return; }
+  if (seat == null) seat = G && G.online ? NET.seat : null;
+  if (!canChallenge(seat)) return;
+  const h = lastTap();
+  G.left = Math.max(0, deadline - performance.now()); G.phase = 'challenge';
+  G.challenge = { who: h.p, L: h.L, by: seat, votes: {} };
+  cancelAnimationFrame(raf); clearTimeout(awayT);
+  sBuzz(); persist(); render(); phaseCard();
+}
+// Online: who gets a vote (everyone here but the challenged player)
+function voters() { return G.players.map((p, i) => i).filter((i) => i !== G.challenge.who && !G.players[i].away); }
+function vote(seat, ok) {
+  if (!G || G.phase !== 'challenge' || !G.challenge) return;
+  if (G.online && NET.mode === 'client') { NET.net && NET.net.send({ t: 'act', a: { k: 'vote', ok } }); return; }
+  if (G.online) {
+    if (!voters().includes(seat)) return;
+    G.challenge.votes[seat] = ok;
+    if (voters().every((i) => i in G.challenge.votes)) return countVotes();
+    persist(); render(); phaseCard();
+  } else decide(ok);
+}
+function countVotes() {
+  const v = Object.values(G.challenge.votes), no = v.filter((x) => !x).length;
+  decide(no <= v.length - no);   // a tie, or no votes: the word counts
+}
+// ok: the word counted, carry on. Not ok: take the letter back, and that player is out this round.
+function decide(ok) {
+  const c = G.challenge; if (!c) return;
+  G.challenge = null;
+  if (ok) {
+    G.phase = 'play'; hideCard();
+    toast(`✅ ${esc(G.players[c.who].name)}’s word counts!`);
+    return startTurn(G.left || turnTime());
+  }
+  const h = G.history.pop();
+  if (h.speed !== G.speed) { G.speed = h.speed; G.used = G.letters.filter((l) => l !== h.L); }
+  else G.used = G.used.filter((l) => l !== h.L);
+  G.letterCount--; G.players[h.p].letters = Math.max(0, (G.players[h.p].letters || 1) - 1);
+  G.turn = c.who; G.outWhy = 'challenge';
+  sBuzz(); G.phase = 'out';
+  G.outBy = c.who; G.lastOut = c.who;
+  G.alive = G.alive.filter((i) => i !== c.who);
+  if (G.alive.length === 1) return roundWon(G.alive[0]);
+  persist(); render(); phaseCard();
+}
+$('chal').onclick = () => challenge();
+
 function timeUp() {
   clearTimeout(awayT);
   sBuzz();
   G.phase = 'out';
   drawTimer(0);
   if (solo()) return soloOver();
-  G.outBy = G.turn; G.lastOut = G.turn;
+  G.outBy = G.turn; G.lastOut = G.turn; G.outWhy = 'time';
   G.alive = G.alive.filter((i) => i !== G.turn);
   if (G.alive.length === 1) return roundWon(G.alive[0]);
   persist(); render(); phaseCard();
@@ -777,6 +841,9 @@ function render() {
   $('wheel').classList.toggle('watch', !!G.online && !mine);
   $('wheel').classList.toggle('mine', mine && G.phase === 'play');
   $('undo').hidden = $('pause').hidden = !canControl();
+  const ch = canChallenge(G.online ? NET.seat : null), lt = lastTap();
+  $('chal').hidden = !ch;
+  if (ch) $('chal').textContent = `⚠️ Challenge ${G.players[lt.p].name}`;
   document.querySelectorAll('.key').forEach((k) => k.classList.toggle('used', G.used.includes(k.dataset.l)));
   $('undo').disabled = !G.history.length || G.phase !== 'play';
   $('pause').disabled = G.phase !== 'play';
@@ -866,7 +933,8 @@ function phaseCard() {
       ${ctl ? '<div class="btns"><button class="big" data-act="go">▶ Go!</button><button class="soft" data-act="swap">🔄 Different topic</button></div>' : waitFor('start the round')}`, 'phase');
   } else if (G.phase === 'out' && G.outBy != null) {
     const p = P[G.outBy];
-    showCard(`<div class="em">⏰</div><h2>Time’s up, ${nm(G.outBy)}!</h2><p>${p.e} ${G.online && G.outBy === NET.seat ? 'You’re' : 'is'} out this round.</p>
+    const ch = G.outWhy === 'challenge';
+    showCard(`<div class="em">${ch ? '❌' : '⏰'}</div><h2>${ch ? `That didn’t count, ${nm(G.outBy)}!` : `Time’s up, ${nm(G.outBy)}!`}</h2><p>${p.e} ${G.online && G.outBy === NET.seat ? 'You’re' : 'is'} out this round.</p>
       ${ctl ? `<div class="btns">
         <button class="big" data-act="next">▶ ${esc(P[nextAlive(G.outBy)].name)}’s turn</button>
         <button class="soft" data-act="notout">🙋 Oops, ${esc(p.name)} said one in time</button></div>` : waitFor('go on')}`, 'phase');
@@ -880,6 +948,23 @@ function phaseCard() {
       showCard(`<div class="em">⭐</div><h2>${nm(G.winner)} ${G.online && G.winner === NET.seat ? 'win' : 'wins'} round ${G.round}!</h2><p>${G.letterCount} letters this round.</p><p style="font-size:17px">${table()}</p>
         ${ctl ? `<div class="btns"><button class="big" data-act="round">▶ Next round</button>${oops}</div>` : waitFor('start the next round')}`, 'phase');
     }
+  } else if (G.phase === 'challenge' && G.challenge) {
+    const c = G.challenge, who = P[c.who], me = G.online ? NET.seat : -1;
+    const q = `<div class="em">⚠️</div><h2>Challenge!</h2>
+      <p>Did ${c.who === me ? '<b>you</b>' : `${who.e} <b>${esc(who.name)}</b>`} say a real word for <b>${esc(G.topic.n)}</b> that starts with <b>${esc(c.L)}</b>?</p>`;
+    if (!G.online) {
+      showCard(q + `<div class="btns"><button class="big" data-act="chYes">✅ Yes, it counts</button>
+        <button class="soft" data-act="chNo" style="color:#c2255c">❌ No, ${esc(who.name)} is out</button></div>`, 'phase');
+      return;
+    }
+    const vs = voters(), got = vs.filter((i) => i in c.votes).length, mine = c.votes[me];
+    const tally = `<p class="vote">🗳️ ${got} of ${vs.length} voted</p>`;
+    let btns = '';
+    if (c.who === me) btns = '<p class="note">🗣️ Tell everyone your word! The others are voting.</p>';
+    else if (vs.includes(me) && mine == null) btns = `<div class="btns"><button class="big" data-act="chYes">✅ It counts</button><button class="soft" data-act="chNo" style="color:#c2255c">❌ It didn’t count</button></div>`;
+    else if (mine != null) btns = `<p class="note">You voted ${mine ? '✅ it counts' : '❌ it didn’t count'}. Waiting for the others…</p>`;
+    if (NET.mode === 'host' && got < vs.length) btns += '<div class="btns"><button class="soft" data-act="chCount">⏩ Count the votes now</button></div>';
+    showCard(q + tally + btns + '<p class="small" style="color:#7a5cc7">A tie means it counts.</p>', 'phase');
   } else if (G.phase === 'paused') {
     showCard(`<div class="em">⏸</div><h2>Paused</h2><p>${P[G.turn].e} ${nm(G.turn)}${G.online && G.turn === NET.seat ? '’re' : '’s'} next.</p>
       ${ctl ? '<div class="btns"><button class="big" data-act="resume">▶ Keep going</button></div>' : waitFor('go on')}`, 'phase');
@@ -904,6 +989,8 @@ $('ov').addEventListener('click', (e) => {
   else if (act === 'again') { hideCard(); flushReports(); if (G.online) newOnlineGame(G.players); else newGame(); }
   else if (act === 'menu') { flushReports(); if (G && G.online) return backToLobby(); G = null; localStorage.removeItem(KEY_GAME); showStart(); }
   else if (act === 'askLeave') askLeave();
+  else if (act === 'chYes' || act === 'chNo') vote(G && G.online ? NET.seat : null, act === 'chYes');
+  else if (act === 'chCount') { if (G && G.phase === 'challenge' && NET.mode === 'host') countVotes(); }
   else if (act === 'leaveRoom') { hideCard(); leaveOnline(); }
   else if (act === 'backToRoom') { hideCard(); if (G && G.online && NET.mode === 'host') backToLobby(); }
   else if (act === 'help') showHow();
@@ -912,7 +999,7 @@ $('ov').addEventListener('click', (e) => {
   else if (act === 'stats') showStats();
   else if (act === 'leave') { G = null; localStorage.removeItem(KEY_GAME); showStart(); }
   else if (act === 'leaveKeep') { showStart(); }
-  else if (act === 'stay') { if (G.phase === 'paused') resumePlay(); else hideCard(); }
+  else if (act === 'stay') { if (G.phase === 'paused') resumePlay(); else if (G.phase !== 'play') phaseCard(); else hideCard(); }
 });
 $('pause').onclick = pause;
 $('undo').onclick = undo;
@@ -922,7 +1009,7 @@ $('menu').onclick = () => {
   if (!G) return showStart();
   if (G.phase === 'over') { G = null; localStorage.removeItem(KEY_GAME); return showStart(); }
   if (G.phase === 'play') { G.left = Math.max(0, deadline - performance.now()); G.phase = 'paused'; cancelAnimationFrame(raf); persist(); render(); }
-  showCard(`<div class="gn-tag">🔤 Letter Dash</div><div class="em">☰</div><h2>Leave this game?</h2><p>It’s saved. You can keep playing later.</p>
+  showCard(`<div class="gtag">🔤 LETTER DASH${G.round ? ' · ROUND ' + G.round : ''}</div><div class="em">☰</div><h2>Leave this game?</h2><p>It’s saved. You can keep playing later.</p>
     <div class="btns"><button class="big" data-act="stay">▶ Keep playing</button>
     <button class="soft" data-act="leaveKeep">💾 Save and go to menu</button>
     <button class="soft" data-act="leave" style="color:#c2255c">🗑️ End this game</button></div>`);
@@ -1061,7 +1148,7 @@ $('roomMenu').onclick = askLeave;
 function askLeave() {
   const host = NET.mode === 'host';
   if (G && G.online && host && G.phase === 'play') pause();
-  showCard(`<div class="gn-tag">🔤 Letter Dash</div><div class="em">🚪</div><h2>${host ? 'Close the room?' : 'Leave the game?'}</h2>
+  showCard(`<div class="gtag">🔤 LETTER DASH${G && G.round ? ' · ROUND ' + G.round : ''}${NET.code ? ' · ROOM ' + esc(NET.code) : ''}</div><div class="em">🚪</div><h2>${host ? 'Close the room?' : 'Leave the game?'}</h2>
     <p>${host ? 'Everyone in the room will have to stop.' : 'You can come back with the room code.'}</p>
     <div class="btns"><button class="big" data-act="stayOnline">${G ? '▶ Keep playing' : '↩️ Stay'}</button>
     ${host && G && G.online ? '<button class="soft" data-act="backToRoom">🌐 End this game, back to the room</button>' : ''}
@@ -1074,7 +1161,8 @@ function showHow() {
     <li style="background:#f4efff">👆 <b>Tap</b> that letter. That passes the turn to the next player.</li>
     <li style="background:#f4efff">⏰ Too slow? You’re <b>out</b> this round. The last player left wins a ⭐.</li>
     <li style="background:#f4efff">⚡ All the letters gone? They all come back and the timer gets faster!</li>
-    <li style="background:#f4efff">🌐 Online: turn on your 🎤 mic so everyone hears you. Only the player whose turn it is can tap. If everyone agrees a word didn’t count, the host taps ↩️ Undo.</li></ul>
+    <li style="background:#f4efff">⚠️ Someone tapped without saying a real word? Tap <b>Challenge</b> before the next player taps. Everyone else votes, and if it didn’t count, that player is out this round.</li>
+    <li style="background:#f4efff">🌐 Online: turn on your 🎤 mic so everyone hears you. Only the player whose turn it is can tap. The host can tap ↩️ Undo to let someone try again.</li></ul>
     <div class="btns"><button class="big" data-act="close">👍 Got it</button></div>`);
 }
 
@@ -1151,6 +1239,8 @@ function hostOnJoin(conn, msg) {
 function hostOnMessage(seat, msg) {
   if (!msg) return;
   if (msg.t === 'act' && G && G.online && msg.a && msg.a.k === 'tap' && typeof msg.a.L === 'string') tapLetter(msg.a.L, seat);
+  else if (msg.t === 'act' && G && G.online && msg.a && msg.a.k === 'challenge') challenge(seat);
+  else if (msg.t === 'act' && G && G.online && msg.a && msg.a.k === 'vote') vote(seat, !!msg.a.ok);
   else if (msg.t === 'media') {
     const x = G && G.online ? G.players[seat] : NET.lobby && NET.lobby[seat];
     if (x) { x.cam = !!msg.cam; x.mic = !!msg.mic; hostChanged(); }
@@ -1288,6 +1378,8 @@ function clientState(msg) {
       if (G.speed > was.speed) toast(`🎉 All letters used!<br>⚡ Faster now: ${Math.max(3, G.opts.time - G.speed * 2)} s`);
     } else if (G.history.length < was.history.length && G.round === was.round) toast(`↩️ ${esc(G.players[G.turn].name)}, try again!`);
     if (G.phase === 'out' && was.phase !== 'out') sBuzz();
+    if (G.phase === 'challenge' && was.phase !== 'challenge') sBuzz();
+    if (was.phase === 'challenge' && G.phase === 'play' && was.challenge) toast(`✅ ${esc(G.players[was.challenge.who].name)}’s word counts!`);
     if ((G.phase === 'roundEnd' || G.phase === 'over') && was.phase !== G.phase) {
       sWin(); confetti();
       if (was.phase === 'out') sBuzz();
@@ -1660,8 +1752,6 @@ window.LD_ACCT = { account, signIn, signOut, verify, sb: supabaseClient, avatarH
   NetHost, NetClient, createPeer, randomCode, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, usageGame };
 window.dispatchEvent(new Event('ld-account'));
 </script>
-<!-- styles for the small game-name tag on the ☰ cards (see pinochle/js/gamename.js) -->
-<script type="module" src="../pinochle/js/gamename.js"></script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
 <script type="module" src="../pinochle/js/usage.js"></script>
 </body>
