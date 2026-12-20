@@ -51,11 +51,14 @@ So nobody gets stuck waiting, every online game gives the host time limits in th
 
 **Forgot a PIN?** A grown-up can set a new one. Run [`pinochle/supabase/admin_reset_pin.sql`](pinochle/supabase/admin_reset_pin.sql) once in the Supabase SQL Editor; after that, `select pinochle_admin_reset_pin('Danny', '5678');` in the SQL Editor gives Danny the PIN 5678 and signs them out on every device. Only people signed in to the Supabase dashboard can run it; the website can't.
 
+## Accounts on the home page
+Guests see a **🔑 Make your free account** box on the home page (and a button at the bottom). It makes a family account (a name and a PIN, through `pinochle/js/account.js`) in a pop-up, without going into a game, and signs that device in for every game. "Not now" hides the box for a week; signed-in players see a hello instead. Supabase only loads when the box is used.
+
 ## Favorites
 Tapping the ☆ on a game tile on the home page pins it to a **⭐ My Favorites** section at the top; the other games stay in their sections (A–Z). Favorites are saved on that device (`jamesGames.favorites` in localStorage), so no sign-in is needed.
 
 ## Usage stats (owner only)
-Every page loads [`pinochle/js/usage.js`](pinochle/js/usage.js), which counts page opens and games started into Supabase. It sends no names, emails or IP addresses, only a random device number kept in the browser and whether someone is signed in. It doesn't count anything on `localhost`. The site owner sees the numbers on **📈 Usage** (`stats/usage.html`; the button shows at the bottom of the Leaderboard only for owners): people (devices) today, this week, this month and all time, a 30-day chart of people, a 30-day chart of games played split into card, board and kids games (with totals for today, 7 days and 30 days), and opens, games started and online joins for each game.
+Every page loads [`pinochle/js/usage.js`](pinochle/js/usage.js), which counts page opens and games started or joined into Supabase. It sends no names, emails or IP addresses, only a random device number kept in the browser, whether someone is signed in, the device's time zone setting (like America/Chicago) and a scrambled game number so the people in one online game can be counted together. It doesn't count anything on `localhost`. The site owner sees the numbers on **📈 Usage** (`stats/usage.html`; the button shows at the bottom of the Leaderboard only for owners): people (devices) today, last 7 days, last 30 days and all time, each with the % change against the period before; devices signed in and the total number of accounts; games for Today, Last 7 days or All time (games played, online games, people who started or joined one, people per game, and a table per game); 30-day charts of people and of games played split into card, board and kids games; games by time of day and day of the week; and people by time zone.
 
 To switch it on, run [`stats/supabase/usage.sql`](stats/supabase/usage.sql) once in the Supabase SQL Editor, then `select jg_make_owner('James');` (your Leaderboard name). Only the dashboard can make owners; the website can't.
 

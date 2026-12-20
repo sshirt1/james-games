@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="James Games">
 <meta name="theme-color" content="#1b2a4a">
 <title>James Games</title>
-<meta name="claude:search" content="James Games is a home page for a family collection of small touch games made for kids on iPad, with a big tile for each game: Word Garden (a take-your-time crossword tile word game: make words with letter tiles in a garden, against the computer or with family online, each player moving whenever they can), Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right and bottom of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private inbox (stats/feedback.html); a game can open it pre-set with a link to ../#feedback=<folder>. Signed-in family players see a 🔔 Your move list at the top with the take-your-time games (like Word Garden) waiting for them to play, and can turn on notifications for when it's their move. A 🏆 Leaderboard button at the top of the page, above the sections, opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in three sections, in this order: Board Games, Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
+<meta name="claude:search" content="James Games is a home page for a family collection of small touch games made for kids on iPad, with a big tile for each game: Word Garden (a take-your-time crossword tile word game: make words with letter tiles in a garden, against the computer or with family online, each player moving whenever they can), Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right and bottom of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private inbox (stats/feedback.html); a game can open it pre-set with a link to ../#feedback=<folder>. Guests see a 🔑 Make your free account box near the top (and a button at the bottom) that makes a family account with a name and a PIN in a pop-up, without going into a game, and signs that device in for every game; Not now hides it for a week, and signed-in players see a hello instead. Signed-in family players see a 🔔 Your move list at the top with the take-your-time games (like Word Garden) waiting for them to play, and can turn on notifications for when it's their move. A 🏆 Leaderboard button at the top of the page, above the sections, opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in three sections, in this order: Board Games, Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-512.png">
@@ -114,15 +114,45 @@ section.turns{background:rgba(64,192,87,.18);outline:3px solid rgba(105,219,124,
 .tmore{margin:14px 0 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:17px}
 .tmore button{min-height:52px;padding:0 16px;border:0;border-radius:16px;background:#fff;color:#1b2a4a;font:inherit;font-weight:800;cursor:pointer}
 @media (max-width:640px){ .fbtop .t{display:none} .fbtop{padding:0 14px;min-height:52px} h1{margin-top:58px} }
+/* 🔑 accounts: a friendly box for guests (make one in a few taps, right here), a hello for signed-in players */
+.acct{max-width:1140px;margin:-12px auto 28px;padding:16px 20px;border-radius:26px;background:linear-gradient(135deg,#ffd43b,#ffa94d);color:#1b2a4a;
+  display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;box-shadow:0 8px 0 rgba(0,0,0,.22)}
+.acct[hidden]{display:none}
+.acct .ae{font-size:52px;line-height:1}
+.acct .at{flex:1;min-width:240px}
+.acct .at b{display:block;font-size:clamp(22px,3.6vw,28px)}
+.acct .at span{font-size:17px;font-weight:600}
+.acct .ab{display:flex;flex-wrap:wrap;gap:10px}
+.acct button{min-height:60px;padding:0 20px;border:0;border-radius:20px;font:inherit;font-size:20px;font-weight:800;cursor:pointer;background:#1b2a4a;color:#fff;box-shadow:0 5px 0 rgba(0,0,0,.25)}
+.acct button.ghost{background:rgba(255,255,255,.55);color:#1b2a4a;box-shadow:none}
+.acct button:active{transform:translateY(3px)}
+.acct.in{background:rgba(255,255,255,.1);color:#fff;box-shadow:none;padding:10px 20px;justify-content:center;font-size:19px}
+.acctfoot{margin:0 auto 14px}
+.acform .row{display:flex;gap:10px;align-items:center}
+.acform .row input{flex:1}
+.acform .eye{min-width:64px;min-height:56px;border:0;border-radius:16px;background:#eef1f7;font-size:24px;cursor:pointer}
+.acswitch{display:block;margin:14px auto 0;border:0;background:none;color:#4c6ef5;font:inherit;font-size:18px;font-weight:800;text-decoration:underline;cursor:pointer;min-height:48px}
+.acperks{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:0 0 6px}
+.acperks div{background:#f6f8fc;border-radius:16px;padding:10px;text-align:center;font-weight:700;font-size:16px}
+.acperks div span{display:block;font-size:30px}
 </style>
 </head>
 <body>
 <h1><span>🎮</span> James Games <span style="animation-delay:.6s">🎉</span></h1>
 <p class="sub">Pick a game!</p>
+<div class="acct" id="acct" hidden></div>
 <button class="fbbtn fbtop" data-feedback aria-label="Feedback: report a problem or send an idea">💬<span class="t"> Feedback</span></button>
 <section class="turns" id="turns" hidden></section>
 <main id="games"></main>
-<footer><button class="fbbtn fbfoot" data-feedback>💬 Found a problem? Have an idea?</button><br>Tip: tap Share ⬆️ then “Add to Home Screen” to keep James Games on your iPad.</footer>
+<footer><button class="fbbtn fbfoot" data-feedback>💬 Found a problem? Have an idea?</button><br><button class="fbbtn acctfoot" id="acctFoot" hidden data-acct="create">🔑 Make a free account</button><br>Tip: tap Share ⬆️ then “Add to Home Screen” to keep James Games on your iPad.</footer>
+<dialog class="fb" id="ac" aria-labelledby="acTitle">
+  <div class="fbhead">
+    <span style="width:56px"></span>
+    <h2 id="acTitle">🔑 Your account</h2>
+    <button class="fbx" id="acClose" aria-label="Close">✖️</button>
+  </div>
+  <div class="fbbody" id="acBody"></div>
+</dialog>
 <dialog class="fb" id="fb" aria-labelledby="fbTitle">
   <div class="fbhead">
     <button class="fbx" id="fbBack" aria-label="Back">⬅️</button>
@@ -351,6 +381,96 @@ fbEl.addEventListener('close', () => { if (location.hash.startsWith('#feedback')
 function fbFromHash() { const m = location.hash.match(/^#feedback(?:=([a-z0-9-]+))?$/); if (m) fbOpen(m[1]); }
 addEventListener('hashchange', fbFromHash);
 fbFromHash();
+
+// ── 🔑 Accounts: guests see a friendly box that makes an account (a name and a PIN) right here, in a few taps,
+//    so they don't have to find the sign-in inside a game. The account works in every game on this device
+//    (pinochle/js/account.js). Playing as a guest still works; "Not now" hides the box for a week.
+//    Supabase and account.js only load when the box is used, so the home page stays quick.
+const acEl = document.getElementById('ac'), acBody = document.getElementById('acBody'), acBox = document.getElementById('acct');
+const AC_LATER = 'jamesGames.accountLater';
+const acEsc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function acUser() { try { return JSON.parse(localStorage.getItem('pinochle.account') || 'null'); } catch (e) { return null; } }
+function acBoxRender() {
+  const u = acUser();
+  document.getElementById('acctFoot').hidden = !!u?.name;
+  if (u?.name) {
+    acBox.className = 'acct in'; acBox.hidden = false;
+    acBox.innerHTML = `<span>👋 Hi, <b>${acEsc(u.name)}</b>! Your wins and 🏅 medals are saved in every game.</span>`;
+    return;
+  }
+  let later = 0; try { later = +localStorage.getItem(AC_LATER) || 0; } catch (e) { /* */ }
+  acBox.className = 'acct'; acBox.hidden = Date.now() < later;
+  acBox.innerHTML = `<div class="ae">🔑</div><div class="at"><b>Make your free account!</b>
+    <span>Save your wins, earn 🏅 medals and get on the 🏆 Leaderboard, in every game. Just a name and a PIN.</span></div>
+    <div class="ab"><button data-acct="create">✨ Make my account</button><button class="ghost" data-acct="signin">I have one</button>
+    <button class="ghost" data-acct="later" aria-label="Not now">Not now</button></div>`;
+}
+let acMod = null;
+async function acLoad() {
+  if (acMod) return acMod;
+  if (!window.supabase) await new Promise((ok, bad) => {
+    const sc = document.createElement('script'); sc.src = 'pinochle/vendor/supabase.js'; sc.onload = ok; sc.onerror = bad; document.head.appendChild(sc);
+  });
+  acMod = await import('./pinochle/js/account.js');
+  return acMod;
+}
+let acMode = 'create';
+function acForm() {
+  const create = acMode === 'create';
+  document.getElementById('acTitle').textContent = create ? '✨ Make your account' : '🔑 Sign in';
+  acBody.innerHTML = `<form class="acform" autocomplete="on">
+    ${create ? `<div class="acperks"><div><span>🏆</span>Leaderboard</div><div><span>🏅</span>Medals</div><div><span>📊</span>Your stats</div><div><span>🎨</span>Your own face</div></div>` : ''}
+    <label for="acName">${create ? 'Pick a name' : 'Your name'}</label>
+    <input id="acName" maxlength="20" autocomplete="username" autocapitalize="words" required>
+    ${create ? '<p class="fbhint">Other players will see it. A first name or a nickname is great.</p>' : ''}
+    <label for="acPin">${create ? 'Pick a PIN (4 or more numbers or letters)' : 'Your PIN'}</label>
+    <div class="row"><input id="acPin" type="password" inputmode="numeric" maxlength="20" autocomplete="${create ? 'new-password' : 'current-password'}" required>
+      <button type="button" class="eye" id="acEye" aria-label="Show the PIN">👁️</button></div>
+    ${create ? `<label for="acPin2">Type the PIN again</label><input id="acPin2" type="password" inputmode="numeric" maxlength="20" autocomplete="new-password" required>
+      <p class="fbhint">Remember it! You’ll use your name and PIN to sign in on any iPad, phone or computer.</p>` : ''}
+    <p class="fberr" id="acErr" hidden></p>
+    <button class="fbsend" id="acGo">${create ? '✨ Make my account' : '🔑 Sign in'}</button>
+    <button type="button" class="acswitch" data-acct="${create ? 'signin' : 'create'}">${create ? 'I already have an account' : 'I need a new account'}</button>
+  </form>`;
+  document.getElementById('acEye').onclick = () => {
+    const pins = acBody.querySelectorAll('input[type="password"],input[data-shown]');
+    pins.forEach((i) => { const show = i.type === 'password'; i.type = show ? 'text' : 'password'; if (show) i.dataset.shown = '1'; else delete i.dataset.shown; });
+  };
+  acBody.querySelector('form').onsubmit = acSubmit;
+}
+async function acSubmit(e) {
+  e.preventDefault();
+  const create = acMode === 'create', err = document.getElementById('acErr'), go = document.getElementById('acGo');
+  const name = document.getElementById('acName').value.trim(), pin = document.getElementById('acPin').value.trim();
+  const fail = (m) => { err.textContent = '😕 ' + m; err.hidden = false; go.disabled = false; go.textContent = create ? '✨ Make my account' : '🔑 Sign in'; };
+  if (name.length < 2) return fail('Your name needs at least 2 letters.');
+  if (pin.length < 4) return fail('Your PIN needs at least 4 numbers or letters.');
+  if (create && pin !== document.getElementById('acPin2').value.trim()) return fail('The two PINs are different. Try typing them again.');
+  err.hidden = true; go.disabled = true; go.textContent = '⏳ One moment…';
+  try {
+    const m = await acLoad();
+    const u = await m.signIn(name, pin, create);
+    acBoxRender();
+    document.getElementById('acTitle').textContent = create ? '🎉 You’re in!' : '👋 Welcome back!';
+    acBody.innerHTML = `<div class="fbdone"><div class="big">🎉</div><p><b>Hi, ${acEsc(u.name)}!</b></p>
+      <p>You’re signed in on every game on this device. Your wins and medals will be saved.</p>
+      <button class="fbsend" id="acDone">🎮 Pick a game</button></div>`;
+    document.getElementById('acDone').onclick = () => acEl.close();
+  } catch (x) {
+    fail(/fetch|network|load|script/i.test(x?.message || x?.type || '') ? 'Couldn’t reach the account server. Check the internet and try again.' : (x?.message || 'Something went wrong. Try again.'));
+  }
+}
+function acOpen(mode) { acMode = mode; acForm(); if (!acEl.open) acEl.showModal(); setTimeout(() => document.getElementById('acName')?.focus(), 50); }
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-acct]'); if (!b) return;
+  if (b.dataset.acct === 'later') {
+    try { localStorage.setItem(AC_LATER, String(Date.now() + 7 * 864e5)); } catch (x) { /* */ }
+    acBoxRender(); return;
+  }
+  acOpen(b.dataset.acct);
+});
+document.getElementById('acClose').onclick = () => acEl.close();
+acBoxRender();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
