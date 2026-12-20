@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="James Games">
 <meta name="theme-color" content="#1b2a4a">
 <title>James Games</title>
-<meta name="claude:search" content="James Games is a home page for a collection of small touch games made for kids on iPad, with a big tile for each game: Word Garden (a take-your-time crossword tile word game: make words with letter tiles in a garden, against the computer or with family online, each player moving whenever they can), Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private 📬 Inbox (inbox/, a button only the owner sees, with a count of new items; a 🔔 alert tells the owner when something new arrives); a game can open it pre-set with a link to ../#feedback=<folder>. Guests see a 🔑 Make your free account box near the top (and a button at the bottom) that makes an account with a name and a PIN in a pop-up, without going into a game, and signs that device in for every game; Not now hides it for a week, and signed-in players see a hello instead. Signed-in family players see a 🔔 Your move list at the top with the take-your-time games (like Word Garden) waiting for them to play, and can turn on notifications for when it's their move. A 🏆 Leaderboard button at the top of the page, above the sections, opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in five sections, in this order: Board Games, Word Games (Gem Hunt, Letter Dash, Letter Lists, Word Garden, Word Shake), Guessing Games (Doodle Telephone, Draw & Guess, Mind Match, Mind Meter, The Family Game, Two Truths & a Lie), Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
+<meta name="claude:search" content="James Games is a home page for a collection of small touch games made for kids on iPad, with a big tile for each game: Word Garden (a take-your-time crossword tile word game: make words with letter tiles in a garden, against the computer or with family online, each player moving whenever they can), Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private 📬 Inbox (inbox/, a button only the owner sees, with a count of new items; a 🔔 alert tells the owner when something new arrives); a game can open it pre-set with a link to ../#feedback=<folder>. Guests see a 🔑 Make your free account box near the top (and a button at the bottom) that makes an account with a name and a PIN in a pop-up, without going into a game, and signs that device in for every game; Not now hides it for a week, and signed-in players see a hello instead. Signed-in family players see a 🔔 Your move list at the top with the take-your-time games (like Word Garden) waiting for them to play, and can turn on notifications for when it's their move. Signed-in players also get 🏘️ Groups (named groups like a work team, with an invite link and their own standings) and 📅 Game night (plan a time to play an online game with a group or friends: everyone gets a notification, a calendar entry with the join link and room code, and a reminder), and a 📅 Game nights list at the top of the page. A 🏆 Leaderboard button at the top of the page, above the sections, opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in five sections, in this order: Board Games, Word Games (Gem Hunt, Letter Dash, Letter Lists, Word Garden, Word Shake), Guessing Games (Doodle Telephone, Draw & Guess, Mind Match, Mind Meter, The Family Game, Two Truths & a Lie), Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-512.png">
@@ -132,6 +132,7 @@ section.turns{background:rgba(64,192,87,.18);outline:3px solid rgba(105,219,124,
 .acctfoot[hidden]{display:none}
 .acct.in .frbtn{min-height:52px;font-size:18px;background:#fff;color:#1b2a4a;position:relative}
 .acct.in a.frbtn{display:inline-flex;align-items:center;padding:0 20px;border-radius:20px;font-weight:800;text-decoration:none;box-shadow:0 5px 0 rgba(0,0,0,.25);background:#ffd43b}
+.acct.in a.frbtn.ln{background:#fff;padding:0 18px}
 .frbadge{position:absolute;top:-8px;right:-8px;min-width:26px;height:26px;border-radius:13px;background:#e03131;color:#fff;font-size:15px;display:grid;place-items:center;padding:0 6px}
 .frbadge[hidden]{display:none}
 .acset{display:flex;align-items:center;gap:14px;margin:14px 0 4px;padding:14px 16px;border-radius:20px;background:#f1f3f9;cursor:pointer;font-size:20px;font-weight:800}
@@ -172,6 +173,7 @@ body.searching #acct,body.searching .turns,body.searching #games{display:none!im
 <div class="acct" id="acct" hidden></div>
 <button class="fbbtn fbtop" data-feedback aria-label="Feedback: report a problem or send an idea">💬<span class="t"> Feedback</span></button>
 <section class="turns" id="invites" hidden></section>
+<section class="turns" id="nights" hidden></section>
 <section class="turns" id="inprog" hidden></section>
 <section class="turns" id="turns" hidden></section>
 <main id="games"></main>
@@ -453,6 +455,8 @@ function acBoxRender() {
     acBox.className = 'acct in'; acBox.hidden = false;
     acBox.innerHTML = `<span>👋 Hi, <b>${acEsc(u.name)}</b>! Your wins and 🏅 medals are saved in every game.</span>
       <button class="frbtn" data-friends>👥 Friends<span class="frbadge" id="frBadge" hidden></span></button>
+      <a class="frbtn ln" href="groups/">🏘️ Groups${window.jgGroupAsks ? `<span class="frbadge">${window.jgGroupAsks}</span>` : ''}</a>
+      <a class="frbtn ln" href="night/?new=1">📅 Game night</a>
       <button class="frbtn" data-acct="settings" aria-label="Account settings">⚙️ Account</button>
       ${INBOX.owner ? `<a class="frbtn" href="inbox/" aria-label="Feedback inbox${INBOX.count ? ', ' + INBOX.count + ' new' : ''}">📬 Inbox${INBOX.count ? `<span class="frbadge">${INBOX.count}</span>` : ''}</a>` : ''}`;
     return;
@@ -665,6 +669,10 @@ async function startTurns() {
   window.acBoxRender?.();   // the saved sign-in may have run out (or the name changed): redraw the 🔑 / 👋 box
   if (!account.user) return;
   const box = document.getElementById('turns');
+  const esc0 = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // these don't wait for the 🔔 Your move list (its notification check can take a while)
+  startInvites(account, esc0).catch(() => {});
+  startNights(account, esc0).catch(() => {});
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let showWaiting = false, push = 'off', pushErr = '';
   const item = (g, mine) => {
@@ -721,9 +729,43 @@ async function startTurns() {
   push = await A.notifications.status().catch(() => 'off');
   await draw();
   A.watchGames(draw);
-  startInvites(account, esc).catch(() => {});
   startInbox(account).catch(() => {});
 }
+// 📅 Game nights coming up, and 👥 groups someone added you to (pinochle/js/groups.js, stats/supabase/game_nights.sql)
+async function startNights(account, esc) {
+  const N = await import('./pinochle/js/groups.js');
+  const box = document.getElementById('nights');
+  N.remindersDue();   // ⏰ sends any reminders that are due (game_nights_cron.sql does it too, every 5 minutes)
+  async function draw() {
+    let nights = [], groups = [];
+    const [a, b] = await Promise.allSettled([N.myNights(), N.myGroups()]);
+    if (a.status === 'fulfilled') nights = (a.value || []).filter((n) => !n.cancelled || Date.parse(n.startsAt) > Date.now());
+    if (b.status === 'fulfilled') groups = (b.value || []).filter((g) => g.status === 'invited');
+    if ((window.jgGroupAsks || 0) !== groups.length) { window.jgGroupAsks = groups.length; window.acBoxRender?.(); }   // the 🏘️ Groups badge
+    if (!nights.length && !groups.length) { box.hidden = true; box.innerHTML = ''; return; }
+    const rows = nights.slice(0, 6).map((n) => {
+      const label = n.label || n.game, emoji = label.split(' ')[0], name = label.split(' ').slice(1).join(' ') || label;
+      const open = N.roomOpen(n) && !n.cancelled;
+      const href = open ? `${n.game}/?join=${encodeURIComponent(n.room || n.code)}` : `night/?id=${n.id}`;
+      const who = n.groupName ? `${n.groupEmoji} ${n.groupName}` : n.isHost ? 'you planned it' : n.hostName;
+      const go = n.cancelled ? '❌ Cancelled' : open ? '▶️ Join' : n.me === 'yes' ? '👍 Coming' : n.me === 'no' ? '👎 Not coming' : '🙋 Coming?';
+      return `<a class="titem${open ? '' : ' invite'}" href="${esc(href)}"><span class="e">${esc(emoji)}</span><span class="w"><b>${esc(name)}</b>
+        <span>${open ? '🎉 The room is open!' : `📅 ${esc(N.shortWhen(n.startsAt))}`}</span><span>${esc(who)}</span></span>
+        <span class="go"${open ? '' : n.cancelled ? ' style="background:#adb5bd"' : ' style="background:#4c6ef5"'}>${go}</span></a>`;
+    }).join('');
+    const grRows = groups.map((g) => `<a class="titem invite" href="groups/?id=${esc(g.id)}"><span class="e">${esc(g.emoji)}</span><span class="w"><b>${esc(g.name)}</b>
+      <span>🏘️ ${esc(g.addedBy || g.ownerName)} added you to the group</span></span><span class="go">✅ Answer</span></a>`).join('');
+    box.innerHTML = `<div class="sechead"><div><h2 class="sec">${nights.length ? '📅 Game nights' : '🏘️ Groups'}</h2>
+      <p class="secsub">${nights.length ? 'Coming up with your groups and friends. Tap one to see who’s coming.' : 'Someone added you to a group.'}</p></div>
+      <a class="seclink" href="night/?new=1" style="min-height:56px;font-size:19px">➕ Plan one</a></div>
+      <div class="tlist">${rows}${grRows}</div>`;
+    box.hidden = false;
+  }
+  await draw();
+  setInterval(() => { if (document.visibilityState === 'visible') { N.remindersDue(); draw().catch(() => {}); } }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') draw().catch(() => {}); });
+}
+
 
 // 📬 Only site owners (jg_owners, see stats/supabase/usage.sql) get the Inbox button, with a count of new feedback.
 async function startInbox(account) {
