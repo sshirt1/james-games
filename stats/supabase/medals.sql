@@ -49,7 +49,8 @@ with games (game, fn, title) as (values
   ('tiletycoon', 'tiletycoon_leaderboard', 'Tile Tycoon'), ('drawguess', 'draw_guess_leaderboard', 'Draw & Guess'),
   ('twotruths', 'two_truths_leaderboard', 'Two Truths'), ('islandbuilders', 'island_builders_leaderboard', 'Island Builders'),
   ('bingo', 'bingo_leaderboard', 'Bingo'), ('mindmeter', 'mind_meter_leaderboard', 'Mind Meter'),
-  ('germpatrol', 'germ_patrol_leaderboard', 'Germ Patrol')),
+  ('germpatrol', 'germ_patrol_leaderboard', 'Germ Patrol'), ('letterdash', 'letter_dash_leaderboard', 'Letter Dash'),
+  ('doodletelephone', 'doodle_telephone_leaderboard', 'Doodle Telephone')),
 common (field, min, name, ico, need, tier, sort) as (values
   ('wins', 1, 'First Win', '🏆', 'Win a game of %s', 1, 1),
   ('wins', 5, 'High Five', '🖐️', 'Win 5 games of %s', 1, 2),
@@ -60,6 +61,14 @@ common (field, min, name, ico, need, tier, sort) as (values
   ('games', 50, 'Super Fan', '📣', 'Play 50 games of %s', 2, 11),
   ('games', 100, 'Hall of Fame', '🏛️', 'Play 100 games of %s', 3, 12)),
 special (game, field, min, name, ico, need, tier, sort) as (values
+  -- Letter Dash (letter-dash/supabase/letter_dash.sql): letters tapped, rounds won, best solo score
+  ('letterdash', 'letters', 100, 'Letter Tapper', '🔤', 'Tap 100 letters in Letter Dash', 1, 20),
+  ('letterdash', 'letters', 500, 'Word Racer', '⚡', 'Tap 500 letters in Letter Dash', 2, 21),
+  ('letterdash', 'letters', 2000, 'Alphabet Ace', '🅰️', 'Tap 2,000 letters in Letter Dash', 3, 22),
+  ('letterdash', 'rounds', 10, 'Last One Standing', '⭐', 'Win 10 rounds of Letter Dash', 1, 23),
+  ('letterdash', 'rounds', 50, 'Round Ruler', '🌟', 'Win 50 rounds of Letter Dash', 3, 24),
+  ('letterdash', 'bestSolo', 20, 'Full Wheel', '🎡', 'Use every letter on the wheel playing alone', 2, 25),
+  ('letterdash', 'bestSolo', 40, 'Double Dash', '🚀', 'Get 40 letters in one solo game', 4, 26),
   ('casino', 'spades', 25, 'Spade Collector', '♠️', 'Take 25 spades', 1, 20),
   ('casino', 'spades', 100, 'Spade Master', '♠️', 'Take 100 spades', 3, 21),
   ('casino', 'builds', 10, 'Builder', '🧱', 'Make 10 builds', 1, 22),
@@ -121,6 +130,12 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('germpatrol', 'cleaned', 100, 'Germ Buster', '🧽', 'Clean 100 germs', 1, 22),
   ('germpatrol', 'cleaned', 500, 'Clean Machine', '🫧', 'Clean 500 germs', 3, 23),
   ('germpatrol', 'hardWins', 1, 'Hard Mode Hero', '🦸', 'Win Germ Patrol on Hard', 3, 24),
+  ('doodletelephone', 'favs', 10, 'Fan Art', '🖼️', 'Get 10 favorite-drawing votes', 1, 20),
+  ('doodletelephone', 'favs', 50, 'Gallery Star', '🌟', 'Get 50 favorite-drawing votes', 3, 21),
+  ('doodletelephone', 'drawGot', 25, 'Clear Doodler', '✏️', 'Have 25 drawings guessed right', 1, 22),
+  ('doodletelephone', 'homes', 1, 'Back Home', '🏠', 'Have your chain come back home', 1, 23),
+  ('doodletelephone', 'homes', 10, 'Homing Pigeon', '🕊️', 'Have 10 of your chains come back home', 3, 24),
+  ('doodletelephone', 'perfect', 1, 'Perfect Chain', '🌈', 'Be in a perfect chain', 2, 25),
   -- Dogdoku (the Dog Path)
   ('dogdoku', 'bestStreak', 3, 'Good Pup', '🔥', 'Win 3 levels in a row', 1, 1),
   ('dogdoku', 'bestStreak', 5, 'Fetch Fan', '🔥', 'Win 5 levels in a row', 1, 2),
@@ -234,7 +249,8 @@ begin
     ('tiletycoon', 'tiletycoon_game_players'), ('drawguess', 'draw_guess_game_players'),
     ('twotruths', 'two_truths_game_players'), ('islandbuilders', 'island_builders_game_players'),
     ('bingo', 'bingo_game_players'), ('mindmeter', 'mind_meter_game_players'),
-    ('germpatrol', 'germ_patrol_game_players'),
+    ('germpatrol', 'germ_patrol_game_players'), ('letterdash', 'letter_dash_game_players'), ('letterdash', 'letter_dash_solo'),
+    ('doodletelephone', 'doodle_telephone_game_players'),
     ('dogdoku', 'dogdoku_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
   loop
     if to_regclass('public.' || t.tbl) is null then continue; end if;
