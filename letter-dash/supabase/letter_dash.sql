@@ -5,8 +5,9 @@
 -- Safe to run again (it only creates what's missing and replaces the functions).
 -- Then run stats/supabase/medals.sql again, so Letter Dash gets its medals.
 --
--- Letter Dash is played by passing one device around, so only one player at the table is the
--- signed-in account (whoever the device is signed in as). The others are saved by name only.
+-- Letter Dash is played online (each person on their own device, so several players can be signed in)
+-- or by passing one device around (then only the player marked 🔑 has an account; the others are saved
+-- by name only). Any signed-in player at the table may report a finished game; the first report counts.
 
 -- ---------------------------------------------------------------- tables
 create table if not exists public.letter_dash_games (
@@ -21,6 +22,8 @@ create table if not exists public.letter_dash_games (
   ended_at timestamptz not null default now(),
   reported_by uuid references public.pinochle_players (id) on delete set null
 );
+-- online (each on their own device) or local (one device passed around); added with online play
+alter table public.letter_dash_games add column if not exists mode text not null default 'local';
 
 create table if not exists public.letter_dash_game_players (
   game_id text not null references public.letter_dash_games (id) on delete cascade,
@@ -58,7 +61,8 @@ create policy letter_dash_read on public.letter_dash_game_players for select usi
 create policy letter_dash_read on public.letter_dash_solo for select using (true);
 
 -- ---------------------------------------------------------------- record a finished game
--- The signed-in player must be at the table (their seat has their userId); other seats have no account.
+-- The signed-in player must be at the table (their seat has their userId). Other seats can be other
+-- family accounts (online play) or have no account.
 create or replace function public.letter_dash_report_game(g jsonb)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -77,16 +81,18 @@ begin
   for i in 0..n - 1 loop
     p := g -> 'players' -> i;
     pid := nullif(p ->> 'userId', '')::uuid;
-    if pid is not null and pid <> me then raise exception 'Only your own seat can have an account.'; end if;
+    if pid is not null and not exists (select 1 from pinochle_players where id = pid) then
+      raise exception 'Unknown player account.';
+    end if;
     if pid = me then found_me := found_me + 1; end if;
   end loop;
-  if found_me <> 1 then raise exception 'You can only report games you played in.'; end if;
+  if found_me < 1 then raise exception 'You can only report games you played in.'; end if;
   if exists (select 1 from letter_dash_games where id = gid) then
     return jsonb_build_object('ok', true, 'duplicate', true);
   end if;
 
-  insert into letter_dash_games (id, players, rounds, target, time_limit, letters, topics, started_at, reported_by)
-  values (gid, n,
+  insert into letter_dash_games (id, mode, players, rounds, target, time_limit, letters, topics, started_at, reported_by)
+  values (gid, case when g ->> 'mode' = 'online' then 'online' else 'local' end, n,
     least(greatest(coalesce((g ->> 'rounds')::int, 1), 1), 100),
     least(greatest(coalesce((g ->> 'target')::int, 3), 1), 5),
     least(greatest(coalesce((g ->> 'time')::int, 10), 3), 30),
