@@ -117,7 +117,7 @@ footer{text-align:center;opacity:.6;font-size:14px;margin-top:30px}
     <button class="btn avme" id="myAv" aria-label="My avatar" title="Change my avatar" hidden></button>
     <button class="btn" id="refresh" aria-label="Refresh"><span class="big">🔄</span></button>
   </header>
-  <p class="note">Card &amp; board games, Dogdoku, Franchise Frenzy and Letter Dash played while signed in. Computer players don't count.</p>
+  <p class="note">Card &amp; board games, Dogdoku, Dogdoku Race, Franchise Frenzy and Letter Dash played while signed in. Computer players don't count.</p>
   <div id="out"><div class="msg">⏳ Loading…</div></div>
   <p id="ownerLink" hidden style="text-align:center;margin-top:24px"><a class="btn" href="usage.html">📈 Usage</a> <a class="btn" href="feedback.html" id="fbLink">💬 Feedback</a></p>
   <footer id="foot"></footer>
@@ -144,6 +144,9 @@ const GAMES = [
     extras: [['flags', '🚩 Flags captured'], ['knockouts', '⚔️ Knock-outs']] },
   { key: 'dogdoku',    fn: 'dogdoku_leaderboard',    name: 'Dogdoku',     emoji: '🐶', color: '#ff8a3d',
     extras: [['level', '🐾 Dog Path levels beaten'], ['bestStreak', '🔥 Longest win streak'], ['bestPerfect', '⭐ Longest perfect streak'], ['breeds', '🐕 Breeds met']] },
+  // Dogdoku Race: wins are races won (most 🦴); firsts are puzzles finished first.
+  { key: 'dogdokurace', fn: 'dogdoku_race_leaderboard', name: 'Dogdoku Race', emoji: '🏁', color: '#3f8cff',
+    extras: [['firsts', '🥇 Puzzles finished first'], ['solved', '🏁 Puzzles finished'], ['dogs', '🐶 Dogs found']] },
   // Franchise Frenzy: wins are seasons won (levels finished); ranked by level.
   { key: 'franchisefrenzy', fn: 'franchise_frenzy_leaderboard', name: 'Franchise Frenzy', emoji: '🏟️', color: '#f08c00',
     extras: [['level', '🏟️ Level'], ['athletes', '🧑‍🤝‍🧑 Star athletes'], ['events', '🎉 Events played']] },

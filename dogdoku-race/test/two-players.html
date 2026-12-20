@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<!-- For testing on a computer: two Dogdoku Race players side by side, a phone (390×844) and an iPad (1180×820).
+     Start a room in one, type its code in the other. The two frames talk to each other right here in the page
+     (a small stand-in for PeerJS below), so it works even where the browser can't make real WebRTC links.
+     Mic and camera don't work here. Each frame is its own player (they share this browser's storage). -->
+<html lang="en"><head><meta charset="utf-8"><title>Dogdoku Race: two players</title>
+<style>body{margin:0;display:flex;gap:8px;align-items:flex-start;background:#333;padding:8px}iframe{border:0;background:#fff;flex:none}</style></head>
+<body><iframe src="../index.html" width="390" height="844" title="Phone player"></iframe><iframe src="../index.html" width="1180" height="820" title="iPad player"></iframe>
+<script>
+const registry = new Map(); let nid = 0;
+class Emitter { constructor() { this.h = {}; } on(e, f) { (this.h[e] ||= []).push(f); return this; } off(e, f) { this.h[e] = (this.h[e] || []).filter((x) => x !== f); } emit(e, ...a) { for (const f of (this.h[e] || []).slice()) f(...a); } }
+class Conn extends Emitter {
+  constructor(peer) { super(); this.peer = peer; this.open = false; }
+  send(m) { if (!this.open) return; const d = JSON.parse(JSON.stringify(m)); const o = this.other; setTimeout(() => { if (o.open) o.emit('data', d); }, 5); }
+  close() { if (!this.open) return; this.open = false; this.other.open = false; setTimeout(() => { this.emit('close'); this.other.emit('close'); }, 1); }
+}
+class FakePeer extends Emitter {
+  constructor(id) {
+    super(); if (typeof id !== 'string') id = 'local' + (++nid);
+    this.id = id; this.open = false; this.disconnected = false; this.destroyed = false;
+    if (registry.has(id)) { setTimeout(() => this.emit('error', Object.assign(new Error('taken'), { type: 'unavailable-id' })), 1); return; }
+    registry.set(id, this); setTimeout(() => { this.open = true; this.emit('open'); }, 1);
+  }
+  connect(target) {
+    const a = new Conn(target), b = new Conn(this.id); a.other = b; b.other = a;
+    setTimeout(() => {
+      const t = registry.get(target);
+      if (!t) { this.emit('error', Object.assign(new Error('no room'), { type: 'peer-unavailable' })); return; }
+      t.emit('connection', b); a.open = b.open = true; b.emit('open'); a.emit('open');
+    }, 5);
+    return a;
+  }
+  call() { return { on() {}, close() {} }; }
+  destroy() { this.destroyed = true; if (registry.get(this.id) === this) registry.delete(this.id); }
+  disconnect() {} reconnect() {}
+}
+for (const f of document.querySelectorAll('iframe')) f.addEventListener('load', () => { f.contentWindow.Peer = FakePeer; });
+</script></body></html>

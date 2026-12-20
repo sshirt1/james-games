@@ -534,6 +534,7 @@ function menuHTML() {
   return `${hero}${account.user ? pathCard() : ''}${practice}
     <div class="card">${accountHTML()}</div>
     <div class="menugrid">
+      <a class="btn green" href="../dogdoku-race/">🏁 Race friends online</a>
       <button class="btn blue" data-a="book">🐕 Dog Book</button>
       ${account.user ? '<button class="btn" data-a="badges">🏅 Badges</button>' : ''}
       <button class="btn green" data-a="help">❓ How to play</button>
