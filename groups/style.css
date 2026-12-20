@@ -1,0 +1,71 @@
+/* 👥 Groups (groups/) and 📅 game nights (night/): the same look as the home page */
+:root{--bg:#1b2a4a;--ink:#fff;--dark:#1b2a4a;--soft:#4a5878}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:radial-gradient(circle at 20% 0%,#3b4f8c 0,transparent 55%),radial-gradient(circle at 100% 100%,#7b3f8c 0,transparent 50%),var(--bg);
+  color:var(--ink);font:18px/1.4 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;
+  -webkit-tap-highlight-color:transparent;
+  padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(30px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.wrap{max-width:760px;margin:0 auto}
+header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+header h1{flex:1;margin:0;text-align:center;font-size:clamp(30px,6vw,48px);font-weight:800;line-height:1.05}
+.hbtn{display:inline-flex;align-items:center;justify-content:center;min-width:64px;min-height:64px;padding:0 14px;border:0;border-radius:20px;
+  background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:30px;text-decoration:none;cursor:pointer}
+.hbtn:active{transform:scale(.95)}
+.hbtn.ghost{visibility:hidden}
+.card{background:#fff;color:var(--dark);border-radius:26px;padding:18px 18px 16px;margin:0 0 18px;box-shadow:0 8px 0 rgba(0,0,0,.22)}
+.card h2{margin:0 0 6px;font-size:clamp(24px,4.5vw,32px);line-height:1.15}
+.card h3{margin:18px 0 8px;font-size:21px}
+.card p{margin:6px 0}
+.soft{color:var(--soft);font-size:16px}
+.big{font-size:22px;font-weight:800}
+.msg{background:rgba(255,255,255,.12);border-radius:20px;padding:18px;text-align:center;font-size:19px;margin:0 0 18px}
+.ok{color:#1d7f50;font-weight:800}
+.bad{color:#c92a2a;font-weight:800}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:60px;padding:0 20px;border:0;border-radius:18px;
+  background:#4c6ef5;color:#fff;font:inherit;font-size:20px;font-weight:800;text-decoration:none;cursor:pointer;box-shadow:0 4px 0 #364fc7;text-align:center}
+.btn:active{transform:translateY(3px);box-shadow:none}
+.btn.go{background:#2bb673;box-shadow:0 4px 0 #1d7f50}
+.btn.gray{background:#e9ecf5;color:var(--dark);box-shadow:0 4px 0 #c5cde0}
+.btn.red{background:#e03131;box-shadow:0 4px 0 #a51d1d}
+.btn.yel{background:#ffd43b;color:var(--dark);box-shadow:0 4px 0 #e0a800}
+.btn[disabled]{opacity:.5;cursor:default}
+.btn.wide{display:flex;width:100%;margin:10px 0 0}
+.btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:12px 0 0}
+.row{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:16px;background:#f2f4fa;margin:8px 0;min-height:60px}
+a.row,button.row{width:100%;border:0;font:inherit;color:inherit;text-decoration:none;cursor:pointer;text-align:left}
+.row.on{background:#d3f9d8;outline:3px solid #2bb673}
+.row .e{font-size:36px;line-height:1;flex:none;width:44px;text-align:center}
+.row .w{flex:1;min-width:0}
+.row .w b{display:block;font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .w span{display:block;font-size:15px;color:var(--soft)}
+.row .tag{font-weight:800;font-size:16px;white-space:nowrap}
+.av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:28px;flex:none;overflow:hidden;background:#e3e8f5}
+.x{min-width:52px;min-height:52px;border:0;border-radius:14px;background:#e9ecf5;font-size:20px;cursor:pointer;color:var(--dark);font-weight:800}
+.x.armed{background:#e03131;color:#fff;font-size:16px;padding:0 10px}
+label.lab{display:block;font-weight:800;margin:14px 0 6px;font-size:19px}
+input.in,select.in,textarea.in{width:100%;min-height:58px;padding:0 14px;border:2px solid #c5cde0;border-radius:16px;font:inherit;font-size:20px;color:var(--dark);background:#fff;
+  -webkit-appearance:none;appearance:none}
+textarea.in{padding:12px 14px;min-height:80px;resize:vertical}
+input.in:focus,select.in:focus,textarea.in:focus{outline:4px solid #ffd43b;border-color:#ffd43b}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:56px;min-width:56px;padding:0 14px;border:0;border-radius:16px;background:#eef1f8;color:var(--dark);font:inherit;font-size:18px;font-weight:800;cursor:pointer}
+.chip.on{background:#4c6ef5;color:#fff}
+.chip.emo{font-size:28px;padding:0 8px}
+.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.games .chip{min-height:60px;text-align:left;font-size:17px}
+.code{display:inline-block;font-family:ui-monospace,Menlo,monospace;font-size:34px;font-weight:800;letter-spacing:4px;background:#fff7d6;border-radius:14px;padding:4px 14px}
+.when{font-size:clamp(24px,5vw,30px);font-weight:800;line-height:1.2}
+.pill{display:inline-block;background:#eef1f8;border-radius:999px;padding:4px 12px;font-weight:800;font-size:16px;margin:4px 6px 0 0}
+.pill.green{background:#d3f9d8;color:#1d7f50}
+.pill.red{background:#ffe3e3;color:#c92a2a}
+.note{background:#fff7d6;border-radius:16px;padding:10px 14px;margin:10px 0}
+[hidden]{display:none!important}
+@media (max-width:520px){
+  header{gap:8px}
+  .hbtn{min-width:54px;min-height:54px;font-size:26px}
+  .card{padding:16px 14px 14px}
+  .btns{grid-template-columns:1fr}
+  .code{font-size:28px}
+}

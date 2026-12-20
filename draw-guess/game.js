@@ -17,6 +17,7 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
@@ -296,6 +297,7 @@ async function resumeFromList(id) {
   Object.assign(st.players[k], { token: myToken, out: false });
   st.online = { ...st.online, code, hostSeat: k };
   st.resumeId = id; st.holdFrom = st.pausedAt || Date.now();
+  st.resumed = true;   // ⏱ its clock includes the pause, so its length isn't sent
   delete st.pause; delete st.pausedAt;
   hostGame(st);
 }
@@ -616,6 +618,7 @@ function startOnline() {
     });
   } catch (e) { toast(e.message); return; }
   S.online = { code: NET.code };
+  S.startPlayers = S.players.length;   // ⏱ for the game-length guess (people can join later)
   localStorage.setItem(CFG_KEY, JSON.stringify(c));
   Object.assign(cfg, c);
   NET.lobby = null; timerKey = '';
@@ -967,6 +970,10 @@ function paint(el, html, key = html) { if (!el || el._key === key) return; el._k
 
 function render() {
   usageGame(V?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
+  if (isHost() && S?.phase === 'over') {
+    logGameLength('draw-guess', S.id, lengthGuess({ mode: S.mode, turns: S.turns, nTeams: S.teams.length, ...S.timers }, S.startPlayers || S.players.length, S.nRounds), S.startedAt, { skip: !!S.resumed });
+  }
   if (V) wantAvatars(V.players.map((p) => p.userId));
   renderTop();
   renderPlayers();
@@ -1325,6 +1332,22 @@ const CFG_HELP = {
   next: 'How long everyone sees the answer before the next round starts by itself. “Host taps” means the next round starts when the host taps.',
 };
 
+// ⏱ How long a game takes with these settings (pinochle/js/gametime.js learns from real games and fixes this guess).
+// Each round: picking a word (about 8 s), drawing until it's guessed (First to Guess and Team Race end at the first right
+// guess, about 45 s; Speed Points waits for everyone, about 70% of the drawing time), then the answer screen.
+function lengthGuess(o, players, rounds) {
+  const teams = o.mode === 'teams';
+  const pick = teams ? 3 : o.pick ? Math.min(8, o.pick) : 8;
+  const draw = o.mode === 'points' ? (o.draw ? o.draw * 0.7 : 90) : (o.draw ? Math.min(45, o.draw * 0.8) : 45);
+  const next = o.next || 10;   // 👆 host taps: about 10 s
+  const roundSec = pick + draw + next + 2;
+  rounds = Math.max(1, rounds || players * (o.turns || 1));
+  return {
+    minutes: (rounds * roundSec + 30) / 60, players,
+    key: `mode=${o.mode}|turns=${o.turns}${teams ? `|teams=${o.nTeams}` : ''}|pick=${teams ? 0 : o.pick}|draw=${o.draw}|next=${o.next}`,
+    how: `About ${rounds} ${rounds === 1 ? 'round' : 'rounds'} of about ${Math.round(roundSec)} seconds each with ${players} players. More players or more turns to draw means more rounds.`,
+  };
+}
 function lobbyHTML() {
   const L = NET.lobby, host = isHost(), c = NET.cfg, me = NET.seat;
   const vote = voting(), teams = teamPicking();
@@ -1396,6 +1419,7 @@ function lobbyHTML() {
     ${people}
     <p class="soft" style="font-size:14px">${L.length} of up to ${MAX_PLAYERS} players. People can also join after the game starts.</p>
     ${warn}
+    ${timeEstimate('draw-guess', lengthGuess(c, Math.max(2, L.length), rounds))}
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${host ? go + (L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : '') : `<p class="soft">⏳ Waiting for the host to ${vote ? 'count the votes' : 'start'}…</p>`}
     ${lobbyHelpButton('help', '', 'All 3 ways to play')}${inviteButton(NET.code)}

@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1b2a4a">
+<title>Profile · James Games</title>
+<meta name="claude:search" content="Profile is a James Games player's own page, seen only by them and their friends. It shows what the Leaderboard doesn't (no wins, win rates or places): when they joined and how long they've been friends, their Pocket Pet, their favorite games by how often they play them (solo games like Dogdoku and Letter Dash count too) with when they last played each, a 12-week calendar of the days they played with day streaks, their favorite day and time of day, a showcase of up to three medals they choose, their recent games and who they were with, (with an ➕ Add button on anyone who isn't a friend yet), a ⚙️ My account part on your own profile (🙈 hide me from the public trophies, 🚪 sign out), and on your own profile the people you played with lately, with buttons to add them as friends or 🎮 invite them to a game in one tap (the game opens and invites them as soon as the room is ready; Word Garden starts a game with them picked). A friend's profile shows how many games you played together and has a 🎮 Play together button.">
+<link rel="icon" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../icon-512.png">
+<style>
+:root{--bg:#1b2a4a;--ink:#fff;--card:#fff;--dark:#1b2a4a;--soft:#4a5878}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:radial-gradient(circle at 80% 0%,#2f7a8c 0,transparent 55%),radial-gradient(circle at 0% 100%,#7b3f8c 0,transparent 50%),var(--bg);
+  color:var(--ink);font:18px/1.4 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;
+  padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.wrap{max-width:1000px;margin:0 auto}
+header{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+header h1{flex:1;margin:0;text-align:center;font-size:clamp(30px,5.5vw,50px);font-weight:800;line-height:1.05}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:64px;min-height:64px;padding:0 16px;border:0;border-radius:20px;
+  background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:20px;font-weight:800;text-decoration:none;cursor:pointer}
+.btn:active{transform:scale(.95)}
+.btn .big{font-size:30px}
+.msg{background:rgba(255,255,255,.12);border-radius:20px;padding:18px;text-align:center;font-size:19px}
+.msg a{color:#ffd43b}
+h2{margin:28px 0 12px;font-size:clamp(23px,3.8vw,32px)}
+h2 small{font-size:16px;opacity:.75;font-weight:700;margin-left:6px}
+.card{background:var(--card);color:var(--dark);border-radius:26px;padding:18px;box-shadow:0 8px 0 rgba(0,0,0,.22),0 12px 26px rgba(0,0,0,.25)}
+/* hero */
+.hero{display:flex;gap:18px;align-items:center;flex-wrap:wrap;border-top:10px solid #ffd43b}
+.hero .face{width:120px;height:120px;border-radius:50%;display:grid;place-items:center;font-size:72px;background:#e3e8f5;overflow:hidden;flex:none}
+.hero .who{flex:1;min-width:220px}
+.hero .nm{font-size:clamp(30px,5vw,42px);font-weight:900;line-height:1.05;word-break:break-word}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fact{background:#eef1f7;border-radius:14px;padding:6px 12px;font-size:16px;font-weight:700;color:var(--soft)}
+.fact b{color:var(--dark)}
+.acts{display:flex;flex-wrap:wrap;gap:10px;width:100%}
+.act{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:60px;padding:0 20px;border:0;border-radius:18px;font:inherit;font-size:19px;font-weight:800;
+  cursor:pointer;background:#1b2a4a;color:#fff;box-shadow:0 5px 0 rgba(0,0,0,.25);text-decoration:none}
+.act:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.act.go{background:#2bb673;box-shadow:0 5px 0 #1d7f50}
+.act.soft{background:#eef1f7;color:var(--dark);box-shadow:0 5px 0 #c5cde0}
+.act[disabled]{opacity:.5}
+/* favorite games */
+.favs{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
+.fav{background:var(--card);color:var(--dark);border-radius:22px;padding:14px;border-top:8px solid var(--c);box-shadow:0 6px 0 rgba(0,0,0,.22);
+  display:flex;flex-direction:column;gap:6px;text-decoration:none;font:inherit;text-align:left;border-left:0;border-right:0;border-bottom:0;cursor:pointer;position:relative}
+.fav:active{transform:scale(.97)}
+.fav .rank{position:absolute;top:8px;right:12px;font-size:26px}
+.fav .ico{font-size:44px;line-height:1}
+.fav .ico img{width:48px;height:48px;border-radius:12px}
+.fav .gn{font-size:21px;font-weight:900;line-height:1.1}
+.fav .share{height:12px;border-radius:7px;background:#e4e8f1;overflow:hidden}
+.fav .share i{display:block;height:100%;background:var(--c);border-radius:7px}
+.fav .sm{font-size:15px;color:var(--soft);font-weight:700}
+.fav .play{margin-top:4px;font-weight:900;color:var(--c)}
+.others{margin-top:12px;opacity:.85;font-size:16px;text-align:center}
+/* when I play */
+.when{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
+.cal{display:grid;grid-template-rows:auto repeat(7,1fr);grid-auto-flow:column;gap:4px;flex:none}
+.cal .d{width:22px;height:22px;border-radius:6px;background:#e9edf5}
+.cal .d.l1{background:#b2f2bb}.cal .d.l2{background:#51cf66}.cal .d.l3{background:#2b8a3e}
+.cal .d.today{outline:3px solid #ffb703;outline-offset:1px}
+.cal .d.future{background:transparent}
+.cal .wl{font-size:12px;color:var(--soft);font-weight:700;height:22px;line-height:22px;text-align:right;padding-right:4px}
+.cal .ml{font-size:12px;color:var(--soft);font-weight:700;height:16px;white-space:nowrap;overflow:visible;width:22px}
+.calkey{display:flex;gap:4px;align-items:center;font-size:13px;color:var(--soft);font-weight:700;margin-top:8px}
+.calkey .d{width:14px;height:14px;border-radius:4px;display:inline-block}
+.wfacts{flex:1;min-width:220px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.wf{background:#f4f6fb;border-radius:18px;padding:10px 12px;text-align:center}
+.wf .i{font-size:30px}.wf .b{font-size:22px;font-weight:900;line-height:1.15}.wf .l{font-size:14px;color:var(--soft);font-weight:700}
+/* showcase */
+.mdisc{display:inline-grid;place-items:center;border-radius:50%;line-height:1;flex:none;
+  background:radial-gradient(circle at 32% 28%,#fff 0 9%,var(--mc) 32%,var(--mc2) 100%);border:4px solid rgba(255,255,255,.85);box-shadow:inset 0 -5px 0 rgba(0,0,0,.15),0 4px 0 rgba(0,0,0,.2)}
+.shelf{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:start}
+.spot{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:10px 4px;border-radius:20px;background:#fdf6e3;min-height:190px;justify-content:center}
+.spot b{font-size:17px;line-height:1.15}.spot small{font-size:13px;color:var(--soft);font-weight:700;line-height:1.2}
+.spot.empty{background:#f1f3f8;color:#98a1b3;font-weight:800;border:3px dashed #d3d9e6}
+.spot.empty .hole{width:96px;height:96px;border-radius:50%;background:#e4e8f1;display:grid;place-items:center;font-size:34px}
+.shelfnote{margin:12px 0 0;text-align:center;color:var(--soft);font-size:16px;font-weight:700}
+/* people and recent games */
+.list{display:flex;flex-direction:column;gap:2px}
+.prow{display:flex;align-items:center;gap:12px;padding:10px 6px;border-top:2px solid #eef1f7;min-height:72px}
+.prow:first-child{border-top:0}
+.prow .pf{width:52px;height:52px;border-radius:50%;background:#e3e8f5;display:grid;place-items:center;font-size:30px;overflow:hidden;flex:none}
+.prow .pt{flex:1;min-width:0}
+.prow .pn{font-size:20px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow .ps{font-size:15px;color:var(--soft);font-weight:700}
+.prow a.pn{color:inherit;text-decoration:none;display:block}
+.pb{display:flex;gap:8px;flex:none}
+.sbtn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;min-width:52px;padding:0 14px;border:0;border-radius:16px;font:inherit;font-size:17px;font-weight:800;
+  cursor:pointer;background:#4c6ef5;color:#fff;box-shadow:0 4px 0 #364fc7;text-decoration:none;white-space:nowrap}
+.sbtn:active{transform:translateY(3px);box-shadow:none}
+.sbtn.go{background:#2bb673;box-shadow:0 4px 0 #1d7f50}
+.sbtn.gray{background:#eef1f7;color:var(--dark);box-shadow:0 4px 0 #c5cde0}
+.sbtn.wait{background:none;color:var(--soft);box-shadow:none;cursor:default}
+.gico{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:30px;flex:none;background:#f1f3f8;background:color-mix(in srgb,var(--c) 18%,#fff)}
+.gico img{width:40px;height:40px;border-radius:10px}
+.faces{display:flex;flex:none}
+.faces span.f{width:36px;height:36px;border-radius:50%;margin-left:-8px;border:3px solid #fff;background:#e3e8f5;display:grid;place-items:center;font-size:18px;overflow:hidden}
+.faces .more{font-size:14px;font-weight:800;color:var(--soft);align-self:center;margin-left:4px}
+.whowith{display:flex;flex-wrap:wrap;gap:8px;padding:0 6px 12px 70px;margin-top:-4px}
+.chipp{display:inline-flex;align-items:center;gap:8px;background:#f4f6fb;border-radius:18px;padding:5px 6px 5px 5px;max-width:100%}
+.chipp .f{width:40px;height:40px;border-radius:50%;background:#e3e8f5;display:grid;place-items:center;font-size:22px;overflow:hidden;flex:none}
+.chipp .cn{font-weight:900;font-size:17px;color:var(--dark);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}
+.chipp .cstate{font-size:15px;font-weight:800;color:var(--soft);padding:0 8px}
+.chipp .sbtn{min-height:48px}
+.tag{font-size:14px;font-weight:800;background:#d3f9d8;color:#1d7f50;border-radius:12px;padding:4px 10px;flex:none}
+.acct .signed{margin:0 0 10px;font-size:20px}
+.acset{display:flex;align-items:center;gap:14px;margin:14px 0 4px;padding:14px 16px;border-radius:20px;background:#f1f3f9;cursor:pointer;font-size:19px;font-weight:800}
+.acset input{width:34px;height:34px;flex:none;accent-color:#2f9e44}
+.acset span{flex:1}
+.acset small{display:block;font-size:15px;font-weight:600;color:var(--soft);margin-top:4px}
+.privacy{text-align:center;opacity:.7;font-size:15px;margin-top:26px}
+/* pop-up: pick a game, pick medals */
+.ov{position:fixed;inset:0;z-index:60;background:rgba(10,18,40,.72);display:flex;align-items:center;justify-content:center;padding:14px}
+.ov[hidden]{display:none}
+.pan{background:var(--card);color:var(--dark);border-radius:26px;padding:18px;width:min(620px,100%);max-height:calc(100dvh - 28px);overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.pan h3{margin:0 0 4px;font-size:26px}
+.pan p{margin:4px 0 12px;color:var(--soft);font-size:17px}
+.x{float:right;font:inherit;font-size:22px;border:0;background:#eef1f7;border-radius:50%;width:52px;height:52px;cursor:pointer}
+.gpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.gp{display:flex;align-items:center;gap:10px;min-height:64px;padding:8px 10px;border:0;border-radius:18px;font:inherit;font-weight:800;font-size:17px;text-align:left;cursor:pointer;
+  background:#f4f6fb;background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--dark);border-left:6px solid var(--c)}
+.gp:active{transform:scale(.96)}
+.gp .e{font-size:28px;flex:none}.gp .e img{width:30px;height:30px;border-radius:8px}
+.gp small{display:block;font-size:13px;color:var(--soft)}
+.mpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.mp{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border:4px solid transparent;border-radius:18px;background:#f4f6fb;font:inherit;color:inherit;cursor:pointer;position:relative}
+.mp b{font-size:14px;line-height:1.15}.mp small{font-size:12px;color:var(--soft);font-weight:700}
+.mp.on{border-color:#ffb703;background:#fff3bf}
+.mp .n{position:absolute;top:4px;right:6px;width:28px;height:28px;border-radius:50%;background:#ffb703;color:#1b2a4a;font-weight:900;display:grid;place-items:center}
+.pfoot{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px;position:sticky;bottom:-18px;background:var(--card);padding:10px 0 4px}
+.err{color:#c92a2a;font-weight:800;text-align:center}
+@media (max-width:640px){
+  header{gap:8px}
+  header h1{font-size:28px}
+  header .btn{min-width:52px;min-height:52px;padding:0 10px}
+  header .btn .big{font-size:24px}
+  .hero .face{width:92px;height:92px;font-size:54px}
+  .hero .who{min-width:170px}
+  .favs{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+  .fav .gn{font-size:18px}
+  .gpick{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+  .card{padding:14px}
+  .cal .d{width:17px;height:17px;border-radius:5px}
+  .cal .wl{height:17px;line-height:17px}
+  .cal .ml{width:17px}
+  .shelf{gap:8px}
+  .spot{min-height:150px}
+  .spot .mdisc{width:72px!important;height:72px!important;font-size:34px!important}
+  .spot.empty .hole{width:72px;height:72px}
+  .spot b{font-size:15px}
+  .prow .pf{width:44px;height:44px}
+  .prow .pn{font-size:18px}
+  .pb .sbtn{padding:0 10px;font-size:16px}
+  .whowith{padding-left:6px}
+  .chipp .cn{max-width:110px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="btn" href="../" aria-label="Home"><span class="big">🏠</span></a>
+    <h1 id="title">👤 Profile</h1>
+    <button class="btn" id="refresh" aria-label="Refresh"><span class="big">🔄</span></button>
+  </header>
+  <div id="out"><div class="msg">⏳ Loading…</div></div>
+</div>
+<div class="ov" id="ov" hidden><div class="pan" id="pan" role="dialog" aria-modal="true"></div></div>
+
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module">
+import { account, supabaseClient as sb, verify, signOut } from '../pinochle/js/account.js';
+import { avatarHTML, wantAvatars, onAvatars, rememberAvatar, openAvatarBuilder } from '../pinochle/js/avatar.js';
+import { askFriend, answerFriend, openFriends, friendsList } from '../pinochle/js/friends.js';
+import { PENDING_INVITE } from '../pinochle/js/lobbyhelp.js';
+import { medals, loadMedals, medalDisc } from '../stats/medals.js';
+
+// Every game a profile can show. `key` is how stats/supabase/profile.sql names it (the table prefix), `online` means
+// it has an online waiting room (so "Play together" can invite a friend), and Word Garden starts a take-your-time game.
+const GAMES = [
+  { key: 'bingo', folder: 'bingo', name: 'Bingo', emoji: '🎱', color: '#6741d9', online: true },
+  { key: 'capture_the_flag', folder: 'capture-the-flag', name: 'Capture the Flag', emoji: '🚩', color: '#2f9e44', online: true },
+  { key: 'casino', folder: 'casino', name: 'Casino', emoji: '♦️', color: '#14774a', online: true },
+  { key: 'chinese_patience', folder: 'chinese-patience', name: 'Chinese Patience', emoji: '🐉', color: '#c92a2a', online: true },
+  { key: 'dogdoku', folder: 'dogdoku', name: 'Dogdoku', emoji: '🐶', color: '#ff8a3d' },
+  { key: 'dogdoku_race', folder: 'dogdoku-race', name: 'Dogdoku Race', emoji: '🏁', color: '#3f8cff', online: true },
+  { key: 'doodle_telephone', folder: 'doodle-telephone', name: 'Doodle Telephone', emoji: '📞', color: '#16697a', online: true },
+  { key: 'draw_guess', folder: 'draw-guess', name: 'Draw & Guess', emoji: '🎨', color: '#e64980', online: true },
+  { key: 'family_game', folder: 'family-game', name: 'The Family Game', emoji: '👨‍👩‍👧‍👦', color: '#7b2cbf', online: true },
+  { key: 'gem_hunt', folder: 'gem-hunt', name: 'Gem Hunt', emoji: '💎', color: '#7048e8', online: true },
+  { key: 'germ_patrol', folder: 'germ-patrol', name: 'Germ Patrol', emoji: '🦠', color: '#0ca678', online: true },
+  { key: 'island_builders', folder: 'island-builders', name: 'Island Builders', emoji: '🏝️', color: '#1c7ed6', online: true },
+  { key: 'letter_dash', folder: 'letter-dash', name: 'Letter Dash', emoji: '🔤', color: '#ff5c8a', online: true },
+  { key: 'letter_lists', folder: 'letter-lists', name: 'Letter Lists', emoji: '📝', color: '#1098ad', online: true },
+  { key: 'mind_match', folder: 'mind-match', name: 'Mind Match', emoji: '🧠', color: '#7048e8', online: true },
+  { key: 'mind_meter', folder: 'mind-meter', name: 'Mind Meter', emoji: '🎯', color: '#0c8599', online: true },
+  { key: 'pinochle', folder: 'pinochle', name: 'Pinochle', icon: '../pinochle/img/logo-180.png', emoji: '🂭', color: '#1f7a4d', online: true },
+  { key: 'tiletycoon', folder: 'tile-tycoon', name: 'Tile Tycoon', emoji: '🏢', color: '#4c6ef5', online: true },
+  { key: 'two_truths', folder: 'two-truths', name: 'Two Truths & a Lie', emoji: '🤥', color: '#e8590c', online: true },
+  { key: 'word_garden', folder: 'word-garden', name: 'Word Garden', emoji: '🌻', color: '#2f9e44', online: true, async: true },
+  { key: 'word_shake', folder: 'word-shake', name: 'Word Shake', emoji: '🔠', color: '#7048e8', online: true },
+  { key: 'yaniv', folder: 'yaniv', name: 'Yaniv', emoji: '🃏', color: '#e8590c', online: true },
+];
+const byKey = new Map(GAMES.map((g) => [g.key, g]));
+// a game this page doesn't know yet (a new one): still show it, from its table name
+const gameOf = (key) => byKey.get(key) || { key, folder: String(key).replace(/_/g, '-'), name: String(key).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), emoji: '🎲', color: '#868e96' };
+const icon = (g, size) => (g.icon ? `<img src="${g.icon}" alt="" style="width:${size}px;height:${size}px">` : g.emoji);
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } })();
+const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const wanted = new URLSearchParams(location.search).get('u');
+let P = null;          // the profile (stats/supabase/profile.sql jg_profile)
+let state = 'loading'; // loading | out (not signed in) | none (can't see it) | off (not switched on) | error | ok
+
+// ---------------------------------------------------------------- dates
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dayOf = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const DAY = 864e5;
+function ago(iso) {
+  if (!iso) return '';
+  const t = new Date(iso), today = dayOf(ymd(new Date())), that = dayOf(ymd(t));
+  const days = Math.round((today - that) / DAY);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 7) return t.toLocaleDateString(undefined, { weekday: 'long' });
+  if (days < 300) return t.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return t.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+const monthYear = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+
+// ---------------------------------------------------------------- loading
+// the other players in your recent games: id → { name, friend: 'friends' | 'asked' | 'incoming' | null }
+let others = new Map();
+let hidden = null;   // 🙈 "Hide me" (stats/supabase/hide_me.sql), null if it couldn't be read
+async function loadOthers() {
+  others = new Map();
+  const ids = [...new Set((P?.recent || []).flatMap((r) => r.with || []))];
+  if (!P?.user?.me || !ids.length) return;
+  for (const p of P.people || []) others.set(p.id, { name: p.name, friend: p.friend || null });
+  const missing = ids.filter((id) => !others.has(id));
+  const [lists, ppl] = await Promise.all([
+    friendsList().catch(() => null),
+    missing.length ? sb.rpc('jg_people', { p_ids: missing }).then((r) => r.data || []).catch(() => []) : [],
+  ]);
+  for (const p of ppl) { others.set(p.id, { name: p.name, friend: null }); if (p.avatar) rememberAvatar(p.id, p.avatar); }
+  if (lists) for (const [k, v] of [['friends', 'friends'], ['outgoing', 'asked'], ['incoming', 'incoming']])
+    for (const p of lists[k] || []) if (others.has(p.id)) others.get(p.id).friend = v;
+}
+
+async function load({ quiet = false } = {}) {
+  if (!quiet) { state = 'loading'; render(); }
+  if (!sb) { state = 'error'; render(); return; }
+  await verify().catch(() => {});
+  if (!account.user) { state = 'out'; render(); return; }
+  const id = wanted && ID_RE.test(wanted) ? wanted : account.user.id;
+  try {
+    const [{ data, error }] = await Promise.all([sb.rpc('jg_profile', { p: id, p_tz: TZ }), loadMedals(sb, id === account.user.id ? account.user.id : null)]);
+    if (error) throw error;
+    P = data;
+    state = P ? 'ok' : 'none';
+  } catch (e) {
+    const m = `${e?.code} ${e?.message}`;
+    state = /PGRST202|could not find the function|does not exist|schema cache/i.test(m) ? 'off' : /JWT|not signed in/i.test(m) ? 'out' : 'error';
+  }
+  if (P) {
+    for (const p of P.people || []) if (p.avatar) rememberAvatar(p.id, p.avatar);
+    if (P.user.avatar) rememberAvatar(P.user.id, P.user.avatar);
+    wantAvatars([P.user.id, ...(P.recent || []).flatMap((r) => r.with || [])]);
+    await loadOthers();
+    if (P.user.me) hidden = await sb.rpc('jg_my_hidden').then((r) => (r.error ? null : !!r.data)).catch(() => null);
+  }
+  render();
+  if (state === 'ok' && location.hash === '#account') setTimeout(() => $('account')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+}
+
+// ---------------------------------------------------------------- the page
+function render() {
+  const mine = P?.user?.me;
+  $('title').textContent = state === 'ok' && !mine ? `👤 ${P.user.name}` : '👤 My profile';
+  document.title = `${state === 'ok' && !mine ? P.user.name : 'My profile'} · James Games`;
+  const out = $('out');
+  if (state === 'loading') { out.innerHTML = '<div class="msg">⏳ Loading…</div>'; return; }
+  if (state === 'out') { out.innerHTML = '<div class="msg">🔑 Sign in to see your profile. <a href="../">Make a free account or sign in on the home page.</a></div>'; return; }
+  if (state === 'none') { out.innerHTML = '<div class="msg">🔒 You can see your own profile and your 👥 friends’ profiles. Add them as a friend first!<br><br><a href="./">👤 See my profile</a></div>'; return; }
+  if (state === 'off') { out.innerHTML = '<div class="msg">🛠️ Profiles aren’t switched on yet. Check back soon!</div>'; return; }
+  if (state === 'error') { out.innerHTML = '<div class="msg">📡 Couldn’t load the profile. Check the internet and tap 🔄.</div>'; return; }
+  out.innerHTML = heroHTML() + favsHTML() + whenHTML() + showcaseHTML() + (mine ? peopleHTML() : '') + recentHTML() + (mine ? accountHTML() : '')
+    + `<p class="privacy">${mine ? '👀 Only you and your 👥 friends can see your profile.' : `👀 Only ${esc(P.user.name)} and their 👥 friends can see this profile.`}</p>`;
+}
+
+function heroHTML() {
+  const u = P.user, mine = u.me, played = (P.games || []).length;
+  const facts = [`🗓️ Joined <b>${esc(monthYear(u.since))}</b>`];
+  if (!mine && P.friendsSince) facts.push(`👥 Friends since <b>${esc(monthYear(P.friendsSince))}</b>`);
+  if (played) facts.push(`🎲 Plays <b>${played}</b> ${played === 1 ? 'game' : 'different games'}`);
+  if (P.pet) facts.push(`🐣 Pet: <b>${esc(P.pet)}</b>`);
+  if (!mine && P.together?.n) facts.push(`🤝 <b>${P.together.n}</b> ${P.together.n === 1 ? 'game' : 'games'} together, last ${esc(gameOf(P.together.lastGame).name)} ${esc(ago(P.together.last))}`);
+  if (!mine && P.together && !P.together.n) facts.push('🤝 You haven’t played together yet');
+  const acts = mine
+    ? `<button class="act" data-a="face">🎨 Change my face</button><button class="act soft" data-a="friends">👥 Friends</button><a class="act soft" href="../stats/">🏆 Leaderboard</a><a class="act soft" href="#account" data-a="toaccount">⚙️ My account</a>`
+    : `<button class="act go" data-a="play" data-id="${esc(u.id)}">🎮 Play together</button><a class="act soft" href="./">👤 My profile</a>`;
+  return `<div class="card hero"><div class="face">${avatarHTML(u.id, '🙂', '100%')}</div>
+    <div class="who"><div class="nm">${esc(u.name)}</div><div class="facts">${facts.map((f) => `<span class="fact">${f}</span>`).join('')}</div></div>
+    <div class="acts">${acts}</div></div>`;
+}
+
+function favsHTML() {
+  const mine = P.user.me, list = P.games || [], total = list.reduce((s, g) => s + g.n, 0);
+  const head = `<h2>⭐ ${mine ? 'My favorite games' : 'Favorite games'}<small>by how often ${mine ? 'you play' : 'they play'}</small></h2>`;
+  if (!list.length) return head + `<div class="msg">${mine ? 'No games saved yet. Play a game while signed in and it shows up here! 🎲' : 'No games saved yet.'}</div>`;
+  const top = list.slice(0, 4), rest = list.slice(4);
+  const medalsFor = ['🥇', '🥈', '🥉'];
+  const tiles = top.map((x, i) => {
+    const g = gameOf(x.game), pct = total ? Math.round((100 * x.n) / total) : 0;
+    const go = mine ? `href="../${g.folder}/"` : g.online ? `data-a="playgame" data-g="${esc(g.key)}"` : `href="../${g.folder}/"`;
+    const tagName = mine || !g.online ? 'a' : 'button';
+    return `<${tagName} class="fav" style="--c:${g.color}" ${go}><span class="rank">${medalsFor[i] || ''}</span>
+      <span class="ico">${icon(g, 48)}</span><span class="gn">${esc(g.name)}</span>
+      <span class="share"><i style="width:${Math.max(pct, 3)}%"></i></span>
+      <span class="sm">${pct}% of ${mine ? 'my' : 'their'} games · last played ${esc(ago(x.last))}</span>
+      <span class="play">${mine || !g.online ? '▶️ Play' : `🎮 Play with ${esc(P.user.name)}`}</span></${tagName}>`;
+  }).join('');
+  return head + `<div class="favs">${tiles}</div>`
+    + (rest.length ? `<p class="others">Also plays: ${rest.map((x) => { const g = gameOf(x.game); return `${g.emoji} ${esc(g.name)}`; }).join(' · ')}</p>` : '');
+}
+
+// 12 weeks of days, a column per week (Sunday on top), darker = more games that day.
+function whenHTML() {
+  const mine = P.user.me, days = P.days || [];
+  const head = `<h2>📅 ${mine ? 'When I play' : `When ${esc(P.user.name)} plays`}</h2>`;
+  if (!days.length) return '';
+  const count = new Map(days.map((x) => [x.d, x.n]));
+  const today = new Date(); today.setHours(12, 0, 0, 0);
+  const first = new Date(today.getTime() - (today.getDay() + 7 * 11) * DAY);
+  let cells = '<span class="ml"></span>' + ['', 'Mon', '', 'Wed', '', 'Fri', ''].map((w) => `<span class="wl">${w}</span>`).join('');
+  let lastMonth = -1;
+  for (let w = 0; w < 12; w++) {
+    const wk = new Date(first.getTime() + w * 7 * DAY);
+    const mo = wk.getMonth();
+    cells += `<span class="ml">${mo !== lastMonth ? wk.toLocaleDateString(undefined, { month: 'short' }) : ''}</span>`;
+    lastMonth = mo;
+    for (let d = 0; d < 7; d++) {
+      const day = new Date(wk.getTime() + d * DAY), key = ymd(day), n = count.get(key) || 0;
+      const lvl = n >= 4 ? 3 : n >= 2 ? 2 : n ? 1 : 0;
+      const future = day > today && key !== ymd(today);
+      const label = `${day.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}: ${n} ${n === 1 ? 'game' : 'games'}`;
+      cells += `<span class="d${lvl ? ' l' + lvl : ''}${key === ymd(today) ? ' today' : ''}${future ? ' future' : ''}" title="${esc(label)}" aria-label="${esc(label)}"></span>`;
+    }
+  }
+  // streaks: days in a row with a game
+  const sorted = days.map((x) => x.d).sort();
+  let best = 0, run = 0, prev = null;
+  for (const s of sorted) { const t = dayOf(s); run = prev && Math.round((t - prev) / DAY) === 1 ? run + 1 : 1; best = Math.max(best, run); prev = t; }
+  let now = 0;
+  { const set = new Set(sorted); let d = dayOf(ymd(new Date())); if (!set.has(ymd(d))) d = new Date(d.getTime() - DAY);
+    while (set.has(ymd(d))) { now++; d = new Date(d.getTime() - DAY); } }
+  const games = days.reduce((s, x) => s + x.n, 0);
+  // favorite day of the week and time of day (once there are enough games to tell)
+  const dow = Array(7).fill(0); for (const x of days) dow[dayOf(x.d).getDay()] += x.n;
+  const favDow = Math.max(...dow) > 0 ? dow.indexOf(Math.max(...dow)) : -1;
+  const parts = [['🌅', 'Mornings', (h) => h >= 5 && h < 12], ['☀️', 'Afternoons', (h) => h >= 12 && h < 17], ['🌆', 'Evenings', (h) => h >= 17 && h < 21], ['🌙', 'Nights', (h) => h >= 21 || h < 5]];
+  const ptot = parts.map(([, , f]) => (P.hours || []).filter((x) => f(x.h)).reduce((s, x) => s + x.n, 0));
+  const favPart = Math.max(...ptot) > 0 ? ptot.indexOf(Math.max(...ptot)) : -1;
+  const enough = games >= 5;
+  const wf = (i, b, l) => `<div class="wf"><div class="i">${i}</div><div class="b">${b}</div><div class="l">${l}</div></div>`;
+  return head + `<div class="card when"><div><div class="cal" role="img" aria-label="Days played in the last 12 weeks">${cells}</div>
+      <div class="calkey">Fewer <span class="d" style="background:#e9edf5"></span><span class="d" style="background:#b2f2bb"></span><span class="d" style="background:#51cf66"></span><span class="d" style="background:#2b8a3e"></span> More games</div></div>
+    <div class="wfacts">
+      ${wf('🔥', now, now === 1 ? 'day in a row now' : 'days in a row now')}
+      ${wf('🏅', best, 'longest streak (days)')}
+      ${wf('📆', days.length, days.length === 1 ? 'day played' : 'days played')}
+      ${enough && favDow >= 0 ? wf('🗓️', new Date(2026, 1, 1 + favDow).toLocaleDateString(undefined, { weekday: 'long' }) + 's', 'favorite day') : ''}
+      ${enough && favPart >= 0 ? wf(parts[favPart][0], parts[favPart][1], 'favorite time to play') : ''}
+    </div></div>`;
+}
+
+function showcaseHTML() {
+  const mine = P.user.me, list = (P.showcase || []).map((x) => ({ ...x, def: medals.byId.get(x.medal) })).filter((x) => x.def);
+  const head = `<h2>🏅 ${mine ? 'My showcase' : 'Showcase'}${P.medals ? `<small>${P.medals} ${P.medals === 1 ? 'medal' : 'medals'} in all</small>` : ''}</h2>`;
+  const spots = [0, 1, 2].map((i) => {
+    const x = list[i];
+    if (!x) return mine && P.medals ? `<button class="spot empty" data-a="showcase" style="font:inherit;cursor:pointer"><span class="hole">➕</span>Pick a medal</button>`
+      : '<div class="spot empty"><span class="hole">🏅</span></div>';
+    const g = gameOf(GAME_OF_MEDAL(x.def.game));
+    return `<div class="spot">${medalDisc(x.def, 96)}<b>${esc(x.def.name)}</b><small>${esc(g.name)}<br>${esc(new Date(x.earnedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }))}</small></div>`;
+  }).join('');
+  let note = '';
+  if (mine) note = P.medals ? `<p class="shelfnote">Pick up to 3 medals to show your friends.</p><div class="acts" style="justify-content:center;margin-top:10px"><button class="act" data-a="showcase">✏️ Choose medals</button><a class="act soft" href="../stats/" data-a="allmedals">🏅 All my medals</a></div>`
+    : '<p class="shelfnote">Win your first 🏅 medal by playing a game while signed in. Then show it off here!</p>';
+  else if (!list.length) note = `<p class="shelfnote">${P.medals ? `${esc(P.user.name)} hasn’t picked any medals to show yet.` : `${esc(P.user.name)} hasn’t won a medal yet.`}</p>`;
+  return head + `<div class="card"><div class="shelf">${spots}</div>${note}</div>`;
+}
+// medal games use the Leaderboard's keys (stats/index.html GAMES); map them to this page's keys
+const MEDAL_GAME = { chinesepatience: 'chinese_patience', ctf: 'capture_the_flag', familygame: 'family_game', letterlists: 'letter_lists', gemhunt: 'gem_hunt',
+  mindmatch: 'mind_match', drawguess: 'draw_guess', twotruths: 'two_truths', islandbuilders: 'island_builders', mindmeter: 'mind_meter', germpatrol: 'germ_patrol',
+  letterdash: 'letter_dash', doodletelephone: 'doodle_telephone', wordgarden: 'word_garden', wordshake: 'word_shake', dogdokurace: 'dogdoku_race', franchisefrenzy: 'franchise_frenzy' };
+const GAME_OF_MEDAL = (k) => MEDAL_GAME[k] || k;
+byKey.set('franchise_frenzy', { key: 'franchise_frenzy', folder: 'franchise-frenzy', name: 'Franchise Frenzy', emoji: '🏟️', color: '#f08c00' });
+
+function facesHTML(ids, max = 4) {
+  if (!ids?.length) return '';
+  return `<span class="faces">${ids.slice(0, max).map((id) => `<span class="f">${avatarHTML(id, '🙂', '100%')}</span>`).join('')}${ids.length > max ? `<span class="more">+${ids.length - max}</span>` : ''}</span>`;
+}
+
+function peopleHTML() {
+  const list = P.people || [];
+  const head = '<h2>🤝 Played with lately</h2>';
+  if (!list.length) return head + '<div class="msg">Play an online game while signed in, and the people you play with show up here.</div>';
+  return head + `<div class="card"><div class="list">${list.map((p) => {
+    const g = gameOf(p.lastGame);
+    const btn = p.friend === 'friends'
+      ? `<button class="sbtn go" data-a="play" data-id="${esc(p.id)}" aria-label="Play with ${esc(p.name)}">🎮 Play</button>`
+      : p.friend === 'asked' ? '<span class="sbtn wait">⏳ Asked</span>'
+        : p.friend === 'incoming' ? `<button class="sbtn go" data-a="yes" data-id="${esc(p.id)}">✅ Say yes</button>`
+          : `<button class="sbtn" data-a="add" data-id="${esc(p.id)}">➕ Add</button>`;
+    const name = p.friend === 'friends' ? `<a class="pn" href="./?u=${esc(p.id)}">${esc(p.name)}</a>` : `<div class="pn">${esc(p.name)}</div>`;
+    return `<div class="prow"><span class="pf">${avatarHTML(p.id, '🙂', '100%')}</span><div class="pt">${name}
+      <div class="ps">${p.n} ${p.n === 1 ? 'game' : 'games'} together · last ${g.emoji} ${esc(g.name)}, ${esc(ago(p.last))}</div></div>
+      <div class="pb">${btn}</div></div>`;
+  }).join('')}</div></div>`;
+}
+
+// One of the other players in a recent game, with a way to become friends (the same states as "Played with lately").
+function personChip(id) {
+  const o = others.get(id) || { name: '', friend: null };
+  const name = o.name ? esc(o.name) : 'Player';
+  const btn = o.friend === 'friends' ? '<span class="cstate">✅ Friends</span>'
+    : o.friend === 'asked' ? '<span class="cstate">⏳ Asked</span>'
+      : o.friend === 'incoming' ? `<button class="sbtn go" data-a="yes" data-id="${esc(id)}" aria-label="Say yes to ${name}">✅ Say yes</button>`
+        : o.name ? `<button class="sbtn" data-a="add" data-id="${esc(id)}" aria-label="Ask ${name} to be friends">➕ Add</button>` : '';
+  const label = o.friend === 'friends' ? `<a class="cn" href="./?u=${esc(id)}">${name}</a>` : `<span class="cn">${name}</span>`;
+  return `<span class="chipp"><span class="f">${avatarHTML(id, '🙂', '100%')}</span>${label}${btn}</span>`;
+}
+
+function recentHTML() {
+  const mine = P.user.me, list = P.recent || [];
+  if (!list.length) return '';
+  return `<h2>🕹️ ${mine ? 'My recent games' : 'Recent games'}</h2><div class="card"><div class="list">${list.map((r) => {
+    const g = gameOf(r.game);
+    const right = mine ? (r.with?.length ? facesHTML(r.with) : '<span class="ps">🙋 Just me</span>') : r.withMe ? '<span class="tag">🙂 With you</span>' : '';
+    return `<div class="prow"><span class="gico" style="--c:${g.color}">${icon(g, 40)}</span>
+      <div class="pt"><div class="pn">${esc(g.name)}</div><div class="ps">${esc(ago(r.at))}${mine && r.with?.length ? ` · with ${r.with.length} ${r.with.length === 1 ? 'person' : 'people'}` : ''}</div></div>${right}</div>`
+      + (mine && r.with?.length ? `<div class="whowith">${r.with.map(personChip).join('')}</div>` : '');
+  }).join('')}</div></div>`;
+}
+
+// ⚙️ My account (it used to be the ⚙️ Account button on the home page): your face, 🙈 hide me, sign out.
+let acctMsg = '';
+function accountHTML() {
+  return `<h2 id="account">⚙️ My account</h2><div class="card acct">
+    <p class="signed">Signed in as <b>${esc(account.user?.name || P.user.name)}</b></p>
+    <label class="acset"><input type="checkbox" id="acHide" ${hidden ? 'checked' : ''} ${hidden == null ? 'disabled' : ''}><span>🙈 Hide me from the public trophies
+      <small>Your name stays off the 🌟 trophy leaders that everyone sees. Your 👥 friends still see your stats, and your wins and 🏅 medals still count.</small></span></label>
+    ${hidden == null ? '<p class="err">Couldn’t load this setting. Check the internet and tap 🔄.</p>' : ''}
+    ${acctMsg ? `<p class="err">${esc(acctMsg)}</p>` : ''}
+    <div class="acts" style="margin-top:14px"><button class="act soft" data-a="signout">🚪 Sign out on this device</button></div></div>`;
+}
+document.addEventListener('change', async (e) => {
+  if (e.target.id !== 'acHide') return;
+  const box = e.target, want = box.checked;
+  box.disabled = true; acctMsg = '';
+  const { error } = await sb.rpc('jg_set_hidden', { p_hidden: want }).catch((x) => ({ error: x }));
+  if (error) { acctMsg = 'That didn’t save. Check the internet and try again.'; } else hidden = want;
+  render();
+});
+
+// ---------------------------------------------------------------- pop-ups
+const ov = $('ov'), pan = $('pan');
+let pop = null;   // { kind: 'game', id, name } | { kind: 'medals', pick: [] }
+function openPop(p) { pop = p; drawPop(); ov.hidden = false; }
+function closePop() { ov.hidden = true; pop = null; }
+function drawPop() {
+  if (!pop) return;
+  if (pop.kind === 'game') {
+    // their favorite online games first, then the rest A–Z
+    const fav = (P.user.me ? (P.people || []).filter((p) => p.id === pop.id).map((p) => p.lastGame) : (P.games || []).map((x) => x.game));
+    const online = GAMES.filter((g) => g.online);
+    const order = [...new Set([...fav.filter((k) => byKey.get(k)?.online), ...online.map((g) => g.key).sort((a, b) => gameOf(a).name.localeCompare(gameOf(b).name))])];
+    pan.innerHTML = `<button class="x" data-a="close" aria-label="Close">✖️</button><h3>🎮 Play with ${esc(pop.name)}</h3>
+      <p>Pick a game. It opens, you start an online game, and ${esc(pop.name)} gets a 🔔 invite as soon as your room is ready.</p>
+      <div class="gpick">${order.map((k, i) => { const g = gameOf(k); return `<button class="gp" style="--c:${g.color}" data-a="go" data-g="${esc(k)}"><span class="e">${icon(g, 30)}</span><span>${esc(g.name)}${i < fav.length && fav.includes(k) ? '<small>⭐ a favorite</small>' : g.async ? '<small>Take your time</small>' : ''}</span></button>`; }).join('')}</div>`;
+    return;
+  }
+  const mine = [...medals.mine.values()].sort((a, b) => (medals.byId.get(b.medal)?.tier || 0) - (medals.byId.get(a.medal)?.tier || 0) || b.earnedAt.localeCompare(a.earnedAt));
+  pan.innerHTML = `<button class="x" data-a="close" aria-label="Close">✖️</button><h3>🏅 Choose medals</h3>
+    <p>Tap up to 3 medals to show on your profile. Tap one again to take it off.</p>
+    ${medals.ok ? `<div class="mpick">${mine.map((x) => {
+      const d = medals.byId.get(x.medal); if (!d) return '';
+      const at = pop.pick.indexOf(x.medal);
+      return `<button class="mp${at >= 0 ? ' on' : ''}" data-a="pickmedal" data-m="${esc(x.medal)}">${at >= 0 ? `<span class="n">${at + 1}</span>` : ''}${medalDisc(d, 64)}<b>${esc(d.name)}</b><small>${esc(gameOf(GAME_OF_MEDAL(d.game)).name)}</small></button>`;
+    }).join('')}</div>` : `<p class="err">${esc(medals.error || 'Couldn’t load your medals.')}</p>`}
+    ${pop.err ? `<p class="err">${esc(pop.err)}</p>` : ''}
+    <div class="pfoot"><button class="act go" data-a="savemedals" ${pop.busy ? 'disabled' : ''}>💾 Save</button><button class="act soft" data-a="close">Cancel</button></div>`;
+}
+
+function playWith(gameKey, id, name) {
+  const g = gameOf(gameKey);
+  if (g.async) { location.href = `../${g.folder}/?with=${encodeURIComponent(id)}`; return; }
+  try { localStorage.setItem(PENDING_INVITE, JSON.stringify({ ids: [id], names: name, game: g.folder, until: Date.now() + 30 * 60e3 })); } catch (e) { /* */ }
+  location.href = `../${g.folder}/`;
+}
+
+let busy = false;
+async function act(a, el) {
+  const id = el.dataset.id;
+  switch (a) {
+    case 'close': closePop(); return;
+    case 'face': if (await openAvatarBuilder()) { if (account.user.avatar) rememberAvatar(account.user.id, account.user.avatar); render(); } return;
+    case 'friends': openFriends(() => load()); return;
+    case 'play': {
+      const name = P.user.me ? (P.people || []).find((p) => p.id === id)?.name : P.user.name;
+      openPop({ kind: 'game', id, name: name || 'your friend' }); return;
+    }
+    case 'playgame': playWith(el.dataset.g, P.user.id, P.user.name); return;
+    case 'go': if (pop?.kind === 'game') playWith(el.dataset.g, pop.id, pop.name); return;
+    case 'add': case 'yes': {
+      if (busy) return; busy = true; el.disabled = true;
+      try { if (a === 'add') await askFriend({ id }); else await answerFriend(id, true); } catch (e) { alert(e.message || 'That didn’t work. Try again.'); }
+      busy = false; load({ quiet: true }); return;
+    }
+    case 'showcase': openPop({ kind: 'medals', pick: (P.showcase || []).map((x) => x.medal).filter((m) => medals.mine.has(m)) }); return;
+    case 'pickmedal': {
+      const m = el.dataset.m, at = pop.pick.indexOf(m);
+      if (at >= 0) pop.pick.splice(at, 1); else if (pop.pick.length < 3) pop.pick.push(m); else { pop.pick.shift(); pop.pick.push(m); }
+      pop.err = ''; drawPop(); return;
+    }
+    case 'savemedals': {
+      pop.busy = true; drawPop();
+      const { data, error } = await sb.rpc('jg_set_showcase', { p_medals: pop.pick });
+      if (error) { pop.busy = false; pop.err = 'That didn’t save. Check the internet and try again.'; drawPop(); return; }
+      P.showcase = (data || []).map((m) => ({ medal: m, earnedAt: medals.mine.get(m)?.earnedAt }));
+      closePop(); render(); return;
+    }
+    case 'signout':
+      if (!confirm('Sign out on this device? You can sign in again with your name and PIN.')) return;
+      await signOut().catch(() => {});
+      location.href = '../'; return;
+    case 'toaccount': $('account')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
+    case 'allmedals': try { localStorage.setItem('jamesGames.leaderboardWho', 'medals'); } catch (e) { /* */ } return;
+  }
+}
+document.addEventListener('click', (e) => {
+  if (e.target === ov) { closePop(); return; }
+  const el = e.target.closest('[data-a]');
+  if (!el || el.disabled) return;
+  if (el.tagName !== 'A' || el.dataset.a !== 'allmedals') e.preventDefault();
+  act(el.dataset.a, el);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !ov.hidden) closePop(); });
+$('refresh').onclick = load;
+onAvatars(() => { if (state === 'ok') render(); });
+load();
+</script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

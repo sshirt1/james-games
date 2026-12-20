@@ -12,6 +12,7 @@ import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../p
 import { usageStart } from '../pinochle/js/usage.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { Reactions } from '../pinochle/js/reactions.js';
@@ -294,7 +295,11 @@ function pieceTile(r, color, extra = '') {
 }
 
 // ------------------------------------------------------------------ main render
-function render() { renderMain(); renderMedia(); renderHostTools(); }
+function render() {
+  renderMain(); renderMedia(); renderHostTools();
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
+  if (NET.mode === 'host' && G?.role === 'host' && G.st.phase === 'over') logGameLength('capture-the-flag', G.st.id, lengthGuess(G.st.mode, G.st.size, G.st.memory, G.turnTime, G.st.seats), G.st.startedAt, { skip: !!G.resumed });
+}
 function renderMain() {
   renderModal();
   const v = view();
@@ -640,6 +645,7 @@ const MODALS = {
       { label: '🤖 Computer', value: L.level === 'easy' ? '🟢 Easy' : '🔴 Smart', text: OPT_HELP.level },
       host ? null : { label: '⏱️ Each turn', value: turnLabel(), text: OPT_HELP.turnTime },
     ], host ? '⚙️ Game settings' : undefined);
+    h += timeEstimate('capture-the-flag', lengthGuess(L.mode, L.size, L.memory, L.turnTime ?? TURN_DEFAULT, L.seats));
     h += turnTimeHTML(host);
     if (NET.media) h += `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>`;
     const full = L.seats.every((p) => p.kind !== 'open');
@@ -863,6 +869,28 @@ function renderHostTools() {
   if (v.phase !== 'play') { tools.clock(0); return; }
   const b = C.boardOf(v, G.me), B = v.boards[b], who = C.seatAt(b, B.turn);
   tools.clock(clockEnds.boards[b], who === G.me ? 'Your turn' : nameOf(v, who));
+}
+// ⏱ How long a game takes with these rules (pinochle/js/gametime.js learns from real games and fixes this guess).
+// Hiding the armies (about 2 min, less with a short turn timer), then each board takes about 150 moves (8×8) or 250 (10×10),
+// about 7 seconds for a person (less with a short turn timer) and 2 for a computer. Team Battle's two boards play at once but run longer.
+function lengthGuess(mode, size, memory, turnTime, seats) {
+  const team = mode === 'team', quick = size === 'quick';
+  const isBot = (p) => p && p.kind === 'bot' && !p.sub;
+  const bots = seats.filter(isBot).length;
+  const people = seats.length - bots;
+  const personSec = (turnTime ? Math.min(7, turnTime / 4) : 7) * (memory ? 1.15 : 1);
+  const secOf = (p) => (isBot(p) ? 2 : personSec);
+  const moves = (quick ? 150 : 250) * (team ? 1.4 : 1);
+  // the slower board decides (in 1 vs 1 there is only board 0)
+  const boardSec = (b) => (moves / 2) * (secOf(seats[b * 2]) + secOf(seats[b * 2 + 1]));
+  const playMin = Math.max(...(team ? [0, 1] : [0]).map(boardSec)) / 60;
+  const hideMin = people ? Math.min(quick ? 1.5 : 2.5, turnTime ? (turnTime * SETUP_TIMES * 0.7) / 60 : 9) : 0;
+  const minutes = hideMin + playMin + 0.5;
+  return {
+    minutes, players: seats.length,
+    key: `mode=${team ? 'team' : 'duel'}|size=${quick ? 'quick' : 'classic'}|mem=${memory ? 1 : 0}|turn=${turnTime || 0}|bots=${bots}`,
+    how: `About ${Math.round(hideMin)} min to hide the armies, then about ${Math.round(moves)} moves${team ? ' on each board' : ''} taking about ${Math.max(1, Math.round(playMin))} min. ${bots ? `${bots} computer ${bots === 1 ? 'player moves' : 'players move'} faster than people.` : 'A smaller board means a shorter game.'}`,
+  };
 }
 const turnLabel = () => (TURN_TIMES.find((o) => o[0] === (NET.lobby?.turnTime ?? TURN_DEFAULT)) || [, '?'])[1];
 function turnTimeHTML(host) {
@@ -1167,7 +1195,7 @@ async function resumeFromList(id) {
     });
     clearTimers();
     for (const c of [setupClock, ...boardClocks]) c.reset();
-    G = { role: 'host', turnTime: saved.turnTime || 0, st: s, me: k, local: [k], draft: { [k]: draftFrom(C.smartLayout(s.size)) }, sel: null, pick: null, timers: [0, 0], shown: new Set(), resumeId: id };
+    G = { role: 'host', turnTime: saved.turnTime || 0, st: s, me: k, local: [k], draft: { [k]: draftFrom(C.smartLayout(s.size)) }, sel: null, pick: null, timers: [0, 0], shown: new Set(), resumeId: id, resumed: true };
     markShown();
     lastReport = '';
     ui = null;

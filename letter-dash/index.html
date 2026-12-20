@@ -815,6 +815,8 @@ function showStart() {
 }
 function render() {
   if (!G) return;
+  // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (online games only)
+  if (G.online && NET.mode === 'host' && G.phase === 'over' && A && A.logGameLength) A.logGameLength('letter-dash', G.id, lengthGuess(G.opts, G.players.length), G.startedAt);
   $('roundLbl').textContent = solo() ? 'Solo' : 'Round ' + G.round;
   $('catE').textContent = G.topic.e; $('catN').textContent = G.topic.n;
   // the player rows are kept between draws, so camera pictures in them don't flicker
@@ -1091,6 +1093,23 @@ $('onlineBox').addEventListener('click', (e) => {
 $('onlineBox').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'oCode') joinRoom(onlineForm.code); });
 
 // ── the room (waiting for everyone) ──
+// ⏱ How long an online game takes with these settings (pinochle/js/gametime.js learns from real games and fixes this guess).
+// A round: about 16 turns (18 with all 26 letters; fewer with tricky topics, more with a longer timer) plus 2 per player, each
+// about half the timer (6 s at most), plus the cards between. Rounds: until someone wins "To win" rounds, more with more players.
+function lengthGuess(o, players) {
+  const time = OPTS.time.vals.includes(o.time) ? o.time : OPTS.time.def;
+  const target = OPTS.target.vals.includes(o.target) ? o.target : OPTS.target.def;
+  const letters = o.letters === 'all' ? 'all' : 'easy', cats = OPTS.cats.vals.includes(o.cats) ? o.cats : OPTS.cats.def;
+  const p = Math.max(2, players);
+  const turns = (letters === 'all' ? 18 : 16) * ({ e: 1, all: 0.85, t: 0.7 }[cats]) * (0.7 + time / 30) + 2 * p;
+  const roundSec = turns * Math.min(time * 0.55, 6) + (p - 1) * 5 + 15;
+  const rounds = 1 + (target - 1) * (1.4 + 0.3 * (p - 2));
+  return {
+    minutes: (rounds * roundSec + 30) / 60, players,
+    key: `time=${time}|target=${target}|letters=${letters}|cats=${cats}`,
+    how: `About ${Math.round(rounds)} ${Math.round(rounds) === 1 ? 'round' : 'rounds'} of about ${Math.max(1, Math.round(roundSec / 60))} min each with ${players} players. A round ends when only one player is left.`,
+  };
+}
 function showRoom() {
   cancelAnimationFrame(raf); clearTimeout(awayT);
   if ($('ovCard').dataset.kind === 'phase') hideCard();
@@ -1116,6 +1135,7 @@ function renderRoom() {
       <p class="small">Others open <b>James Games → Letter Dash → 🌐 Play online</b> and type this code, or open the link.</p>
       <div class="mrow"><button data-r="share">📤 Share link</button></div></div>
     <div class="panel"><h2>👫 Players (${L.length}/${MAX_ONLINE})</h2>${rows}${media}</div>
+    ${A.timeEstimate ? A.timeEstimate('letter-dash', lengthGuess(o, Math.max(2, L.length))) : ''}
     ${settings}
     <div class="center" style="margin:14px 0">
       ${host ? `<button class="big" data-r="start" ${L.length < 2 ? 'disabled' : ''}>▶ Start!</button>${L.length < 2 ? '<p class="small">You need at least 2 people. Share the code!</p>' : ''}`
@@ -1799,12 +1819,14 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { usageGame } from '../pinochle/js/usage.js';
+// ⏱ the waiting room's "About N min" and how long online games really took
+import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // 😀 quick reactions and 🔁 play again in the online game
 import { Reactions } from '../pinochle/js/reactions.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 window.LD_ACCT = { account, signIn, signOut, verify, sb: supabaseClient, avatarHTML, wantAvatars, onAvatars, openAvatarBuilder,
   NetHost, NetClient, createPeer, randomCode, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, inviteButton, friendButton, usageGame,
-  Reactions, Rematch };
+  timeEstimate, logGameLength, Reactions, Rematch };
 window.dispatchEvent(new Event('ld-account'));
 </script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->

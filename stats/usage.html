@@ -108,7 +108,7 @@ footer{text-align:center;opacity:.6;font-size:14px;margin-top:30px}
     <a class="btn" href="../" aria-label="All games"><span class="big">🏠</span></a>
     <h1>📈 Usage</h1>
     <a class="btn" href="./" aria-label="Leaderboard"><span class="big">🏆</span></a>
-    <a class="btn" href="feedback.html" aria-label="Feedback inbox"><span class="big">💬</span></a>
+    <a class="btn" href="../inbox/" aria-label="Feedback inbox"><span class="big">📬</span></a>
     <button class="btn" id="refresh" aria-label="Refresh"><span class="big">🔄</span></button>
   </header>
   <p class="note">Kids games are left out of the game numbers to start with; tap 🧸 Kids to add them. Just for the site owner. A “person” is one device (iPad, phone or computer). No names are recorded.</p>
@@ -122,7 +122,7 @@ import { account, supabaseClient as sb, verify } from '../pinochle/js/account.js
 
 // Folder → how the game shows here (same names as the home page).
 const NAMES = {
-  home: ['🏠', 'Home page'], stats: ['🏆', 'Leaderboard'], 'word-garden': ['🌻', 'Word Garden'], 'word-shake': ['🔠', 'Word Shake'],
+  home: ['🏠', 'Home page'], stats: ['🏆', 'Leaderboard'], groups: ['🏘️', 'Groups'], profile: ['👤', 'Profile'], night: ['📅', 'Game nights'], 'word-garden': ['🌻', 'Word Garden'], 'word-shake': ['🔠', 'Word Shake'],
   'mind-meter': ['🎯', 'Mind Meter'], bingo: ['🎱', 'Bingo'], 'island-builders': ['🏝️', 'Island Builders'], 'pocket-pet': ['🐣', 'Pocket Pet'], 'draw-guess': ['🎨', 'Draw & Guess'], 'doodle-telephone': ['📞', 'Doodle Telephone'], 'letter-dash': ['🔤', 'Letter Dash'],
   dogdoku: ['🐶', 'Dogdoku'], 'dogdoku-race': ['🏁', 'Dogdoku Race'], 'two-truths': ['🤥', 'Two Truths & a Lie'], 'family-game': ['👨‍👩‍👧‍👦', 'The Family Game'], 'letter-lists': ['📝', 'Letter Lists'], 'gem-hunt': ['💎', 'Gem Hunt'],
   'capture-the-flag': ['🚩', 'Capture the Flag'], 'mind-match': ['🧠', 'Mind Match'], 'chinese-patience': ['🐉', 'Chinese Patience'], casino: ['♦️', 'Casino'],

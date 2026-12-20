@@ -16,6 +16,17 @@
 //   "Ann invited you to play Yaniv!", opening the room (stats/supabase/friends.sql). Each invite once.
 // POST { action: 'friend', to: id }     → { sent }        (you just asked someone to be friends, signed in)
 //   "Ann wants to be your friend". Each request once.
+// POST { action: 'group', group: id, ids: [id] } → { sent } (you just added friends to a 👥 group, signed in)
+//   "Ann added you to 🏢 Work team". Each add once (stats/supabase/groups.sql).
+// POST { action: 'night', id }          → { sent }        (you just planned a 📅 game night, signed in)
+//   "📅 Ann planned a game night: 🃏 Yaniv, Fri, Dec 26, 7:00 PM CST" to everyone invited, once (game_nights.sql).
+// POST { action: 'night_open', id }     → { sent }        (you just opened a game night's room, signed in)
+//   "🎉 The 🃏 Yaniv room is open!", with a link straight into the room. At most once every 30 minutes.
+// POST { action: 'night_cancel', id }   → { sent }        (the host just cancelled a game night, signed in). Once.
+// POST { action: 'nights_due' }         → { sent }        (no sign-in: run every 5 minutes by game_nights_cron.sql)
+//   "⏰ 🃏 Yaniv starts in 15 minutes!" for game nights starting soon. Each game night once, so calling it often is safe.
+// POST { action: 'feedback', id: n }    → { sent }        (someone just sent 💬 Feedback; guests too)
+//   Tells the site owners who have alerts on (stats/supabase/feedback.sql). Each item once, only while it's new.
 
 const SITE = (globalThis.Deno?.env.get('SITE_URL')) || 'https://sshirt1.github.io/james-games/';
 const CORS = {
@@ -201,6 +212,141 @@ async function notifyFriend(to, me) {
   return { sent };
 }
 
+// ---------------------------------------------------------------- 👥 groups and 📅 game nights
+const isId = (x) => /^[0-9a-f-]{36}$/.test(String(x));
+const minutesAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
+const nameOf = async (id) => (await db(`pinochle_players?id=eq.${id}&select=name`))?.[0]?.name || '';
+// "Fri, Dec 26, 7:00 PM CST" in the host's time zone (the night's own page shows each person's own time).
+export function whenText(iso, tz) {
+  const o = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' };
+  try { return new Date(iso).toLocaleString('en-US', { ...o, timeZone: tz || 'UTC' }); } catch (e) { return new Date(iso).toLocaleString('en-US', { ...o, timeZone: 'UTC' }); }
+}
+const gameName = (label, game) => label || game || 'a game';
+// Everyone invited to a game night, but not `skip` and not the people who said they can't come.
+async function nightPeople(n, skip = null) {
+  const ids = await db('rpc/jg_night_people_ids', { method: 'POST', body: JSON.stringify({ p_id: n.id }) }) || [];
+  const no = new Set(((await db(`jg_night_people?night_id=eq.${n.id}&answer=eq.no&select=player_id`)) || []).map((r) => r.player_id));
+  return ids.filter((p) => p !== skip && !no.has(p));
+}
+const NIGHT_COLS = 'id,host,game,label,starts_at,tz,code,room,group_id,cancelled';
+const topicOf = (prefix, id) => prefix + id.replace(/-/g, '').slice(0, 31);
+
+async function notifyGroup(group, ids, me) {
+  if (!isId(group)) return { sent: 0 };
+  ids = (Array.isArray(ids) ? ids : []).filter(isId).slice(0, 30);
+  if (!ids.length) return { sent: 0 };
+  const claimed = await db(`jg_group_members?group_id=eq.${group}&player_id=in.(${ids.join(',')})&added_by=eq.${me}&status=eq.invited&notified_at=is.null&created_at=gt.${encodeURIComponent(minutesAgo(5))}&select=player_id`, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ notified_at: new Date().toISOString() }) });
+  if (!claimed?.length) return { sent: 0 };
+  const [g] = await db(`jg_groups?id=eq.${group}&select=name,emoji`);
+  const from = await nameOf(me);
+  const sent = await sendTo(claimed.map((r) => r.player_id), {
+    title: `${g?.emoji || '👥'} ${from || 'A friend'} added you to a group`,
+    body: `Join ${g?.name || 'the group'} on James Games to see each other’s scores and plan game nights. Tap to say yes or no.`,
+    url: `groups/?id=${group}`,
+    tag: 'g' + group,
+  }, topicOf('g', group));
+  return { sent };
+}
+
+async function notifyNight(id, me) {
+  if (!isId(id)) return { sent: 0 };
+  const claimed = await db(`jg_game_nights?id=eq.${id}&host=eq.${me}&cancelled=eq.false&invited_at=is.null&created_at=gt.${encodeURIComponent(minutesAgo(10))}&select=${NIGHT_COLS}`, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ invited_at: new Date().toISOString() }) });
+  const n = claimed?.[0];
+  if (!n) return { sent: 0 };
+  const to = await nightPeople(n, me);
+  if (!to.length) return { sent: 0 };
+  const sent = await sendTo(to, {
+    title: `📅 ${(await nameOf(me)) || 'A friend'} planned a game night!`,
+    body: `${gameName(n.label, n.game)}, ${whenText(n.starts_at, n.tz)}. Tap to say if you’re coming and add it to your calendar.`,
+    url: `night/?id=${n.id}`,
+    tag: 'n' + n.id,
+  }, topicOf('n', n.id));
+  return { sent };
+}
+
+async function notifyNightOpen(id, me) {
+  if (!isId(id)) return { sent: 0 };
+  const [n0] = await db(`jg_game_nights?id=eq.${id}&select=${NIGHT_COLS},opened_at`);
+  if (!n0 || n0.cancelled || !n0.room || !n0.opened_at || Date.now() - Date.parse(n0.opened_at) > 10 * 60000) return { sent: 0 };
+  const everyone = await db('rpc/jg_night_people_ids', { method: 'POST', body: JSON.stringify({ p_id: id }) }) || [];
+  if (!everyone.includes(me)) return { sent: 0 };
+  const claimed = await db(`jg_game_nights?id=eq.${id}&or=(open_pushed_at.is.null,open_pushed_at.lt.${encodeURIComponent(minutesAgo(30))})&select=${NIGHT_COLS}`, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ open_pushed_at: new Date().toISOString() }) });
+  const n = claimed?.[0];
+  if (!n) return { sent: 0 };
+  const to = await nightPeople(n, me);
+  if (!to.length) return { sent: 0 };
+  const sent = await sendTo(to, {
+    title: `🎉 The ${gameName(n.label, n.game)} room is open!`,
+    body: `${(await nameOf(me)) || 'Someone'} is waiting for you. Tap to join the game night.`,
+    url: `${n.game}/?join=${encodeURIComponent(n.room)}`,
+    tag: 'n' + n.id,
+  }, topicOf('n', n.id));
+  return { sent };
+}
+
+async function notifyNightCancel(id, me) {
+  if (!isId(id)) return { sent: 0 };
+  const claimed = await db(`jg_game_nights?id=eq.${id}&host=eq.${me}&cancelled=eq.true&cancel_pushed_at=is.null&starts_at=gt.${encodeURIComponent(minutesAgo(60))}&select=${NIGHT_COLS}`, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ cancel_pushed_at: new Date().toISOString() }) });
+  const n = claimed?.[0];
+  if (!n) return { sent: 0 };
+  const to = await nightPeople(n, me);
+  if (!to.length) return { sent: 0 };
+  const sent = await sendTo(to, {
+    title: '❌ Game night cancelled',
+    body: `${(await nameOf(me)) || 'The host'} cancelled ${gameName(n.label, n.game)} on ${whenText(n.starts_at, n.tz)}.`,
+    url: `night/?id=${n.id}`,
+    tag: 'n' + n.id,
+  }, topicOf('n', n.id));
+  return { sent };
+}
+
+// ⏰ Reminders for game nights starting in the next 16 minutes (or that started in the last 10), each once.
+async function nightsDue() {
+  const soon = new Date(Date.now() + 16 * 60000).toISOString();
+  const claimed = await db(`jg_game_nights?cancelled=eq.false&reminded_at=is.null&starts_at=lte.${encodeURIComponent(soon)}&starts_at=gte.${encodeURIComponent(minutesAgo(10))}&select=${NIGHT_COLS}`, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ reminded_at: new Date().toISOString() }) }) || [];
+  let sent = 0;
+  for (const n of claimed.slice(0, 50)) {
+    const to = await nightPeople(n);
+    if (!to.length) continue;
+    const mins = Math.round((Date.parse(n.starts_at) - Date.now()) / 60000);
+    sent += await sendTo(to, {
+      title: mins > 1 ? `⏰ ${gameName(n.label, n.game)} starts in ${mins} minutes!` : `⏰ ${gameName(n.label, n.game)} is starting!`,
+      body: 'Game night is almost here. Tap to see who’s coming and join the room.',
+      url: `night/?id=${n.id}`,
+      tag: 'n' + n.id,
+    }, topicOf('n', n.id));
+  }
+  return { sent };
+}
+
+// 💬 New feedback: tell the owners who want alerts (jg_owners.feedback_alerts), once per item, only in its first
+// few minutes, so the button can't be used to send anything else.
+const FB_KIND = { bug: '🐞 Bug report', idea: '💡 New idea', other: '💬 New feedback' };
+async function notifyFeedback(id) {
+  if (!/^[0-9]{1,15}$/.test(String(id))) return { sent: 0 };
+  const since = new Date(Date.now() - 5 * 60000).toISOString();
+  const claimed = await db(`jg_feedback?id=eq.${id}&pushed_at=is.null&at=gt.${encodeURIComponent(since)}&select=id,kind,game,message,from_name`, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ pushed_at: new Date().toISOString() }) });
+  if (!claimed?.length) return { sent: 0 };
+  const f = claimed[0];
+  const owners = (await db('jg_owners?feedback_alerts=is.true&select=player_id')).map((o) => o.player_id);
+  if (!owners.length) return { sent: 0 };
+  const where = f.game === 'site' ? 'the whole site' : f.game;
+  const text = String(f.message || '').replace(/\s+/g, ' ');
+  const sent = await sendTo(owners, {
+    title: `${FB_KIND[f.kind] || FB_KIND.other} · ${where}`,
+    body: (f.from_name ? `${f.from_name}: ` : '') + (text.length > 140 ? text.slice(0, 137) + '…' : text),
+    url: 'inbox/',
+    tag: 'fb' + f.id,
+  }, 'fb' + f.id);
+  return { sent };
+}
+
 async function notify(gameId, me) {
   if (!/^[0-9a-f-]{36}$/.test(String(gameId))) return { sent: 0 };
   const [g] = await db(`jg_async_games?id=eq.${gameId}&select=id,game,label,players,turn,status,version,summary,pushed,winners`);
@@ -256,10 +402,20 @@ export async function handle(req) {
       if (!me) return json({ error: 'Not signed in.' }, 401);
       return json(await notifyResume(body.paused, me));
     }
+    if (body.action === 'feedback') return json(await notifyFeedback(body.id));
     if (body.action === 'invite' || body.action === 'friend') {
       const me = await signedInUser(req);
       if (!me) return json({ error: 'Not signed in.' }, 401);
       return json(body.action === 'invite' ? await notifyInvites(body.ids, me) : await notifyFriend(body.to, me));
+    }
+    if (body.action === 'nights_due') return json(await nightsDue());
+    if (['group', 'night', 'night_open', 'night_cancel'].includes(body.action)) {
+      const me = await signedInUser(req);
+      if (!me) return json({ error: 'Not signed in.' }, 401);
+      if (body.action === 'group') return json(await notifyGroup(body.group, body.ids, me));
+      if (body.action === 'night') return json(await notifyNight(body.id, me));
+      if (body.action === 'night_open') return json(await notifyNightOpen(body.id, me));
+      return json(await notifyNightCancel(body.id, me));
     }
     return json({ error: 'Unknown action.' }, 400);
   } catch (e) {
