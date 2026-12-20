@@ -9,7 +9,8 @@
 // Two ways to score (the host picks):
 //  - Regular: 1 point per good answer. Host choices: same answers cancel (nobody scores them), and a bonus
 //    point for each extra word that starts with the letter ("Big Brown Bear" = 3).
-//  - Match: think like everyone else! A good answer scores 1 point for each other person with the same answer.
+//  - Match: think like everyone else! A good answer scores 1 point if at least one other person has the same answer
+//    (everyone with it gets 1 point, however many people matched).
 //    With 2 players that makes them a team (they always have the same score), trying to beat their best.
 // The game ends after a set number of rounds or when someone reaches a target score.
 (function (root) {
@@ -414,7 +415,7 @@
         if (x.status !== 'ok') continue;
         const others = count.get(S.same[c][p]) - 1;
         if (others > 0) dup[p][c] = true;
-        if (match) { pts[p][c] = others; continue; }
+        if (match) { pts[p][c] = others > 0 ? 1 : 0; continue; }
         if (others > 0 && S.cfg.cancel) continue;
         pts[p][c] = S.cfg.bonus ? Math.max(1, letterWords(x.word && !x.flipped ? x.word : x.text, S.letter)) : 1;
       }

@@ -243,7 +243,7 @@ t('players decide which answers are the same', () => {
   assert(E.setSame(bot, 1, 0, 0, 1, true)); // computers don't get a say
 });
 
-t('match mode: a point for each other person with the same answer', () => {
+t('match mode: 1 point for an answer someone else also has, however many match', () => {
   const S = game({ mode: 'match', bonus: true }, [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }]);
   assert.strictEqual(S.cfg.mode, 'match');
   E.startRound(S, 0);
@@ -253,11 +253,11 @@ t('match mode: a point for each other person with the same answer', () => {
   E.setAnswers(S, 2, ['Bear', 'Bagel']);
   E.setAnswers(S, 3, ['Baboon', 'Bagel']);
   E.judge(S); E.finishVotes(S);
-  // Bear x3: 2 each. Baboon alone: 0. Banana alone: 0. Bagel x2: 1 each. No bonus words in match mode.
-  assert.deepStrictEqual(S.last.roundPts, [2, 2, 3, 1]);
+  // Bear x3: 1 each. Baboon alone: 0. Banana alone: 0. Bagel x2: 1 each. No bonus words in match mode.
+  assert.deepStrictEqual(S.last.roundPts, [1, 1, 2, 1]);
   // someone says Big Banana Bread is the same as Banana
   E.setSame(S, 2, 1, 0, 1, true);
-  assert.deepStrictEqual(S.last.roundPts, [3, 3, 3, 1]);
+  assert.deepStrictEqual(S.last.roundPts, [2, 2, 2, 1]);
   E.next(S, 0);
   assert.strictEqual(S.players[0].stats.matches, 2);
 });
