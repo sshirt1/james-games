@@ -1074,7 +1074,7 @@ function lobbyHTML() {
       <div class="prow"><input data-f="newQ" value="${esc(form.newQ)}" maxlength="${E.MAX_Q}" placeholder="The best thing about Grandpa is ___." autocomplete="off" enterkeyhint="send"><button class="btn go" data-a="addQ">➕ Add</button></div>
       <div class="sentlist">${sent || '<p class="soft" style="font-size:15px">None yet.</p>'}</div></div>
     ${lobbyHelpButton()}${inviteButton(NET.code)}
-    ${timeEstimate('family-game', lengthGuess(c, L.length))}
+    ${timeEstimate('family-game', lengthGuess(c, Math.max(2, L.length)))}
     ${settingsHTML(c, host, L.length)}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${L.length >= 2 ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;
