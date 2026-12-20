@@ -1056,7 +1056,7 @@ function lobbyHTML() {
     <p class="soft" style="font-size:14px">${L.length} of up to ${MAX_PLAYERS} players. People can also join after the game starts.</p>
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${lobbyHelpButton()}${inviteButton(NET.code)}
-    ${timeEstimate('two-truths', lengthGuess(c, L.length))}
+    ${timeEstimate('two-truths', lengthGuess(c, Math.max(2, L.length)))}
     ${settings}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${L.length >= 2 ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;

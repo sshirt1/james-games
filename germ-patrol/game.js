@@ -951,7 +951,7 @@ function renderLobby() {
     ${media}
     <p class="soft">${L.length} of 4 people here. ${L.length < 2 ? 'You need at least 2.' : ''}</p>
     ${lobbyHelpButton()}${inviteButton(NET.code)}
-    ${timeEstimate('germ-patrol', lengthGuess(NET.level, L.length, NET.turnTime))}
+    ${timeEstimate('germ-patrol', lengthGuess(NET.level, Math.max(2, L.length), NET.turnTime))}
     ${turnTimeHTML(host)}
     ${host ? `<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>`
       : '<p class="soft">⏳ Waiting for the host to start…</p><div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>'}`;

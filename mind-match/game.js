@@ -1125,7 +1125,7 @@ function lobbyHTML() {
     ${tp ? `<p class="note">${esc(tp)}${L.length === 2 ? ' Or play 🤝 Duo or 🙋 Everyone.' : L.length % 2 || L.length < 4 ? ' Or play 🙋 Everyone mode.' : ''}</p>` : ''}
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${lobbyHelpButton()}${inviteButton(NET.code)}
-    ${timeEstimate('mind-match', lengthGuess(c, L.length))}
+    ${timeEstimate('mind-match', lengthGuess(c, Math.max(2, L.length)))}
     ${settings}
     ${duo && L.length === 2 ? `<p class="note">🏆 ${rec ? `Your best with these rules: ${rec.score}. Beat it!` : 'No best score yet with these rules. Set one!'}</p>` : ''}
     ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${can ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}

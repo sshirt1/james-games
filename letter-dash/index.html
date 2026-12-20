@@ -1134,7 +1134,7 @@ function renderRoom() {
       <p class="small">Others open <b>James Games → Letter Dash → 🌐 Play online</b> and type this code, or open the link.</p>
       <div class="mrow"><button data-r="share">📤 Share link</button></div></div>
     <div class="panel"><h2>👫 Players (${L.length}/${MAX_ONLINE})</h2>${rows}${media}</div>
-    ${A.timeEstimate ? A.timeEstimate('letter-dash', lengthGuess(o, L.length)) : ''}
+    ${A.timeEstimate ? A.timeEstimate('letter-dash', lengthGuess(o, Math.max(2, L.length))) : ''}
     ${settings}
     <div class="center" style="margin:14px 0">
       ${host ? `<button class="big" data-r="start" ${L.length < 2 ? 'disabled' : ''}>▶ Start!</button>${L.length < 2 ? '<p class="small">You need at least 2 people. Share the code!</p>' : ''}`

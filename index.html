@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="James Games">
 <meta name="theme-color" content="#1b2a4a">
 <title>James Games</title>
-<meta name="claude:search" content="James Games is a home page for a collection of small touch games made for kids on iPad, with a big tile for each game: Word Garden (a take-your-time crossword tile word game: make words with letter tiles in a garden, against the computer or with family online, each player moving whenever they can), Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private inbox (stats/feedback.html); a game can open it pre-set with a link to ../#feedback=<folder>. Guests see a 🔑 Make your free account box near the top (and a button at the bottom) that makes an account with a name and a PIN in a pop-up, without going into a game, and signs that device in for every game; Not now hides it for a week, and signed-in players see a hello instead. Signed-in family players see a 🔔 Your move list at the top with the take-your-time games (like Word Garden) waiting for them to play, and can turn on notifications for when it's their move. Signed-in players also get a 👤 Profile button that opens their profile page (favorite games, when they play, a medal showcase and who they played with lately, seen only by them and their friends). A 🏆 Leaderboard button at the top of the page, above the sections, opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in five sections, in this order: Board Games, Word Games (Gem Hunt, Letter Dash, Letter Lists, Word Garden, Word Shake), Guessing Games (Doodle Telephone, Draw & Guess, Mind Match, Mind Meter, The Family Game, Two Truths & a Lie), Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
+<meta name="claude:search" content="James Games is a home page for a collection of small touch games made for kids on iPad, with a big tile for each game: Word Garden (a take-your-time crossword tile word game: make words with letter tiles in a garden, against the computer or with family online, each player moving whenever they can), Casino (the classic card game of taking cards that match or add up, solo against computers or online), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Dogdoku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private 📬 Inbox (inbox/, a button only the owner sees, with a count of new items; a 🔔 alert tells the owner when something new arrives); a game can open it pre-set with a link to ../#feedback=<folder>. Guests see a 🔑 Make your free account box near the top (and a button at the bottom) that makes an account with a name and a PIN in a pop-up, without going into a game, and signs that device in for every game; Not now hides it for a week, and signed-in players see a hello instead. Signed-in family players see a 🔔 Your move list at the top with the take-your-time games (like Word Garden) waiting for them to play, and can turn on notifications for when it's their move. Signed-in players also get a 👤 Profile button that opens their profile page (favorite games, when they play, a medal showcase and who they played with lately, seen only by them and their friends). A 🏆 Leaderboard button at the top of the page, above the sections, opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in five sections, in this order: Board Games, Word Games (Gem Hunt, Letter Dash, Letter Lists, Word Garden, Word Shake), Guessing Games (Doodle Telephone, Draw & Guess, Mind Match, Mind Meter, The Family Game, Two Truths & a Lie), Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-512.png">
@@ -131,7 +131,8 @@ section.turns{background:rgba(64,192,87,.18);outline:3px solid rgba(105,219,124,
 .acctfoot{display:flex;margin:0 auto 14px;background:#ffd43b;color:#1b2a4a;box-shadow:0 6px 0 rgba(0,0,0,.25)}
 .acctfoot[hidden]{display:none}
 .acct.in .frbtn{min-height:52px;font-size:18px;background:#fff;color:#1b2a4a;position:relative}
-.acct.in a.frbtn{display:inline-flex;align-items:center;padding:0 20px;border-radius:20px;font-weight:800;text-decoration:none;box-shadow:0 5px 0 rgba(0,0,0,.25)}
+.acct.in a.frbtn{display:inline-flex;align-items:center;padding:0 20px;border-radius:20px;font-weight:800;text-decoration:none;box-shadow:0 5px 0 rgba(0,0,0,.25);background:#ffd43b}
+.acct.in a.frbtn.pf{background:#fff}
 .acct.in a.frbtn:active{transform:translateY(3px)}
 .frbadge{position:absolute;top:-8px;right:-8px;min-width:26px;height:26px;border-radius:13px;background:#e03131;color:#fff;font-size:15px;display:grid;place-items:center;padding:0 6px}
 .frbadge[hidden]{display:none}
@@ -322,7 +323,7 @@ main.addEventListener('click', (e) => {
 });
 render();
 
-// ── 💬 Feedback: bug reports, game ideas and other notes go to the site owner's inbox (stats/feedback.html),
+// ── 💬 Feedback: bug reports, game ideas and other notes go to the site owner's 📬 Inbox (inbox/),
 //    saved in Supabase by jg_send_feedback (stats/supabase/feedback.sql). Anyone can send; only owners can read.
 //    A game can open this box straight on its own page with a link to "../#feedback=<its folder>".
 const FB_KINDS = {
@@ -401,6 +402,12 @@ async function fbSend() {
         : /jg_send_feedback|schema cache|404/.test(t + res.status) ? 'Feedback isn’t switched on yet. A grown-up needs to set it up (stats/supabase/feedback.sql).'
           : 'Couldn’t send it. Check the internet and try again.');
     }
+    // 🔔 tell the site owner (if they have alerts on); never holds up or bothers the sender
+    try {
+      const id = String(JSON.parse(await res.text()) ?? '');
+      if (/^[0-9]+$/.test(id)) fetch(`${SUPABASE_URL}/functions/v1/jg-push`, { method: 'POST', keepalive: true,
+        headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'feedback', id }) }).catch(() => {});
+    } catch (e) { /* */ }
     fb.kind = fb.game = null; fb.text = ''; fbSave();
     fb.step = 'done'; fbRender();
   } catch (e) {
@@ -438,6 +445,8 @@ fbFromHash();
 const acEl = document.getElementById('ac'), acBody = document.getElementById('acBody'), acBox = document.getElementById('acct');
 const AC_LATER = 'jamesGames.accountLater';
 const acEsc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// 📬 the site owner's Inbox button (filled in by the signed-in script further down: jg_am_owner, jg_feedback_new_count)
+const INBOX = window.jgInbox = { owner: false, count: 0 };
 function acUser() { try { return JSON.parse(localStorage.getItem('pinochle.account') || 'null'); } catch (e) { return null; } }
 function acBoxRender() {
   const u = acUser();
@@ -445,9 +454,10 @@ function acBoxRender() {
   if (u?.name) {
     acBox.className = 'acct in'; acBox.hidden = false;
     acBox.innerHTML = `<span>👋 Hi, <b>${acEsc(u.name)}</b>! Your wins and 🏅 medals are saved in every game.</span>
-      <a class="frbtn" href="profile/">👤 Profile</a>
+      <a class="frbtn pf" href="profile/">👤 Profile</a>
       <button class="frbtn" data-friends>👥 Friends<span class="frbadge" id="frBadge" hidden></span></button>
-      <button class="frbtn" data-acct="settings" aria-label="Account settings">⚙️ Account</button>`;
+      <button class="frbtn" data-acct="settings" aria-label="Account settings">⚙️ Account</button>
+      ${INBOX.owner ? `<a class="frbtn" href="inbox/" aria-label="Feedback inbox${INBOX.count ? ', ' + INBOX.count + ' new' : ''}">📬 Inbox${INBOX.count ? `<span class="frbadge">${INBOX.count}</span>` : ''}</a>` : ''}`;
     return;
   }
   let later = 0; try { later = +localStorage.getItem(AC_LATER) || 0; } catch (e) { /* */ }
@@ -715,6 +725,21 @@ async function startTurns() {
   await draw();
   A.watchGames(draw);
   startInvites(account, esc).catch(() => {});
+  startInbox(account).catch(() => {});
+}
+
+// 📬 Only site owners (jg_owners, see stats/supabase/usage.sql) get the Inbox button, with a count of new feedback.
+async function startInbox(account) {
+  const { supabaseClient: sb } = await import('./pinochle/js/account.js');
+  const { data: owner } = await sb.rpc('jg_am_owner');
+  if (owner !== true || !account.user) return;
+  const refresh = async () => {
+    const { data } = await sb.rpc('jg_feedback_new_count');
+    window.jgInbox.owner = true; window.jgInbox.count = Number(data) || 0;
+    window.acBoxRender?.();
+  };
+  await refresh();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh().catch(() => {}); });
 }
 // 📨 Invites to live games from friends, and 🙋 friend requests (pinochle/js/friends.js, stats/supabase/friends.sql)
 async function startInvites(account, esc) {

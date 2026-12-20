@@ -1153,7 +1153,7 @@ function lobbyHTML() {
     <div style="margin:14px 0">${people}</div>
     ${NET.media ? `<div class="row" style="justify-content:center"><button class="btn small ${NET.media.mic ? 'green' : 'gray'}" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn small ${NET.media.cam ? 'green' : 'gray'}" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${lobbyHelpButton()}${inviteButton(NET.code)}
-    ${timeEstimate('dogdoku-race', lengthGuess(NET.cfg, Lb.length))}
+    ${timeEstimate('dogdoku-race', lengthGuess(NET.cfg, Math.max(2, Lb.length)))}
     ${settingsHTML(NET.cfg, host)}
     ${host ? `<div class="row" style="justify-content:center"><button class="btn huge green" data-a="startOnline" ${Lb.length >= 2 ? '' : 'disabled'}>🏁 Start the race!</button></div>${Lb.length < 2 ? '<p class="soft" style="text-align:center">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft" style="text-align:center">⏳ Waiting for the host to start…</p>'}
     <div class="row" style="justify-content:center"><button class="btn small gray" data-a="askLeave">🚪 Leave</button></div>`;
