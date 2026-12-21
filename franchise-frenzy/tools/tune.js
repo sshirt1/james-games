@@ -40,7 +40,7 @@ function playBoard(L, event, t0, hours, pr, onTick, onEvent) {
   let coins = 0, earned = 0, t = t0, hypeUntil = -1, hypeReady = -1;
   const end = t0 + hours * H;
   let mults = FF.cardMults(P.cards, sport);
-  const P_ = (k, lv) => FF.profitAt(L, k, lv, mults, pr.tier[k]), C_ = (k, lv, m) => FF.costOf(L, k, lv, m, pr.tier[k]), CC = (k) => FF.coachCost(L, k, mults, pr.coach[k]);
+  const P_ = (k, lv) => FF.profitAt(L, k, lv, mults, pr.tier[k]), C_ = (k, lv, m) => FF.costOf(L, k, lv, m, pr.tier[k]), CC = (k) => FF.coachCost(L, k, pr.coach[k]);
   const rate = (active) => st.reduce((s, x, k) => s + ((x.lv > 0 && (active || x.coach)) ? P_(k, x.lv) / FF.STATIONS[k].time : 0), 0);
   let stopped = false;
   const fire = (time, task) => { if (onEvent && onEvent(time, task)) stopped = true; };
