@@ -105,6 +105,7 @@ begin
       ('word_shake_games', 'word-shake', 'online', 'g.players'),
       ('mind_match_games', 'mind-match', 'true', 'g.players'),
       ('mind_meter_games', 'mind-meter', 'true', 'g.players'),
+      ('if_you_were_games', 'if-you-were', 'true', 'g.players'),
       ('two_truths_games', 'two-truths', 'true', 'g.players'),
       ('draw_guess_games', 'draw-guess', 'true', 'g.players'),
       ('family_game_games', 'family-game', 'true', 'g.players'),
