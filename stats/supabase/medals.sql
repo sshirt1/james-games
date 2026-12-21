@@ -52,7 +52,8 @@ with games (game, fn, title) as (values
   ('germpatrol', 'germ_patrol_leaderboard', 'Germ Patrol'), ('letterdash', 'letter_dash_leaderboard', 'Letter Dash'),
   ('doodletelephone', 'doodle_telephone_leaderboard', 'Doodle Telephone'),
   ('wordgarden', 'word_garden_leaderboard', 'Word Garden'), ('wordshake', 'word_shake_leaderboard', 'Word Shake'),
-  ('dogdokurace', 'dogdoku_race_leaderboard', 'Dogdoku Race'), ('brainwager', 'brain_wager_leaderboard', 'Brain Wager')),
+  ('dogdokurace', 'dogdoku_race_leaderboard', 'Dogdoku Race'), ('brainwager', 'brain_wager_leaderboard', 'Brain Wager'),
+  ('ifyouwere', 'if_you_were_leaderboard', 'If You Were…')),
 common (field, min, name, ico, need, tier, sort) as (values
   ('wins', 1, 'First Win', '🏆', 'Win a game of %s', 1, 1),
   ('wins', 5, 'High Five', '🖐️', 'Win 5 games of %s', 1, 2),
@@ -95,6 +96,12 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('mindmeter', 'bullseyes', 25, 'Sharpshooter', '🏹', 'Hit 25 bullseyes', 3, 21),
   ('mindmeter', 'cluePoints', 25, 'Clue Crafter', '💡', 'Get 25 points from your clues', 1, 22),
   ('mindmeter', 'cluePoints', 100, 'Clue Wizard', '🧙', 'Get 100 points from your clues', 3, 23),
+  -- If You Were…: popular picks, 🔮 mind reads, and knowing yourself
+  ('ifyouwere', 'matches', 25, 'Crowd Pleaser', '👥', 'Pick the most popular answer 25 times in If You Were…', 1, 20),
+  ('ifyouwere', 'matches', 150, 'In Tune', '🎶', 'Pick the most popular answer 150 times in If You Were…', 3, 21),
+  ('ifyouwere', 'reads', 10, 'Mind Reader', '🔮', 'Pick what someone picked for themselves 10 times', 1, 22),
+  ('ifyouwere', 'reads', 75, 'Best Friend Forever', '💞', 'Pick what someone picked for themselves 75 times', 3, 23),
+  ('ifyouwere', 'knewSelf', 10, 'Know Yourself', '🪞', 'Pick the most popular answer about yourself 10 times', 2, 24),
   ('letterlists', 'answers', 100, 'Word Finder', '📝', 'Write 100 good answers', 1, 20),
   ('letterlists', 'answers', 500, 'Walking Dictionary', '📚', 'Write 500 good answers', 3, 21),
   ('letterlists', 'unique', 25, 'Original Thinker', '✨', 'Write 25 answers nobody else had', 1, 22),
@@ -286,7 +293,7 @@ begin
     ('bingo', 'bingo_game_players'), ('mindmeter', 'mind_meter_game_players'),
     ('germpatrol', 'germ_patrol_game_players'), ('letterdash', 'letter_dash_game_players'), ('letterdash', 'letter_dash_solo'),
     ('doodletelephone', 'doodle_telephone_game_players'), ('wordgarden', 'word_garden_game_players'), ('wordshake', 'word_shake_game_players'),
-    ('dogdokurace', 'dogdoku_race_game_players'), ('brainwager', 'brain_wager_game_players'),
+    ('dogdokurace', 'dogdoku_race_game_players'), ('brainwager', 'brain_wager_game_players'), ('ifyouwere', 'if_you_were_game_players'),
     ('dogdoku', 'dogdoku_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
   loop
     if to_regclass('public.' || t.tbl) is null then continue; end if;
