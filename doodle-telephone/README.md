@@ -36,6 +36,7 @@ Brushes: ✏️ Pen, 🖍️ Marker (wide, lets black lines show through), 🪨 
 
 - **⏭️ Go on now** (ends the round, handing in what everyone has so far; in the show, the next page), **➕ 30 s**, and **👥 Players**: who's done, and **✖ Take out** / **↩️ Let back in**. Someone taken out isn't waited for and their pages are skipped (their own chain still goes around); their points are kept.
 - Someone whose connection drops (💤) gets 15 seconds to come back before the round stops waiting for them. A player who reloads gets their drawing back. If the host reloads, the room re-opens with the same code and everyone reconnects (they all get those 15 seconds).
+- **The show never waits for one person:** the chain's owner and the host can always tap ▶. If the owner is away, or nobody has gone on for 20 seconds, everyone gets the ▶ button; a favorite vote can be skipped by the host at any time, and by anyone after 30 seconds.
 - **⭐ Backup host:** during a game the host's device keeps a copy of it on one other player's device (👥 Players shows who). If the host taps Leave, that player takes over at once; if the host's device just goes away, they take over after about 20 seconds or more. The room code stays the same and everyone rejoins by themselves. The old host can join again as a player. The copy includes the secrets, but the backup's screen never shows them. The waiting room and end screen hand over through 🔁 Play again, as before.
 - People who join after the start **watch** that game (the circle is set) and play in the next one.
 

@@ -55,7 +55,7 @@ export class Pad {
   destroy() { this.ro.disconnect(); this.dead = true; clearInterval(this.flushTimer); }
   set(strokes) { this.strokes = strokes; this.redraw(); }
   fit() {
-    const r = this.cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const r = { width: this.cv.clientWidth, height: this.cv.clientHeight }, dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
     if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
     this.redraw();
