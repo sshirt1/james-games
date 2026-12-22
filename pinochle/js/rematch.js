@@ -61,6 +61,7 @@ function style() {
 }
 const plain = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TAKE_OVER_WAIT = 15000; // the host's device went away from the end screen without saying bye: wait this long before taking over
+const LOBBY_WAIT = 25000;     // the host's page closed in the waiting room: longer, so a reload has time to open it again
 const HOST_SILENT = 20000;    // ...which we notice when the end screen hears nothing from the host for this long
 
 export class Rematch {
@@ -82,7 +83,13 @@ export class Rematch {
       this.tap(el.dataset.again);
     });
     // Closing the page on the end screen: tell the others so the next host can take over straight away.
-    addEventListener('pagehide', () => { if (this.o.isHost() && this.handOffTo() != null) this.o.toAll({ t: 'again', bye: this.o.phase() }); });
+    // In the waiting room it's often just a reload (phones do that after a trip to Messages), and the host's page opens
+    // the same room again by itself (lobbyhelp.js roomToOpen): the others go back to it, and only take over if it stays away.
+    addEventListener('pagehide', () => {
+      if (!this.o.isHost() || this.handOffTo() == null) return;
+      const ph = this.phase();
+      this.o.toAll({ t: 'again', ...(ph === 'lobby' ? { back: 1 } : { bye: ph }) });
+    });
     setInterval(() => this.tick(), 1000);
   }
 
@@ -96,6 +103,15 @@ export class Rematch {
     if (from === 'lobby') return ps.length ? ps.reduce((a, b) => (b.seat < a.seat ? b : a)).seat : null;
     return null;
   }
+  // Player: the same, but settled the moment the host said it's going. The first player to hang up drops off the host's
+  // last list, which would make the one after them think they're next too, and both would open the room.
+  nextHost(from) {
+    const k = this.said;
+    if (k && k.from === from) return { me: k.me, name: k.name, none: k.none };
+    const next = this.handOffTo(from);
+    return { me: next != null && next === this.o.mySeat(), name: this.nameOf(next), none: next == null };
+  }
+  settle(from) { this.said = null; this.said = { from, ...this.nextHost(from) }; }
   nameOf(seat) { return this.people().find((p) => p.seat === seat)?.name || 'Someone'; }
 
   tick() {
@@ -117,9 +133,9 @@ export class Rematch {
     // (closing a page doesn't always close the link right away): hang up, so the usual reconnecting starts.
     if (ph === 'over' && !this.o.lost() && Date.now() - this.heard > HOST_SILENT) { this.heard = Date.now(); try { this.o.hangUp(); } catch (e) { /* */ } }
     // The host's device went quiet on the end screen: after a while, the next host takes over.
-    if (this.gone && !this.taking && Date.now() - this.gone > TAKE_OVER_WAIT && this.o.lost() && !this.o.busy()
-      && this.handOffTo(this.goneFrom) === this.o.mySeat()) this.takeOver();
-    if (!this.o.lost()) { this.gone = 0; this.goneFrom = ''; if (Date.now() - (this.byeAt || 0) > 10000) this.bye = ''; }
+    if (this.gone && !this.taking && Date.now() - this.gone > (this.goneFrom === 'lobby' ? LOBBY_WAIT : TAKE_OVER_WAIT) && this.o.lost() && !this.o.busy()
+      && this.nextHost(this.goneFrom).me) this.takeOver();
+    if (!this.o.lost()) { this.gone = 0; this.goneFrom = ''; if (Date.now() - Math.max(this.byeAt || 0, this.away || 0) > 10000) { this.bye = ''; this.said = null; } }
   }
 
   // Host: send everyone the votes.
@@ -175,8 +191,13 @@ export class Rematch {
   fromHost(msg) {
     if (!msg || msg.t !== 'again') return false;
     this.heard = Date.now();
+    if (msg.back) {   // the host's page closed or is reloading: hang up and try to get back in
+      this.away = Date.now(); this.settle('lobby');
+      setTimeout(() => { try { this.o.hangUp(); } catch (e) { /* */ } }, 50);
+      return true;
+    }
     if (msg.bye) {
-      this.bye = msg.bye === 'lobby' ? 'lobby' : 'over'; this.byeAt = Date.now();
+      this.bye = msg.bye === 'lobby' ? 'lobby' : 'over'; this.byeAt = Date.now(); this.settle(this.bye);
       // don't wait for the link to notice: hang up now, so hostGone() runs straight away
       setTimeout(() => { try { this.o.hangUp(); } catch (e) { /* */ } }, 50);
       return true;
@@ -194,16 +215,20 @@ export class Rematch {
     if (this.o.isHost() || this.taking) return false;
     const from = this.bye || this.phase();
     if (from !== 'over' && from !== 'lobby') return false;
-    const me = this.o.mySeat(), next = this.handOffTo(from);
+    const me = this.o.mySeat(), next = this.nextHost(from);
     if (from === 'over' && this.votes[me] === 'out') { this.o.quit('The host left the room.'); return true; }
-    if (next == null) {
+    if (next.none) {
       if (this.bye) { this.o.quit(from === 'lobby' ? 'The host closed the room.' : 'The host left, and nobody else tapped I’m in.'); return true; }
       return false;
     }
     // a waiting room changes hosts only when the host taps Leave (a sleepy host device may come back)
-    if (from === 'lobby' && !this.bye) return false;
+    // ...but if its page was closed and doesn't come back, the next host takes over (tick)
+    if (from === 'lobby' && !this.bye) {
+      if (Date.now() - (this.away || 0) < 10000) { this.gone = Date.now(); this.goneFrom = from; }
+      return false;
+    }
     this.gone = Date.now(); this.goneFrom = from;
-    if (this.bye && next === me) { this.takeOver(); return true; }
+    if (this.bye && next.me) { this.takeOver(); return true; }
     return false; // reconnect as usual: the next host's room will answer soon
   }
   takeOver() {
@@ -237,12 +262,12 @@ export class Rematch {
   // Player: the pop-up while the next host opens the room ('' if that isn't what's happening).
   lostHTML(esc = plain) {
     if (!this.gone || !this.o.lost()) return '';
-    const next = this.handOffTo(this.goneFrom);
-    if (next == null) return '';
-    const who = esc(this.nameOf(next));
-    const body = next === this.o.mySeat()
+    const next = this.nextHost(this.goneFrom);
+    if (next.none) return '';
+    const who = esc(next.name);
+    const body = next.me
       ? `<p>${this.bye ? 'You’re the new host. Opening the room…' : 'If the host doesn’t come back soon, you’ll be the new host.'}</p>`
-      : `<p>${who} is opening the room again. You’ll be back in it in a moment.</p>`;
+      : `<p>${this.goneFrom === 'lobby' && !this.bye ? 'Waiting for the host to come back.' : `${who} is opening the room again.`} You’ll be back in it in a moment.</p>`;
     return `<h2>🔁 The host left</h2>${body}<div class="rm-acts"><button class="rm-b" data-again="quit">🚪 Leave</button></div>`;
   }
 
