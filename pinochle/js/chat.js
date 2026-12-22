@@ -24,24 +24,24 @@ const okId = (id) => typeof id === 'string' && /^[a-z0-9]{6,24}$/.test(id);
 const newId = () => (Math.random().toString(36).slice(2, 12) + Date.now().toString(36)).slice(0, 24);
 
 const CSS = `
-.jgt-panel{position:fixed;z-index:73;display:flex;flex-direction:column;width:min(380px,calc(100vw - 16px));background:#1d2b4a;color:#fff;border-radius:20px;
-  box-shadow:0 10px 34px rgba(0,0,0,.55);padding:10px;gap:8px;font:17px/1.35 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;text-align:left}
+.jgt-panel{position:fixed;z-index:73;display:flex;flex-direction:column;width:min(304px,calc(100vw - 16px));box-sizing:border-box;background:#1d2b4a;color:#fff;border-radius:18px;
+  box-shadow:0 10px 34px rgba(0,0,0,.55);padding:8px;gap:6px;font:16px/1.3 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;text-align:left}
 .jgt-panel[hidden]{display:none!important}
-.jgt-top{display:flex;align-items:center;gap:8px;font-weight:900;font-size:19px}
+.jgt-top{display:flex;align-items:center;gap:8px;font-weight:900;font-size:17px;padding-left:4px}
 .jgt-top span{flex:1}
-.jgt-panel button{font:inherit;font-weight:900;border:0;border-radius:14px;min-width:48px;height:48px;padding:0;color:#fff;background:rgba(255,255,255,.15);cursor:pointer;
+.jgt-panel button{font:inherit;font-weight:900;border:0;border-radius:12px;min-width:44px;height:44px;padding:0;color:#fff;background:rgba(255,255,255,.15);cursor:pointer;
   -webkit-tap-highlight-color:transparent;flex:none}
-.jgt-panel .jgt-send{background:#2bb673;font-size:22px;min-width:56px}
-.jgt-emo{display:none;grid-template-columns:repeat(8,1fr);gap:4px}
-.jgt-emo button{min-width:0;padding:0;height:44px;font-size:24px}
-.jgt-list{flex:1;min-height:60px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;display:flex;flex-direction:column;gap:6px;padding:2px}
+.jgt-panel .jgt-send{background:#2bb673;font-size:20px;min-width:48px}
+.jgt-emo{display:none;grid-template-columns:repeat(8,1fr);gap:3px}
+.jgt-emo button{min-width:0;padding:0;height:40px;font-size:22px}
+.jgt-list{flex:1;min-height:40px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;display:flex;flex-direction:column;gap:6px;padding:2px}
 .jgt-m{max-width:86%;align-self:flex-start;background:rgba(255,255,255,.13);border-radius:6px 16px 16px 16px;padding:5px 12px 7px;overflow-wrap:anywhere;
   -webkit-user-select:text;user-select:text}
 .jgt-m b{display:block;font-size:13px;opacity:.8}
 .jgt-m.me{align-self:flex-end;background:#1c7ed6;border-radius:16px 6px 16px 16px}
 .jgt-none{margin:auto;opacity:.75;text-align:center;padding:8px}
 .jgt-form{display:flex;gap:8px;margin:0}
-.jgt-form input{flex:1;min-width:0;height:48px;box-sizing:border-box;font:inherit;font-size:18px;color:#14203a;background:#fff;border:3px solid transparent;border-radius:14px;padding:0 12px;margin:0;
+.jgt-form input{flex:1;min-width:0;height:44px;box-sizing:border-box;font:inherit;font-size:16px;color:#14203a;background:#fff;border:3px solid transparent;border-radius:14px;padding:0 12px;margin:0;
   -webkit-user-select:text;user-select:text;touch-action:auto;text-transform:none;letter-spacing:0;text-align:left}
 .jgt-form input:focus{outline:none;border-color:#ffd43b}
 .jgt-form.no{animation:jgtno .35s}
@@ -51,7 +51,7 @@ const CSS = `
   box-shadow:0 4px 14px rgba(0,0,0,.4);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;animation:jgtin .2s ease-out}
 .jgt-pop b{color:#ffd43b}
 @keyframes jgtin{from{opacity:0;transform:translateY(-8px)}}
-@media (max-width:700px){.jgt-emo{display:grid}.jgt-short .jgt-emo button:nth-child(n+9),.jgt-tiny .jgt-emo{display:none}}
+@media (max-width:700px){.jgt-emo{display:grid}.jgt-short .jgt-emo button:nth-child(n+9),.jgt-tiny .jgt-emo,.jgt-typing .jgt-emo{display:none}}
 @media (prefers-reduced-motion:reduce){.jgt-pop,.jgt-form.no{animation:none}}
 `;
 
@@ -97,6 +97,8 @@ export class Chat {
       setTimeout(() => { if (!this.panel.hidden) this.input.focus({ preventScroll: true }); }, 0);
     });
     const place = () => this.place();
+    this.input.addEventListener('focus', place);
+    this.input.addEventListener('blur', () => setTimeout(place, 150));   // (after a tap on ➤ or an emoji has landed)
     addEventListener('resize', place);
     window.visualViewport?.addEventListener('resize', place);
     window.visualViewport?.addEventListener('scroll', place);
@@ -219,21 +221,23 @@ export class Chat {
     // With a real keyboard, start typing right away. On a tablet that would pop the keyboard up over the game.
     if (matchMedia('(hover:hover) and (pointer:fine)').matches) this.input.focus({ preventScroll: true });
   }
-  // Under the top bar, and never behind the on-screen keyboard.
+  // A small box at the right edge, under the top bar. It's short enough to sit above the on-screen keyboard, so tapping the
+  // text box doesn't move it or change its size (only a very low screen, like a phone on its side, makes it shorter).
   place() {
     if (!this.panel) return;
     const { top, right } = this.ui.below(), vv = window.visualViewport;
     const vTop = vv?.offsetTop || 0, vH = vv?.height || innerHeight;
-    const typing = vH < innerHeight - 120;                      // the keyboard is up
-    const y = typing ? vTop + 6 : Math.max(top, vTop + 6);
+    const here = document.activeElement === this.input, typing = here && !matchMedia('(hover:hover) and (pointer:fine)').matches;
+    if (!here || !this.full) { this.full = Math.max(200, Math.min(300, Math.round(innerHeight * 0.4))); this.top = top; }
+    const y = Math.max(this.top, vTop + 6), tall = Math.max(150, Math.min(this.full, vTop + vH - y - 6));
     this.panel.style.top = `${y}px`;
-    this.panel.style.right = `${right}px`;
-    const tall = Math.max(170, Math.min(460, vTop + vH - y - 8));
+    this.panel.style.right = 'calc(env(safe-area-inset-right) + 8px)';
     this.panel.style.height = `${tall}px`;
-    this.panel.classList.toggle('jgt-short', tall < 340);      // little room (typing): one row of emoji, or none
-    this.panel.classList.toggle('jgt-tiny', tall < 250);
+    this.panel.classList.toggle('jgt-typing', typing);         // the messages get the emoji's room
+    this.panel.classList.toggle('jgt-short', tall < 245);      // little room: one row of emoji, or none
+    this.panel.classList.toggle('jgt-tiny', tall < 200);
     this.pops.style.top = `${top}px`; this.pops.style.right = `${right}px`;
-    if (typing) this.box.scrollTop = this.box.scrollHeight;
+    if (here) this.box.scrollTop = this.box.scrollHeight;
   }
   pop(m) {
     if (!this.pops || !this.on) return;
