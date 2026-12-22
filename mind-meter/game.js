@@ -1207,14 +1207,14 @@ function menuHTML() {
   return `<h2 class="title">🎯 Mind Meter</h2><p class="soft">One clue. One secret spot. Can you read their mind?</p>
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
-    <button class="big learn" data-a="practice">🎓 Learn to play<small>A practice round with pretend players</small></button>
     <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Start a room<small>2 to ${MAX_PLAYERS} players, each on their own device (3 or more is best)</small></button>
     <p style="margin-top:16px">…or join someone's room:</p>
     <div class="prow joinrow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
       <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>
     <p class="soft" style="font-size:15px;margin:2px 0 0">👀 Watch: see the game without playing.</p>
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
-    <div class="row"><button class="btn gray" data-a="stats">📊 Stats</button><button class="btn gray" data-a="help">❓ How to play</button><a class="btn gray" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div>`;
+    <div class="row"><button class="btn gray" data-a="stats">📊 Stats</button><button class="btn gray" data-a="help">❓ How to play</button><a class="btn gray" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div>
+    <button class="big learn" data-a="practice" style="margin-top:12px">🎓 Learn to play<small>A practice round with pretend players</small></button>`;
 }
 function accountHTML() {
   if (!account.enabled) return '';

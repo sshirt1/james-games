@@ -714,8 +714,8 @@ const MODALS = {
       if (NET.msg) h += `<p style="color:#ffa8a8;font-weight:700">${esc(NET.msg)}</p>`;
       if (NET.busy) h += `<p>⏳ Connecting…</p>`;
     } else h += `<button class="big go" data-a="start" style="margin-top:12px">▶️ Start${sv ? ' a new game' : ''}</button>`;
-    h += `<button class="big learn" data-a="learn" style="margin-top:10px">🎓 Learn to play<small>A short practice battle with a coach</small></button>`;
     h += `<div class="row"><button class="btn small gray" data-a="stats">📊 Stats</button><button class="btn small gray" data-a="help">❓ How to play</button><a class="btn small gray" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div>`;
+    h += `<button class="big learn" data-a="learn" style="margin-top:10px">🎓 Learn to play<small>A short practice battle with a coach</small></button>`;
     return h;
   },
   stats() { return statsHTML(); },

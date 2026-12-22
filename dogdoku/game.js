@@ -586,13 +586,14 @@ function menuHTML() {
     ${pp && !pp.over && pp.diff in D.PRACTICE && (pp.found?.length || pp.bad?.length) ? `<button class="btn huge blue" data-a="resumePractice" style="margin-bottom:10px">▶ Keep going (${esc(D.PRACTICE[pp.diff].label)})</button>` : ''}
     <div class="diffs">${Object.entries(D.PRACTICE).map(([k, d]) => `<button data-a="practice" data-v="${k}" style="background:${DIFF_COLORS[k]}">${k === 'easy' ? '🐶' : k === 'medium' ? '🐕' : '🦮'} ${d.label}<small>${d.n}×${d.n}</small></button>`).join('')}</div>
     ${account.user ? '' : '<p class="note">🔑 Sign in to play the <b>Dog Path</b>: new levels every time, win streaks, ⭐ perfect streaks, badges and new dogs to meet!</p>'}</div>`;
-  return `${hero}<button class="btn huge learn" data-a="learn">🎓 Learn to play</button>${account.user ? pathCard() : ''}${practice}
+  return `${hero}${account.user ? pathCard() : ''}${practice}
     <div class="card">${accountHTML()}</div>
     <div class="menugrid">
       <a class="btn green" href="../dogdoku-race/">🏁 Race friends online</a>
       <button class="btn blue" data-a="book">🐕 Dog Book</button>
       ${account.user ? '<button class="btn" data-a="badges">🏅 Badges</button>' : ''}
       <button class="btn green" data-a="help">❓ How to play</button>
+      <button class="btn huge learn" style="grid-column:1/-1;margin:0" data-a="learn">🎓 Learn to play</button>
       <a class="btn white" href="../stats/">🏆 Leaderboard</a>
       <a class="btn gray" href="../">🏠 All games</a>
     </div>`;

@@ -9,7 +9,7 @@
 <meta name="claude:search" content="A four-player partnership pinochle card game played on a green felt table, against computer players or friends online. Players bid once around with the dealer last, name trump, show meld and play twelve tricks. A side panel suggests bids using family bidding conventions and highlights the meld in your hand.">
 <link rel="icon" type="image/svg+xml" href="img/logo.svg">
 <link rel="apple-touch-icon" href="img/logo-180.png">
-<meta name="app-version" content="2026-12-22b">
+<meta name="app-version" content="2026-12-22c">
 <link rel="stylesheet" href="css/style.css?v=2026-12-14d">
 </head>
 <body>
@@ -28,7 +28,6 @@
     <div class="home-actions">
       <button id="keepBtn" class="btn primary big hidden">▶️ Keep playing<small>Your solo game is saved</small></button>
       <button id="soloBtn" class="btn primary big">Play solo<small>You + 3 computer players</small></button>
-      <button id="tutorialBtn" class="btn big">New to Clabyosh? Try a practice hand<small>A guided hand that explains each step</small></button>
       <button id="hostBtn" class="btn big">Host an online game<small>Invite friends with a link</small></button>
       <div class="join-row">
         <input id="codeInput" maxlength="5" placeholder="CODE" autocapitalize="characters" autocomplete="off">
@@ -37,6 +36,7 @@
       </div>
     </div>
     <button class="linklike" data-open="rulesDlg">How to play &amp; house rules</button>
+    <button id="tutorialBtn" class="btn big" style="width:100%;margin:10px 0">New to Clabyosh? Try a practice hand<small>A guided hand that explains each step</small></button>
     <a class="btn allgames" href="../">🏠 All games</a>
     <p id="homeMsg" class="msg"></p>
     <p class="muted version">Version <span class="appver"></span> · <button class="linklike" id="checkUpdate">Check for updates</button></p>
@@ -250,7 +250,7 @@
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/supabase.js"></script>
-<script type="module" src="js/main.js?v=2026-12-22b"></script>
+<script type="module" src="js/main.js?v=2026-12-22c"></script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
 <script type="module" src="js/usage.js"></script>
 </body>

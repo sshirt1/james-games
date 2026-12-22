@@ -1262,7 +1262,6 @@ function menuHTML() {
       <p style="margin:6px 0 0;font-weight:800;font-size:19px">Race your friends to find the hidden dogs! 🏁</p></div>
     <div class="card">${accountHTML()}
       ${account.user ? '' : `<div class="prow"><span style="font-weight:800">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
-      <button class="big learn" data-a="practice" style="margin-top:10px">🎓 Learn to play<small>A practice race against a pretend player</small></button>
       <div style="margin-top:10px"><button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Start a room<small>2 to 8 players, each on their own device</small></button></div>
       <p style="margin:14px 0 4px;font-weight:800">…or join someone’s room:</p>
       <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
@@ -1272,6 +1271,7 @@ function menuHTML() {
     </div>
     <div class="menugrid">
       <button class="btn green" data-a="help">❓ How to race</button>
+      <button class="big learn" data-a="practice" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>A practice race against a pretend player</small></button>
       <a class="btn blue" href="../dogdoku/">🐶 Play Dogdoku alone</a>
       <a class="btn white" href="../stats/">🏆 Leaderboard</a>
       <a class="btn gray" href="../">🏠 All games</a>

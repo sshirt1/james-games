@@ -420,13 +420,13 @@ function menuSheet() {
   const hasPet = !!p;
   openSheet('menu', `${gameNameTag('🐣 Pocket Pet')}<h2>☰ Menu</h2>
     <div class="menu">
-      <button class="btn learn" data-a="learn">🎓 Learn to play</button>
       <a class="btn gray" href="../">🏠 All games</a>
       ${hasPet && p.hatched_at ? '<button class="btn gray" data-a="book">📖 Pet book</button>' : ''}
       ${hasPet ? '<button class="btn gray" data-a="restyle">🎨 Change look</button>' : ''}
       ${(DEMO || account.user) ? '<button class="btn gray" data-a="family">👥 Friends’ pets</button>' : ''}
       ${!DEMO && account.user ? '<button class="btn gray" data-a="avatar">🧑 My avatar</button>' : ''}
       <button class="btn gray" data-a="help">❓ How it works</button>
+      <button class="btn learn" data-a="learn">🎓 Learn to play</button>
       <button class="btn gray" data-a="sound">${S.sound ? '🔊 Sound on' : '🔇 Sound off'}</button>
       ${!DEMO && account.user ? '<button class="btn gray" data-a="signOut">🔑 Sign out</button>' : ''}
       ${DEMO ? '<button class="btn gray" data-a="skip" data-v="12">⏩ Skip 12 hours</button><button class="btn gray" data-a="skip" data-v="24">⏩ Skip 1 day</button><button class="btn gray" data-a="demoReset">🗑️ Start demo again</button>' : ''}

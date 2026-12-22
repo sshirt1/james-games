@@ -991,11 +991,11 @@ function menuHTML() {
   return `<div class="setup menu"><h2 class="title">${EMOJI} ${TITLE}</h2><p class="soft">${SPADES ? 'Team up, bid your tricks, and take exactly what you said.' : 'Dodge the hearts and that sneaky Queen of Spades.'}</p>
     ${accountHTML()}
     ${inProgress() ? '<button class="big go" data-a="continue">▶️ Continue your game</button>' : ''}
-    <button class="big learn" data-a="lesson">🎓 Learn to play<small>Play a practice hand with a coach</small></button>
     <div class="menugrid">
       <button class="big" data-a="go" data-v="offline">🤖 Play the computer<small>${SPADES ? 'You and a robot partner' : '3 computer players'}</small></button>
       <button class="big" data-a="go" data-v="online">🌐 Play online<small>2 to 4 people, with mic and camera</small></button>
       <button class="big" data-a="help">❓ How to play<small>With pictures</small></button>
+      <button class="big learn" data-a="lesson" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>Play a practice hand with a coach</small></button>
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Yours and your friends’' : 'Sign in to keep yours'}</small></button>
     </div>
     <div class="row"><a class="btn gray small" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div></div>`;
