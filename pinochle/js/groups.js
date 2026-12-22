@@ -74,7 +74,7 @@ export async function planNight({ game, label, startsAt, code, note = '', group 
   if (r?.id) await Promise.race([push({ action: 'night', id: r.id }), new Promise((ok) => setTimeout(ok, 6000))]);
   return r;
 }
-export const myNights = async () => ((await rpc('jg_nights_mine')) || []).filter((n) => !nightOver(n));
+export const myNights = async () => ((await rpc('jg_nights_mine')) || []).filter((n) => !n.cancelled && !nightOver(n));
 // Take a game night off the lists once it's over: its room has been quiet for 15 minutes (the host's device keeps saying
 // it's open, nightStillOpen), or nobody opened one within an hour of the start.
 export function nightOver(n) {
@@ -88,7 +88,11 @@ export const answerNight = (id, answer) => rpc('jg_night_answer', { p_id: id, p_
 export const answerNightGuest = (id, token, name, answer) => rpc('jg_night_guest_answer', { p_id: id, p_token: token, p_name: name, p_answer: answer });
 export const claimNightGuest = (id, token) => rpc('jg_night_guest_claim', { p_id: id, p_token: token });
 export const removeNightGuest = (id, guest) => rpc('jg_night_guest_remove', { p_id: id, p_guest: guest });
-export async function cancelNight(id) { await rpc('jg_night_cancel', { p_id: id }); push({ action: 'night_cancel', id }); }
+// Waits for the notification to go out (6 seconds at most), because the page moves on right after this.
+export async function cancelNight(id) {
+  await rpc('jg_night_cancel', { p_id: id });
+  await Promise.race([push({ action: 'night_cancel', id }), new Promise((ok) => setTimeout(ok, 6000))]);
+}
 export const moveNight = (id, startsAt) => rpc('jg_night_move', { p_id: id, p_starts: new Date(startsAt).toISOString(), p_tz: myTimeZone() });
 // Ask for the ⏰ reminders that are due (game_nights_cron.sql does it every 5 minutes; this is a back-up). Safe to call often.
 let dueAt = 0;
