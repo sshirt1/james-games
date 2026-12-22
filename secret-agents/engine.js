@@ -170,7 +170,8 @@
     const hit = S.words.find((x, i) => !S.open[i] && tooClose(x, w));
     return hit ? (keyOf(hit) === keyOf(w) ? `${hit} is on the board, so it can’t be a clue.` : `That’s too close to ${hit}, which is on the board.`) : null;
   }
-  function giveClue(S, seat, w, n, now = Date.now()) {
+  // stars: the cards the clue giver starred as the ones they mean. No effect on the game; shown when it's over (hide()).
+  function giveClue(S, seat, w, n, now = Date.now(), stars = []) {
     const p = S.players[seat];
     if (S.phase !== 'clue') return 'It’s not time for a clue.';
     if (!p || p.out || !p.giver || p.team !== S.team) return 'Only this team’s clue giver can do that.';
@@ -179,7 +180,8 @@
     if (!(n >= 1 && n <= 9)) return 'Pick a number from 1 to 9.';
     S.clue = { w: clean(w), n, by: seat, final: false };
     S.left = n + 1; S.right = 0; S.marks = {}; S.phase = 'guess'; S.last = null;
-    S.history.push({ turn: S.turn, team: S.team, w: S.clue.w, n, by: seat, picks: [], end: '' });
+    S.history.push({ turn: S.turn, team: S.team, w: S.clue.w, n, by: seat, picks: [], end: '',
+      stars: [...new Set(Array.isArray(stars) ? stars : [])].filter((i) => S.key[i] === S.team && !S.open[i]) });
     S.endsAt = until(now, S.cfg.guessTime);
     return null;
   }
@@ -315,6 +317,7 @@
     const sees = S.phase === 'over' || !!(S.players[seat] && S.players[seat].giver && !S.players[seat].out);
     v.sees = sees;
     v.counts = [0, 1].map((t) => remaining(S, t));
+    if (S.phase !== 'over') for (const t of v.history) delete t.stars;   // what a clue was meant for stays secret, even from the other clue giver
     if (!sees) v.key = S.key.map((x, i) => (S.open[i] ? x : null));
     return v;
   }

@@ -140,7 +140,7 @@ function handle(seat, msg) {
   let err = null;
   switch (msg.t) {
     case 'pause': return pauseAction(seat, !!msg.ok, !!msg.leave);
-    case 'clue': err = E.giveClue(S, seat, String(msg.w ?? '').slice(0, 60), msg.n); break;
+    case 'clue': err = E.giveClue(S, seat, String(msg.w ?? '').slice(0, 60), msg.n, Date.now(), msg.stars); break;
     case 'mark': err = E.mark(S, seat, +msg.i, !!msg.on); break;
     case 'lock': err = E.lockIn(S, seat, +msg.i); break;
     case 'more': err = E.answerAgain(S, seat, !!msg.yes, +msg.right); break;   // "Guess again?"
@@ -247,7 +247,7 @@ function practiceTip() {
   if (practice.part === 2) {
     if (S.phase === 'guess') return { title: '🤞 Mia is guessing…', body: '<p>Clue givers keep a straight face: no hints!</p>' };
     const n = ['COW', 'PIG', 'SHEEP'].find((w) => !stars.includes(S.words.indexOf(w)));
-    if (n) return { title: '🗺️ Now you have the map!', point: cardSel(n), body: '<p>Later in the game, it’s your turn to give clues. The <b>red</b> cards are your agents, and three are left.</p><p>👆 Tap <b>COW</b>, <b>PIG</b> and <b>SHEEP</b> to star them ⭐. Only you see the stars.</p>' };
+    if (n) return { title: '🗺️ Now you have the map!', point: cardSel(n), body: '<p>Later in the game, it’s your turn to give clues. The <b>red</b> cards are your agents, and three are left.</p><p>👆 Tap <b>COW</b>, <b>PIG</b> and <b>SHEEP</b> to star them ⭐. The stars are just for planning, and stay secret until the game is over.</p>' };
     return { title: '💬 One clue for all three', point: '#clueBox', body: '<p>Type <b>FARM</b>. The number is already <b>3</b>, one for each star. Then tap <b>📣 Give clue</b>.</p><p>A clue can’t be a word on the board.</p>' };
   }
   if (S.turn === 0) {
@@ -381,7 +381,7 @@ function sendClue() {
   const bad = E.clueProblem(G(), clueDraft);
   if (bad) { toast(bad); return; }
   document.activeElement?.blur?.();
-  send({ t: 'clue', w: clueDraft, n: clueNum });
+  send({ t: 'clue', w: clueDraft, n: clueNum, stars });
 }
 
 /* ───────── online: host ───────── */
@@ -986,7 +986,7 @@ function actHTML(g) {
       return `${h}<div class="clueForm"><input id="clueBox" maxlength="${E.MAX_CLUE}" placeholder="One-word clue…" aria-label="Your clue" autocomplete="off" autocapitalize="characters" spellcheck="true" enterkeyhint="done">
         <div class="num"><button data-a="num" data-v="-1" aria-label="Fewer" ${clueNum <= 1 ? 'disabled' : ''}>−</button><b aria-label="Number of cards">${clueNum}</b><button data-a="num" data-v="1" aria-label="More" ${clueNum >= 9 ? 'disabled' : ''}>+</button></div>
         <button class="btn go" data-a="giveClue">📣 Give clue</button></div>
-        <p class="hint">⭐ Tap your agents to plan (only you see the stars). Keep away from the 🎭!</p>`;
+        <p class="hint">⭐ Tap your agents to plan (the stars stay secret until the game is over). Keep away from the 🎭!</p>`;
     }
     const w = E.giversOf(g, g.team, away);
     return `${h}<p class="lead">⏳ ${w.length ? `${names(g, w)} ${w.length > 1 || w[0] === me ? 'are' : 'is'} thinking of a clue for ${T}…` : `Waiting for ${T}’s clue giver…`}</p>`;
@@ -1032,6 +1032,7 @@ function overHTML(g) {
   let h = '';
   if (practice) return h;
   h += `<h3>🕵️ How it went</h3>${turnsHTML(g)}`;
+  if (g.history.some((t) => t.stars?.length)) h += '<p class="hint">⭐ The cards the clue giver starred. ✓ means the team found it with that clue.</p>';
   h += reportNote();
   h += '<div class="row"><button class="btn gold" data-a="report">📄 See the report</button><button class="btn" data-a="pdf">🖨️ Save as PDF</button></div>';
   if (!watching()) h += friendButton(S.players);   // 👥 ask the other players to be friends
@@ -1044,7 +1045,7 @@ function overHTML(g) {
 const END = { stop: 'stopped', time: '⏰ out of time', skip: '⏭️ ended by the host', used: 'no guesses left', all: '🏆 found them all' };
 function turnsHTML(g) {
   return `<div class="turnsWrap"><table class="rt"><thead><tr><th>Clue</th><th>From</th><th>Cards</th></tr></thead><tbody>${g.history.map((t) => `<tr><td>${teamDot(g, t.team)} ${t.w ? `<b>${esc(t.w)} ${t.n}</b>` : '<i>no clue</i>'}</td><td>${t.by == null ? '' : esc(g.players[t.by].name)}</td>
-    <td>${t.picks.map((x) => `<span class="pk ${kindClass(g, x.kind)}">${kindIcon(g, x.kind)} ${esc(g.words[x.i])}</span>`).join(' ')}${END[t.end] ? ` <small>${END[t.end]}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+    <td>${t.picks.map((x) => `<span class="pk ${kindClass(g, x.kind)}">${kindIcon(g, x.kind)} ${esc(g.words[x.i])}</span>`).join(' ')}${END[t.end] ? ` <small>${END[t.end]}</small>` : ''}${t.stars?.length ? `<div class="meant">⭐ Meant: ${t.stars.map((i) => `${esc(g.words[i])}${t.picks.some((x) => x.i === i) ? ' ✓' : ''}`).join(', ')}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 /* ───────── the report (on screen, and printed or saved as a PDF) ───────── */
@@ -1223,6 +1224,7 @@ function helpHTML() {
   <h3>💬 The clue</h3>
   <p>The clue giver says <b>one word</b> and <b>a number</b>. <b>OCEAN 2</b> means “two cards go with ocean”.</p>
   <p>A clue can’t be a word on the board, or too close to one (no SNOWMAN when SNOW is there). Then no more hints!</p>
+  <p>⭐ The clue giver can star the cards they mean, to help plan. Stars don’t change the guessing or who wins. Everyone sees them when the game is over.</p>
   <h3>👆 Guessing</h3>
   <p>Tap a card to show your team what you’re thinking, then tap <b>🔒 Lock in</b>. Talk it over first: anyone who guesses can lock in a card.</p>
   <p>📜 <b>Clues</b> shows every clue so far and how many cards it found.</p>

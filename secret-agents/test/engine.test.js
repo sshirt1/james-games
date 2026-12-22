@@ -66,6 +66,14 @@ t('the clue history: own, other team, misses and cards still open', () => {
   const L = E.clueLog(S); eq(L.length, 3);
   assert.deepStrictEqual(L.map((x) => [x.team, x.own, x.other, x.miss, x.open, x.now]), [[0, 1, 1, 0, 2, false], [1, 0, 0, 1, 1, false], [1, 0, 0, 0, 1, true]]);
 });
+t('stars: secret from everyone until the game is over, only own hidden agents, no effect on guessing', () => {
+  const S = game(), a = at(S, 0), b = at(S, 0, 1), c = at(S, 0, 2);
+  eq(E.giveClue(S, 0, 'QWXYZ', 2, 0, [a, b, b, at(S, 1), at(S, 'x'), 99, 'q']), null); assert.deepStrictEqual(S.history[0].stars, [a, b]);
+  eq(E.lockIn(S, 2, c), null); eq(S.ask, true); eq(S.right, 1);   // an agent nobody starred counts the same
+  for (const k of [0, 1, 2, 3, -1]) assert(!JSON.stringify(E.hide(S, k)).includes('stars'), k);
+  E.answerAgain(S, 2, true, 1); E.lockIn(S, 2, at(S, 'x')); for (const k of [2, 3, -1]) assert.deepStrictEqual(E.hide(S, k).history[0].stars, [a, b]);
+  const T = game(); eq(E.giveClue(T, 0, 'QWXYZ', 1, 0, 'junk'), null); assert.deepStrictEqual(T.history[0].stars, []);
+});
 t('winning: all your agents (even when the other team finds the last one), or their double agent', () => {
   let S = game(); while (E.remaining(S, 0) > 1) S.open[at(S, 0)] = { by: 2 };
   clue(S); E.lockIn(S, 2, at(S, 0)); eq(S.phase, 'over'); assert.deepStrictEqual(S.winners, [0, 2, 4]);
