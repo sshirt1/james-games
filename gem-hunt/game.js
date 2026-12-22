@@ -11,6 +11,8 @@ import { Media } from '../pinochle/js/media.js';
 // Host tools: the 👥 players panel and the countdown pill (shared by the online games).
 import { HostTools } from '../pinochle/js/hosttools.js';
 import { usageGame } from '../pinochle/js/usage.js';
+// 🎓 Practice round with a coach (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
@@ -138,6 +140,7 @@ const fmt = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return s >= 6
 
 /* ───────── saving ───────── */
 function save() {
+  if (practice) return;   // 🎓 a practice round is never saved
   try {
     if (isLocal()) localStorage.setItem(LOCAL_KEY, JSON.stringify({ S, mine, mineKey }));
     else if (isHost() && S) localStorage.setItem(ONLINE_KEY, JSON.stringify(S));
@@ -180,6 +183,7 @@ function hostTimeUp() {
   else if (S.phase === 'reveal') { if (!E.next(S)) pump(); }
 }
 function tick() {
+  if (practice) coach.show(practiceTip());   // 🎓 the tip follows the clock (get ready → type)
   if (isHost() && holding()) return;   // a resumed ⏸️ game waits for everyone
   updateClock();
   hostTimeUp();
@@ -347,6 +351,57 @@ function sendAnswer() {
 const iAmDone = () => !!(S && mySeat() != null && S.done[mySeat()]);
 
 /* ───────── on this device: alone or against computers ───────── */
+
+/* ───────── 🎓 practice round ─────────
+   One question on this device against Robo, with a coach (pinochle/js/coach.js) saying what to do: Name a fruit,
+   with plenty of time. Nothing is saved, counted or remembered as a recent question. */
+let practice = null;   // { intro }
+const coach = new window.JGCoach({ name: '💎 Gem Hunt', avoid: '#bar, #myAns, .ans', onExit: () => endPractice() });
+const PINTRO = [
+  { title: '💎 Welcome to Gem Hunt!', body: '<p>Each round asks a question, like <b>Name a fruit</b>. Everyone types <b>one</b> answer before the time runs out.</p><p>The twist: <b>rare</b> answers score the most!</p>' },
+  { title: '⭐ How to score', body: '<p>🪨 Pebble <b>+1</b>: what almost everybody says (Apple)<br>🔹 Crystal <b>+2</b>: common, but not first (Pear)<br>💎 Gem <b>+4</b>: fewer people think of it (Papaya)<br>👑 Treasure <b>+8</b>: hardly anyone says it!</p><p>You’re playing against <b>Robo</b> 🤖. The clock starts when you tap Next.</p>' },
+];
+function startPractice() {
+  const people = [{ name: myName() || 'You', kind: 'human' }, { name: 'Robo', kind: 'bot', level: 'easy' }];
+  S = E.newGame({ players: people, cfg: { rounds: 1, time: 90, packs: ['easy'], copy: true } });
+  S.local = true;
+  E.startRound(S);
+  S.prompt = { id: 'fruit', q: 'Name a fruit', emoji: '🍎' };
+  S.plan = [null, { text: 'Apple', at: 6000 }];   // Robo says the one everybody says
+  S.paused = { left: 90000, go: 1500 };           // the clock waits for the tips
+  practice = { intro: 0 };
+  mine = ''; mineKey = ''; ui = null;
+  pump();
+}
+function endPractice(then = 'menu') {
+  if (!practice) return;
+  practice = null; coach.close();
+  S = null; mine = ''; mineKey = ''; ui = then;
+  render();
+}
+function practiceTip() {
+  const i = practice.intro;
+  if (i < PINTRO.length) return { ...PINTRO[i], step: `${i + 1}/${PINTRO.length}`, next: () => { practice.intro++; if (practice.intro >= PINTRO.length) resumeClock(); else render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  if (ui) return { title: '⏸️ Paused', body: '<p>The clock is stopped. Tap <b>▶️ Back to the game</b> to keep practicing.</p>' };
+  if (S.phase === 'write') {
+    if (S.paused != null) return { title: '⏸️ Paused', point: '[data-a="resume"]', body: '<p>Tap <b>▶️ Keep playing</b> to start the clock again.</p>' };
+    if (rolling()) return { title: '🎲 Get ready…', body: '<p>Here comes the question!</p>' };
+    if (S.done[0]) return { title: '⏳ Waiting for Robo', body: '<p>When everyone is done, or the time runs out, the answers are checked.</p>' };
+    if (!E.norm(mine)) return { title: '🍎 Name a fruit!', point: '#myAns', body: '<p>Type a fruit in the box. Apple is what <b>everybody</b> says, so try to think of a <b>rare</b> one! 🥭🍈🫐</p>' };
+    return { title: '✅ Tap Done', point: '[data-a="done"]', body: `<p>“${esc(mine)}”, nice! Tap <b>✅ Done</b>. (You can still change it.)</p>` };
+  }
+  if (S.phase === 'vote') {
+    const v = document.querySelector('#stage [data-a="vote"]:not(.on)');
+    return { title: '🗳️ Does it count?', point: v ? '#stage [data-a="vote"]' : '[data-a="checked"]', body: '<p>The game didn’t know an answer, so the players <b>vote</b>: 👍 if it counts, 👎 if it doesn’t. An answer the game doesn’t know counts as a 💎 Gem!</p>' };
+  }
+  const me = S.scores[0];
+  return {
+    title: '🎉 That’s Gem Hunt!', where: 'top',
+    body: `<p>You got <b>${me}</b> point${me === 1 ? '' : 's'}. Robo said Apple, a 🪨 Pebble.</p><p>👯 If two players give the <b>same</b> answer, both drop a level, so think different!</p><p>Play alone, against computers (🙂 Play here) or online with friends.</p>`,
+    buttons: [['🙂 Play for real', () => endPractice('setup')], ['🔁 Practice again', () => startPractice()]],
+  };
+}
+
 function startLocal() {
   const people = [{ name: myName() || 'You', kind: 'human' }, ...bots.map((b, i) => ({ name: BOT_NAMES[i], kind: 'bot', level: b.level }))];
   const c = { ...cfg };
@@ -387,7 +442,7 @@ function endLocal() { localStorage.removeItem(LOCAL_KEY); S = null; mine = ''; m
 const bestKey = () => `${S.solo ? 'solo' : 'vs'}|${S.cfg.rounds}`;
 const bestOf = () => (loadJSON(BEST_KEY) || {})[bestKey()] || null;
 function recordBest() {
-  if (!S || S.phase !== 'over' || mySeat() == null) return;
+  if (practice || !S || S.phase !== 'over' || mySeat() == null) return;
   const all = loadJSON(BEST_KEY) || {}, key = bestKey(), rec = all[key], sc = S.scores[mySeat()];
   if (rec && (rec.id === S.id || (rec.seen || []).includes(S.id))) return;
   const seen = [...(rec?.seen || []), S.id].slice(-30);
@@ -757,7 +812,7 @@ function sounds() {
 /* ───────── stats (accounts in Supabase) ───────── */
 let lastReport = '';
 function maybeReport() {
-  if (!S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
+  if (practice || !S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
   const me = mySeat(); if (me == null || S.players[me].userId !== account.user.id) return;
   const done = loadJSON(DONE_KEY) || [];
   if (done.includes(S.id)) { lastReport = lastReport || 'sent'; return; }
@@ -862,10 +917,10 @@ let toastTimer = 0;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3500); }
 
 function render() {
-  if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
   if (isHost() && S?.phase === 'over') logGameLength('gem-hunt', S.id, lengthGuess({ ...S.cfg, time: S.timers?.write || S.cfg.time, checkTime: S.timers?.check || 0, nextTime: S.timers?.next || 0 }, S.players.length), S.startedAt, { skip: !!S.wasPaused });
-  if (S?.prompt && S.prompt.id !== lastNoted) { lastNoted = S.prompt.id; noteRecent(S); }
+  if (S?.prompt && !practice && S.prompt.id !== lastNoted) { lastNoted = S.prompt.id; noteRecent(S); }
   renderTop();
   renderBar();
   renderPlayers();
@@ -873,6 +928,7 @@ function render() {
   renderModal();
   renderMedia();
   renderHostTools();
+  if (practice) coach.show(practiceTip()); else coach.close();
 }
 
 function renderTop() {
@@ -1107,6 +1163,7 @@ function menuHTML() {
     ${saved ? `<button class="big go" data-a="resume">▶️ Keep playing<small>Round ${saved.S.round} of ${saved.S.cfg.rounds}</small></button>` : ''}
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
+    ${inGame ? '' : '<button class="big learn" data-a="practice">🎓 Learn to play<small>A practice round with tips</small></button>'}
     <div class="menugrid">
       <button class="big ${inGame || saved ? '' : 'go'}" data-a="setup">🙂 Play here<small>Alone or vs computers</small></button>
       <button class="big" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Start a room<small>2 to 8 players, each on their own device</small></button>
@@ -1277,6 +1334,7 @@ async function act(a, v) {
     case 'toMenu': ui = 'menu'; if (S?.phase === 'over' && isLocal()) { localStorage.removeItem(LOCAL_KEY); S = null; } render(); return;
     case 'stats': openStats(account.user?.id || null); return;
     case 'statsOf': openStats(v); return;
+    case 'practice': rememberName(); startPractice(); return;
     case 'setup':
       if ((isLocal() && S.phase !== 'over') || savedLocal()) { ui = 'confirmNew'; render(); return; }
       rememberName(); ui = 'setup'; render(); return;
@@ -1358,6 +1416,7 @@ document.addEventListener('input', (e) => {
     mine = t.value.slice(0, 40);
     document.querySelectorAll('[data-a="choose"]').forEach((b) => b.classList.toggle('on', E.norm(b.dataset.v) === E.norm(mine)));
     answerChanged();
+    if (practice) coach.show(practiceTip());
     return;
   }
   const f = t.dataset.f;
@@ -1374,6 +1433,7 @@ $('helpBtn').onclick = () => { if (isLocal()) pauseLocal(); act('help'); };
 $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
 $('menuBtn').onclick = () => {
+  if (practice) { coach.exit(); return; }
   NET.msg = '';
   if (online()) { ui = 'confirmLeave'; render(); return; }
   if (isLocal()) pauseLocal();
@@ -1400,4 +1460,4 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
 verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__gh = { get S() { return S; }, NET, E, act, get mine() { return mine; }, get ui() { return ui; } };
+window.__gh = { get S() { return S; }, NET, E, act, get mine() { return mine; }, get ui() { return ui; }, get practice() { return practice; } };
