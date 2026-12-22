@@ -28,6 +28,8 @@
     'family-game': 'game of things, the game of things, things, quiplash, apples to apples, cards against humanity, fill in the blank, funny questions, funny answers, questions, vote, voting, family, party game',
     'bingo': 'bingo, bngo, bigno, bingoo, lotto, loteria, tombola, housie, tambola, numbers, calls, bingo card, classroom, party game',
     'casino': 'cassino, casino card game, cazino, casio, casion, scopa, fishing card game, build, builds, cards, card game',
+    'spades': 'spades, spade, spaids, trick taking, tricks, trump, bid, bidding, nil, partners, teams, cards, card game',
+    'hearts': 'hearts, heart, black lady, queen of spades, shoot the moon, trick taking, tricks, pass, cards, card game',
     'yaniv': 'yaniv, yanive, yanniv, yanif, janiv, yaneev, assaf, asaf, low hand, cards, card game',
     'pinochle': 'pinochle, pinocle, pinockle, pinnocle, pinocchle, penuckle, pinuckle, pinnacle, clabyosh, klabyosh, clobyosh, klobyosh, klaberjass, kalabriasz, klob, clob, bezique, bidding, meld, trump, tricks, trick taking, partners, cards, card game',
     'chinese-patience': 'patience, solitaire, solitare, solataire, soliter, competitive solitaire, double solitaire, racing demon, nerts, pounce, dutch blitz, russian bank, spit, speed, klondike, chinese, cards, card game',

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#141c3a">
+<title>Spades</title>
+<meta name="claude:search" content="Spades is a trick-taking card game for 4 players in two teams on iPad, phone or the web. Play with a computer partner against two computers, or online with 2 to 4 people (computers fill empty seats) with room codes, microphone and camera. Each player bids how many tricks they will take; spades are trump. Make your team's bid for 10 points a trick; extra tricks are bags and ten bags cost 100. Nil bids are worth 100. Setup options: play to 200, 300 or 500, nil bids, bag penalty. A tutorial practice hand with a coach, an illustrated how-to-play guide, hints, stats and medals for signed-in players, watch mode and finish later.">
+<link rel="icon" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../icon-512.png">
+<link rel="stylesheet" href="../tricks/style.css">
+<style>
+:root{--felt:#1c2b5e;--felt2:#141c3a}
+body{background:radial-gradient(ellipse at 50% 45%,#2a3f85 0,#1c2b5e 45%,#141c3a 100%)}
+.modal{background:#1c2b5e}
+.chip.on{color:#141c3a}
+.btn.gray{background:rgba(255,255,255,.22);box-shadow:0 5px 0 rgba(0,0,0,.35)}
+.soft,.cnt{color:#d5dcf0}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <a class="icon" href="../" aria-label="All games">🏠</a>
+    <h1>♠️ Spades</h1>
+    <div id="status"></div>
+    <span id="roomTag"></span>
+    <button class="icon" id="speedBtn" aria-label="Speed">🐢</button>
+    <button class="icon" id="lastBtn" aria-label="Last trick">👀</button>
+    <button class="icon" id="micBtn" aria-label="Microphone" style="display:none">🔇</button>
+    <button class="icon" id="camBtn" aria-label="Camera" style="display:none">🚫</button>
+    <button class="icon" id="scoreBtn" aria-label="Scores">📋</button>
+    <button class="icon" id="helpBtn" aria-label="How to play">❓</button>
+    <button class="icon" id="menuBtn" aria-label="Menu">☰</button>
+  </header>
+  <div id="table">
+    <div class="seat left" id="seat-left"></div>
+    <div class="seat top" id="seat-top"></div>
+    <div class="seat right" id="seat-right"></div>
+    <div id="mid"></div>
+    <div id="me">
+      <div id="coach" class="coach" hidden></div>
+      <div id="msg"></div>
+      <div id="hand"></div>
+      <div id="bar"></div>
+    </div>
+  </div>
+</div>
+<div id="overlay"><div class="modal" id="modal"></div></div>
+<div id="toast"></div>
+<div id="audio" hidden></div>
+<!-- Spades and Hearts share their code in ../tricks/; online play and accounts reuse Pinochle's libraries. -->
+<script>window.TRICK = 'spades'; window.TRICK_SEED = 24;</script>
+<script src="../pinochle/vendor/peerjs.min.js"></script>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script src="../tricks/engine.js"></script>
+<script type="module" src="../tricks/game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>
