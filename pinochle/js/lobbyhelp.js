@@ -241,11 +241,24 @@ function nightRoomShown(code) {
   // everyone's links depend on this, so a bad moment on the phone network gets a few more tries
   (async () => {
     for (let i = 0; i < 4; i++) {
-      try { await (await import('./groups.js')).nightRoomMade(n.id, String(code).toUpperCase()); return; } catch (e) { await nap(3000 * (i + 1)); }
+      try { await (await import('./groups.js')).nightRoomMade(n.id, String(code).toUpperCase());
+        try { sessionStorage.setItem('jg.nightLive', JSON.stringify({ id: n.id, code: String(code).toUpperCase(), path: location.pathname, until: Date.now() + 6 * 3600000 })); } catch (e) { /* */ }
+        return; } catch (e) { await nap(3000 * (i + 1)); }
     }
     toast('😕 Couldn’t tell everyone the room is open. Share the room code with them.', 8000);
   })();
 }
+
+// While that room is still in this tab's address, keep telling the game night it's open (also after a reload). When it
+// stops, the lists drop the game night after 15 minutes (groups.js nightOver).
+async function nightAlive() {
+  let n = null;
+  try { n = JSON.parse(sessionStorage.getItem('jg.nightLive') || 'null'); } catch (e) { return; }
+  if (!n || !(n.until > Date.now()) || n.path !== location.pathname) return;
+  if (![...new URLSearchParams(location.search).values()].includes(n.code)) return;
+  try { await (await import('./groups.js')).nightStillOpen(n.id, n.code); } catch (e) { /* next time */ }
+}
+if (typeof document !== 'undefined') setInterval(nightAlive, 4 * 60000);
 
 // The "👥 Add friends" button for a game's end screen: the other signed-in players in the game, to ask to be friends
 // (pinochle/js/friends.js). players: the game's players or seats, each with userId (or id) and name. Shown only when

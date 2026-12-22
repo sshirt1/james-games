@@ -74,7 +74,15 @@ export async function planNight({ game, label, startsAt, note = '', group = null
   if (r?.id) await Promise.race([push({ action: 'night', id: r.id }), new Promise((ok) => setTimeout(ok, 6000))]);
   return r;
 }
-export const myNights = () => rpc('jg_nights_mine');
+export const myNights = async () => ((await rpc('jg_nights_mine')) || []).filter((n) => !nightOver(n));
+// Take a game night off the lists once it's over: its room has been quiet for 15 minutes (the host's device keeps saying
+// it's open, nightStillOpen), or nobody opened one within an hour of the start.
+export function nightOver(n) {
+  const now = Date.now(), t = Date.parse(n.startsAt), quiet = 15 * 60000;
+  return roomOpen(n) ? now > t + quiet && now > Date.parse(n.openedAt) + quiet : now > t + 3600000;
+}
+// The room is still going (from lobbyhelp.js every few minutes, on the device hosting it). Tells nobody.
+export const nightStillOpen = (id, code) => rpc('jg_night_opened', { p_id: id, p_room: code });
 export async function getNight(id) { const n = await rpc('jg_night_get', { p_id: id }); keepAvatars(n?.people); return n; }
 export const answerNight = (id, answer) => rpc('jg_night_answer', { p_id: id, p_answer: answer });
 export const answerNightGuest = (id, token, name, answer) => rpc('jg_night_guest_answer', { p_id: id, p_token: token, p_name: name, p_answer: answer });

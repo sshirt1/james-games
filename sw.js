@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v94';
+const CACHE = PREFIX + 'v95';
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js',
@@ -57,10 +57,17 @@ self.addEventListener('fetch', (e) => {
   const got = e.request.mode === 'navigate'
     ? fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then((r) => (r.redirected ? fetch(e.request) : r))
     : fetch(new Request(e.request, { cache: 'no-cache' }));
-  e.respondWith(got.then((r) => {
-    if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+  // A page is saved without its ?join=… part, so any link to it can use the saved copy.
+  const page = e.request.mode === 'navigate', key = page ? e.request.url.split(/[?#]/)[0] : e.request;
+  const net = got.then((r) => {
+    if (r.ok) { const copy = r.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(key, copy)).catch(() => {})); }
     return r;
-  }).catch(() => caches.match(e.request).then((m) => m || caches.match('./index.html'))));
+  });
+  const saved = () => caches.match(key);
+  // Don't wait for a connection that never answers (a phone just waking up says it's online before it is): until the page
+  // arrives the Home Screen app is a black screen. After a few seconds the saved copy opens, if there is one.
+  const slow = new Promise((ok) => setTimeout(ok, page ? 3000 : 8000)).then(saved).then((m) => m || net);
+  e.respondWith(Promise.race([net, slow]).catch(() => saved().then((m) => m || (page ? caches.match('./index.html') : null) || Response.error())));
 });
 
 // 🔔 Notifications for take-your-time games ("It's your move!"), sent by supabase/functions/jg-push.
