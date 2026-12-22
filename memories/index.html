@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Memory book</title>
+<link rel="icon" href="data:,">
+<!-- 📖 A private memory book. The names, the words and the photos are not in this repo: they come from the
+     database for the book key in the link (#k=...). See memories/supabase/memory_book.sql. -->
+<style>
+:root { --ink:#21363a; --soft:#566a6d; --bg:#eaf0ef; --page:#fff; --line:#cddad8; --deep:#1d5257; --sun:#e0a93b; --bad:#a3362b;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html { -webkit-text-size-adjust:100%; }
+body { margin:0; background:var(--bg); color:var(--ink); font:18px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:680px; margin:0 auto; padding:0 16px 120px; }
+header { text-align:center; padding:36px 0 8px; }
+#cover { width:100%; max-height:460px; object-fit:contain; border-radius:6px; margin:0 0 24px; }
+h1 { font:600 clamp(34px,9vw,54px)/1.12 var(--serif); margin:0; text-wrap:balance; }
+h1::after { content:""; display:block; width:64px; height:4px; border-radius:2px; background:var(--sun); margin:20px auto 0; }
+#intro { font:20px/1.55 var(--serif); color:var(--soft); margin:20px auto 0; max-width:32em; white-space:pre-line; overflow-wrap:anywhere; }
+button, .btn { font:600 18px/1.2 system-ui,-apple-system,sans-serif; min-height:52px; padding:12px 22px; border-radius:10px; border:2px solid var(--deep);
+  background:var(--page); color:var(--deep); cursor:pointer; }
+button.main { background:var(--deep); color:#fff; }
+button.bad { border-color:var(--bad); color:var(--bad); }
+button:disabled { opacity:.6; cursor:default; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible { outline:3px solid var(--sun); outline-offset:2px; }
+.big { width:100%; min-height:62px; font-size:20px; margin-top:28px; }
+.row { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+.note { background:#fff6e0; border-left:4px solid var(--sun); padding:14px 16px; border-radius:6px; margin:20px 0 0; }
+.note .row { margin-top:10px; }
+#count { color:var(--soft); margin:36px 0 12px; }
+article { background:var(--page); border:1px solid var(--line); border-radius:10px; padding:22px; margin:0 0 18px; }
+article .body { font:20px/1.6 var(--serif); margin:0 0 16px; white-space:pre-wrap; overflow-wrap:anywhere; }
+article .who { margin:0; font-weight:700; overflow-wrap:anywhere; }
+article .who small { display:block; font-weight:400; font-size:16px; color:var(--soft); }
+article.mine { border-color:var(--deep); }
+.photos { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin:0 0 16px; }
+.photos.one { grid-template-columns:1fr; }
+.photos button { padding:0; border:0; min-height:0; background:var(--bg); border-radius:6px; overflow:hidden; }
+.photos img { display:block; width:100%; height:100%; aspect-ratio:1; object-fit:cover; }
+.photos.one img { aspect-ratio:auto; max-height:520px; object-fit:contain; }
+dialog { border:0; padding:0; background:var(--page); color:inherit; width:min(640px,100%); max-width:100%; border-radius:14px; }
+dialog::backdrop { background:rgba(20,40,43,.6); }
+dialog .in { padding:24px 20px calc(24px + env(safe-area-inset-bottom)); }
+h2 { font:600 28px/1.2 var(--serif); margin:0 0 8px; }
+label { display:block; font-weight:600; margin:18px 0 6px; }
+label span { font-weight:400; color:var(--soft); }
+input[type=text], textarea { width:100%; font:18px/1.5 system-ui,-apple-system,sans-serif; color:inherit; background:#fff; border:2px solid var(--line); border-radius:8px; padding:12px; }
+textarea { min-height:190px; resize:vertical; }
+.check { display:flex; gap:12px; align-items:center; min-height:48px; } .check input { width:26px; height:26px; }
+.picks { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:0 0 12px; }
+.picks:empty { display:none; }
+.picks div { position:relative; } .picks img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:6px; display:block; }
+.picks button { position:absolute; top:4px; right:4px; min-height:44px; width:44px; padding:0; border-radius:50%; border:0; background:rgba(20,40,43,.85); color:#fff; font-size:22px; }
+.err { color:var(--bad); font-weight:600; } .err:empty { display:none; }
+#view { width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; border-radius:0; background:#102225; }
+#view img { width:100%; height:100%; object-fit:contain; display:block; }
+#view button { position:absolute; top:calc(12px + env(safe-area-inset-top)); right:12px; }
+#owner { background:var(--page); border:2px dashed var(--deep); border-radius:10px; padding:18px; margin-top:28px; }
+#owner p { margin:0; }
+#toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:14px 20px; border-radius:10px; width:max-content; max-width:90vw; z-index:9; }
+#status { text-align:center; padding:60px 0; font-size:20px; }
+#sign { display:none; }
+@media (prefers-reduced-motion:no-preference) { html { scroll-behavior:smooth; } }
+@media print {
+  @page { margin:16mm; }
+  body { background:#fff; font-size:12pt; } main { max-width:none; padding:0; }
+  .noprint, dialog, #toast { display:none !important; }
+  article { border:0; border-top:1px solid #aaa; border-radius:0; padding:16pt 0; margin:0; }
+  article .body { font-size:13pt; orphans:3; widows:3; }
+  article .who { break-inside:avoid; } .photos button { break-inside:avoid; }
+  .photos img, .photos.one img { aspect-ratio:auto; max-height:85mm; object-fit:contain; }
+  body.sign main { display:none; }
+  body.sign #sign { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; height:240mm; }
+  #sign h1 { font-size:44pt; } #sign p { font:20pt/1.4 var(--serif); margin:20pt 0; max-width:150mm; } #sign svg { width:95mm; height:95mm; }
+  #sign p.small { font-size:14pt; margin:0; }
+}
+</style>
+</head>
+<body>
+<main>
+  <p id="status" role="status">Opening the book…</p>
+  <div id="book" hidden>
+    <header>
+      <img id="cover" alt="" hidden>
+      <h1 id="title"></h1>
+      <p id="intro"></p>
+    </header>
+    <div class="noprint">
+      <button class="main big" id="add">Add a memory</button>
+      <p class="note" id="closed" hidden>This book is closed to new memories, but you can still read it.</p>
+      <div class="note" id="saveLink" hidden>
+        To change your memory later, use this phone. To be safe, also keep your private link: it works on any phone. Don't share it, because anyone who has it can change what you wrote.
+        <div class="row"><button id="keep">Save my private link</button></div>
+      </div>
+      <section id="owner" hidden>
+        <h2>Owner tools</h2>
+        <p>Only you see this. You can also change or delete any memory below.</p>
+        <div class="row">
+          <button id="editBook">Edit title and photo</button>
+          <button id="printSign">Print QR code sign</button>
+          <button id="printBook">Print the book</button>
+          <button id="copyGuest">Copy guest link</button>
+        </div>
+      </section>
+    </div>
+    <p id="count"></p>
+    <div id="list"></div>
+  </div>
+</main>
+
+<div id="sign"><h1></h1><p>Share a memory, a story or a photo</p><div id="qr"></div><p>Point your phone's camera here</p><p class="small">No app or sign-up needed</p></div>
+
+<dialog id="edit" aria-labelledby="editH"><form class="in" novalidate>
+  <h2 id="editH">Add a memory</h2>
+  <label for="name">Your name</label>
+  <input type="text" id="name" maxlength="60" autocomplete="name">
+  <label for="rel">How did you know them? <span>(optional)</span></label>
+  <input type="text" id="rel" maxlength="80" placeholder="Cousin, neighbor, friend from work…">
+  <label for="body">Your memory</label>
+  <textarea id="body" maxlength="10000"></textarea>
+  <label id="phL">Photos <span>(optional, up to 6)</span></label>
+  <div class="picks" id="picks"></div>
+  <input type="file" id="files" accept="image/*" multiple hidden>
+  <button type="button" id="pick">Add photos</button>
+  <p class="err" id="editErr" role="alert"></p>
+  <div class="row"><button class="main" id="save">Save</button><button type="button" id="cancel">Cancel</button></div>
+</form></dialog>
+
+<dialog id="bookDlg" aria-labelledby="bookH"><form class="in" novalidate>
+  <h2 id="bookH">Edit the book</h2>
+  <label for="bTitle">Title</label><input type="text" id="bTitle" maxlength="80">
+  <label for="bIntro">Words under the title</label><textarea id="bIntro" maxlength="600" style="min-height:120px"></textarea>
+  <label class="check"><input type="checkbox" id="bOpen"> People can add and change memories</label>
+  <label>Main photo</label>
+  <input type="file" id="coverFile" accept="image/*" hidden>
+  <div class="row" style="margin-top:0"><button type="button" id="coverPick">Choose a photo</button><button type="button" class="bad" id="coverDel">Remove photo</button></div>
+  <p class="err" id="bookErr" role="alert"></p>
+  <div class="row"><button class="main" id="bSave">Save</button><button type="button" id="bCancel">Cancel</button></div>
+</form></dialog>
+
+<dialog id="ask" aria-labelledby="askT"><div class="in"><h2 id="askT"></h2><p id="askB"></p>
+  <div class="row"><button class="bad" id="askY"></button><button id="askN">Go back</button></div></div></dialog>
+<dialog id="view" aria-label="Photo"><img alt=""><button>Close</button></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script src="./qrcode.js"></script>
+<script>
+'use strict';
+const API = 'https://nktcagxllusndvldkdxn.supabase.co/functions/v1/memory-book';
+const KEY = 'sb_publishable_XGa9-FO-Ch7ZgxnfE4bEhQ_QFHvUxH1';   // public by design, like the games'
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const store = {
+  get(n) { try { return JSON.parse(localStorage.getItem('memoryBook.' + n)); } catch { return null; } },
+  set(n, v) { try { localStorage.setItem('memoryBook.' + n, JSON.stringify(v)); return true; } catch { return false; } },
+};
+const uuid = () => { const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); return h.replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-'); };
+const WHY = {
+  no_book: 'This link isn\'t complete. Please scan the QR code again.', closed: 'This book is closed to changes.',
+  not_yours: 'Only the person who wrote this can change it.', gone: 'This memory was removed.', no_name: 'Please fill in the name.',
+  full: 'The book is full. Please tell the person who made it.', busy: 'Lots of people are writing right now. Please try again in a minute.',
+  too_long: 'That\'s too long to save. Please shorten it a little.', too_many_photos: 'A memory can have up to 6 photos.',
+  photo_too_big: 'That photo is too big.', not_a_photo: 'That file isn\'t a photo we can open.',
+};
+
+let k = '', tokens = [], admin = '', data = null, busy = false;
+const link = (extra = '') => location.href.split('#')[0] + '#k=' + k + extra;
+
+function readLink() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  k = h.get('k') || store.get('last') || '';
+  if (!k) return;
+  store.set('last', k);
+  tokens = store.get(k + '.mine') || [];
+  const extra = (h.get('me') || '').split('.').filter((t) => /^[A-Za-z0-9_-]{24,64}$/.test(t));
+  if (extra.length) { tokens = [...new Set([...tokens, ...extra])].slice(0, 10); store.set(k + '.mine', tokens); }
+  admin = h.get('admin') || store.get(k + '.admin') || '';
+  if (h.get('admin')) store.set(k + '.admin', admin);
+  // Take private keys out of the address bar, so sharing the page never shares them
+  history.replaceState(null, '', link());
+}
+
+async function call(meta, file) {
+  const m = JSON.stringify({ k, tokens, admin: admin || undefined, ...meta });
+  let body = m; const headers = { apikey: KEY };
+  if (file) { body = new FormData(); body.append('meta', m); body.append('file', file, 'photo.jpg'); } else headers['Content-Type'] = 'application/json';
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), file ? 90000 : 25000);
+  try {
+    const r = await fetch(API, { method: 'POST', headers, body, signal: stop.signal });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(WHY[j.error] || 'Something went wrong. Please try again.'), { code: j.error || 'server' });
+    return j;
+  } catch (e) {
+    if (e.code && typeof e.code === 'string') throw e;
+    throw Object.assign(new Error('Couldn\'t connect. Check your internet and try again.'), { code: 'offline' });
+  } finally { clearTimeout(t); }
+}
+
+let toastT;
+function toast(s) { $('toast').textContent = s; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 4500); }
+
+async function load(quiet) {
+  if (!k) { $('status').textContent = 'Please open this page by scanning the QR code.'; return; }
+  try { data = await call({ action: 'list' }); render(); } catch (e) {
+    if (quiet && data) return;
+    $('status').hidden = false; $('status').textContent = e.message + ' ';
+    if (e.code !== 'no_book') { const b = el('button', '', 'Try again'); b.onclick = () => { $('status').textContent = 'Opening the book…'; load(); }; $('status').append(el('br'), b); }
+  }
+}
+
+function render() {
+  const { book, entries } = data;
+  $('status').hidden = true; $('book').hidden = false;
+  document.title = book.title; $('title').textContent = book.title; $('intro').textContent = book.intro; $('intro').hidden = !book.intro;
+  $('cover').hidden = !book.cover; if (book.cover && $('cover').src !== book.cover) $('cover').src = book.cover;
+  $('cover').alt = book.title;
+  const can = book.open || data.admin;
+  $('add').hidden = !can; $('closed').hidden = book.open;
+  $('saveLink').hidden = !book.open || !entries.some((e) => e.mine);
+  $('owner').hidden = !data.admin;
+  $('count').textContent = entries.length ? (entries.length === 1 ? '1 memory' : entries.length + ' memories') : (can ? 'No memories yet. Yours can be the first.' : 'No memories yet.');
+  $('list').replaceChildren(...entries.map((e) => {
+    const a = el('article', e.mine ? 'mine' : '');
+    if (e.photos.length) {
+      const p = el('div', 'photos' + (e.photos.length === 1 ? ' one' : ''));
+      e.photos.forEach((x, i) => {
+        const b = el('button'), im = el('img'); b.type = 'button'; b.setAttribute('aria-label', 'Open photo ' + (i + 1) + ' from ' + e.name);
+        im.loading = 'lazy'; im.alt = 'Photo from ' + e.name; im.src = x.url; b.append(im);
+        b.onclick = () => { $('view').querySelector('img').src = x.url; $('view').showModal(); }; p.append(b);
+      });
+      a.append(p);
+    }
+    if (e.body) a.append(el('p', 'body', e.body));
+    const w = el('p', 'who', e.name);
+    w.append(el('small', '', [e.relation, new Date(e.at).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })].filter(Boolean).join(' · ')));
+    a.append(w);
+    if (can && (e.mine || data.admin)) {
+      const r = el('div', 'row noprint'), ed = el('button', '', 'Edit'), de = el('button', 'bad', 'Delete');
+      ed.onclick = () => openEdit(e);
+      de.onclick = async () => {
+        if (!await ask('Delete this memory?', 'The words and photos from ' + e.name + ' will be gone for good.', 'Delete it')) return;
+        de.disabled = true;
+        try { await call({ action: 'delete', id: e.id }); toast('Deleted.'); } catch (x) { toast(x.message); }
+        load(true);
+      };
+      r.append(ed, de); a.append(r);
+    }
+    return a;
+  }));
+}
+
+function ask(title, body, yes) {
+  $('askT').textContent = title; $('askB').textContent = body; $('askY').textContent = yes;
+  return new Promise((ok) => {
+    const done = (v) => { $('ask').onclose = null; $('ask').close(); ok(v); };
+    $('askY').onclick = () => done(true); $('askN').onclick = () => done(false); $('ask').onclose = () => ok(false);
+    $('ask').showModal();
+  });
+}
+
+// Every photo is redrawn as a smaller JPEG on the phone: quick to send, and the hidden location in it is left out
+async function shrink(file, max = 1600) {
+  const src = URL.createObjectURL(file);
+  try {
+    const im = new Image(); im.src = src; await im.decode();
+    const s = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = el('canvas');
+    c.width = Math.max(1, Math.round(im.naturalWidth * s)); c.height = Math.max(1, Math.round(im.naturalHeight * s));
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+    const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82));
+    if (!b) throw 0;
+    return b;
+  } finally { URL.revokeObjectURL(src); }
+}
+
+// ---- writing and editing
+let ed = null;   // { id, isNew, photos: [{ id, url, blob? }], gone: [ids], start }
+const formNow = () => JSON.stringify([$('name').value, $('rel').value, $('body').value]);
+const changed = () => formNow() !== ed.start || ed.gone.length || ed.photos.some((p) => p.blob);
+function openEdit(e) {
+  const d = !e && store.get(k + '.draft') || {};
+  ed = { id: e ? e.id : uuid(), isNew: !e, photos: e ? e.photos.map((p) => ({ ...p })) : [], gone: [] };
+  $('editH').textContent = e ? 'Edit this memory' : 'Add a memory';
+  $('name').value = e ? e.name : d.name || store.get(k + '.name') || ''; $('rel').value = e ? e.relation : d.rel || ''; $('body').value = e ? e.body : d.body || '';
+  ed.start = formNow();
+  $('editErr').textContent = ''; drawPicks(); $('edit').showModal(); $('edit').scrollTop = 0;
+}
+function drawPicks() {
+  $('picks').replaceChildren(...ed.photos.map((p) => {
+    const d = el('div'), im = el('img'), x = el('button', '', '×'); im.src = p.url; im.alt = 'Chosen photo'; x.type = 'button'; x.setAttribute('aria-label', 'Remove photo');
+    x.onclick = () => { if (busy) return; ed.photos = ed.photos.filter((q) => q !== p); if (p.blob) URL.revokeObjectURL(p.url); else ed.gone.push(p.id); drawPicks(); };
+    d.append(im, x); return d;
+  }));
+  $('pick').hidden = ed.photos.length >= 6;
+}
+$('add').onclick = () => openEdit(null);
+$('pick').onclick = () => $('files').click();
+$('files').onchange = async () => {
+  const fs = [...$('files').files]; $('files').value = ''; $('editErr').textContent = '';
+  const room = 6 - ed.photos.length; let bad = 0;
+  $('pick').disabled = $('save').disabled = true; $('pick').textContent = 'Getting photos ready…';
+  for (const f of fs.slice(0, room)) {
+    try { const b = await shrink(f); ed.photos.push({ id: uuid(), blob: b, url: URL.createObjectURL(b) }); drawPicks(); } catch { bad++; }
+  }
+  $('pick').disabled = $('save').disabled = false; $('pick').textContent = 'Add photos';
+  $('editErr').textContent = bad ? 'Couldn\'t open ' + (bad === 1 ? 'one photo' : bad + ' photos') + '. Try a screenshot of it instead.' : fs.length > room ? 'A memory can have up to 6 photos, so only the first ones were added.' : '';
+};
+const saveDraft = () => { if (ed && ed.isNew) store.set(k + '.draft', { name: $('name').value, rel: $('rel').value, body: $('body').value }); };
+for (const id of ['name', 'rel', 'body']) $(id).addEventListener('input', saveDraft);
+async function closeEdit() {
+  if (busy) return;
+  if (changed() && !await ask('Leave without saving?', ed.isNew ? 'Your words will be here when you come back. Photos you picked will need to be picked again.' : 'Your changes won\'t be saved.', 'Leave')) return;
+  $('edit').close();
+}
+$('cancel').onclick = closeEdit;
+$('edit').addEventListener('cancel', (e) => { if (e.target !== $('edit')) return; e.preventDefault(); closeEdit(); });
+$('edit').querySelector('form').onsubmit = async (ev) => {
+  ev.preventDefault();
+  if (busy || $('save').disabled) return;
+  const name = $('name').value.trim(), body = $('body').value.trim(), err = (s) => { $('editErr').textContent = s; };
+  if (!name) { err('Please add your name.'); $('name').focus(); return; }
+  if (!body && !ed.photos.length) { err('Please write a memory or add a photo.'); $('body').focus(); return; }
+  busy = true; err(''); $('save').disabled = $('cancel').disabled = $('pick').disabled = true; $('save').textContent = 'Saving…';
+  const wasNew = ed.isNew; let saved = false, kept = true;
+  try {
+    // This phone's own secret: it's what lets only this person change what they add
+    if (!tokens.length) { tokens = [uuid().replace(/-/g, '')]; }
+    kept = store.set(k + '.mine', tokens);
+    await call({ action: 'save', id: ed.id, isNew: ed.isNew, name, relation: $('rel').value, body });
+    saved = true; ed.isNew = false; ed.start = formNow(); store.set(k + '.draft', null); store.set(k + '.name', wasNew ? name : store.get(k + '.name'));
+    for (const id of [...ed.gone]) { await call({ action: 'photo_delete', entry: ed.id, id }); ed.gone = ed.gone.filter((x) => x !== id); }
+    const todo = ed.photos.filter((p) => p.blob);
+    for (const [i, p] of todo.entries()) {
+      $('save').textContent = 'Sending photo ' + (i + 1) + ' of ' + todo.length + '…';
+      await call({ action: 'photo', entry: ed.id, id: p.id }, p.blob); p.blob = null;
+    }
+    $('edit').close(); toast(wasNew ? 'Thank you. Your memory is in the book.' : 'Saved.');
+    await load(true);
+    if (!kept) ask('Save your private link', 'This browser won\'t remember you. Use "Save my private link" now if you may want to change your memory later.', 'OK');
+  } catch (e) {
+    err(saved ? 'Your words are saved, but the photos didn\'t all go through. ' + e.message + ' Tap Save to send the rest.' : e.message);
+    if (saved) load(true);
+  }
+  busy = false; $('save').disabled = $('cancel').disabled = $('pick').disabled = false; $('save').textContent = 'Save';
+};
+
+async function share(url, title, copied) {
+  if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(url); toast(copied); } catch { prompt('Copy this link:', url); }
+}
+$('keep').onclick = () => share(link('&me=' + tokens.join('.')), 'My private link: ' + data.book.title, 'Copied. Paste it into a note or an email to yourself.');
+
+// ---- owner tools
+$('copyGuest').onclick = () => share(link(), data.book.title, 'Guest link copied.');
+$('editBook').onclick = () => {
+  $('bTitle').value = data.book.title; $('bIntro').value = data.book.intro; $('bOpen').checked = data.book.open;
+  $('coverDel').hidden = !data.book.cover; $('bookErr').textContent = ''; $('bookDlg').showModal();
+};
+$('bCancel').onclick = () => $('bookDlg').close();
+$('bookDlg').querySelector('form').onsubmit = async (ev) => {
+  ev.preventDefault(); $('bSave').disabled = true; $('bookErr').textContent = '';
+  try { await call({ action: 'book', title: $('bTitle').value, intro: $('bIntro').value, open: $('bOpen').checked }); $('bookDlg').close(); toast('Saved.'); await load(true); } catch (e) { $('bookErr').textContent = e.message; }
+  $('bSave').disabled = false;
+};
+$('coverPick').onclick = () => $('coverFile').click();
+$('coverFile').onchange = async () => {
+  const f = $('coverFile').files[0]; $('coverFile').value = ''; if (!f) return;
+  $('coverPick').disabled = true; $('coverPick').textContent = 'Sending…'; $('bookErr').textContent = '';
+  let b; try { b = await shrink(f, 2000); } catch { $('bookErr').textContent = 'Couldn\'t open that photo. Try a screenshot of it instead.'; }
+  if (b) try { await call({ action: 'cover' }, b); await load(true); $('coverDel').hidden = false; toast('The main photo is set.'); } catch (e) { $('bookErr').textContent = e.message; }
+  $('coverPick').disabled = false; $('coverPick').textContent = 'Choose a photo';
+};
+$('coverDel').onclick = async () => {
+  if (!await ask('Remove the main photo?', 'It will be taken off the top of the book.', 'Remove it')) return;
+  try { await call({ action: 'cover_delete' }); await load(true); $('coverDel').hidden = true; toast('Removed.'); } catch (e) { $('bookErr').textContent = e.message; }
+};
+$('printSign').onclick = () => {
+  const q = qrcode(0, 'Q'); q.addData(link()); q.make();
+  $('sign').querySelector('h1').textContent = data.book.title; $('qr').innerHTML = q.createSvgTag({ cellSize: 8, margin: 32, scalable: true });
+  document.body.classList.add('sign'); window.print();
+};
+window.addEventListener('afterprint', () => document.body.classList.remove('sign'));
+$('printBook').onclick = async () => {
+  const b = $('printBook'); b.disabled = true; b.textContent = 'Getting photos ready…';
+  const ims = [...document.querySelectorAll('#list img')]; ims.forEach((i) => { i.loading = 'eager'; });
+  await Promise.race([Promise.all(ims.map((i) => i.decode().catch(() => {}))), new Promise((r) => setTimeout(r, 60000))]);
+  b.disabled = false; b.textContent = 'Print the book'; window.print();
+};
+
+$('view').onclick = () => $('view').close();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && data && !document.querySelector('dialog[open]')) load(true); });
+window.addEventListener('hashchange', () => { readLink(); load(); });
+window.addEventListener('beforeunload', (e) => { if (busy) e.preventDefault(); });
+readLink(); load();
+</script>
+</body>
+</html>
