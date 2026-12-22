@@ -10,6 +10,8 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
 import { usageGame } from '../pinochle/js/usage.js';
+// 🎓 Learn to play: a coached practice round (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
@@ -141,6 +143,7 @@ function myWords() {
 
 /* ───────── saving ───────── */
 function save() {
+  if (lesson) return;   // 🎓 the practice round is never saved
   try {
     if (isLocal()) localStorage.setItem(LOCAL_KEY, JSON.stringify(S));
     else if (isHost() && S) localStorage.setItem(ONLINE_KEY, JSON.stringify(S));
@@ -181,6 +184,7 @@ function armTimer() {
   S.deadline = secs ? Date.now() + secs * 1000 : 0;
 }
 function tick() {
+  if (lesson) coach.show(lessonTip());   // 🎓 the tip follows the clock and the words
   updateClock();
   if (!S || !runsGame() || S.paused != null) return;
   if (isHost() && S.deadline && Date.now() >= S.deadline) { S.deadline = 0; if (S.phase === 'reveal') beginRound(); }
@@ -353,6 +357,62 @@ function resumeClock() {
   pump();
 }
 function endLocal() { localStorage.removeItem(LOCAL_KEY); S = null; pending = []; ui = 'menu'; render(); }
+
+
+/* ───────── 🎓 learn to play ─────────
+   One short round on a ready-made grid against Robo, with a coach (pinochle/js/coach.js) saying what to do:
+   drag across touching letters to make CAT, then find more words, then see the scores (and why a word Robo
+   found too gets crossed out). Nothing is saved, reported or counted. */
+let lesson = null;   // { intro }
+const coach = new window.JGCoach({ name: GAME_LABEL, avoid: '#grid', onExit: () => endLesson() });
+const LGRID = ['c', 'a', 't', 's', 'h', 'o', 'p', 'e', 'd', 'o', 'g', 'r', 'm', 'u', 'n', 'e'];
+const LINTRO = [
+  { title: '🔠 Welcome to Word Shake!', body: '<p>Find words in a grid of letters before time runs out!</p><p>Slide your finger from letter to letter. Each letter must <b>touch</b> the one before it (side to side, up and down, or corner to corner).</p>' },
+  { title: '⭐ How to score', body: '<p>Words need <b>3 or more</b> letters. Longer words score more points.</p><p>But watch out: if someone else finds the <b>same word</b>, it’s ❌ crossed out for both of you! Find words nobody else finds.</p><p>Let’s try it against <b>Robo</b> 🤖.</p>' },
+];
+async function startLesson() {
+  if (online()) return;
+  const people = [{ name: myName() || 'You', kind: 'human' }, { name: 'Robo', kind: 'bot', level: 'easy' }];
+  S = E.newGame({ players: people, cfg: { ...E.DEFAULT_CFG, size: 4, time: 120, rounds: 1, minLen: 3, words: 'everyday' } });
+  S.local = true;
+  lesson = { intro: 0 };
+  lastReport = ''; ui = null;
+  try {
+    const [list, everyday] = await Promise.all([loadDict(S.cfg.words), loadDict('everyday')]);
+    if (!lesson) return;
+    E.startRound(S, { list, everyday });
+  } catch (e) { toast(e.message || String(e)); endLesson(); return; }
+  S.grid = LGRID.slice();
+  S.plan = { 1: [{ w: 'cat', at: S.goAt + 8000 }, { w: 'dog', at: S.goAt + 20000 }] };   // Robo also finds CAT, so it gets crossed out
+  S.paused = { left: S.endsAt - S.goAt, go: 1500, at: Date.now() };   // the clock waits for the tips
+  pending = []; showWord = null;
+  pump();
+}
+function endLesson(then = 'menu') {
+  if (!lesson) return;
+  lesson = null; coach.close();
+  S = null; pending = []; clearPick(); ui = then;
+  render();
+}
+function lessonTip() {
+  const i = lesson.intro;
+  if (i < LINTRO.length) return { ...LINTRO[i], step: `${i + 1}/${LINTRO.length}`, next: () => { lesson.intro++; if (lesson.intro >= LINTRO.length) resumeClock(); else render(); }, back: i ? () => { lesson.intro--; render(); } : null };
+  if (!S || !S.grid.length) return { title: '🎲 Shaking the letters…', body: '' };
+  if (ui) return { title: '⏸️ Paused', body: '<p>The clock is stopped. Tap <b>▶️ Back to the game</b> to keep going.</p>' };
+  const mine = S.found[0] || [];
+  if (S.phase === 'play') {
+    if (S.paused != null) return { title: '⏸️ Paused', body: '<p>Tap ▶️ to start the clock again.</p>' };
+    if (Date.now() < S.goAt) return { title: '🎲 Get ready…', body: '<p>The clock is about to start!</p>' };
+    if (!mine.includes('cat')) return { title: '🐱 Find CAT', point: '#grid', body: '<p>Put your finger on <b>C</b> (top left), slide to <b>A</b>, then to <b>T</b>, and let go.</p><p>⌨️ On a keyboard you can also type it and press Enter.</p>' };
+    if (mine.length < 3) return { title: '🔍 Find more words!', point: '#grid', body: `<p>Great! Now find ${mine.length < 2 ? '2 more' : '1 more'}. Try <b>HOP</b>, <b>TOP</b> or <b>DOG</b>… or any word you can see!</p><p>Remember: Robo might find the same ones.</p>` };
+    return { title: '🏁 Nice finding!', point: '[data-a="done"]', body: '<p>Keep finding words, or tap <b>🏁 I’m done</b> to see the scores.</p>' };
+  }
+  return {
+    title: '🎉 That’s Word Shake!', where: 'top',
+    body: `<p>Look at the scores. ${mine.includes('cat') ? '<b>CAT</b> is ❌ crossed out because Robo found it too! ' : ''}Words only <b>you</b> found keep their points.</p><p>A real game has more rounds and a new grid each time. Play 🤖 vs computers or 🌐 online with friends!</p>`,
+    buttons: [['▶️ Play for real', () => { endLesson('setup'); }], ['🔁 Practice again', () => { endLesson(null); startLesson(); }]],
+  };
+}
 
 /* ───────── online: host ───────── */
 function lobbySeat(extra) { return { name: 'Player', host: false, token: null, userId: null, peerId: null, cam: false, mic: false, ...extra }; }
@@ -708,6 +768,7 @@ function sounds() {
 /* ───────── stats (accounts in Supabase) ───────── */
 let lastReport = '';
 function maybeReport() {
+  if (lesson) return;
   if (!S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
   const me = mySeat(); if (me == null || S.players[me].userId !== account.user.id) return;
   const done = loadJSON(DONE_KEY) || [];
@@ -813,14 +874,15 @@ let toastTimer = 0;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3500); }
 
 function render() {
-  if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page (not for 👀 watchers)
+  if (!watching() && !lesson) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page (not for 👀 watchers)
   renderTop();
   renderMain();
   renderModal();
   renderMedia();
   renderHostTools();
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
-  if (isHost() && S?.phase === 'over') logGameLength('word-shake', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt);
+  if (isHost() && !lesson && S?.phase === 'over') logGameLength('word-shake', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt);
+  if (lesson) coach.show(lessonTip()); else coach.close();
 }
 function renderTop() {
   $('roomTag').textContent = online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
@@ -1067,6 +1129,7 @@ function menuHTML() {
     ${saved ? `<button class="big go" data-a="resume">▶️ Keep playing<small>Round ${saved.round} of ${saved.cfg.rounds}</small></button>` : ''}
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
+    ${inGame ? '' : '<button class="big learn" data-a="learn">🎓 Learn to play<small>A short practice round with tips</small></button>'}
     <div class="menugrid">
       <button class="big ${inGame || saved ? '' : 'go'}" data-a="setup">🤖 Play vs computers<small>On this device</small></button>
       <button class="big" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Start a room<small>2 to 8 players, each on their own device</small></button>
@@ -1223,6 +1286,7 @@ async function act(a, v) {
       render(); return;
     case 'back': ui = uiBack || ((S || NET.lobby) ? null : 'menu'); uiBack = null; if (!ui && isLocal()) resumeClock(); render(); return;
     case 'menu': ui = 'menu'; render(); return;
+    case 'learn': rememberName(); startLesson(); return;
     case 'toMenu': ui = 'menu'; if (S?.phase === 'over' && isLocal()) { localStorage.removeItem(LOCAL_KEY); S = null; } render(); return;
     case 'stats': openStats(account.user?.id || null); return;
     case 'statsOf': openStats(v); return;
@@ -1296,6 +1360,7 @@ $('helpBtn').onclick = () => { if (isLocal()) pauseLocal(); act('help'); };
 $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
 $('menuBtn').onclick = () => {
+  if (lesson) { coach.exit(); return; }
   NET.msg = '';
   if (online()) { ui = 'confirmLeave'; render(); return; }
   if (isLocal()) pauseLocal();
@@ -1318,4 +1383,4 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
 verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__ws = { get S() { return S; }, NET, E, act, tryWord, get ui() { return ui; }, get path() { return path; }, watching };
+window.__ws = { get S() { return S; }, NET, E, act, tryWord, get ui() { return ui; }, get path() { return path; }, watching, get lesson() { return lesson; } };
