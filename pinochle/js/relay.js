@@ -39,6 +39,21 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => 
 const inboxTopic = (id) => `jg-rt-in-${id}`;
 const opts = { config: { broadcast: { self: false, ack: false } } };
 
+// Like setTimeout, but only time this device was awake for counts. A phone freezes a page in the background, and when it
+// wakes up every timer that was due goes off at once, before an answer can arrive: so after a sleep the wait starts over.
+// Returns a function that stops it.
+const ASLEEP = 3000;
+export function awakeTimeout(f, ms) {
+  let left = ms, last = Date.now();
+  const t = setInterval(() => {
+    const gone = Date.now() - last;
+    last += gone;
+    left = gone > ASLEEP ? ms : left - gone;
+    if (left <= 0) { clearInterval(t); f(); }
+  }, 500);
+  return () => clearInterval(t);
+}
+
 // A page that's closing or reloading can't use its live connection any more: the browser drops what it sends. So
 // goodbyes sent from then on go out together as one web request that is allowed to outlive the page.
 let leaving = false, lastWords = [];
@@ -205,7 +220,7 @@ class RelayConn extends Emitter {
     if (this.closed) return;
     const was = this.open;
     this.closed = true; this.open = false;
-    clearInterval(this.pinger); clearTimeout(this.timer); clearInterval(this.knocker); clearTimeout(this.giveUp);
+    clearInterval(this.pinger); clearTimeout(this.timer); clearInterval(this.knocker); this.giveUp?.();
     clearTimeout(this.linker); clearTimeout(this.gapTimer);
     const link = this.direct; this.direct = null;
     if (link) setTimeout(() => link.stop(), 500);
@@ -310,13 +325,13 @@ export class RelayPeer extends Emitter {
   connect(to) {
     const conn = new RelayConn(this, rid(), to, 'c');
     this.conns.set(conn.cid, conn);
-    conn.listen((mine) => mine('ok', () => { clearInterval(conn.knocker); clearTimeout(conn.giveUp); conn.start(); })).then(() => {
+    conn.listen((mine) => mine('ok', () => { clearInterval(conn.knocker); conn.giveUp?.(); conn.start(); })).then(() => {
       if (conn.closed || conn.open) return;
       const knock = () => this.tell(to, 'knock', { c: conn.cid, from: this.id });
       knock();
       conn.knocker = setInterval(knock, KNOCK);
     });
-    conn.giveUp = setTimeout(() => { if (conn.open) return; conn.end(); this.fail('peer-unavailable'); }, NO_ANSWER);
+    conn.giveUp = awakeTimeout(() => { if (conn.open) return; conn.end(); this.fail('peer-unavailable'); }, NO_ANSWER);
     return conn;
   }
   // Like PeerJS: stop counting as "in the matchmaking"; players already connected stay.
