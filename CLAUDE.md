@@ -2,6 +2,9 @@
 
 This repo is **James Games**, a family website of small kids' games (ages roughly 6–10, mainly played on iPad). GitHub Pages serves it from `main` (root). Every new game idea goes into this repo as its own folder.
 
+## Merging
+The owner wants Claude to handle merges: once a pull request Claude opened for their request is checked and has no conflicts or failing checks, merge it into `main` without asking them to do it.
+
 ## Adding a new game
 1. **Create a folder** with a short kebab-case name, for example `space-taxi/`, and put the game's `index.html` in it. Keep it static HTML/JS/CSS with no build step. Vendor any library into the folder; don't load it from a CDN at runtime.
 2. **Use relative paths only** (`./game.js`, `../`). The site lives under a sub-path (`/<repo-name>/`), so absolute `/` paths break.
