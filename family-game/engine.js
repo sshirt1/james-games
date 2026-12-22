@@ -63,11 +63,11 @@
     S.offer = shuffle(free).slice(0, OFFER);
   }
 
-  // Next turn: the next person around the table picks (skipping anyone who isn't connected).
+  // Next turn: the next person around the table after the last picker picks (skipping anyone who isn't connected).
   function startTurn(S, now = Date.now(), away = []) {
     S.turn++;
     const n = S.players.length;
-    let p = S.turn % n;
+    let p = S.picker == null ? 0 : (S.picker + 1) % n;
     for (let i = 0; i < n && away.includes(p); i++) p = (p + 1) % n;
     S.picker = p;
     S.phase = 'pick';
@@ -132,13 +132,16 @@
   function answer(S, seat, text) {
     if (S.phase !== 'write') return 'Answers are closed.';
     if (!S.players[seat]) return 'Unknown player.';
+    if (sitting(S, seat)) return 'You can play from the next question.';
     const t = clean(text, MAX_A);
     if (!t) { delete S.answers[seat]; return null; }
     S.answers[seat] = t;
     return null;
   }
   const answered = (S, seat) => S.answers[seat] != null;
-  const present = (S, away) => S.players.map((_, k) => k).filter((k) => !away.includes(k));
+  // Someone who joined after this question was picked sits it out (not waited for, no points either way).
+  const sitting = (S, seat) => S.players[seat]?.sitOut != null && S.players[seat].sitOut === S.turn;
+  const present = (S, away) => S.players.map((_, k) => k).filter((k) => !away.includes(k) && !sitting(S, k));
   const allAnswered = (S, away = []) => present(S, away).every((k) => answered(S, k));
 
   // Time's up (or everyone answered): show the answers, shuffled, for voting.
@@ -152,7 +155,7 @@
     if (!S.players.some((_, k) => canVote(S, k))) finishVote(S, []);
   }
   // Can this player vote? There must be an answer that isn't theirs.
-  const canVote = (S, seat) => S.shown.some((a) => a !== seat);
+  const canVote = (S, seat) => !sitting(S, seat) && S.shown.some((a) => a !== seat);
 
   function vote(S, seat, author) {
     if (S.phase !== 'vote') return 'Voting is closed.';
@@ -171,6 +174,7 @@
     const n = S.players.length;
     const got = Array(n).fill(0), pen = S.players.map(() => []);
     for (const a of Object.values(S.votes)) got[a]++;
+    away = [...away, ...S.players.map((_, k) => k).filter((k) => sitting(S, k) && !away.includes(k))];
     for (let k = 0; k < n; k++) {
       if (away.includes(k)) continue;
       if (!answered(S, k)) pen[k].push('noAnswer');
@@ -213,13 +217,27 @@
     return null;
   }
 
+  // Someone new joins a game that has started: they get a seat at the end of the table with 0 points, play from
+  // the next question (or this one, if it hasn't been picked yet), and the game gets longer so they get to pick
+  // as many times as everyone still will. Old turns get zeros for them, so the report and stats still add up.
+  function addPlayer(S, player) {
+    if (S.phase === 'over' || S.phase === 'lobby') return -1;
+    const k = S.players.length, nOld = k;
+    S.players.push({ ...player, joined: S.turn, sitOut: S.phase === 'pick' ? null : S.turn });
+    S.scores.push(0);
+    for (const h of S.history) { h.got.push(0); h.pen.push([]); h.pts.push(0); h.scores?.push(0); if (!h.away.includes(k)) h.away.push(k); }
+    const left = S.total - (S.turn + 1);   // questions still to come
+    S.total += Math.max(1, Math.ceil(left / nOld));
+    return k;
+  }
+
   // 1st, 2nd… (ties share a place)
   function places(S) {
     return S.scores.map((s) => 1 + S.scores.filter((x) => x > s).length);
   }
 
   const api = {
-    newGame, startTurn, pick, autoPick, moreChoices, answer, answered, allAnswered, startVote, canVote, vote,
+    newGame, addPlayer, sitting, startTurn, pick, autoPick, moreChoices, answer, answered, allAnswered, startVote, canVote, vote,
     votesDone, finishVote, addTime, next, isLast, places, clean, same, BANK, MAX_Q, MAX_A,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -430,7 +430,16 @@ function hostOnJoin(conn, msg) {
   let k = S.players.findIndex((p, j) => j !== HS() && token && p.token === token);
   if (k < 0 && userId) k = S.players.findIndex((p, j) => j !== HS() && p.kind !== 'bot' && p.userId === userId);
   if (k >= 0 && token) S.players[k].token = token;
-  if (k < 0) return { error: 'This game has already started. Ask the host to start a new one.' };
+  if (k < 0) {
+    // 👋 Someone new joins a game that has started: a seat at the end of the table, playing from the next question.
+    if (S.phase === 'over') return { error: 'This game just ended. Ask the host to start a new one.' };
+    if (S.players.length >= MAX_PLAYERS) return { error: `This game is full (${MAX_PLAYERS} players).` };
+    k = E.addPlayer(S, { name, token, userId, peerId: conn.peer, cam: false, mic: false, away: false });
+    if (k < 0) return { error: 'This game has already started. Ask the host to start a new one.' };
+    const now = S.phase === 'pick';
+    setTimeout(() => toast(`👋 ${name} joined! ${now ? 'They’re in from this question.' : 'They’ll play from the next question.'}`), 0);
+    return { seat: k };
+  }
   if (S.players[k].out && S.phase === 'over') return { error: 'This game just ended. Ask the host to start a new one.' };
   if (S.players[k].out) setTimeout(() => toast(`👋 ${name} is back in the game.`), 0);
   Object.assign(S.players[k], { name, userId: userId || S.players[k].userId, away: false, out: false, peerId: conn.peer, cam: false, mic: false });
@@ -931,7 +940,7 @@ function updateClock() {
   $('clock').classList.toggle('hurry', left < 10000);
   const sec = Math.ceil(left / 1000);
   if (sec !== lastTick) {
-    const mustAct = mySeat() != null && ((g.phase === 'write' && G().answers[mySeat()] == null) || (g.phase === 'vote' && G().canVote && G().myVote < 0) || (g.phase === 'pick' && g.picker === mySeat()));
+    const mustAct = mySeat() != null && !E.sitting(g, mySeat()) && ((g.phase === 'write' && G().answers[mySeat()] == null) || (g.phase === 'vote' && G().canVote && G().myVote < 0) || (g.phase === 'pick' && g.picker === mySeat()));
     if (sec <= 5 && sec >= 1 && lastTick !== -1 && mustAct) beep([880], 0.08, 0.05);
     if (sec <= 0 && lastTick > 0) { if (mustAct) beep([220, 196], 0.35, 0.1, 0.2); if (g.phase === 'write') timeUp(); }
     lastTick = sec;
@@ -948,7 +957,7 @@ function renderPlayers(g) {
   const pref = localStorage.getItem(FOLD_KEY);
   const folded = pref ? pref === '1' : g.players.length > 4 && (innerWidth < 700 || innerHeight < 640);
   const ids = (x) => (x || []).filter((k) => !g.players[k]?.out);
-  const live = g.players.map((p, k) => k).filter((k) => !g.players[k].out);
+  const live = g.players.map((p, k) => k).filter((k) => !g.players[k].out && !E.sitting(g, k));
   let done = '';
   if (g.phase === 'pick') done = g.picker === me ? '🎯 Your pick' : `🎯 ${esc(nameOf(g, g.picker))} picks`;
   else if (g.phase === 'write') done = `✅ ${ids(g.answeredList).length} of ${live.length} sent`;
@@ -960,6 +969,7 @@ function renderPlayers(g) {
     let st = '';
     if (p.out) st = 'out';
     else if (p.away) st = '💤';
+    else if (E.sitting(g, k)) st = '⏳';
     else if (g.phase === 'pick') st = k === g.picker ? '🎯' : '';
     else if (g.phase === 'write') st = (g.answeredList || []).includes(k) ? '✅' : '✏️';
     else if (g.phase === 'vote') st = !(g.answeredList || []).includes(k) && !(g.votedList || []).includes(k) ? '' : (g.votedList || []).includes(k) ? '✅' : '🗳️';
@@ -995,7 +1005,8 @@ function renderStage(g) {
     const sent = g.answers[me], live = editing || sent == null;
     key += `|${sent ?? ''}|${live}`;
     if (key === stageKey) return;
-    if (me == null) h = `<div class="wait">✍️ Everyone is writing…${watching() ? '<br><span class="soft">👀 You’ll see the answers when it’s time to vote.</span>' : ''}</div>`;
+    if (me != null && E.sitting(g, me)) h = `<div class="wait">👋 Welcome to the game!<br><span class="soft">Everyone is writing an answer to this question. You’ll play from the <b>next</b> one.</span></div>`;
+    else if (me == null) h = `<div class="wait">✍️ Everyone is writing…${watching() ? '<br><span class="soft">👀 You’ll see the answers when it’s time to vote.</span>' : ''}</div>`;
     else if (live) {
       h = `<div class="write"><textarea id="ansBox" maxlength="${E.MAX_A}" rows="3" placeholder="Type your answer…" autocomplete="off" enterkeyhint="send">${esc(draft)}</textarea>
         <div class="row">${sent != null ? '<button class="btn gray" data-a="cancelEdit">↩️ Keep my first one</button>' : ''}<button class="btn go big2" data-a="sendAns">✅ Send</button></div>
@@ -1008,10 +1019,11 @@ function renderStage(g) {
   } else if (g.phase === 'vote') {
     key += `|${g.myVote}`;
     if (key === stageKey) return;
-    h = `<p class="lead">${g.canVote ? (g.myVote < 0 ? '👆 Tap the answer you like best! (Not voting = −1 point.)' : '✅ Voted! You can change your vote until time’s up.') : '👀 Read the answers!'}</p><div class="cards">`;
+    const sitOut = me != null && E.sitting(g, me);
+    h = `<p class="lead">${sitOut ? '👀 Read the answers! You’ll play from the next question.' : g.canVote ? (g.myVote < 0 ? '👆 Tap the answer you like best! (Not voting = −1 point.)' : '✅ Voted! You can change your vote until time’s up.') : '👀 Read the answers!'}</p><div class="cards">`;
     h += g.cards.map((c, i) => {
       if (i === g.myCard) return `<div class="acard yours">${esc(c.text)}<small>✋ Yours</small></div>`;
-      return `<button class="acard ${g.myVote === i ? 'on' : ''}" data-a="vote" data-v="${i}" ${me != null ? '' : 'disabled'}>${esc(c.text)}${g.myVote === i ? '<small>⭐ Your vote</small>' : ''}</button>`;
+      return `<button class="acard ${g.myVote === i ? 'on' : ''}" data-a="vote" data-v="${i}" ${me != null && !sitOut ? '' : 'disabled'}>${esc(c.text)}${g.myVote === i ? '<small>⭐ Your vote</small>' : ''}</button>`;
     }).join('');
     h += '</div>';
     if (isHost()) h += hostTools(g, '⏭️ Stop voting now');
@@ -1261,6 +1273,8 @@ function helpHTML() {
   <p>😬 <b>−1</b> if you send an answer but don’t vote.</p>
   <h3>🏆 The end</h3>
   <p>When everyone has picked (once, twice or three times: the host chooses), the most points wins!</p>
+  <h3>👋 Joining late</h3>
+  <p>Someone can join a game that has already started with the room code. They start with 0 points, play from the next question, and get their turn to pick too.</p>
   <h3>🧑‍✈️ For the host</h3>
   <p>Pick time limits (or no limit) in the lobby. During the game you can always ⏭️ go on without waiting, ➕ add time, and take out (or let back in) a player from 👥.</p>
   <p>📄 At the end, see the <b>report</b> with every question, every answer and who voted for what. Save it as a PDF to keep.</p>
