@@ -1290,7 +1290,6 @@ function menuHTML() {
     ${saved ? `<button class="big go" data-a="resume">▶️ Keep playing<small>Question ${saved.S.qi + 1} of ${saved.S.cfg.n}</small></button>` : ''}
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
-    ${inGame ? '' : '<button class="big learn" data-a="learn">🎓 Learn to play<small>3 questions with tips</small></button>'}
     <div class="menugrid">
       <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Live game<small>Everyone plays at once, with a room code</small></button>
       <button class="big" data-a="make" data-v="quiz">📅 Take your time<small>A quiz people play when they can</small></button>
@@ -1306,6 +1305,7 @@ function menuHTML() {
     <div class="menugrid">
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Yours and your friends’' : 'Your friends’'}</small></button>
       <button class="big" data-a="help">❓ How to play<small>With an example</small></button>
+      ${inGame ? '' : '<button class="big learn" data-a="learn" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>3 questions with tips</small></button>'}
     </div>
     <div class="row"><a class="btn gray small" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div>`;
 }

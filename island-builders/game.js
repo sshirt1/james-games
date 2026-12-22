@@ -1229,11 +1229,11 @@ function modalHTML(k) {
       const saved = !online() && S && S.phase !== 'over' ? S : savedGame();
       let h = `<div style="font-size:64px">🏝️</div><h2 class="title">Island Builders</h2><p class="soft">Build roads, houses and castles. Trade and grow your island!</p>${accountHTML()}`;
       if (saved) h += `<button class="big green" data-a="continue" style="margin-top:10px">▶️ Keep playing<small>Round ${saved.round || 1} · ${saved.players.map((p) => esc(p.name)).join(', ')}</small></button>`;
-      h += `<button class="big learn" data-a="learn" style="margin-top:10px">🎓 Learn to play<small>A practice game with a coach</small></button>`;
       h += `<div class="menugrid"><button class="big go" data-a="newgame">🤖 Play here<small>Computers, or pass the iPad</small></button>
         <button class="big" data-a="go" data-v="online">🌐 Play online<small>Everyone on their own device</small></button>
         <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
-        <button class="big" data-a="help">❓ How to play<small>Quick rules</small></button></div>`;
+        <button class="big" data-a="help">❓ How to play<small>Quick rules</small></button>
+        <button class="big learn" data-a="learn" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>A practice game with a coach</small></button></div>`;
       h += `<div class="row"><a class="btn small gray" href="../">🏠 All games</a></div>`;
       return h;
     }

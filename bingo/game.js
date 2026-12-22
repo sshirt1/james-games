@@ -811,7 +811,6 @@ function menuHTML() {
     ${account.user ? '' : `<div class="prow"><span class="lab">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="20" placeholder="Name" autocomplete="off"></div>`}
     ${canResume ? `<button class="big go" data-a="resume">▶️ Back to my room ${esc(resume.S.code)}<small>You’re the host. Everyone’s still there.</small></button>` : ''}
     ${canBack ? `<button class="big go" data-a="rejoin" data-v="${esc(last.code)}">↩️ Back to room ${esc(last.code)}<small>${last.role === 'screen' ? 'As a big screen' : 'Same cards as before'}</small></button>` : ''}
-    <button class="big learn" data-a="learn">🎓 Learn to play<small>A practice round with a coach</small></button>
     <button class="big ${canResume || canBack ? '' : 'go'}" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room<small>You call the numbers. Up to ${MAX_PLAYERS} players, each on their own device</small></button>
     <p class="center" style="margin:16px 0 6px">…or join a room:</p>
     <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="CODE" maxlength="5" autocapitalize="characters" autocomplete="off" class="codein">
@@ -820,6 +819,7 @@ function menuHTML() {
     <div class="menugrid">
       <button class="big" data-a="screen">📺 Big screen<small>Show the calls on a TV or a shared screen</small></button>
       <button class="big" data-a="open" data-v="help">❓ How to play<small>And tips for hosts</small></button>
+      <button class="big learn" data-a="learn" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>A practice round with a coach</small></button>
       <button class="big" data-a="open" data-v="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
       <button class="big" data-a="open" data-v="reports">📄 Past reports<small>Winners of games you hosted</small></button>
       <button class="big" data-a="open" data-v="custom">✏️ My boards<small>Make your own, or upload an Excel file</small></button>

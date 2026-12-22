@@ -1261,9 +1261,9 @@ function menuHTML() {
   return `<div class="menu"><h2 class="title">🦠 Germ Patrol</h2><p class="soft">A team game: stop the germs and find 4 cures, together!</p>
     ${accountHTML()}
     <div class="menugrid">
-      <button class="big learn" data-a="learn">🎓 Learn to play<small>A practice game with a coach</small></button>
       <button class="big go" data-a="go" data-v="online">🌐 Play online<small>2–4 people, each on their own device</small></button>
       <button class="big" data-a="help">❓ How to play<small>With pictures</small></button>
+      <button class="big learn" data-a="learn" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>A practice game with a coach</small></button>
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your games and everyone’s' : 'Everyone’s games'}</small></button>
       <a class="big" href="../" style="text-decoration:none;color:#fff;border-radius:14px;background:#4b6283;box-shadow:0 5px 0 #2d3e57">🏠 All games<small>Back to James Games</small></a>
     </div></div>`;

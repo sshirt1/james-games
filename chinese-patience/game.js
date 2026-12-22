@@ -1123,11 +1123,11 @@ function menuHTML() {
     ${accountHTML()}
     ${inProgress() ? `<button class="big go" data-a="continue">▶️ Continue your game<small>vs ${bots} computer${bots > 1 ? 's' : ''} · turn ${S.turns + 1}</small></button>` : ''}
     <div class="menugrid">
-      <button class="big learn" data-a="practice">🎓 Learn to play<small>A practice turn that shows you what to do</small></button>
       <button class="big" data-a="go" data-v="offline">🤖 Play the computer<small>Up to 3 computer players</small></button>
       <button class="big" data-a="go" data-v="online">🌐 Play online<small>Everyone on their own device</small></button>
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
       <button class="big" data-a="help">❓ How to play<small>With pictures</small></button>
+      <button class="big learn" data-a="practice" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>A practice turn that shows you what to do</small></button>
     </div>
     <div class="row"><a class="btn gray small" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div></div>`;
 }
