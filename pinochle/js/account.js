@@ -52,10 +52,10 @@ async function rpc(fn, args) {
   return data;
 }
 
+// The player's own row (stats/supabase/players_own_row.sql lets them read just that one).
 async function loadProfile(userId, fallbackName) {
-  let { data, error } = await sb.from('pinochle_players').select('id, name, avatar').eq('id', userId).maybeSingle();
-  // before avatars were set up (pinochle.sql not re-run yet) there is no avatar column
-  if (error) ({ data } = await sb.from('pinochle_players').select('id, name').eq('id', userId).maybeSingle());
+  const { data, error } = await sb.from('pinochle_players').select('id, name, avatar').eq('id', userId).maybeSingle();
+  if (error) throw new Error(friendly(error));   // not the same as "no row": never save a name because a read failed
   if (data) return data;
   if (fallbackName) return rpc('pinochle_set_name', { p_name: fallbackName });
   return null;
@@ -81,7 +81,8 @@ export async function signIn(rawName, pin, create) {
     const { data, error } = await sb.auth.signInWithPassword({ email, password });
     if (error) throw new Error(friendly(error));
     userId = data.user.id;
-    account.user = await loadProfile(userId, name);
+    // the PIN was right, so a failed read mustn't keep them out: go in with the name they typed, and verify() gets the rest
+    account.user = await loadProfile(userId, name).catch(() => ({ id: userId, name }));
   }
   account.user = { id: account.user.id, name: account.user.name, avatar: account.user.avatar || null };
   account.save();
