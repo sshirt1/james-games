@@ -247,6 +247,23 @@ t('a wrong guess: no match, not perfect, and the host can change the computer’
   assert.equal(S.chains[0].res.match[2], true);
 });
 
+t('a chain that goes off track but ends on its start word is perfect; one that ends elsewhere, or has a skipped page, is not', () => {
+  for (const [last, skipped, perfect] of [['Snowman', false, true], ['igloo', false, false], ['snowman', true, false]]) {
+    const S = E.newGame(opts({ players: P(4), start: 'write', score: { match: false, fav: false, team: true } }), 21);
+    for (const k of S.ring) E.writeWord(S, k, 'snowman');
+    E.endRound(S);
+    for (const g of ['ghost', last]) {
+      for (const k of S.ring) if (!(skipped && g === last)) S.cur[k] = [{ c: '#212529', w: 5, p: [1, 1, 9, 9] }];
+      E.endRound(S);
+      for (const k of S.ring) E.guessDone(S, k, g);
+      E.endRound(S);
+    }
+    showAll(S);
+    for (const ch of S.chains) { assert.equal(ch.res.match[2], false, 'ghost was a wrong guess'); assert.equal(ch.res.perfect, perfect, `${last} ${skipped}`); }
+    for (const k of S.ring) { assert.equal(S.players[k].stats.perfect, perfect ? 4 : 0); assert.equal(S.players[k].score, perfect ? 8 : 0); }
+  }
+});
+
 t('chain owner decides: ▶ waits for ✅ or ❌ (the host can go on)', () => {
   const S = E.newGame(opts({ players: P(3), judge: 'owner' }), 15);
   playAll(S);

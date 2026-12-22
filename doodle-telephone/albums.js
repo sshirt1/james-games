@@ -26,11 +26,13 @@ export const isWhole = (a) => a.chains.every((ch) => ch.pages.every((pg) => !pg.
 
 // ---------------------------------------------------------------- small enough to keep
 // Points are saved as steps from the one before, and anything wiped by 🗑️ is left out: about half the size.
-const packStroke = (s) => {
+const packStroke = (s, wiped) => {
+  if (s.fill != null) return `f,${COLORS.indexOf(s.c)},${s.fill < 0 ? -1 : s.fill - wiped}`;   // 🪣
   const p = s.p, d = p.map((n, i) => (i < 2 ? n : n - p[i - 2]));
   return `${COLORS.indexOf(s.c)},${s.w},${BR.indexOf(s.b || 'pen')},${s.f ? 1 : 0},${d.join(',')}`;
 };
 function unpackStroke(t) {
+  if (String(t).startsWith('f,')) { const [, c, i] = t.split(',').map(Number); return { fill: i, c: COLORS[c] }; }
   const [c, w, b, f, ...d] = String(t).split(',').map(Number);
   for (let i = 2; i < d.length; i++) d[i] += d[i - 2];
   return { c: COLORS[c], w, ...(b > 0 ? { b: BR[b] } : {}), ...(f ? { f: 1 } : {}), p: d };
@@ -39,7 +41,7 @@ export function pack(a) {
   const pics = {};
   for (const [id, strokes] of Object.entries(a.pics)) {
     const wiped = strokes.findLastIndex ? strokes.findLastIndex((s) => s.clear) : strokes.map((s) => !!s.clear).lastIndexOf(true);
-    pics[id] = strokes.slice(wiped + 1).map(packStroke);
+    pics[id] = strokes.slice(wiped + 1).map((s) => packStroke(s, wiped + 1));
   }
   return JSON.stringify({ v: 1, players: a.players, chains: a.chains, pics });
 }

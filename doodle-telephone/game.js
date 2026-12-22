@@ -17,7 +17,7 @@ import { NetHost, NetClient, createPeer, randomCode, hostPeerId, probeRoom } fro
 import { BackupHost } from '../pinochle/js/backup.js';
 import { partsOf, makePDF } from './pdf.js';
 import { albumOf, isWhole, keepHere, keepOnline, listHere, listOnline, getAlbum, KEEP_DAYS } from './albums.js';
-import { shapeRow, fillBtn, shapesIcon } from '../pinochle/js/shapes.js';
+import { shapeRow, bucketBtn, swatches, shapesIcon } from '../pinochle/js/shapes.js';
 import { Pad, COLORS, SIZES, BRUSHES, cleanStrokes, isBlank, drawStrokes, W as PW, H as PH } from './pad.js';
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
@@ -55,7 +55,7 @@ const JUDGE_INFO = {
 const SCORES = [
   ['match', '✅ Guess matches', `+${E.PTS.match} to the guesser and +${E.PTS.match} to the artist when a guess matches the drawing’s word`],
   ['fav', '❤️ Favorite drawing', `Everyone picks a favorite drawing in each chain: +${E.PTS.fav} for each vote your drawing gets`],
-  ['team', '🌈 Perfect chain', `Every guess right all the way around: everyone wins +${E.PTS.team}`],
+  ['team', '🌈 Perfect chain', `The last guess is the start word again: everyone wins +${E.PTS.team}`],
 ];
 const DRAW_TIMES = [[60, '1 min'], [120, '2 min'], [180, '3 min'], [300, '5 min'], [0, '∞ None']];
 const GUESS_TIMES = [[30, '30 s'], [60, '1 min'], [120, '2 min'], [180, '3 min'], [0, '∞ None']];
@@ -81,7 +81,7 @@ const tool = Object.assign({ color: COLORS[0], size: SIZES[1], eraser: false, br
 if (!BRUSHES.some(([b]) => b === tool.brush)) tool.brush = 'pen';
 if (!COLORS.includes(tool.color)) tool.color = COLORS[0];
 if (!SIZES.includes(tool.size)) tool.size = SIZES[1];
-tool.shape = null;   // always start with a brush
+tool.shape = null; tool.bucket = false; tool.more = COLORS.indexOf(tool.color) >= 10;   // always start with a brush
 
 // mode: 'offline' (not in a room), 'host' or 'client'.
 const NET = { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, cfg: { ...cfg }, msg: '', busy: false, lost: false };
@@ -541,7 +541,7 @@ function mountPads() {
     if (!pad) {
       pad = new Pad(cv, { mine, onOp: mine ? () => keepMine() : null });
       if (mine) {
-        Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser, brush: tool.brush, shape: tool.shape, fill: !!tool.fill });
+        Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser, brush: tool.brush, shape: tool.shape, bucket: !!tool.bucket });
         cv.addEventListener('pointerdown', () => { const el = cv.parentElement?.querySelector('.nopic'); if (el && !pad.locked) el.hidden = true; });
       }
       pads.set(cv, pad);
@@ -1487,11 +1487,10 @@ function drawStage() {
 }
 
 function toolsHTML() {
-  const sw = COLORS.map((c) => `<button class="sw ${!tool.eraser && tool.color === c ? 'on' : ''}" style="--c:${c}" data-a="color" data-v="${c}" aria-label="Color"></button>`).join('');
-  const sz = SIZES.map((s, i) => `<button class="tool ${!tool.eraser && tool.size === s ? 'on' : ''}" data-a="size" data-v="${s}" aria-label="Brush size"><span class="dot" style="width:${[8, 16, 26][i]}px;height:${[8, 16, 26][i]}px"></span></button>`).join('');
-  const br = BRUSHES.map(([b, e, label]) => `<button class="tool brush ${!tool.eraser && !tool.shape && tool.brush === b ? 'on' : ''}" data-a="brush" data-v="${b}">${e}<small>${label}</small></button>`).join('')
-    + `<button class="tool brush ${tool.shape && !tool.eraser ? 'on' : ''}" data-a="shapes">${shapesIcon}<small>Shapes</small></button>`;
-  return `<div class="brushes">${br}</div>${shapeRow(tool, '<button class="tool tobrush" data-a="shapes" aria-label="Back to the brushes">✏️</button>')}<div class="swatches">${sw}</div>${sz}${fillBtn(tool)}<button class="tool ${tool.eraser ? 'on' : ''}" data-a="eraser" aria-label="Eraser">🧽</button><button class="tool" data-a="padUndo" aria-label="Undo">↩️</button><button class="tool" data-a="clear" aria-label="Clear">🗑️</button>`;
+  const sz = SIZES.map((s, i) => `<button class="tool ${!tool.eraser && !tool.bucket && tool.size === s ? 'on' : ''}" data-a="size" data-v="${s}" aria-label="Brush size"><span class="dot" style="width:${[8, 16, 26][i]}px;height:${[8, 16, 26][i]}px"></span></button>`).join('');
+  const br = BRUSHES.map(([b, e, label]) => `<button class="tool brush ${!tool.eraser && !tool.shape && !tool.bucket && tool.brush === b ? 'on' : ''}" data-a="brush" data-v="${b}">${e}<small>${label}</small></button>`).join('')
+    + `<button class="tool brush ${tool.shape && !tool.eraser && !tool.bucket ? 'on' : ''}" data-a="shapes">${shapesIcon}<small>Shapes</small></button>`;
+  return `<div class="brushes">${br}</div>${shapeRow(tool, '<button class="tool tobrush" data-a="toBrush" aria-label="Back to the brushes">✏️</button>')}${swatches(COLORS, tool)}${sz}${bucketBtn(tool)}<button class="tool ${tool.eraser ? 'on' : ''}" data-a="eraser" aria-label="Eraser">🧽</button><button class="tool" data-a="padUndo" aria-label="Undo">↩️</button><button class="tool" data-a="clear" aria-label="Clear">🗑️</button>`;
 }
 
 function guessStage() {
@@ -1526,7 +1525,7 @@ const names = (seats) => seats.map((k) => esc(nameOf(k))).join(', ');
 function checkAbout(x, rv) {
   const owner = rv.owner === mySeat() ? 'you' : esc(V.players[rv.owner].name);
   const prize = V.score.match ? `Yes = +${E.PTS.match} for the guesser and +${E.PTS.match} for the artist`
-      : V.score.team ? 'Every Yes helps make a 🌈 perfect chain' : 'No points, just for fun';
+      : V.score.team ? 'A Yes can help make a 🌈 perfect chain' : 'No points, just for fun';
   const who = !x.judge ? `🤖 The computer checked. ${owner === 'you' ? 'You' : owner} or the host can change it.`
     : V.judge === 'owner' ? `📖 Only ${owner} ${owner === 'you' ? 'decide' : 'decides'} (the host can too).`
       : '🗳️ Everyone votes. Most votes wins.';
@@ -1622,7 +1621,7 @@ function sumHTML(rv) {
   if (!r) return '';
   const first = rv.pages[0]?.text, lastG = [...rv.pages].reverse().find((pg) => pg.kind === 'guess' && !pg.skip);
   let h = '<div class="sum">';
-  if (r.perfect) h += `<div class="card rainbow">🌈 Perfect chain! Every guess was right!${V.score.team ? `<br>Everyone wins +${E.PTS.team}!` : ''}</div>`;
+  if (r.perfect) h += `<div class="card rainbow">🌈 Perfect chain! ${r.home ? 'It ended just like it started!' : 'Every guess was right!'}${V.score.team ? `<br>Everyone wins +${E.PTS.team}!` : ''}</div>`;
   if (r.home === true) h += `<div class="card good">🏠 It came back home! “${esc(first)}” → “${esc(lastG?.text)}”</div>`;
   else if (lastG) h += `<div class="card">🌱 “${esc(first)}” turned into 🤔 “${esc(lastG.text)}”</div>`;
   const gains = Object.entries(r.gains || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
@@ -1734,7 +1733,7 @@ function helpHTML() {
   <h3>🌱 1. Start your chain</h3>
   <p>Everyone picks a secret start word (or writes their own, if the host allows it). That starts <b>your chain</b>.</p>
   <h3>✏️ 2. Draw it</h3>
-  <p>Draw the word you see with your finger. Pick a brush (✏️ pen, 🖍️ marker, chalk, 💨 spray or 🌈 rainbow) or 🔺 <b>Shapes</b> (drag to make a line, circle, box, triangle, star or heart, empty or filled), colors 🎨, sizes, the 🧽 eraser, ↩️ undo or 🗑️ start over. <b>No letters or numbers!</b> Tap <b>✅ Done</b> when you’re finished.</p>
+  <p>Draw the word you see with your finger. Pick a brush (✏️ pen, 🖍️ marker, chalk, 💨 spray or 🌈 rainbow) or 🔺 <b>Shapes</b> (drag to make a line, circle, box, triangle, star or heart), colors 🎨 (➕ for more), the 🪣 paint bucket (tap inside a shape or anything you drew all the way round), sizes, the 🧽 eraser, ↩️ undo or 🗑️ start over. <b>No letters or numbers!</b> Tap <b>✅ Done</b> when you’re finished.</p>
   <h3>🤔 3. Guess it</h3>
   <p>Look at the drawing you get and type what you think it is. Then the next person draws <b>your guess</b>!</p>
   <h3>🔁 4. Pass it on</h3>
@@ -1747,7 +1746,7 @@ function helpHTML() {
   <h3>⭐ Points (the host picks which count)</h3>
   <p>✅ <b>Guess matches</b> the drawing’s word: +${E.PTS.match} to the guesser and +${E.PTS.match} to the artist.<br>
   ❤️ <b>Favorite drawing:</b> +${E.PTS.fav} for each vote.<br>
-  🌈 <b>Perfect chain:</b> every guess right all the way around: everyone wins +${E.PTS.team}!</p>
+  🌈 <b>Perfect chain:</b> the last guess is the start word again, even if the chain went off track on the way (and nobody missed a turn): everyone wins +${E.PTS.team}!</p>
   <h3>⚖️ Does it match?</h3>
   <p>The host picks who decides: 🤖 the computer (capitals, plurals, “a” and “the”, and one wrong letter don’t matter), 📖 the chain’s owner, or 🗳️ everyone votes. A ✅ is what earns the match points.</p>
   <p>The votes come one at a time: ✅/❌ on a guess asks <b>“does this guess match its drawing’s word?”</b>, and ❤️ asks <b>everyone</b> “which drawing do you like best?”</p>
@@ -1870,7 +1869,7 @@ function setTool(change) {
   Object.assign(tool, change);
   try { localStorage.setItem(TOOL_KEY, JSON.stringify(tool)); } catch (e) { /* */ }
   const pad = myPad();
-  if (pad) Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser, brush: tool.brush, shape: tool.shape, fill: !!tool.fill });
+  if (pad) Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser, brush: tool.brush, shape: tool.shape, bucket: !!tool.bucket });
   render();
 }
 let draftTimer = 0;
@@ -1886,11 +1885,13 @@ async function act(a, v) {
     case 'reroll': send({ t: 'reroll' }); return;
     case 'undo': send({ t: 'undo' }); return;
     case 'color': setTool({ color: v, eraser: false }); return;
-    case 'size': setTool({ size: n, eraser: false }); return;
-    case 'brush': setTool({ brush: v, eraser: false, shape: null }); return;
-    case 'shapes': setTool({ shape: tool.shape && !tool.eraser ? null : tool.shape || 'oval', eraser: false }); return;
-    case 'shape': setTool({ shape: v, eraser: false }); return;
-    case 'fill': setTool({ fill: !tool.fill }); return;
+    case 'size': setTool({ size: n, eraser: false, bucket: false }); return;
+    case 'brush': setTool({ brush: v, eraser: false, shape: null, bucket: false }); return;
+    case 'shapes': setTool({ shape: tool.shape && !tool.eraser && !tool.bucket ? null : tool.shape || 'oval', eraser: false, bucket: false }); return;
+    case 'shape': setTool({ shape: v, eraser: false, bucket: false }); return;
+    case 'toBrush': setTool({ shape: null, bucket: false, eraser: false }); return;
+    case 'bucket': setTool({ bucket: !tool.bucket || tool.eraser, eraser: false }); return;
+    case 'more': setTool({ more: !tool.more }); return;
     case 'eraser': setTool({ eraser: !tool.eraser }); return;
     case 'padUndo': padOp('u'); return;
     case 'clear': padOp('x'); return;

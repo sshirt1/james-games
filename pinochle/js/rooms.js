@@ -49,6 +49,10 @@ function peerOptions() {
 let sureUntil = 0;
 export const hostSaidBye = () => { sureUntil = Date.now() + 5000; };
 
+// Rooms this page hosts right now. (Tapping 🔄 Reconnect just as this device becomes the ⭐ backup host looks for its own
+// room: nobody answers, and that's not a problem to report.)
+const mine = new Set();
+
 export function makeRooms(prefix) {
   const hostPeerId = (code) => prefix + code;
 
@@ -98,6 +102,7 @@ export function makeRooms(prefix) {
       addEventListener('online', this.wake);
       this.relinkWatch = setInterval(() => this.relink(0), 5000);
       this.stopKeep = keepCode(code);
+      mine.add(code);
     }
     // True while new players can find this room.
     get linked() { return !this.peer.destroyed && !this.peer.disconnected && this.peer.open; }
@@ -157,6 +162,7 @@ export function makeRooms(prefix) {
     }
     // handedOver: another device has the room now (⭐ backup.js), so its code stays in use.
     close(handedOver = this.handedOver) {
+      if (this.stopKeep) mine.delete(this.code);
       this.stopKeep?.(); this.stopKeep = null;
       if (!handedOver) freeCode(this.code);
       clearInterval(this.relinkWatch); clearTimeout(this.relinkTimer);
@@ -178,14 +184,14 @@ export function makeRooms(prefix) {
     // Tries twice: a room whose host just came back to the page can need a few seconds to be findable again.
     async connect() {
       try { await this.tryConnect(); } catch (e) {
-        if (!['timeout', 'peer-unavailable'].includes(e.type) || this.peer.destroyed) throw e;
+        if (!['timeout', 'peer-unavailable'].includes(e.type) || this.peer.destroyed || mine.has(this.code)) throw e;
         crumb(`no answer from ${this.code}, trying again`);
         await new Promise((r) => setTimeout(r, 2500));
         if (this.peer.destroyed) throw e;
         try { await this.tryConnect(); } catch (x) {
           crumb(`couldn't join ${this.code} (${x.type})`);
           // a wrong code is nobody's fault, but a room that is open should have let this device in
-          findCode(this.code).then((g) => { if (g && g === thisGame()) report('room', 'Couldn’t join a room that is open', { why: x.type }); });
+          findCode(this.code).then((g) => { if (!mine.has(this.code) && g && g === thisGame()) report('room', 'Couldn’t join a room that is open', { why: x.type }); });
           throw x;
         }
       }
