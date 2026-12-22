@@ -76,6 +76,9 @@ export async function planNight({ game, label, startsAt, note = '', group = null
 export const myNights = () => rpc('jg_nights_mine');
 export async function getNight(id) { const n = await rpc('jg_night_get', { p_id: id }); keepAvatars(n?.people); return n; }
 export const answerNight = (id, answer) => rpc('jg_night_answer', { p_id: id, p_answer: answer });
+export const answerNightGuest = (id, token, name, answer) => rpc('jg_night_guest_answer', { p_id: id, p_token: token, p_name: name, p_answer: answer });
+export const claimNightGuest = (id, token) => rpc('jg_night_guest_claim', { p_id: id, p_token: token });
+export const removeNightGuest = (id, guest) => rpc('jg_night_guest_remove', { p_id: id, p_guest: guest });
 export async function cancelNight(id) { await rpc('jg_night_cancel', { p_id: id }); push({ action: 'night_cancel', id }); }
 export const moveNight = (id, startsAt) => rpc('jg_night_move', { p_id: id, p_starts: new Date(startsAt).toISOString(), p_tz: myTimeZone() });
 // Ask for the ⏰ reminders that are due (game_nights_cron.sql does it every 5 minutes; this is a back-up). Safe to call often.
