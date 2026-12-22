@@ -67,9 +67,9 @@ export const groupBoard = (group, fn) => rpc('jg_group_board', { p_group: group,
 
 // ---------------------------------------------------------------- 📅 game nights
 export const myTimeZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
-export async function planNight({ game, label, startsAt, note = '', group = null, friends = [] }) {
+export async function planNight({ game, label, startsAt, code, note = '', group = null, friends = [] }) {
   const r = await rpc('jg_night_create', { p_game: game, p_label: label, p_starts: new Date(startsAt).toISOString(), p_tz: myTimeZone(),
-    p_note: note, p_group: group || null, p_friends: friends });
+    p_note: note, p_group: group || null, p_friends: friends, p_code: code });
   // wait for this one: the page moves on right after, and leaving a page cancels what it was still sending
   if (r?.id) await Promise.race([push({ action: 'night', id: r.id }), new Promise((ok) => setTimeout(ok, 6000))]);
   return r;

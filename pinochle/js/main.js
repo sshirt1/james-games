@@ -12,6 +12,7 @@ import { usageGame } from './usage.js';
 import { timeEstimate, logGameLength } from './gametime.js';
 // Host tools: a turn time limit and the 👥 players panel (shared with the other online games).
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from './hosttools.js';
+import { changeCodeButton, peerRoomCode } from './roomcode.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from './lobbyhelp.js';
 import './gamename.js'; // styles for the small game-name tag in the ☰ menu and the waiting room
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
@@ -96,11 +97,11 @@ const again = new Rematch({
     g.start();
   },
   // The host left: this device opens the same room, with the same settings and computer players.
-  takeOver: () => {
+  takeOver: (code = app.code) => {
     clearTimeout(retryTimer); retries = 99; app.lost = false;
     const v = app.view;
     const me = app.seat >= 0 && app.seat < 4 ? app.seat : 0, seats = v?.seats || [];
-    startHost({ code: app.code, seat: me, settings: { ...(v?.settings || {}) },
+    return startHost({ code, seat: me, settings: { ...(v?.settings || {}) },
       bots: seats.map((x, i) => (x.type === 'bot' ? i : -1)).filter((i) => i >= 0),
       // the other players get their own seats back when they come in (so partners stay partners)
       seats: seats.map((x, i) => ({ seat: i, name: x.name, userId: x.userId || null })).filter((x, i) => seats[i].type === 'human' && i !== me && i !== hostSeat()) });
@@ -110,6 +111,7 @@ const again = new Rematch({
   lost: () => !!app.lost,
   busy: () => !!app.busy,
 });
+peerRoomCode({ net: app, createPeer, hostPeerId, inLobby: () => app.host?.s?.phase === 'lobby', reopen: (code) => again.o.takeOver(code) });   // ✏️ Change code
 
 function show(id) {
   $$('.screen').forEach((s) => s.classList.toggle('hidden', s.id !== id));
@@ -798,7 +800,8 @@ function renderLobby(v) {
     el.innerHTML = body;
   });
   const help = $('#lobbyHelp');
-  if (help && !help.innerHTML) help.innerHTML = lobbyHelpButton() + inviteButton(app.code);
+  if (help && help.dataset.code !== app.code) { help.innerHTML = lobbyHelpButton() + inviteButton(app.code); help.dataset.code = app.code; }
+  { const el = $('#changeCode'), html = changeCodeButton(); if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } }
   // open seats are counted as people (the host is waiting for friends); computer seats play fast
   const tm = $('#lobbyTime');
   if (tm) tm.innerHTML = timeEstimate('pinochle', lengthGuess(v.settings, v.seats.filter((x) => x.type !== 'bot').length));

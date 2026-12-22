@@ -1222,7 +1222,7 @@ function renderRoom() {
     ? `<div class="panel opts room-opts" style="margin-top:12px">${optRows.map((k) => `<div class="opt"><b>${A.tip(OPT_NAMES[k], OPT_HELP[k])}</b><div class="seg">${OPTS[k].vals.map((v, i) => `<button data-ropt="${k}" data-i="${i}" aria-pressed="${o[k] === v}">${OPTS[k].label(v)}</button>`).join('')}</div></div>`).join('')}</div>`
     : A.settingsList(optRows.map((k) => ({ label: OPT_NAMES[k], value: OPTS[k].label(o[k]), text: OPT_HELP[k] })));
   $('roomBox').innerHTML = `<div class="panel center">
-      <h2>🌐 Room code</h2><div class="roomcode">${esc(NET.code)}</div>
+      <h2>🌐 Room code</h2><div class="roomcode">${esc(NET.code)}</div>${A.changeCodeButton()}
       <p class="small">Others open <b>James Games → Letter Dash → 🌐 Play online</b> and type this code, or open the link.</p>
       <div class="mrow"><button data-r="share">📤 Share link</button></div></div>
     <div class="panel"><h2>👫 Players (${L.length}/${MAX_ONLINE})</h2>${rows}${media}${A.watchLobbyHTML ? A.watchLobbyHTML() : ''}</div>
@@ -1668,15 +1668,16 @@ function makeAgain() {
       NET.opts = { ...G.opts };   // the same settings
       flushReports(); backToLobby(); newOnlineGame(NET.lobby);
     },
-    takeOver: () => {
+    takeOver: (code = NET.code) => {
       clearTimeout(retryT); retries = 99; NET.lost = false;
-      hostRoom(null, { code: NET.code, opts: { ...(G && G.online ? G.opts : NET.opts || setup.online) } });
+      return hostRoom(null, { code, opts: { ...(G && G.online ? G.opts : NET.opts || setup.online) } });
     },
     quit: (t) => { clearTimeout(retryT); leaveOnline(); setup.mode = 'online'; renderSetup(); if (t) toast(esc(t)); },
     hangUp: () => NET.net && NET.net.conn && NET.net.conn.close(),
     lost: () => NET.lost,
     busy: () => NET.busy,
   });
+  A.peerRoomCode({ net: NET, createPeer: A.createPeer, hostPeerId: A.hostPeerId, reopen: (code) => again.o.takeOver(code) });   // ✏️ Change code
 }
 
 // ── host tools: the 👥 players panel ──
@@ -1923,7 +1924,7 @@ import { account, signIn, signOut, verify, supabaseClient } from '../pinochle/js
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 // online play: rooms (net.js), camera and mic, the host's 👥 panel and the waiting room's ❓ help
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId } from './net.js';
-import { pickCodeButton } from '../pinochle/js/roomcode.js';
+import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
@@ -1936,7 +1937,7 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 window.LD_ACCT = { account, signIn, signOut, verify, sb: supabaseClient, avatarHTML, wantAvatars, onAvatars, openAvatarBuilder,
-  NetHost, NetClient, createPeer, randomCode, pickCodeButton, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink, usageGame,
+  NetHost, NetClient, createPeer, randomCode, pickCodeButton, changeCodeButton, peerRoomCode, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink, usageGame,
   timeEstimate, logGameLength, WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML, Reactions, Rematch };
 window.dispatchEvent(new Event('ld-account'));
 </script>

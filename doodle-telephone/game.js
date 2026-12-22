@@ -24,7 +24,7 @@ import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
-import { pickCodeButton } from '../pinochle/js/roomcode.js';
+import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no turn, no chain pages until the show at the end).
@@ -114,9 +114,9 @@ const again = new Rematch({
     S.players.forEach((p, k) => { if (!keep.includes(k)) p.away = true; }); // backToLobby keeps only these
     lastReport = ''; backToLobby(); startOnline();
   },
-  takeOver: () => {
+  takeOver: (code = NET.code) => {
     clearTimeout(retryTimer); retries = 99; NET.lost = false;
-    hostGame(null, { code: NET.code, cfg: V ? cfgOf(V) : { ...NET.cfg } });
+    return hostGame(null, { code, cfg: V ? cfgOf(V) : { ...NET.cfg } });
   },
   quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t); },
   hangUp: () => NET.net?.conn?.close(),
@@ -124,6 +124,7 @@ const again = new Rematch({
   busy: () => NET.busy,
   min: MIN_PLAYERS,
 });
+peerRoomCode({ net: NET, createPeer, hostPeerId, reopen: (code) => again.o.takeOver(code) });   // ✏️ Change code
 
 function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function save() { if (practice) return;
@@ -1794,7 +1795,7 @@ function lobbyHTML() {
       { label: '🤔 Time to guess', value: labelOf(GUESS_TIMES, c.guess), text: CFG_HELP.guess },
     ]);
   const canStart = L.length >= MIN_PLAYERS;
-  return `${GAME_TAG}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  return `${GAME_TAG}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
     <p>Others open <b>James Games → Doodle Telephone</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     ${people}

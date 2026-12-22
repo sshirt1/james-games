@@ -11,7 +11,7 @@ import { usageGame } from '../pinochle/js/usage.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, TURN_TIME_TEXT, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
-import { pickCodeButton } from '../pinochle/js/roomcode.js';
+import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { Reactions } from '../pinochle/js/reactions.js';
@@ -86,15 +86,16 @@ const again = new Rematch({
     S.players.forEach((p, k) => { if (!keep.includes(k)) p.away = true; }); // backToLobby keeps only these
     backToLobby(); startOnline();
   },
-  takeOver: () => {
+  takeOver: (code = NET.code) => {
     clearTimeout(retryTimer); retries = 99; NET.lost = false;
-    hostGame(null, { code: NET.code, opts: { ...(S?.opts || NET.opts) }, turnTime: S?.turnTime ?? NET.turnTime });
+    return hostGame(null, { code, opts: { ...(S?.opts || NET.opts) }, turnTime: S?.turnTime ?? NET.turnTime });
   },
   quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t); },
   hangUp: () => NET.net?.conn?.close(),
   lost: () => NET.lost,
   busy: () => NET.busy,
 });
+peerRoomCode({ net: NET, createPeer, hostPeerId, reopen: (code) => again.o.takeOver(code) });   // ✏️ Change code
 
 /* ───────── host tools, so nobody gets stuck ───────── */
 NET.turnTime = okTurnTime(setup.turnTime) ? setup.turnTime : TURN_DEFAULT;
@@ -1083,7 +1084,7 @@ function lobbyHTML() {
   const tt = (TURN_TIMES.find((o) => o[0] === NET.turnTime) || [, '?'])[1];
   const turn = !host ? settingsList([{ label: '⏱️ Time for each turn', value: tt, text: TURN_TIME_TEXT }], '')
     : `<div class="opt"><span class="ol">${tip('⏱️ Time for each turn', TURN_TIME_TEXT)}</span>${TURN_TIMES.map(([v, x]) => `<button class="chip ${NET.turnTime === v ? 'on' : ''}" data-a="turnTime" data-v="${v}">${x}</button>`).join('')}</div>`;
-  return `<div class="setup">${gameNameTag(LABEL)}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  return `<div class="setup">${gameNameTag(LABEL)}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
     <p>Others open <b>James Games → ${TITLE} → 🌐 Play online</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${rows}</div>${media}

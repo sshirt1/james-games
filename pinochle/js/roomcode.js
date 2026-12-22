@@ -4,10 +4,12 @@
 // box keeps the code here and presses the game's own start button. The game's randomCode() (net.js) then asks
 // pickedCode() first. If the code turns out to be taken, the game asks for another one, and pickedCode() throws a
 // message saying so (the game shows it like any other problem) instead of quietly making a random room.
+// In the waiting room the host can still change it (✏️ Change code, under the code) while nobody else is in the room:
+// changeCodeButton() draws the button, and the game says how once with peerRoomCode() (or onChangeCode(), Bingo).
 // The code is kept in memory only, so a reload is back to random codes; the last one used is offered again next time.
 const LAST = 'jamesGames.roomCode';
 const START = '[data-a="host"], [data-o="host"], #hostBtn';
-let pick = '', tried = false, ov = null, open = () => {};
+let pick = '', tried = false, ov = null, open = () => {}, chg = null, changing = false, busy = false;
 
 const clean = (t) => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const label = () => (pick ? `✏️ Room code: ${pick}` : '✏️ Pick my own room code');
@@ -16,7 +18,7 @@ export function pickedCode() {
   if (!pick) return '';
   if (tried) {
     tried = false;
-    const why = `Someone is using the room code ${pick} right now. Pick a different one.`;
+    const why = taken(pick);
     setTimeout(() => open(`${why} (If it was your room, wait a minute and try again.)`), 50);   // the game's own message can be off the screen
     throw new Error(why);
   }
@@ -30,6 +32,43 @@ export function codeUsed(code) { if (pick && code === pick) { pick = ''; tried =
 export function pickCodeButton() {
   setup();
   return `<div class="rc-row"><button type="button" class="rc-btn" data-rc-open>${label()}</button></div>`;
+}
+// ---- ✏️ Change code, in the waiting room
+// o: { code(): the room's code, alone(): am I the host of a waiting room with nobody else in it?,
+//      change(code): move the room to that code; returns (a promise of) '' or a message saying why not }
+export function onChangeCode(o) { chg = o; }
+// The games whose rooms are a peer (all but Bingo). net: the game's NET; reopen(code): open the same waiting room, with
+// the same settings, under another code (the takeOver of the game's 🔁 Rematch).
+export function peerRoomCode({ net, createPeer, hostPeerId, reopen, inLobby = () => !!net.lobby }) {
+  onChangeCode({
+    code: () => net.code,
+    alone: () => net.mode === 'host' && inLobby() && !net.net?.conns?.size && !net.watch?.w?.size,
+    change: async (code) => {
+      // is it free? Only then leave the room we have
+      try { const p = await createPeer(hostPeerId(code)); p.destroy(); } catch (e) {
+        return e?.type === 'unavailable-id' ? taken(code) : 'Couldn’t change it. Check your internet and try again.';
+      }
+      if (!chg.alone()) return JOINED;
+      await reopen(code);
+      return net.mode === 'host' && net.code === code ? '' : 'Couldn’t change it. Start a new room.';
+    },
+  });
+}
+export const taken = (code) => `Someone is using the room code ${code} right now. Pick a different one.`;
+const JOINED = 'Someone just joined, so the code has to stay the same.';
+// A game night's code has already gone out to everyone, so it stays.
+function nightCode(code) {
+  try {
+    const n = JSON.parse(sessionStorage.getItem('jg.nightOpen') || 'null'), l = JSON.parse(sessionStorage.getItem('jg.nightLive') || 'null');
+    if (n && n.until > Date.now() && location.pathname.includes(`/${n.game}/`)) night = code;
+    if (l && l.code === code && l.path === location.pathname) night = code;
+  } catch (e) { /* */ }
+  return night === code;
+}
+let night = '';
+export function changeCodeButton() {
+  setup();
+  return chg?.alone() && !nightCode(chg.code()) ? '<div class="rc-row rc-chg"><button type="button" class="rc-btn" data-rc-change>✏️ Change code</button></div>' : '';
 }
 function refresh() { for (const b of document.querySelectorAll('[data-rc-open]')) b.textContent = label(); }
 
@@ -45,6 +84,9 @@ const CSS = `
 .rc-row{display:flex;justify-content:center;margin:8px 0 0}
 .rc-btn{font:800 16px/1.2 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;min-height:44px;padding:8px 18px;border-radius:14px;cursor:pointer;
   color:inherit;background:rgba(127,127,127,.22);border:2px solid rgba(127,127,127,.5);-webkit-tap-highlight-color:transparent}
+.rc-chg{margin:0 0 10px}
+.rc-box button:disabled{opacity:.6}
+.rc-ov.chg .rc-new,.rc-ov:not(.chg) .rc-old{display:none!important}
 .rc-ov{position:fixed;inset:0;z-index:92;background:rgba(5,10,25,.6);display:flex;justify-content:center;align-items:flex-start;padding:max(24px,9vh) 16px 16px;overflow-y:auto;
   font:18px/1.35 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif}
 .rc-ov[hidden]{display:none!important}
@@ -65,17 +107,18 @@ function setup() {
   const s = document.createElement('style'); s.textContent = CSS; document.head.append(s);
   ov = document.createElement('div'); ov.className = 'rc-ov'; ov.hidden = true;
   ov.innerHTML = `<form class="rc-box" role="dialog" aria-modal="true" aria-label="Pick a room code" autocomplete="off">
-    <h2>✏️ Pick a room code</h2>
+    <h2><span class="rc-new">✏️ Pick a room code</span><span class="rc-old">✏️ Change the room code</span></h2>
     <p>5 letters or numbers, like PIZZA or 2DOGS.</p>
     <input maxlength="5" placeholder="_____" aria-label="Room code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
     <p class="rc-no" aria-live="polite"></p>
-    <button type="submit">🏠 Start a room</button>
-    <button type="button" class="rc-alt" data-rc="random">🎲 Use a random code</button>
+    <button type="submit"><span class="rc-new">🏠 Start a room</span><span class="rc-old">✅ Change it</span></button>
+    <button type="button" class="rc-alt rc-new" data-rc="random">🎲 Use a random code</button>
     <button type="button" class="rc-alt" data-rc="close">✖️ Cancel</button>
-    <p>Anyone who types this code can join, so pick one that’s hard to guess.</p></form>`;
+    <p>Anyone who types this code can join, so pick one that’s hard to guess.</p>
+    <p class="rc-old"><b>The old code stops working.</b> If you already shared it, share the new one.</p></form>`;
   document.body.append(ov);
   const input = ov.querySelector('input'), no = ov.querySelector('.rc-no');
-  const close = () => { input.blur(); ov.hidden = true; };
+  const close = () => { if (busy) return; input.blur(); ov.hidden = true; };
   // Taps and typing in the box must not reach the game behind it.
   for (const ev of ['click', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'keydown', 'keyup', 'keypress', 'input', 'change', 'paste', 'submit', 'focusin', 'focusout']) {
     ov.addEventListener(ev, (e) => { if (ev === 'keydown' && e.key === 'Escape') close(); e.stopPropagation(); }, { passive: true });
@@ -90,19 +133,33 @@ function setup() {
     e.preventDefault();
     const v = clean(input.value);
     if (v.length !== 5) { no.textContent = v ? `That’s ${v.length}. It needs 5.` : 'Type 5 letters or numbers.'; input.focus(); return; }
+    if (changing) { changeTo(v); return; }
     pick = v; tried = false;
     try { localStorage.setItem(LAST, v); } catch (x) { /* */ }
     refresh(); close(); start();
   });
+  const go = ov.querySelector('[type=submit]');
+  async function changeTo(v) {
+    if (busy) return;
+    if (v === chg.code()) { close(); return; }
+    if (!chg.alone()) { no.textContent = JOINED; return; }
+    busy = true; go.disabled = true; no.textContent = '⏳ Changing it…';
+    let why;
+    try { why = await chg.change(v); } catch (e) { why = 'Couldn’t change it. Try again.'; }
+    busy = false; go.disabled = false; no.textContent = why;
+    if (!why) { try { localStorage.setItem(LAST, v); } catch (x) { /* */ } close(); }
+  }
   document.addEventListener('click', (e) => {
     if (e.target.closest?.(START)) tried = false;      // a fresh try, even if the last one had no internet
-    if (!e.target.closest?.('[data-rc-open]')) return;
+    const b = e.target.closest?.('[data-rc-open],[data-rc-change]');
+    if (!b) return;
     e.preventDefault(); e.stopPropagation();
-    open();
+    open('', b.hasAttribute('data-rc-change'));
   }, true);
-  open = (msg = '') => {
+  open = (msg = '', change = false) => {
+    changing = change; ov.classList.toggle('chg', change);
     let last = ''; try { last = clean(localStorage.getItem(LAST)); } catch (x) { /* */ }
-    input.value = pick || last; no.textContent = msg;
+    input.value = change ? '' : pick || last; no.textContent = msg;
     ov.hidden = false; input.focus({ preventScroll: true }); input.select();
   };
 }

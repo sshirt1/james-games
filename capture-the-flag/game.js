@@ -13,7 +13,7 @@ import { usageStart } from '../pinochle/js/usage.js';
 // 🎓 Learn to play: a coached practice battle (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
-import { pickCodeButton } from '../pinochle/js/roomcode.js';
+import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
@@ -89,15 +89,16 @@ const again = new Rematch({
     NET.lobby.seats.forEach((p, k) => { if (p.kind === 'open') NET.lobby.seats[k] = { name: BOTS[k], kind: 'bot', level: NET.lobby.level }; });
     hostStart();
   },
-  takeOver: () => {
+  takeOver: (code = NET.code) => {
     clearTimeout(retryTimer); retries = 99; NET.lost = false;
-    hostGame(roomSetup());
+    return hostGame({ ...roomSetup(), code });
   },
   quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t, 3500); },
   hangUp: () => NET.net?.conn?.close(),
   lost: () => NET.lost,
   busy: () => NET.busy,
 });
+peerRoomCode({ net: NET, createPeer, hostPeerId, reopen: (code) => again.o.takeOver(code) });   // ✏️ Change code
 // The room's settings and computer players, so the next host can open the same room again.
 function roomSetup() {
   const v = G ? view() : null, L = NET.lobby, set = (NET.mode === 'host' ? L : NET.set) || L || {};
@@ -725,7 +726,7 @@ const MODALS = {
     if (!L) return '<p>⏳ Connecting…</p>';
     const host = NET.mode === 'host';
     wantAvatars(L.seats.map((p) => p.userId));
-    let h = `${NAME_TAG}<h2>🌐 ${L.mode === 'team' ? 'Team Battle' : '1 vs 1'} online</h2><p>Room code:</p><div class="code">${esc(NET.code)}</div>
+    let h = `${NAME_TAG}<h2>🌐 ${L.mode === 'team' ? 'Team Battle' : '1 vs 1'} online</h2><p>Room code:</p><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
       <p class="soft">Others open Capture the Flag, choose 🌐 Online and type this code.</p>`;
     const seatBox = (s) => {
       const p = L.seats[s], col = C.teamOf(L, s) === 0 ? 'red' : 'blue';

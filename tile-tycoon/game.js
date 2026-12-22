@@ -16,7 +16,7 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
-import { pickCodeButton } from '../pinochle/js/roomcode.js';
+import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no turn, nobody's tiles). Not the same as a 📺 board screen:
 // a watcher is a person, with a name, 🎤 and 📷.
@@ -77,16 +77,17 @@ const again = new Rematch({
     for (const k of drop) NET.net.kick(k, { t: 'error', fatal: true, error: 'The others started a new game. Ask the host for the room code to join the next one.' });
     backToLobby(keep); startOnline();
   },
-  takeOver: () => {
+  takeOver: (code = NET.code) => {
     clearTimeout(retryTimer); retries = 99; NET.lost = false;
     const bots = (S ? S.players : NET.lobby || []).filter((p) => p.ai).map((p) => p.name);
-    hostGame(null, { code: NET.code, opts: { ...(S?.opts || NET.opts) }, bots });
+    return hostGame(null, { code, opts: { ...(S?.opts || NET.opts) }, bots });
   },
   quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t); },
   hangUp: () => NET.net?.conn?.close(),
   lost: () => NET.lost,
   busy: () => NET.busy,
 });
+peerRoomCode({ net: NET, createPeer, hostPeerId, reopen: (code) => again.o.takeOver(code) });   // ✏️ Change code
 
 /* ───────── host tools, so nobody gets stuck ───────── */
 // The host picks a turn time limit in the lobby (2 minutes to start; it lives in NET.opts / S.opts). When a
@@ -1207,7 +1208,7 @@ function lobbyHTML() {
     + `<button class="btn ${NET.media?.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media?.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button>` : `<button class="btn ${NET.media?.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media?.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button>`
     + `<button class="btn ${NET.media?.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media?.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button>`
     + (Media.canShareScreen() ? `<button class="btn ${NET.media?.screen ? 'go' : 'gray'} small" data-a="screen">${NET.media?.screen ? '🖥️ Sharing screen' : '🖥️ Share screen'}</button>` : '');
-  return `${gameNameTag('🏢 Tile Tycoon')}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  return `${gameNameTag('🏢 Tile Tycoon')}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
     <p>Others open <b>James Games → Tile Tycoon → 🌐 Online</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button>${media}</div>
     <div style="margin:14px 0">${rows}${screens}</div>

@@ -16,7 +16,7 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
-import { pickCodeButton } from '../pinochle/js/roomcode.js';
+import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no picks, nobody's picks before the reveal).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
@@ -93,12 +93,12 @@ const again = new Rematch({
     S.players.forEach((p, k) => { if (!keep.includes(k)) p.away = true; }); // backToLobby keeps only these (host first, teams kept or re-made)
     lastReport = ''; backToLobby(); startOnline();   // if the teams don't work out (an odd number), this stays in the waiting room
   },
-  takeOver: () => {
+  takeOver: (code = NET.code) => {
     clearTimeout(retryTimer); retries = 99; NET.lost = false;
     const c = { ...NET.cfg };
     if (S) Object.assign(c, { mode: S.mode, picks: S.pickCount, orderBonus: !!S.orderBonus, endType: S.end.type, endValue: S.end.value, slow: S.slow !== false });
     if (S?.timers) Object.assign(c, { pickTime: S.timers.pick || 0, nextTime: S.timers.next || 0 });
-    hostGame(null, { code: NET.code, cfg: c });
+    return hostGame(null, { code, cfg: c });
   },
   quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t); },
   hangUp: () => NET.net?.conn?.close(),
@@ -106,6 +106,7 @@ const again = new Rematch({
   busy: () => NET.busy,
   min: (keep) => (S?.mode === 'teams' ? Math.max(4, keep.length + (keep.length % 2)) : 2), // teams: 4 or more, an even number
 });
+peerRoomCode({ net: NET, createPeer, hostPeerId, reopen: (code) => again.o.takeOver(code) });   // ✏️ Change code
 
 /* ───────── who's who ───────── */
 const mySeat = () => (S && S.players[NET.seat] ? NET.seat : null);
@@ -1265,7 +1266,7 @@ function lobbyHTML() {
       { label: '⏭️ Next round', value: (NEXT_TIMES.find((o) => o[0] === (c.nextTime ?? 0)) || [, '?'])[1], text: CFG_HELP.nextTime },
     ]);
   const can = L.length >= 2 && !tp;
-  return `${NAME_TAG}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  return `${NAME_TAG}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
     <p>Others open <b>James Games → Mind Match</b> and type this code, or open the link.</p>
     ${roomUnlinked() ? '<p class="note">📡 Reconnecting the room… New players can’t join for a moment. Keep this screen open.</p>' : ''}
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
