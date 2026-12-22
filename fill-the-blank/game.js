@@ -13,7 +13,7 @@ import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
 import { pickCodeButton } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no word, and they never see anyone's word until it's turned over).
@@ -24,8 +24,8 @@ import { Rematch } from '../pinochle/js/rematch.js';
 const GAME_TAG = gameNameTag('🖍️ Fill the Blank'); // shown at the top of what ☰ opens and of the waiting room
 
 const E = window.FillBlankEngine;
-const ONLINE_KEY = 'fillBlank.online.v1', CFG_KEY = 'fillBlank.setup', NAME_KEY = 'fillBlank.name', TOKEN_KEY = 'fillBlank.token';
-const DONE_KEY = 'fillBlank.reported', PENDING_KEY = 'fillBlank.pendingReports';
+const ONLINE_KEY = 'fillTheBlank.online.v1', CFG_KEY = 'fillTheBlank.setup', NAME_KEY = 'fillTheBlank.name', TOKEN_KEY = 'fillTheBlank.token';
+const DONE_KEY = 'fillTheBlank.reported', PENDING_KEY = 'fillTheBlank.pendingReports';
 const $ = (id) => document.getElementById(id);
 const MAX_PLAYERS = E.MAX_PLAYERS, MIN_PLAYERS = E.MIN_PLAYERS;
 
@@ -357,7 +357,7 @@ async function hostGame(resume, takeOver) {
   NET.busy = true; NET.msg = fixed ? `Re-opening room ${fixed}…` : 'Making a room…'; render();
   try {
     let peer = null, code = fixed || '';
-    for (let i = 0; i < (takeOver ? 15 : resume ? 8 : 4) && !peer; i++) {
+    for (let i = 0; i < (takeOver ? takeOver.tries || 15 : resume ? 8 : 4) && !peer; i++) {
       if (!fixed) code = randomCode();
       try { peer = await createPeer(hostPeerId(code)); } catch (e) {
         if (e.type !== 'unavailable-id') throw e;
@@ -1285,14 +1285,17 @@ addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */
 // Start: re-open a room after the host reloads, join a room from a link, or show the menu.
 const q = new URLSearchParams(location.search);
 const savedOnline = loadJSON(ONLINE_KEY);
+const toOpen = roomToOpen();   // a game night's room, or the waiting room this tab was hosting
 if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') && savedOnline.phase !== 'over') {
   hostGame(savedOnline);
+} else if (toOpen) {
+  openRoom(toOpen, { net: NET, host: (t) => hostGame(null, t), join: joinGame });
 } else if (q.get('resume')) {
   ui = 'online'; render();
   resumeFromList(q.get('resume'));
 } else if (q.get('join')) {
   form.code = q.get('join').toUpperCase();
-  if (myName()) joinGame(form.code); else { NET.msg = 'Type your name, then tap Join.'; render(); }
+  if (myName()) joinFromLink(form.code, { net: NET, join: joinGame, render }); else { NET.msg = 'Type your name, then tap Join.'; render(); }
 } else if (q.get('watch')) { // 👀 a watch link
   form.code = q.get('watch').toUpperCase();
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }

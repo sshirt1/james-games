@@ -12,7 +12,7 @@ import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../p
 import { usageStart } from '../pinochle/js/usage.js';
 // 🎓 Learn to play: a coached practice battle (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
 import { pickCodeButton } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
@@ -1022,9 +1022,15 @@ function myName() { return (account.user?.name || form.name || '').trim().slice(
 
 // re = roomSetup() of the old host's room: the host left, so this device opens the same room again (🔁 rematch.js),
 // with the same code, settings, its own seat and the computer players.
-async function hostGame(re) {
+// The address says ?host=CODE while this device hosts, so a reload of the waiting room opens it again (roomToOpen).
+function hostURL(code) {
+  const u = new URL(location.href);
+  if (code) u.searchParams.set('host', code); else u.searchParams.delete('host');
+  history.replaceState(null, '', u);
+}
+async function hostGame(re, open) {   // open = { code, tries }: open this code (a game night's room, or our own after a reload)
   if (NET.busy) return;
-  NET.busy = true; NET.msg = re ? `Re-opening room ${re.code}…` : '';
+  NET.busy = true; NET.msg = re || open ? `Opening room ${(re || open).code}…` : '';
   if (re) {
     const old = NET.net; NET.net = null; try { old?.close(); } catch (e) { /* */ }
     if (NET.media) { NET.media.stopAll(); NET.media = null; }
@@ -1033,12 +1039,13 @@ async function hostGame(re) {
   }
   render();
   try {
-    let code = re ? re.code : '', peer = null;
-    for (let i = 0; i < (re ? 15 : 4) && !peer; i++) {
-      if (!re) code = randomCode();
+    const fixed = re || open;
+    let code = fixed ? fixed.code : '', peer = null;
+    for (let i = 0; i < (fixed ? fixed.tries || 15 : 4) && !peer; i++) {
+      if (!fixed) code = randomCode();
       try { peer = await createPeer(hostPeerId(code)); } catch (e) {
         if (e.type !== 'unavailable-id') throw e;
-        if (re) await new Promise((r) => setTimeout(r, 3000)); // the old host's page may still hold the code for a moment
+        if (fixed) await new Promise((r) => setTimeout(r, 3000)); // the old host's page may still hold the code for a moment
       }
     }
     if (!peer) throw new Error('Could not re-open the room. Try again in a minute.');
@@ -1051,7 +1058,7 @@ async function hostGame(re) {
     NET.watch = new WatchHost(NET.net, { view: watchView, seatFree: watchSeatFree, onChange: () => { broadcast(); render(); } });
     setupMedia(peer);
     clearTimers(); G = null;
-    ui = 'lobby';
+    ui = 'lobby'; hostURL(code);
   } catch (e) { NET.msg = e.message || String(e); if (re) { NET.mode = 'off'; NET.code = ''; ui = 'menu'; } }
   NET.busy = false; render();
 }
@@ -1242,6 +1249,7 @@ function leaveOnline() {
   endOnline();
 }
 function endOnline() {
+  hostURL('');
   clearTimers();
   if (NET.media) { NET.media.stopAll(); NET.media = null; }
   NET.mode = 'off'; NET.net = null; NET.peer = null; NET.code = ''; NET.lobby = null; NET.lost = false; NET.set = null; NET.watch = null; NET.watching = false;
@@ -1561,11 +1569,12 @@ addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */
 // ------------------------------------------------------------------ go
 {
   const q = new URLSearchParams(location.search);
-  const sv = saved();
+  const sv = saved(), toOpen = roomToOpen();   // toOpen: a game night's room, or the waiting room this tab was hosting
   // keep only the test PeerJS server settings (peerHost…) in the address, so a link's join reaches the same server
   const bare = () => { const k = new URLSearchParams(); for (const [x, y] of q) if (/^peer/.test(x)) k.set(x, y); return location.pathname + (k.toString() ? '?' + k : ''); };
   if (q.get('resume')) { history.replaceState(null, '', location.pathname); render(); resumeFromList(q.get('resume')); }
-  else if (q.get('join')) { history.replaceState(null, '', bare()); opts.vs = 'online'; form.code = q.get('join').toUpperCase().slice(0, 5); ui = 'menu'; render(); joinGame(); }
+  else if (toOpen) { history.replaceState(null, '', bare()); opts.vs = 'online'; ui = 'menu'; render(); openRoom(toOpen, { net: NET, host: (t) => hostGame(null, t), join: (c) => { form.code = c; return joinGame(); } }); }
+  else if (q.get('join')) { history.replaceState(null, '', bare()); opts.vs = 'online'; form.code = q.get('join').toUpperCase().slice(0, 5); ui = 'menu'; render(); joinFromLink(form.code, { net: NET, join: () => joinGame(), render }); }
   else if (q.get('watch')) { history.replaceState(null, '', bare()); opts.vs = 'online'; form.code = q.get('watch').toUpperCase().slice(0, 5); ui = 'menu'; render(); joinGame(true); }   // 👀 a watch link
   else if (sv) resume(sv);
   else render();

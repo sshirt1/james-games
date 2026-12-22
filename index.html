@@ -639,9 +639,21 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 let awayAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { awayAt = Date.now(); return; }
-  if (awayAt && Date.now() - awayAt >= 10 * 60000 && navigator.onLine !== false
-    && !document.querySelector('dialog[open]') && !document.getElementById('q')?.value) location.reload();
+  if (awayAt && Date.now() - awayAt >= 10 * 60000) refreshHome();
 });
+// First make sure the site really answers. A phone that just woke up says it's online before it is, and reloading then
+// throws this page away with nothing to show instead (a black screen). HEAD goes past sw.js, so its saved copy can't answer.
+async function refreshHome() {
+  const free = () => document.visibilityState === 'visible' && !document.querySelector('dialog[open]') && !document.getElementById('q')?.value;
+  for (let i = 0; i < 3 && free(); i++) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 5000);
+    try {
+      const r = await fetch('./', { method: 'HEAD', cache: 'no-store', signal: c.signal });
+      if (r.ok) { if (free()) location.reload(); return; }
+    } catch (e) { /* no connection yet */ } finally { clearTimeout(t); }
+    await new Promise((ok) => setTimeout(ok, 5000));
+  }
+}
 </script>
 <!-- 🔔 Your move: for signed-in family players, the take-your-time games (like Word Garden) waiting on them,
      right at the top, and ⏸️ paused live games to finish later. Reads Supabase through pinochle/js/async.js

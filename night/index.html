@@ -114,6 +114,15 @@ function comingHTML(n) {
 }
 
 // ---------------------------------------------------------------- one game night
+// Before the room is open: "I'm ready" takes this person in by itself the moment it opens (loadNight), so nobody lands
+// in a game with no room yet.
+const readyHTML = (n) => (st.ready ? `<p class="ok">✅ You’re ready! Keep this page open. You’ll go in by yourself when ${esc(n.hostName)} opens the room.</p>
+    <button class="btn gray wide" data-a="notReady">✋ Not yet</button>`
+  : `<p>⏳ ${esc(n.hostName)} hasn’t opened the room yet.</p>
+    <button class="btn go wide" data-a="ready">🙋 I’m ready! Take me in when it opens</button>`);
+// The name a guest gave here, so the game doesn't ask for it again.
+const guestName = () => (account.user ? '' : ($('gName')?.value || st.gName || guestMe()?.name || '').trim().replace(/\s+/g, ' '));
+
 function viewHTML() {
   const n = st.night;
   if (n === false) return '<div class="card"><h2>😕 Game night not found</h2><p>The link may be wrong, or the game night was deleted.</p><a class="btn gray wide" href="./">📅 My game nights</a></div>';
@@ -132,18 +141,16 @@ function viewHTML() {
   if (!over) {
     h += `<p>Room code <span class="code">${esc(n.room || n.code)}</span></p>`;
     if (open) {
-      h += `<p class="ok">🎉 The room is open!</p><a class="btn go wide" href="${esc(G.roomLink(n.game, n.room || n.code))}">▶️ Join the room</a>`;
-      if (n.isHost) h += '<button class="btn gray wide" data-a="openRoom">Open it again (if the room closed)</button>';
+      // the host goes in through openRoom, which opens the room again with the same code if it has closed
+      h += `<p class="ok">🎉 The room is open!</p><button class="btn go wide" data-a="${n.isHost ? 'openRoom' : 'enter'}">▶️ ${n.isHost ? 'Go to the room' : 'Join the room'}</button>`;
     }
+    else if (st.ready) h += readyHTML(n);
     else if (G.canOpen(n)) {
-      h += `<p>${n.isHost ? 'When you’re ready, open the room. Everyone gets a 🔔 to join.' : `${esc(n.hostName)} hasn’t opened the room yet. You can open it, and everyone gets a 🔔 to join.`}</p>
-        <button class="btn go wide" data-a="openRoom">▶️ Open the room</button>
+      h += `${n.isHost ? '<p>When you’re ready, open the room. Everyone gets a 🔔 to join.</p>' : `${readyHTML(n)}<p>Is ${esc(n.hostName)} running late? You can open the room, and everyone gets a 🔔 to join.</p>`}
+        <button class="btn ${n.isHost ? 'go' : 'gray'} wide" data-a="openRoom">▶️ Open the room</button>
         <p class="soft">This takes you into the game’s waiting room, code ${esc(n.code)}. Keep it open while the others join.</p>`;
-      if (!n.isHost) h += `<a class="btn gray wide" href="${esc(G.roomLink(n.game, n.room || n.code))}">Try to join instead</a>`;
-    } else if (soon) {
-      h += `<p>⏳ Waiting for ${esc(n.hostName)} to open the room. This page updates by itself.</p>
-        <a class="btn gray wide" href="${esc(G.roomLink(n.game, n.room || n.code))}">▶️ Try to join</a>`;
-    } else h += `<p class="soft">${n.isHost ? 'You can open the room up to 2 hours before.' : `${esc(n.hostName)} opens the room at game time. You’ll get a 🔔 when it’s open.`}</p>`;
+    } else if (soon) h += readyHTML(n);
+    else h += `<p class="soft">${n.isHost ? 'You can open the room up to 2 hours before.' : `${esc(n.hostName)} opens the room at game time. You’ll get a 🔔 when it’s open.`}</p>`;
   }
   h += '</div>';
   if (!over) h += rsvpHTML(n);
@@ -204,12 +211,15 @@ async function claimGuest() {
   if (g) try { await G.claimNightGuest(q.get('id'), g.token); saveGuest(null); } catch (e) { /* try again next visit */ }
 }
 
-async function loadNight() {
+// quiet: the page refreshing by itself, which mustn't take the keyboard away from someone typing (unless the room opened)
+async function loadNight(quiet = false) {
   try {
-    const n = await G.getNight(q.get('id'));
+    const was = st.night, n = await G.getNight(q.get('id'));
     st.night = n || false;
+    if (n && st.ready && !n.cancelled && G.roomOpen(n)) { G.enterRoom(n, guestName()); return; }
+    if (quiet && was && n && document.activeElement?.tagName === 'INPUT' && G.roomOpen(was) === G.roomOpen(n) && was.cancelled === n.cancelled) return;
     if (n?.people) wantAvatars(n.people.map((p) => p.id));
-  } catch (e) { st.msg = e.message; st.bad = true; }
+  } catch (e) { if (quiet && st.night) return; st.msg = e.message; st.bad = true; }   // a refresh that failed: the next one is seconds away
   draw();
 }
 
@@ -238,7 +248,22 @@ document.addEventListener('click', async (e) => {
       } catch (x) { st.busy = false; fail(x.message); }
       return;
     }
-    case 'openRoom': G.startNightRoom(n); return;
+    case 'openRoom': {
+      if (st.busy) return;
+      st.busy = true; b.disabled = true;
+      // look again first: if someone opened it a moment ago, go to their room instead of making another
+      const now = await G.getNight(n.id).catch(() => null);
+      st.busy = false;
+      if (now && !G.roomOpen(n) && G.roomOpen(now)) G.enterRoom(now); else G.startNightRoom(now || n);
+      return;
+    }
+    case 'enter': {
+      const name = guestName();
+      G.enterRoom((await Promise.race([G.getNight(n.id), new Promise((ok) => setTimeout(ok, 2500))]).catch(() => null)) || n, name);   // the newest room code
+      return;
+    }
+    case 'ready': st.ready = true; draw(); loadNight(); return;
+    case 'notReady': st.ready = false; draw(); return;
     case 'rsvp': {
       st.msgTop = false;
       const v = n.me === b.dataset.v ? null : b.dataset.v;
@@ -311,14 +336,17 @@ G.remindersDue();
 if (mode === 'view') {
   if (account.user) await claimGuest();
   await loadNight();
-  // near game time, keep the page up to date (room opened, who's coming)
+  // near game time, keep the page up to date (room opened, who's coming): every 15 seconds, or 4 while waiting to go in
+  let last = Date.now();
   setInterval(() => {
     const n = st.night;
-    if (document.visibilityState !== 'visible' || !n || n.cancelled || st.moving || document.activeElement?.tagName === 'INPUT') return;
+    if (document.visibilityState !== 'visible' || !n || n.cancelled || st.moving || st.busy) return;
     const t = Date.parse(n.startsAt);
-    if (Math.abs(t - Date.now()) < 3 * 3600000) loadNight();
-  }, 15000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.night && !st.moving) loadNight(); });
+    if (Math.abs(t - Date.now()) > 6 * 3600000 || Date.now() - last < (st.ready ? 3500 : 14500)) return;
+    last = Date.now(); loadNight(true);
+  }, 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.night && !st.moving) { last = Date.now(); loadNight(true); } });
+  addEventListener('pageshow', (e) => { if (e.persisted) { st.ready = false; loadNight(true); } });   // back from the game
 } else if (account.user && mode === 'new') {
   try { st.groups = await G.myGroups(); } catch (e) { st.groups = []; st.msg = e.message; st.bad = true; }
   if (st.group && !st.groups.some((g) => g.id === st.group && g.status === 'member')) st.group = '';

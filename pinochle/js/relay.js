@@ -18,6 +18,32 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => 
 const inboxTopic = (id) => `jg-rt-in-${id}`;
 const opts = { config: { broadcast: { self: false, ack: false } } };
 
+// A page that's closing or reloading can't use its live connection any more: the browser drops what it sends. So
+// goodbyes sent from then on go out together as one web request that is allowed to outlive the page.
+let leaving = false, lastWords = [];
+if (typeof addEventListener === 'function') {
+  addEventListener('pagehide', () => { leaving = true; });
+  addEventListener('pageshow', () => { leaving = false; });
+}
+function lastWord(sb, topic, event, payload) {
+  lastWords.push({ topic, event, payload });
+  if (lastWords.length > 1) return;
+  queueMicrotask(() => {
+    const all = lastWords; lastWords = [];
+    const send = (messages) => fetch(`${sb.supabaseUrl}/realtime/v1/api/broadcast`, {
+      method: 'POST', keepalive: true, headers: { apikey: sb.supabaseKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ messages }),
+    }).catch(() => {});
+    // the browser refuses a big one (drawings): then just say goodbye
+    send(JSON.stringify(all).length < 30000 ? all : all.filter((m) => m.event === 'bye'));
+  });
+}
+
+// A host's own connections, remembered in this tab: if its page reloads, the players still think they're connected
+// to the old one. Once the room is open again they're told to hang up, so they come straight back in.
+const mineKey = (id) => `jg.relay.${id}`;
+const oldLinks = (id) => { try { return JSON.parse(sessionStorage.getItem(mineKey(id)) || '[]'); } catch (e) { return []; } };
+const keepLinks = (id, list) => { try { sessionStorage.setItem(mineKey(id), JSON.stringify(list.slice(-40))); } catch (e) { /* */ } };
+
 class Emitter {
   constructor() { this.ev = {}; }
   on(e, f) { (this.ev[e] = this.ev[e] || []).push(f); return this; }
@@ -52,7 +78,10 @@ class RelayConn extends Emitter {
     }, PING);
     this.emit('open');
   }
-  post(event, payload) { return this.ch.send({ type: 'broadcast', event, payload: { s: this.side, ...payload } }).catch?.(() => {}); }
+  post(event, payload) {
+    if (leaving) { lastWord(this.owner.sb, `jg-rt-${this.cid}`, event, { s: this.side, ...payload }); return undefined; }
+    return this.ch.send({ type: 'broadcast', event, payload: { s: this.side, ...payload } }).catch?.(() => {});
+  }
   send(msg) {
     if (!this.open) return;
     this.queue.push(JSON.stringify(msg));
@@ -137,8 +166,18 @@ export class RelayPeer extends Emitter {
       if (await this.someoneElse()) {
         if (again) { this.silent = true; setTimeout(() => { this.silent = false; }, 20000); this.ready(); }
         this.fail('unavailable-id');
-      } else { this.wasOpen = true; this.ready(); }
+      } else { if (!again) this.dropOld(); this.wasOpen = true; this.ready(); }
     } catch (e) { this.fail('network'); } finally { this.busy = false; }
+  }
+  // This tab hosted the room before a reload: tell the players it had to connect again.
+  dropOld() {
+    const old = oldLinks(this.id);
+    keepLinks(this.id, []);
+    for (const c of old) {
+      const ch = this.sb.channel(`jg-rt-${c}`, opts), msg = { s: 'h' };
+      Promise.resolve(ch.httpSend ? ch.httpSend('bye', msg) : ch.send({ type: 'broadcast', event: 'bye', payload: msg }))
+        .catch(() => {}).then(() => this.sb.removeChannel(ch));
+    }
   }
   async knocked({ c, from }) {
     if (!this.open || this.silent || this.destroyed || typeof c !== 'string' || !/^[0-9a-f]{24}$/.test(c)) return;
@@ -148,6 +187,7 @@ export class RelayPeer extends Emitter {
     this.conns.set(c, conn);
     await conn.listen();
     if (conn.closed) return;
+    keepLinks(this.id, [...oldLinks(this.id), c]);
     this.emit('connection', conn);
     conn.start();
     conn.post('ok', {});
