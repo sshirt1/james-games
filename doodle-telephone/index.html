@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0d3b47">
 <title>Doodle Telephone</title>
-<meta name="claude:search" content="Doodle Telephone is an online draw-and-guess telephone party game for kids and families, 3 to 16 players, on iPad or the web, each person on their own device with a room code (with microphone and camera). Everyone starts a chain with a secret start word, then the chains go around the circle: draw the word you see, guess the drawing you see, draw that guess, and so on, until every chain has visited every player and ends on a guess. With an even number of players you draw your own word first; with an odd number you only pick the word. The host chooses how chains start: pick 1 of 3 words from a library of about 770 kid-friendly words, things and silly phrases (Easy, Medium, Hard or Mix), write your own, or either. At the end each chain is shown a page at a time, with its owner tapping next, and everyone votes for their favorite drawing in it. The host picks who checks if a guess matches its drawing's word: the computer (forgiving about capitals, plurals, a/the and one typo, and the host can change it), the chain's owner, or everyone votes. The host also picks which points count: a guess that matches (+1 guesser and artist), back home when the last guess matches the start word (+3 to the owner), favorite drawing votes (+1 each), and a perfect chain where everyone wins (+2 each), or none just for laughs. Drawing time 1, 2, 3 or 5 minutes or no limit, guessing 30 seconds to 3 minutes or no limit. Host tools: go on without waiting, more time, take a player out and let them back in. Save a picture of a whole chain to share. Accounts (name and PIN, shared with Pinochle) keep stats, leaderboard and medals, with cartoon avatars. The ☰ menu and the waiting room show the game&#39;s name. The waiting room has a ❓ How to play button, and players can tap each of the host's settings to see what it means.">
+<meta name="claude:search" content="Doodle Telephone is an online draw-and-guess telephone party game for kids and families, 3 to 16 players, on iPad or the web, each person on their own device with a room code (with microphone and camera). Everyone starts a chain with a secret start word, then the chains go around the circle: draw the word you see, guess the drawing you see, draw that guess, and so on, until every chain has visited every player and ends on a guess. With an even number of players you draw your own word first; with an odd number you only pick the word. The host chooses how chains start: pick 1 of 3 words from a library of about 770 kid-friendly words, things and silly phrases (Easy, Medium, Hard or Mix), write your own, or either. At the end each chain is shown a page at a time, with its owner tapping next, and everyone votes for their favorite drawing in it. The host picks who checks if a guess matches its drawing's word: the computer (forgiving about capitals, plurals, a/the and one typo, and the host can change it), the chain's owner, or everyone votes. The host also picks which points count: a guess that matches (+1 guesser and artist), back home when the last guess matches the start word (+3 to the owner), favorite drawing votes (+1 each), and a perfect chain where everyone wins (+2 each), or none just for laughs. Drawing time 1, 2, 3 or 5 minutes or no limit, guessing 30 seconds to 3 minutes or no limit. Host tools: go on without waiting, more time, take a player out and let them back in. Save a picture of a whole chain to share. Accounts (name and PIN, shared with Pinochle) keep stats, leaderboard and medals, with cartoon avatars. The ☰ menu and the waiting room show the game&#39;s name. Drawing brushes: pen, marker, chalk, spray, fancy pen and rainbow. A bar shows the round and how many are left. If the host leaves mid-game, a backup host takes over with the same room code. The waiting room has a ❓ How to play button, and players can tap each of the host's settings to see what it means.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -241,11 +241,11 @@ table.stable td,table.stable th{padding:4px;border-bottom:1px solid rgba(255,255
 .solo .pad{max-width:min(100%,calc((100dvh - 340px) * 4 / 3))}
 .drawgrid{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:12px;align-items:start;max-width:1200px;margin:0 auto}
 .dleft{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
-.dleft .pad{max-width:min(100%,calc((100dvh - 190px) * 4 / 3))}
+.dleft .pad{max-width:min(100%,calc((100dvh - 225px) * 4 / 3))}
 .dside{display:flex;flex-direction:column;gap:10px;padding-top:46px}
 @media (max-width:900px){
   .drawgrid{grid-template-columns:minmax(0,1fr)}
-  .dleft .pad{max-width:min(100%,calc((100dvh - 330px) * 4 / 3))}
+  .dleft .pad{max-width:min(100%,calc((100dvh - 365px) * 4 / 3))}
   .dside{padding-top:0;max-width:640px;width:100%;margin:0 auto}
   .dside .swatches{display:flex;flex-wrap:wrap}
 }
@@ -290,6 +290,21 @@ table.stable td,table.stable th{padding:4px;border-bottom:1px solid rgba(255,255
   .toggles{grid-template-columns:1fr}
   .revbar .btn{min-width:0;width:100%}
 }
+#progress{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin:0 0 6px;font-weight:800;font-size:16px;color:var(--muted)}
+#progress:empty{display:none}
+#progress b{color:var(--ink);font-size:18px}
+#progress .dots{display:inline-flex;gap:4px;flex-wrap:wrap;justify-content:center}
+#progress i{width:11px;height:11px;border-radius:50%;background:rgba(255,255,255,.2)}
+#progress i.done{background:var(--good)}
+#progress i.now{background:var(--gold);transform:scale(1.35)}
+.brushes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%}
+.tool.brush{flex-direction:column;gap:0;min-width:0;padding:2px;line-height:1.1}
+.tool.brush small{font-size:12px}
+@media (max-width:900px){.brushes{grid-template-columns:repeat(6,1fr)}}
+@media (max-width:500px){.brushes{gap:3px}.tool.brush{height:46px;font-size:17px}.tool.brush small{font-size:10px}}
+.count{background:var(--gold);color:var(--deep);border-radius:12px;padding:3px 12px;font-weight:900;white-space:nowrap}
+.chk .about{width:100%;text-align:center;font-weight:600;font-size:14px;color:var(--muted);line-height:1.35}
+.chk .about b{color:var(--ink);font-size:16px}
 </style>
 </head>
 <body>
@@ -307,7 +322,7 @@ table.stable td,table.stable th{padding:4px;border-bottom:1px solid rgba(255,255
     <button class="icon" id="menuBtn" aria-label="Menu">☰</button>
   </header>
   <div id="players"></div>
-  <div id="mainWrap"><div id="stage"></div><div id="status"></div></div>
+  <div id="mainWrap"><div id="progress"></div><div id="stage"></div><div id="status"></div></div>
 </div>
 <div id="overlay"><div class="modal" id="modal"></div></div>
 <div id="toast"></div>

@@ -10,8 +10,11 @@
 //
 // Nobody gets stuck: the host picks time limits, can go on without waiting, add time, and take a player out of
 // the game (or let them back in) from 👥. Players who drop out are not waited for.
-import { NetHost, NetClient, createPeer, randomCode, hostPeerId } from './net.js';
-import { Pad, COLORS, SIZES, cleanOp, cleanStrokes, applyOp, isBlank, drawStrokes, W as PW, H as PH } from './pad.js';
+//
+// ⭐ Backup host: during a game the host keeps a copy of it on one other player's device. If the host leaves or
+// their device goes away, that device opens the same room again and carries on, and everyone rejoins by themselves.
+import { NetHost, NetClient, createPeer, randomCode, hostPeerId, probeRoom } from './net.js';
+import { Pad, COLORS, SIZES, BRUSHES, cleanOp, cleanStrokes, applyOp, isBlank, drawStrokes, W as PW, H as PH } from './pad.js';
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { Media } from '../pinochle/js/media.js';
@@ -41,7 +44,7 @@ const JUDGES = [['auto', '🤖 Computer'], ['owner', '📖 Chain owner'], ['vote
 const JUDGE_INFO = {
   auto: 'The computer checks (capitals, plurals, “a/the” and one wrong letter don’t matter). The host or the chain’s owner can change it.',
   owner: 'The chain’s owner taps ✅ or ❌ for each guess in their chain.',
-  vote: 'Everyone taps ✅ or ❌. Most votes wins (a tie goes by the computer’s check).',
+  vote: 'During the show, everyone taps ✅ or ❌ on each guess to decide if it matches. Most votes wins (a tie goes by the computer’s check).',
 };
 const SCORES = [
   ['match', '✅ Guess matches', `+${E.PTS.match} to the guesser and +${E.PTS.match} to the artist when a guess matches the drawing’s word`],
@@ -68,7 +71,8 @@ const form = { name: localStorage.getItem(NAME_KEY) || '', code: '', pin: '', si
 if (!localStorage.getItem(TOKEN_KEY)) localStorage.setItem(TOKEN_KEY, Math.random().toString(36).slice(2) + Date.now().toString(36));
 const myToken = localStorage.getItem(TOKEN_KEY);
 // My brush (kept between games).
-const tool = Object.assign({ color: COLORS[0], size: SIZES[1], eraser: false }, loadJSON(TOOL_KEY) || {});
+const tool = Object.assign({ color: COLORS[0], size: SIZES[1], eraser: false, brush: 'pen' }, loadJSON(TOOL_KEY) || {});
+if (!BRUSHES.some(([b]) => b === tool.brush)) tool.brush = 'pen';
 if (!COLORS.includes(tool.color)) tool.color = COLORS[0];
 if (!SIZES.includes(tool.size)) tool.size = SIZES[1];
 
@@ -122,6 +126,8 @@ function save() { if (practice) return;
 }
 let saveTimer = 0;
 const saveSoon = () => { if (!saveTimer) saveTimer = setTimeout(() => { saveTimer = 0; save(); }, 2000); };
+// "1 word", "2 words": told to whoever picks a start word and to whoever guesses its drawing.
+const wordCount = (t) => { const n = String(t || '').trim().split(/\s+/).filter(Boolean).length; return `${n} ${n === 1 ? 'word' : 'words'}`; };
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const myName = () => (account.user?.name || form.name || '').trim().slice(0, 16);
 const isHost = () => NET.mode === 'host';
@@ -142,7 +148,7 @@ let autoTimer = 0, timerKey = '';
 function pump() {
   checkAllBack();
   if (isHost() && S) { armTimer(); V = viewFor(NET.seat); V.until = S.deadline; }
-  save(); broadcast(); afterView(); render(); ding(); maybeReport();
+  save(); mirror(); broadcast(); afterView(); render(); ding(); maybeReport();
   if (!isHost() || !S || holding()) return;
   clearTimeout(autoTimer);
   // Everyone here is done: on to the next round (after a moment, so the last ✅ can be seen).
@@ -184,14 +190,18 @@ function handle(seat, msg) {
     case 'pick': return done(E.pickWord(S, seat, msg.i));
     case 'write': return done(E.writeWord(S, seat, String(msg.text || '').slice(0, 80)));
     case 'reroll': return done(E.reroll(S, seat));
-    case 'draft': E.setDraft(S, seat, String(msg.text || '').slice(0, 80)); saveSoon(); return null;
+    case 'draft': E.setDraft(S, seat, String(msg.text || '').slice(0, 80)); saveSoon(); mirrorSoon(); return null;
+    case 'ink':   // someone who reconnected sends their unfinished drawing again (a new host may not have all of it)
+      if (S.phase !== 'draw' || msg.r !== S.round || !S.work[seat]) return null;
+      S.cur[seat] = cleanStrokes(msg.strokes); saveSoon(); mirrorSoon(seat);
+      return null;
     case 'op': {
       if (S.phase !== 'draw' || msg.r !== S.round || !S.work[seat] || S.work[seat].done || !S.cur[seat]) return null;
       const op = cleanOp(msg.op);
-      if (op) { applyOp(S.cur[seat], op); saveSoon(); }
+      if (op) { applyOp(S.cur[seat], op); saveSoon(); mirrorSoon(seat); }
       return null;
     }
-    case 'drawn': if (msg.r !== S.round) return null; return done(E.drawDone(S, seat, cleanStrokes(msg.strokes)));
+    case 'drawn': if (msg.r !== S.round) return null; MIRROR.dirty.add(seat); return done(E.drawDone(S, seat, cleanStrokes(msg.strokes)));
     case 'guess': return done(E.guessDone(S, seat, String(msg.text || '').slice(0, 80)));
     case 'undo': return done(E.undoDone(S, seat));
     case 'mine':
@@ -509,7 +519,7 @@ function mountPads() {
     if (!pad) {
       pad = new Pad(cv, { mine, onOp: mine ? (op) => send({ t: 'op', r: V?.round, op }) : null });
       if (mine) {
-        Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser });
+        Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser, brush: tool.brush });
         cv.addEventListener('pointerdown', () => { const el = cv.parentElement?.querySelector('.nopic'); if (el && !pad.locked) el.hidden = true; });
       }
       pads.set(cv, pad);
@@ -541,13 +551,14 @@ function lobbySeat(extra) { return { name: 'Player', host: false, token: null, u
 function shiftConns(from, delta) { for (const [c, s] of NET.net.conns) if (s >= from) NET.net.conns.set(c, s + delta); }
 
 // takeOver = { code, cfg }: the host left, so this device opens the same room again (🔁 rematch.js).
-async function hostGame(resume, takeOver) {
+// handoff = { tries }: this device is the ⭐ backup host taking over a game (returns false if it couldn't).
+async function hostGame(resume, takeOver, handoff) {
   if (!resume && !myName()) { NET.msg = 'Type your name first.'; render(); return; }
   const fixed = resume ? resume.online.code : takeOver?.code;
   NET.busy = true; NET.msg = fixed ? `Re-opening room ${fixed}…` : 'Making a room…'; render();
   try {
     let peer = null, code = fixed || '';
-    for (let i = 0; i < (takeOver ? 15 : resume ? 8 : 4) && !peer; i++) {
+    for (let i = 0; i < (handoff?.tries ?? (takeOver ? 15 : resume ? 8 : 4)) && !peer; i++) {
       if (!fixed) code = randomCode();
       try { peer = await createPeer(hostPeerId(code)); } catch (e) {
         if (e.type !== 'unavailable-id') throw e;
@@ -557,7 +568,7 @@ async function hostGame(resume, takeOver) {
     if (!peer) throw new Error('Could not re-open the room. Try again in a minute.');
     leaveOnline(true);
     Object.assign(NET, { mode: 'host', code, peer, msg: '', lost: false, seat: 0 });
-    NET.net = new NetHost(peer, code, { onJoin: hostOnJoin, onJoined: () => pump(), onMessage: hostOnMessage, onLeave: hostOnLeave });
+    NET.net = new NetHost(peer, code, { onJoin: hostOnJoin, onJoined: () => pump(), onMessage: hostOnMessage, onLeave: hostOnLeave, onTaken: yieldIfReplaced });
     NET.watch = new WatchHost(NET.net, { view: watchView, seatFree: () => !S && !!NET.lobby && NET.lobby.length < MAX_PLAYERS, onChange: pump });
     watchDrawings();
     setupMedia(peer);
@@ -576,10 +587,12 @@ async function hostGame(resume, takeOver) {
     }
     ui = null; setURL({ host: code });
     pump();
+    return true;
   } catch (e) {
     if (takeOver) leaveOnline();
     NET.msg = e.message || String(e);
-    if (resume) setURL({});
+    if (resume && !handoff) setURL({});
+    return false;
   } finally { NET.busy = false; render(); }
 }
 
@@ -640,7 +653,7 @@ function hostOnLeave(seat) {
 
 // The host takes someone out: the game stops waiting for them. They can come back with the code.
 function kick(k) {
-  if (!isHost() || k <= 0) return;
+  if (!isHost() || k < 0 || k === (S ? HS() : 0)) return;
   const bye = (what) => ({ t: 'error', fatal: true, error: `The host took you out of this ${what}. You can join again with the code.` });
   if (!S) {
     const L = NET.lobby; if (!L[k]) return;
@@ -710,7 +723,8 @@ function viewFor(seat) {
     const pr = S.phase === 'word' ? null : E.promptFor(S, w.chain, S.round);
     v.task = { kind: S.phase, done: !!w.done, text: w.done ? w.text : w.draft, how: w.how || null,
       choices: w.choices || null, rerolls: E.REROLLS - (w.rerolls || 0),
-      prompt: pr ? (pr.pic ? { pic: pr.pic } : { text: pr.text }) : null,
+      // a guesser is told how many words the drawing was made from (never the words themselves)
+      prompt: pr ? (pr.pic ? { pic: pr.pic, words: wordCount(E.promptFor(S, w.chain, pr.page)?.text) } : { text: pr.text }) : null,
       ink: S.phase === 'draw' ? (S.cur[seat] || []).length : 0 };
   }
   if (S.phase === 'reveal') {
@@ -721,10 +735,12 @@ function viewFor(seat) {
       checks: Object.fromEntries(Object.entries(R.checks).map(([key, x]) => {
         const kind = key.split(':')[1], votes = Object.values(x.votes);
         return [key, { auto: x.auto, against: x.against, verdict: E.verdict(S, key), judge: E.needsJudge(S, kind), relevant: E.relevant(S, kind),
-          flipped: x.flip != null, owner: x.owner, mine: x.votes[seat] ?? null, yes: votes.filter(Boolean).length, no: votes.filter((b) => !b).length }];
+          flipped: x.flip != null, owner: x.owner, mine: x.votes[seat] ?? null, yes: votes.filter(Boolean).length, no: votes.filter((b) => !b).length,
+          yesBy: Object.keys(x.votes).filter((k) => x.votes[k]).map(Number), noBy: Object.keys(x.votes).filter((k) => !x.votes[k]).map(Number) }];
       })),
       favs: Object.values(R.favs).reduce((o, j) => { o[j] = (o[j] || 0) + 1; return o; }, {}),
-      myFav: R.favs[seat] ?? null, voted: Object.keys(R.favs).length,
+      myFav: R.favs[seat] ?? null, voted: Object.keys(R.favs).length, votedBy: Object.keys(R.favs).map(Number),
+      toVote: S.ring.filter((k) => !S.players[k].out && !S.players[k].away && R.favs[k] == null && E.favChoices(S, R.c, k).length),
       favChoices: E.favChoices(S, R.c, seat),
       undecided: E.undecided(S),
       res: ch.res,
@@ -757,6 +773,132 @@ function broadcast() {
   NET.watch?.send();
 }
 
+/* ───────── ⭐ backup host ─────────
+   The host sends a copy of the game to one connected player (the backup): everything on each change, finished
+   drawings once each, and unfinished drawings every couple of seconds. The backup takes over if the host taps
+   Leave, or after the host has been silent for a while. PeerJS only lets one device have the room's code, so two
+   devices can't both host it, and a host that comes back finds the new one and joins as a player. */
+const HOST_BEAT = 5000, HOST_SILENT = 20000, BACKUP_WAIT = 20000, TAKEOVER_TIME = 30000;
+let MIRROR = { conn: null, seat: -1, key: '', pics: new Set(), dirty: new Set(), timer: 0 };   // host
+let BK = null;                                                             // backup: { id, core, pics, cur }
+let taking = false, hostLeft = false, lostAt = 0, heardAt = 0, resendMine = false, yielding = false;
+
+const connOf = (seat) => [...(NET.net?.conns || [])].find(([c, s]) => s === seat && c.open)?.[0] || null;
+function backupSeat() {
+  const fits = (k) => { const p = S.players[k]; return !!p && k !== HS() && !p.away && !p.out && !p.watch && !!connOf(k); };
+  if (S.phase === 'over') return -1;
+  return fits(MIRROR.seat) ? MIRROR.seat : S.players.findIndex((p, k) => fits(k));
+}
+function mirror() {
+  clearTimeout(MIRROR.timer); MIRROR.timer = 0;
+  if (!isHost() || !S || practice || !NET.net) return;
+  const seat = backupSeat(), conn = seat >= 0 ? connOf(seat) : null;
+  MIRROR.seat = seat;
+  if (MIRROR.conn !== conn) {
+    if (MIRROR.conn?.open) MIRROR.conn.send({ t: 'backup', drop: true });
+    MIRROR.conn = conn; MIRROR.key = ''; MIRROR.pics = new Set();
+  }
+  if (!conn) return;
+  const key = `${S.id}:${S.phase}:${S.round}`;
+  if (MIRROR.key !== key) {
+    if (!MIRROR.key.startsWith(`${S.id}:`)) MIRROR.pics = new Set();
+    MIRROR.key = key; MIRROR.dirty = new Set(S.ring);
+  }
+  const { pics, cur, ...core } = S;
+  const newPics = {}, newCur = {};
+  for (const id in pics) if (!MIRROR.pics.has(id)) { newPics[id] = pics[id]; MIRROR.pics.add(id); }
+  for (const k of MIRROR.dirty) if (cur[k]) newCur[k] = cur[k];
+  MIRROR.dirty = new Set();
+  core.timeLeft = S.deadline ? Math.max(0, S.deadline - Date.now()) : 0;
+  conn.send(JSON.parse(JSON.stringify({ t: 'backup', id: S.id, core, pics: newPics, cur: newCur })));
+}
+// Drawing and typing change the game many times a second: send those at most every 2 seconds.
+function mirrorSoon(seat) {
+  if (seat != null) MIRROR.dirty.add(seat);
+  if (!MIRROR.timer) MIRROR.timer = setTimeout(mirror, 2000);
+}
+setInterval(() => {   // "I'm still here", so players notice a host that went quiet
+  if (!isHost() || !S || S.phase === 'over' || practice) return;
+  NET.net?.broadcast({ t: 'hb' }); NET.watch?.toWatchers({ t: 'hb' });
+}, HOST_BEAT);
+
+function keepBackup(msg) {
+  if (msg.drop) { BK = null; return; }
+  if (!BK || BK.id !== msg.id) BK = { id: msg.id, pics: {}, cur: {} };
+  BK.core = msg.core;
+  Object.assign(BK.pics, msg.pics); Object.assign(BK.cur, msg.cur);
+}
+const canTakeOver = () => NET.mode === 'client' && !watching() && !!BK?.core && BK.core.phase !== 'over'
+  && !!BK.core.players[NET.seat] && !BK.core.players[NET.seat].out;
+async function takeOver(tries) {
+  if (taking || !canTakeOver()) return false;
+  taking = true; clearTimeout(retryTimer);
+  const me = NET.seat;
+  const st = JSON.parse(JSON.stringify({ ...BK.core, pics: BK.pics, cur: BK.cur }));
+  st.online = { ...st.online, code: NET.code, hostSeat: me };
+  Object.assign(st.players[me], { token: myToken, away: false });
+  st.deadline = st.timeLeft ? Date.now() + Math.max(TAKEOVER_TIME, st.timeLeft) : 0;   // time for everyone to get back
+  delete st.timeLeft; delete st.pause;
+  if (st.phase === 'draw') {
+    for (const k of st.ring) st.cur[k] = st.cur[k] || [];
+    if (MINE.key === `${st.id}:${st.round}` && MINE.strokes.length) st.cur[me] = JSON.parse(JSON.stringify(MINE.strokes));
+  }
+  const ok = await hostGame(st, null, { tries });
+  taking = false;
+  if (ok) { BK = null; hostLeft = false; toast('👑 You’re the host now. The game keeps going!'); }
+  return ok;
+}
+// Back in the room after losing it: send what I haven't handed in yet.
+function sendUnfinished() {
+  if (!V?.task || V.task.done) return;
+  if (V.task.kind === 'draw') { if (MINE.key === `${V.id}:${V.round}` && MINE.strokes.length) send({ t: 'ink', r: V.round, strokes: MINE.strokes }); }
+  else { const text = ($('gin') || $('win'))?.value; if (text) send({ t: 'draft', text }); }
+}
+// The host's link to the room was quiet too long: hang up, so reconnecting (or taking over) starts.
+setInterval(() => {
+  if (NET.mode !== 'client' || NET.lost || !V || V.phase === 'over' || !heardAt || Date.now() - heardAt < HOST_SILENT) return;
+  heardAt = 0;
+  NET.net?.conn?.close();
+}, 2000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && heardAt) heardAt = Date.now(); });
+
+// The host taps Leave in the middle of a game: hand it to the backup first.
+function leaveRoom() {
+  if (isHost() && S && !practice && S.phase !== 'over') {
+    mirror();
+    if (MIRROR.conn?.open) {
+      MIRROR.conn.send({ t: 'handoff' });
+      delete S.resumeId;   // a resumed ⏸️ game carries on with the new host
+      setTimeout(leaveOnline, 600);
+      return;
+    }
+  }
+  leaveOnline();
+}
+// This device was the host, but someone else is hosting the room now: join them as a player.
+async function rejoinAsPlayer(code) {
+  localStorage.removeItem(ONLINE_KEY);
+  leaveOnline(true);
+  S = null; V = null; NET.watching = false; resendMine = true; ui = null; form.code = code;
+  toast('⭐ Someone else is hosting now. Joining them…');
+  await joinGame(code);
+}
+async function yieldIfReplaced() {
+  if (yielding || !isHost() || !S) return;
+  yielding = true;
+  const code = NET.code;
+  try { if (await probeRoom(code) && isHost() && NET.code === code) await rejoinAsPlayer(code); } finally { yielding = false; }
+}
+// The host's page was reloaded or reopened: carry on hosting, unless the backup has taken over meanwhile.
+async function reopenRoom(saved) {
+  const code = saved.online.code;
+  NET.busy = true; NET.msg = `Re-opening room ${code}…`; ui = 'online'; render();
+  const taken = await probeRoom(code);
+  NET.busy = false;
+  if (!taken && await hostGame(saved)) return;
+  if (taken || await probeRoom(code)) await rejoinAsPlayer(code);
+}
+
 /* ───────── online: joining someone's room ───────── */
 async function joinGame(code, watch = false) {
   code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -769,11 +911,13 @@ async function joinGame(code, watch = false) {
     const client = new NetClient(peer, code, {
       name: myName(), token: myToken, userId: account.user?.id || null, watch,
       onMessage: clientOnMessage,
-      onClose: () => { if (NET.mode === 'client' && NET.net === client) { if (again.hostGone()) return; NET.lost = true; retries = 0; autoReconnect(); render(); } },
+      onClose: () => { if (NET.mode === 'client' && NET.net === client) { if (again.hostGone()) return; if (!NET.lost) lostAt = Date.now(); NET.lost = true; retries = 0; autoReconnect(); render(); } },
     });
     // 👀 the watcher list, and the host giving a watcher a seat (they join again as a player)
     watchClient(client, { onChange: render, onSeat: () => joinGame(code) });
     await client.connect();
+    if (NET.lost) resendMine = true;
+    BK = null; hostLeft = false; heardAt = 0;   // the host sends a fresh copy if I'm still the backup
     leaveOnline(true);
     Object.assign(NET, { mode: 'client', code, peer, net: client, msg: '', lost: false, seat: watch ? -1 : 0, watching: watch });
     setupMedia(peer);
@@ -789,22 +933,32 @@ function autoReconnect() {
   clearTimeout(retryTimer);
   if (!NET.lost || retries >= 40) return;
   retryTimer = setTimeout(async () => {
-    if (!NET.lost) return;
+    if (!NET.lost || taking) return;
     retries++;
+    // ⭐ I'm the backup host and the host is gone: open the room here (fails if the host still has it).
+    if (canTakeOver() && (hostLeft || Date.now() - lostAt > BACKUP_WAIT) && await takeOver(hostLeft ? 8 : 1)) return;
     await joinGame(NET.code, NET.watching);
     if (NET.lost) autoReconnect(); else retries = 0;
   }, 4000);
 }
 function clientOnMessage(msg) {
+  if (msg.t === 'hb') { heardAt = Date.now(); return; }
+  if (heardAt) heardAt = Date.now();
   if (reacts.fromHost(msg) || again.fromHost(msg)) return;
   switch (msg.t) {
+    case 'backup': keepBackup(msg); break;
+    case 'handoff':   // the host tapped Leave and I'm the backup
+      hostLeft = true;
+      if (canTakeOver()) { NET.lost = true; lostAt = Date.now(); render(); takeOver(8).then((ok) => { if (!ok) autoReconnect(); }); }
+      break;
     case 'welcome': NET.seat = msg.seat; break;
     case 'state':
       NET.seat = msg.seat; NET.code = msg.code; NET.lobby = null;
       V = msg.S; if (V.pause?.saved) setTimeout(closePaused, 1200); V.until = V.timeLeft == null ? 0 : Date.now() + V.timeLeft;
       afterView(); render(); ding(); maybeReport();
+      if (resendMine) { resendMine = false; sendUnfinished(); }
       break;
-    case 'lobby': NET.seat = msg.seat; NET.code = msg.code; NET.lobby = msg.lobby; NET.cfg = msg.cfg; V = null; render(); break;
+    case 'lobby': NET.seat = msg.seat; NET.code = msg.code; NET.lobby = msg.lobby; NET.cfg = msg.cfg; V = null; BK = null; render(); break;
     case 'note': toast(msg.text); break;
     case 'pics': gotPics(msg); break;
     case 'mine': gotMine(msg); break;
@@ -825,6 +979,7 @@ function leaveOnline(quiet) {
   const was = NET.mode;
   Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false, watch: null, watching: quiet ? NET.watching : false });
   if (quiet) return;
+  BK = null; hostLeft = false; resendMine = false; heardAt = 0;
   if (was === 'host') {
     localStorage.removeItem(ONLINE_KEY);
     if (S?.resumeId && S.phase !== 'over') { const st = JSON.parse(JSON.stringify(S)); delete st.resumeId; delete st.pause; delete st.goNow; releasePaused(S.resumeId, st); }
@@ -1210,7 +1365,18 @@ function workStatus() {
   return h;
 }
 
+// How far along the game is, above every screen (the top bar's copy is hidden on phones).
+function progressHTML() {
+  if (!V) return '';
+  if (V.phase === 'reveal') return `<b>📖 Chain ${V.rev.c + 1} of ${V.rev.n}</b>`;
+  if (!E.working(V)) return '';
+  if (V.phase === 'word') return `<b>🌱 Start word</b><span>then ${V.nRounds} rounds</span>`;
+  const left = V.nRounds - V.round;
+  const dots = Array.from({ length: V.nRounds }, (_, i) => `<i class="${i + 1 < V.round ? 'done' : i + 1 === V.round ? 'now' : ''}"></i>`).join('');
+  return `<b>Round ${V.round} of ${V.nRounds}</b><span class="dots">${dots}</span><span>${left ? `${left} more after this` : 'Last round!'}</span>`;
+}
 function renderStage() {
+  paint($('progress'), progressHTML());
   if (!V) { paint($('stage'), ''); paint($('status'), ''); return; }
   if (V.phase === 'reveal') revealStage();
   else if (V.phase === 'over') overStage();
@@ -1234,13 +1400,13 @@ function wordStage() {
   const T = V.task;
   let h;
   if (T.done) {
-    h = `<p class="bigq">🌱 Your chain starts with…</p>${doneCard('Your start word:', esc(T.text))}
+    h = `<p class="bigq">🌱 Your chain starts with…</p>${doneCard(`Your start word (${wordCount(T.text)}):`, esc(T.text))}
       <p class="sub">${V.ownerDraws ? 'Next, you’ll draw it yourself!' : 'Next, someone else will draw it.'}</p>`;
     paint($('stage'), h, `word:done:${V.id}:${T.text}`);
   } else {
     h = `<p class="bigq">🌱 Start your chain!</p><p class="sub">${V.ownerDraws ? 'Pick a word. Then you draw it first!' : 'Pick a word. The next person will draw it!'} Shh, it’s a secret. 🤫</p>`;
     if (T.choices) {
-      h += `<div class="choices">${T.choices.map((w, i) => `<button class="choice" data-a="pick" data-v="${i}">${esc(w)}</button>`).join('')}</div>`;
+      h += `<div class="choices">${T.choices.map((w, i) => `<button class="choice" data-a="pick" data-v="${i}">${esc(w)}<small>${wordCount(w)}</small></button>`).join('')}</div>`;
       h += `<div class="row" style="margin-top:0"><button class="btn gray small" data-a="reroll" ${T.rerolls > 0 ? '' : 'disabled'}>🔄 Other words (${T.rerolls} left)</button></div>`;
     }
     if (V.start !== 'pick') {
@@ -1270,19 +1436,20 @@ function drawStage() {
 function toolsHTML() {
   const sw = COLORS.map((c) => `<button class="sw ${!tool.eraser && tool.color === c ? 'on' : ''}" style="--c:${c}" data-a="color" data-v="${c}" aria-label="Color"></button>`).join('');
   const sz = SIZES.map((s, i) => `<button class="tool ${!tool.eraser && tool.size === s ? 'on' : ''}" data-a="size" data-v="${s}" aria-label="Brush size"><span class="dot" style="width:${[8, 16, 26][i]}px;height:${[8, 16, 26][i]}px"></span></button>`).join('');
-  return `<div class="swatches">${sw}</div>${sz}<button class="tool ${tool.eraser ? 'on' : ''}" data-a="eraser" aria-label="Eraser">🧽</button><button class="tool" data-a="padUndo" aria-label="Undo">↩️</button><button class="tool" data-a="clear" aria-label="Clear">🗑️</button>`;
+  const br = BRUSHES.map(([b, e, label]) => `<button class="tool brush ${!tool.eraser && tool.brush === b ? 'on' : ''}" data-a="brush" data-v="${b}">${e}<small>${label}</small></button>`).join('');
+  return `<div class="brushes">${br}</div><div class="swatches">${sw}</div>${sz}<button class="tool ${tool.eraser ? 'on' : ''}" data-a="eraser" aria-label="Eraser">🧽</button><button class="tool" data-a="padUndo" aria-label="Undo">↩️</button><button class="tool" data-a="clear" aria-label="Clear">🗑️</button>`;
 }
 
 function guessStage() {
   const T = V.task, pic = T.prompt?.pic;
   const top = pic
-    ? `<div class="prompt">🤔 What is this drawing?</div><div class="pad"><canvas data-pic="${esc(pic)}"></canvas><div class="nopic">⏳ Loading…</div></div>`
+    ? `<div class="prompt">🤔 What is this drawing? <span class="count">🔤 ${esc(T.prompt.words)}</span></div><div class="pad"><canvas data-pic="${esc(pic)}"></canvas><div class="nopic">⏳ Loading…</div></div>`
     : '<div class="prompt">😮 No drawing came to you!</div><div class="card">Write any word or idea for the next person to draw.</div>';
   paint($('stage'), `<div class="solo">${top}<div id="gbox" style="width:100%;max-width:640px"></div></div>`, `guess:${V.id}:${V.round}:${pic || ''}`);
   const gb = $('gbox');
   if (T.done) paint(gb, doneCard('You guessed:', esc(T.text)), `done:${T.text}`);
   else {
-    paint(gb, `<form class="wbox" id="gform"><input id="gin" maxlength="${E.MAX_TEXT}" placeholder="${pic ? 'I think it’s…' : 'Write anything'}" autocomplete="off" autocorrect="on" spellcheck="true" enterkeyhint="done" value="${esc(T.text || '')}"><button class="btn go" type="submit" aria-label="Done">✅</button></form>`, 'typing');
+    paint(gb, `<form class="wbox" id="gform"><input id="gin" maxlength="${E.MAX_TEXT}" placeholder="${pic ? `Guess ${esc(T.prompt.words)}…` : 'Write anything'}" autocomplete="off" autocorrect="on" spellcheck="true" enterkeyhint="done" value="${esc(T.text || '')}"><button class="btn go" type="submit" aria-label="Done">✅</button></form>`, 'typing');
   }
   paint($('status'), workStatus());
 }
@@ -1300,6 +1467,18 @@ function pageHTML(pg, j, live, isNew) {
   return `<div class="pg ${pg.kind} ${pg.skip ? 'skip' : ''} ${isNew ? 'new' : ''}" id="pg${j}"><div class="cap">${capOf(pg)}</div>${body}${extra}</div>`;
 }
 // A check under a guess: ✅/❌, and the buttons to decide it (who can depends on the host's choice).
+const names = (seats) => seats.map((k) => esc(nameOf(k))).join(', ');
+// What a ✅/❌ check is for, and who decides it.
+function checkAbout(x, rv, home) {
+  const owner = rv.owner === mySeat() ? 'you' : esc(V.players[rv.owner].name);
+  const prize = home ? (V.score.home ? `Yes = +${E.PTS.home} for ${owner}` : 'No points, just for fun')
+    : V.score.match ? `Yes = +${E.PTS.match} for the guesser and +${E.PTS.match} for the artist`
+      : V.score.team ? 'Every Yes helps make a 🌈 perfect chain' : 'No points, just for fun';
+  const who = !x.judge ? `🤖 The computer checked. ${owner === 'you' ? 'You' : owner} or the host can change it.`
+    : V.judge === 'owner' ? `📖 Only ${owner} ${owner === 'you' ? 'decide' : 'decides'} (the host can too).`
+      : '🗳️ Everyone votes. Most votes wins.';
+  return `<div class="about"><b>${home ? 'Does the last guess match the start word?' : 'Does this guess match?'}</b><br>${prize}<br>${who}</div>`;
+}
 function checkHTML(key, x, rv) {
   const me = mySeat(), owner = rv.owner === me, home = key.endsWith(':home');
   const what = home ? `🏠 Back home? It started as “${esc(x.against)}”` : `Was it “${esc(x.against)}”?`;
@@ -1316,7 +1495,9 @@ function checkHTML(key, x, rv) {
   } else {
     btns = `<button class="jb ${x.mine === true ? 'on' : ''}" data-a="judge" data-v="${key}|1">✅ ${x.yes}</button><button class="jb ${x.mine === false ? 'on' : ''}" data-a="judge" data-v="${key}|0">❌ ${x.no}</button>`;
   }
-  return tag + btns;
+  const voters = x.judge && V.judge === 'vote' && (x.yesBy.length || x.noBy.length)
+    ? `<div class="about">${x.yesBy.length ? `✅ ${names(x.yesBy)}` : ''}${x.yesBy.length && x.noBy.length ? ' · ' : ''}${x.noBy.length ? `❌ ${names(x.noBy)}` : ''}</div>` : '';
+  return checkAbout(x, rv, home) + tag + btns + voters;
 }
 
 let lastRevKey = '';
@@ -1346,7 +1527,7 @@ function revealStage() {
     el.classList.toggle('faved', mine && rv.stage === 'fav');
   });
   paint($('favBox'), rv.stage === 'fav'
-    ? `<div class="card" style="max-width:640px;margin:10px auto">${watching() ? '❤️ The players are picking their favorite drawing in this chain.' : `❤️ Tap your favorite drawing in this chain!${rv.favChoices.length ? '' : '<br><small class="soft">(You can’t vote for your own.)</small>'}`}<br><small class="soft">${rv.voted} voted so far</small></div>` : '');
+    ? `<div class="card" style="max-width:640px;margin:10px auto">${watching() ? '❤️ The players are picking their favorite drawing in this chain.' : `❤️ <b>Everyone votes:</b> which drawing in this chain do you like best?<br><small class="soft">${V.score.fav ? `The artist gets +${E.PTS.fav} for each vote.` : 'No points, just for fun.'} It doesn’t change whether guesses match. You can’t vote for your own.</small>`}<br><small class="soft">${rv.votedBy.length ? `✅ Voted: ${names(rv.votedBy)}` : 'Nobody has voted yet'}${rv.toVote.length ? `<br>⏳ Waiting for: ${names(rv.toVote)}` : ''}</small></div>` : '');
   paint($('sumBox'), rv.stage === 'sum' ? sumHTML(rv) : '');
   if (changed && isNewStep) {
     lastRevKey = skel;
@@ -1428,9 +1609,9 @@ function renderModal() {
   else if (ui === 'people' && isHost() && S) h = peopleHTML();
   else if (ui === 'kick' && isHost()) h = kickHTML();
   else if (ui === 'chain' && V?.chains?.[chainSel]) h = chainHTML(chainSel);
-  else if (ui === 'confirmLeave') h = `${GAME_TAG}<h2>Leave the game?</h2><p>${isHost() ? again.hostLeaveNote() || 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${PV() && PV().phase !== 'over' && !watching() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${PV() && PV().phase !== 'over' && !watching() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn" data-a="leave">🚪 Leave</button></div>`;
+  else if (ui === 'confirmLeave') h = `${GAME_TAG}<h2>Leave the game?</h2><p>${isHost() ? again.hostLeaveNote() || (S && S.phase !== 'over' && MIRROR.conn?.open ? `${esc(S.players[MIRROR.seat].name)} will take over as host, and the game keeps going.` : 'You are the host, so the game ends for everyone.') : 'You can join again with the same code.'}</p>${PV() && PV().phase !== 'over' && !watching() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${PV() && PV().phase !== 'over' && !watching() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'menu' || (!V && !NET.lobby)) h = menuHTML();
-  else if (NET.lost) h = again.lostHTML(esc) || '<h2>⚠️ Lost the connection</h2><p>Trying to get back in…</p><div class="row"><button class="btn" data-a="reconnect">🔄 Reconnect</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>';
+  else if (NET.lost) h = again.lostHTML(esc) || `<h2>⚠️ Lost the connection</h2><p>Trying to get back in…</p>${canTakeOver() ? '<p>⭐ You’re the backup host. If the host doesn’t come back soon, you’ll take over.</p>' : ''}<div class="row"><button class="btn" data-a="reconnect">🔄 Reconnect</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
   else if (!V && NET.lobby) h = lobbyHTML();
   if (ui === 'chain' && !h) ui = null;
   paint($('modal'), h);
@@ -1464,7 +1645,7 @@ function peopleHTML() {
   const rows = S.players.map((p, k) => {
     const sc = E.scoring(S) && !p.watch ? ` · ${p.score} pts` : '';
     return `<div class="prow lob ${p.out ? 'out' : ''}"><span class="av" style="font-size:26px">${pAvatar(p)}</span>
-    <span class="nm2">${esc(p.name)}${k === HS() ? ' <span class="you">host</span>' : ''} <small class="soft">${statusOf(k)}${sc}</small></span>
+    <span class="nm2">${esc(p.name)}${k === HS() ? ' <span class="you">host</span>' : k === MIRROR.seat ? ' <span class="you">⭐ backup</span>' : ''} <small class="soft">${statusOf(k)}${sc}</small></span>
     ${k === HS() ? '' : p.out ? (S.phase === 'over' ? '' : `<button class="btn gray small" data-a="letBack" data-v="${k}">↩️ Let back in</button>`) : `<button class="kick" data-a="askKick" data-v="${k}">✖ Take out</button>`}</div>`;
   }).join('');
   return `<h2>👥 Players</h2><p>🌐 Room code <b class="note" style="font-size:24px;letter-spacing:3px">${esc(NET.code)}</b><br><span class="soft" style="font-size:15px">New people can join with it. They watch this game and play the next one.</span></p><p class="soft">If someone has left or is stuck, take them out so the game doesn’t wait for them. Their pages are skipped (their chain still goes around), their points are kept, and they can come back with the code.</p>
@@ -1483,7 +1664,7 @@ function helpHTML() {
   <h3>🌱 1. Start your chain</h3>
   <p>Everyone picks a secret start word (or writes their own, if the host allows it). That starts <b>your chain</b>.</p>
   <h3>✏️ 2. Draw it</h3>
-  <p>Draw the word you see with your finger. Pick colors 🎨, brush sizes, the 🧽 eraser, ↩️ undo or 🗑️ start over. <b>No letters or numbers!</b> Tap <b>✅ Done</b> when you’re finished.</p>
+  <p>Draw the word you see with your finger. Pick a brush (✏️ pen, 🖍️ marker, chalk, 💨 spray, ✒️ fancy or 🌈 rainbow), colors 🎨, sizes, the 🧽 eraser, ↩️ undo or 🗑️ start over. <b>No letters or numbers!</b> Tap <b>✅ Done</b> when you’re finished.</p>
   <h3>🤔 3. Guess it</h3>
   <p>Look at the drawing you get and type what you think it is. Then the next person draws <b>your guess</b>!</p>
   <h3>🔁 4. Pass it on</h3>
@@ -1497,9 +1678,10 @@ function helpHTML() {
   ❤️ <b>Favorite drawing:</b> +${E.PTS.fav} for each vote.<br>
   🌈 <b>Perfect chain:</b> every guess right all the way around: everyone wins +${E.PTS.team}!</p>
   <h3>⚖️ Does it match?</h3>
-  <p>The host picks who decides: 🤖 the computer (capitals, plurals, “a” and “the”, and one wrong letter don’t matter), 📖 the chain’s owner, or 🗳️ everyone votes.</p>
+  <p>The host picks who decides: 🤖 the computer (capitals, plurals, “a” and “the”, and one wrong letter don’t matter), 📖 the chain’s owner, or 🗳️ everyone votes. A ✅ is what earns the match points.</p>
+  <p>There are two different votes in the show: ✅/❌ asks <b>“does this guess match?”</b>, and ❤️ asks <b>everyone</b> “which drawing do you like best?”</p>
   <h3>⭐ For the host</h3>
-  <p>Pick time limits so nobody gets stuck. When time runs out, whatever is drawn or typed so far is handed in. You can always ⏭️ go on without waiting, ➕ add time, and take out (or let back in) a player from 👥.</p>
+  <p>Pick time limits so nobody gets stuck. When time runs out, whatever is drawn or typed so far is handed in. You can always ⏭️ go on without waiting, ➕ add time, and take out (or let back in) a player from 👥. If the host leaves or their device drops, a ⭐ backup host takes over and the game keeps going.</p>
   <div class="row"><button class="btn go" data-a="close">👍 Got it</button></div></div>`;
 }
 
@@ -1614,7 +1796,7 @@ function setTool(change) {
   Object.assign(tool, change);
   try { localStorage.setItem(TOOL_KEY, JSON.stringify(tool)); } catch (e) { /* */ }
   const pad = myPad();
-  if (pad) Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser });
+  if (pad) Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser, brush: tool.brush });
   render();
 }
 let draftTimer = 0;
@@ -1631,6 +1813,7 @@ async function act(a, v) {
     case 'undo': send({ t: 'undo' }); return;
     case 'color': setTool({ color: v, eraser: false }); return;
     case 'size': setTool({ size: n, eraser: false }); return;
+    case 'brush': setTool({ brush: v, eraser: false }); return;
     case 'eraser': setTool({ eraser: !tool.eraser }); return;
     case 'padUndo': padOp('u'); return;
     case 'clear': padOp('x'); return;
@@ -1670,10 +1853,10 @@ async function act(a, v) {
       send({ t: 'pause', ok: false }); return;
     case 'goNow': if (isHost() && S) { S.goNow = true; pump(); } return;
     case 'pauseLeave':
-      if (NET.mode === 'client') { send({ t: 'pause', leave: true }); setTimeout(() => { clearTimeout(retryTimer); leaveOnline(); }, 300); } else { ui = null; leaveOnline(); }
+      if (NET.mode === 'client') { send({ t: 'pause', leave: true }); setTimeout(() => { clearTimeout(retryTimer); leaveOnline(); }, 300); } else { ui = null; leaveRoom(); }
       return;
     case 'pauseOk': pauseNoSeen = PV()?.pause?.at || 0; render(); return;
-    case 'leave': clearTimeout(retryTimer); again.leave(() => leaveOnline()); return;
+    case 'leave': clearTimeout(retryTimer); again.leave(leaveRoom); return;
     case 'share': {
       const link = shareLink();
       try {
@@ -1733,12 +1916,14 @@ $('menuBtn').onclick = () => {
   if (practice) { coach.exit(); return; } ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
 onAvatars(() => render());
 addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */ } save(); });
+// A host page brought back from the browser's memory has closed its room already: load it again.
+addEventListener('pageshow', (e) => { if (e.persisted && isHost()) location.reload(); });
 
 // Start: re-open a room after the host reloads, join a room from a link, or show the menu.
 const q = new URLSearchParams(location.search);
 const savedOnline = loadJSON(ONLINE_KEY);
 if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') && savedOnline.phase !== 'over') {
-  hostGame(savedOnline);
+  reopenRoom(savedOnline);
 } else if (q.get('resume')) {
   ui = 'online'; render();
   resumeFromList(q.get('resume'));

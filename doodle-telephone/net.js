@@ -44,7 +44,7 @@ export class NetHost {
   constructor(peer, code, handlers) {
     this.peer = peer;
     this.code = code;
-    this.h = handlers; // { onJoin(conn, msg) -> seat|{error}, onMessage(seat, msg, conn), onLeave(seat) }
+    this.h = handlers; // { onJoin(conn, msg) -> seat|{error}, onMessage(seat, msg, conn), onLeave(seat), onTaken() }
     this.conns = new Map(); // conn -> seat
     peer.on('connection', (conn) => this.accept(conn));
     // Players already in the room talk to the host directly, but NEW players can only find the room while the
@@ -55,7 +55,10 @@ export class NetHost {
     this.onStatus = handlers.onStatus || (() => {});
     peer.on('disconnected', () => { this.onStatus(); this.relink(1500); });
     peer.on('open', () => this.onStatus());
-    peer.on('error', () => { if (peer.disconnected) this.relink(3000); });
+    peer.on('error', (e) => {
+      if (e?.type === 'unavailable-id') handlers.onTaken?.();   // the code is in use: has someone else taken over as host?
+      if (peer.disconnected) this.relink(3000);
+    });
     this.wake = () => { if (document.visibilityState === 'visible') this.relink(0, true); };
     document.addEventListener('visibilitychange', this.wake);
     addEventListener('online', this.wake);
@@ -169,3 +172,15 @@ export class NetClient {
 }
 
 export const hostPeerId = (code) => PREFIX + code;
+
+// Is some device hosting this room right now? (Used by a host that was away, before it opens the room again.)
+export async function probeRoom(code) {
+  let peer;
+  try { peer = await createPeer(); } catch (e) { return false; }
+  return new Promise((resolve) => {
+    const done = (yes) => { clearTimeout(t); try { peer.destroy(); } catch (e) { /* */ } resolve(yes); };
+    const t = setTimeout(() => done(false), 8000);
+    peer.on('error', (e) => { if (e.type === 'peer-unavailable') done(false); });
+    peer.connect(PREFIX + code, { reliable: true }).on('open', () => done(true));
+  });
+}

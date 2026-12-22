@@ -13,6 +13,12 @@ The telephone game with drawings, for 3–16 players, played online. Each person
 3. **📖 The show.** The chains are shown one at a time, a page at a time; the chain's owner taps **▶** (the host can too). Each guess shows whether it matched the word its drawing was meant to be, and the last guess shows whether the chain **🏠 came back home** to the start word. Then everyone taps their **❤️ favorite drawing** in that chain (not their own), and the chain's points are shown. A **📤 Save this chain** button makes one tall picture of the whole chain to share or save.
 4. **🏆 Results.** Scores (if points are on) and **📚 All the chains**, each one to look at again and save as a picture.
 
+**Word count:** start word choices say how many words they are, and a guesser is told how many words the drawing was made from. During the show each ✅/❌ check says what it's worth and who decides, and the ❤️ vote lists who has voted.
+
+## Drawing tools
+
+Brushes: ✏️ Pen, 🖍️ Marker (wide, lets black lines show through), 🪨 Chalk, 💨 Spray, ✒️ Fancy (thick and thin) and 🌈 Rainbow, plus 10 colors, 3 sizes, 🧽 eraser, ↩️ undo and 🗑️ clear. A bar above the game shows the round and how many are left.
+
 ## Host choices (lobby)
 
 - **⚖️ Who checks guesses:** 🤖 **Computer** (capitals, punctuation, spaces, "a/an/the", plurals and one wrong, missing, extra or swapped letter in a word of 4+ letters don't matter; the host or the chain's owner can tap 👍/👎 to change it), 📖 **Chain owner** (taps ✅ or ❌ for each guess in their chain; ▶ waits for it, the host can go on), or 🗳️ **Everyone votes** (most votes wins; a tie or no votes goes by the computer's check).
@@ -29,6 +35,7 @@ The telephone game with drawings, for 3–16 players, played online. Each person
 
 - **⏭️ Go on now** (ends the round, handing in what everyone has so far; in the show, the next page), **➕ 30 s**, and **👥 Players**: who's done, and **✖ Take out** / **↩️ Let back in**. Someone taken out isn't waited for and their pages are skipped (their own chain still goes around); their points are kept.
 - Someone whose connection drops (💤) gets 15 seconds to come back before the round stops waiting for them. A player who reloads gets their drawing back. If the host reloads, the room re-opens with the same code and everyone reconnects (they all get those 15 seconds).
+- **⭐ Backup host:** during a game the host's device keeps a copy of it on one other player's device (👥 Players shows who). If the host taps Leave, that player takes over at once; if the host's device just goes away, they take over after about 20 seconds or more. The room code stays the same and everyone rejoins by themselves. The old host can join again as a player. The copy includes the secrets, but the backup's screen never shows them. The waiting room and end screen hand over through 🔁 Play again, as before.
 - People who join after the start **watch** that game (the circle is set) and play in the next one.
 
 ## Files
@@ -39,7 +46,7 @@ The telephone game with drawings, for 3–16 players, played online. Each person
 | `words.js` | The word library |
 | `pad.js` | The drawing canvas (a copy of Draw & Guess's, plus a locked mode for a handed-in drawing and `drawStrokes()` for the 📤 picture) |
 | `game.js` | Screens, controls, timers, host tools, online play, the 📤 chain picture, camera/mic and stats |
-| `net.js` | PeerJS host and client (a copy of Draw & Guess's with its own room prefix) |
+| `net.js` | PeerJS host and client (a copy of Draw & Guess's with its own room prefix, plus `probeRoom()` for the backup host) |
 | `supabase/doodle_telephone.sql` | Stats tables, security rules and stats functions |
 | `test/engine.test.js` | Rules checks: `node doodle-telephone/test/engine.test.js` |
 
