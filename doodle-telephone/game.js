@@ -156,11 +156,27 @@ const pAvatar = (p) => (p?.away ? '💤' : avatarHTML(p?.userId, p?.emoji || '�
 const av = (k, size = '') => `<span class="av" ${size ? `style="font-size:${size}"` : ''}>${pAvatar(V.players[k])}</span>`;
 const scoring = (v = V) => !!v && Object.values(v.score).some(Boolean);
 
+/* ───────── the show never gets stuck ─────────
+   The chain's owner taps ▶, and the host always can too. If the owner is away or has left, or nobody has gone on for a
+   while (a phone in a pocket doesn't always count as away), everyone in the game gets the ▶ button. */
+const SHOW_IDLE = 20000, VOTE_IDLE = 30000;
+let revAt = 0, revKey = '';            // host: when the show last moved on
+const revSpot = (R) => `${R.c}:${R.step}:${R.stage}`;
+function markShow() {
+  const key = S.phase === 'reveal' ? `${S.id}:${revSpot(S.rev)}` : '';
+  if (key !== revKey) { revKey = key; revAt = Date.now(); }
+}
+const ownerGone = (v) => { const o = v.players[v.chains?.[v.rev.c]?.owner ?? v.rev.owner]; return !o || !!o.away || !!o.out; };
+const anyoneCanGo = (v, idle) => ownerGone(v) || idle > SHOW_IDLE;
+let showFree = '';                     // every device: which buttons are open now (tick() draws them when that changes)
+const idleNow = () => (V?.rev ? Date.now() - V.revSince : 0);
+const freeKey = () => (V?.phase === 'reveal' ? `${V.id}:${revSpot(V.rev)}:${anyoneCanGo(V, idleNow())}:${idleNow() > VOTE_IDLE}` : '');
+
 /* ───────── the game loop on the host ───────── */
 let autoTimer = 0, timerKey = '';
 function pump() {
   checkAllBack();
-  if (isHost() && S) { armTimer(); V = viewFor(NET.seat); V.until = S.deadline; }
+  if (isHost() && S) { armTimer(); markShow(); V = viewFor(NET.seat); V.until = S.deadline; if (V.rev) V.revSince = Date.now() - V.rev.idle; }
   save(); broadcast(); afterView(); render(); ding(); maybeReport();
   if (!isHost() || !S || holding()) return;
   clearTimeout(autoTimer);
@@ -216,11 +232,17 @@ function handle(seat, msg) {
       if (S.phase === 'draw' && S.cur[seat]) result(seat, { t: 'mine', id: S.id, r: S.round, strokes: JSON.parse(JSON.stringify(S.cur[seat])) });
       return null;
     case 'pics': sendPics(seat, Array.isArray(msg.ids) ? msg.ids.slice(0, 40) : []); return null;
-    case 'next': return done(E.next(S, seat, host));
+    case 'next': {
+      if (S.phase === 'reveal' && msg.at && msg.at !== revSpot(S.rev)) return null;   // someone else tapped ▶ just before
+      const idle = S.phase === 'reveal' ? Date.now() - revAt + 2000 : 0, inGame = !!S.players[seat] && !S.players[seat].out && !S.players[seat].watch;
+      const free = host || (inGame && anyoneCanGo(S, idle));
+      return done(E.next(S, seat, free, free && !!msg.force && (host || idle > VOTE_IDLE)));
+    }
     case 'judge': return done(E.judge(S, seat, String(msg.key || ''), !!msg.ok, host));
     case 'fav': return done(E.fav(S, seat, msg.page));
     case 'skip':
       if (!host) return 'Only the host can do that.';
+      if (!E.working(S)) return done(E.skip(S));   // in the show there's nothing to hand in: go on at once
       // ask for everyone's unfinished drawings and words first, then go on
       NET.net?.broadcast({ t: 'handin' });
       if (isHost() && !practice) sendUnfinished();
@@ -752,6 +774,7 @@ function viewFor(seat) {
   if (S.phase === 'reveal') {
     const R = S.rev, ch = S.chains[R.c];
     v.rev = {
+      idle: Math.max(0, Date.now() - revAt),
       c: R.c, n: S.chains.length, owner: ch.owner, stage: R.stage, step: R.step,
       pages: ch.pages.slice(0, R.step + 1).map((pg, j) => pageView(R.c, pg, j)),
       checks: Object.fromEntries(Object.entries(R.checks).filter(([key]) => key.endsWith(':match')).map(([key, x]) => {
@@ -892,6 +915,7 @@ function clientOnMessage(msg) {
     case 'state':
       NET.seat = msg.seat; NET.code = msg.code; NET.lobby = null;
       V = msg.S; if (V.pause?.saved) setTimeout(closePaused, 1200); V.until = V.timeLeft == null ? 0 : Date.now() + V.timeLeft;
+      if (V.rev) V.revSince = Date.now() - (V.rev.idle || 0);
       afterView(); render(); ding(); maybeReport();
       if (resendMine) { resendMine = false; sendUnfinished(); }
       break;
@@ -1369,6 +1393,7 @@ function winnersText() {
 
 // Timer in the top bar (every device), and the host's "time's up" check.
 function tick() {
+  if (freeKey() !== showFree) { showFree = freeKey(); render(); }
   const el = $('timer');
   const left = V && V.until && E.working(V) ? Math.max(0, Math.ceil((V.until - Date.now()) / 1000)) : null;
   const txt = left == null ? '' : `⏱️ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
@@ -1508,8 +1533,10 @@ function guessStage() {
 }
 
 /* ───────── the show at the end ───────── */
-const capOf = (pg) => (pg.kind === 'word' ? `🌱 ${av(pg.seat)} ${esc(nameOf(pg.seat))} ${pg.how === 'write' ? 'wrote' : pg.how === 'auto' ? 'got' : 'picked'}:`
-  : pg.kind === 'draw' ? `✏️ ${av(pg.seat)} ${esc(nameOf(pg.seat))} drew:` : `🤔 ${av(pg.seat)} ${esc(nameOf(pg.seat))} guessed:`);
+// (No 💤 here: these stay on the screen, and people come back.)
+const face = (k) => `<span class="av">${avatarHTML(V.players[k]?.userId, V.players[k]?.emoji || '🙂')}</span>`;
+const capOf = (pg) => (pg.kind === 'word' ? `🌱 ${face(pg.seat)} ${esc(nameOf(pg.seat))} ${pg.how === 'write' ? 'wrote' : pg.how === 'auto' ? 'got' : 'picked'}:`
+  : pg.kind === 'draw' ? `✏️ ${face(pg.seat)} ${esc(nameOf(pg.seat))} drew:` : `🤔 ${face(pg.seat)} ${esc(nameOf(pg.seat))} guessed:`);
 // One page of a chain. live = in the show (with spots for checks and favorites).
 function pageHTML(pg, j, live, isNew) {
   let body;
@@ -1590,7 +1617,10 @@ const revTitle = (rv) => `<p class="bigq">📖 ${rv.owner === mySeat() ? 'Your' 
 // ▶ for the chain's owner (and the host).
 function revBar(rv) {
   const me = mySeat(), owner = rv.owner;
-  const boss = owner === me || isHost();
+  const canPlay = me != null && !watching() && !V.players[me].out && !V.players[me].watch;
+  const extra = owner !== me && !isHost() && canPlay && anyoneCanGo(V, idleNow());   // the ▶ that everyone gets
+  const boss = owner === me || isHost() || extra;
+  const why = extra ? `<p class="soft">${ownerGone(V) ? `💤 ${esc(V.players[owner].name)} is away, so anyone can tap ▶` : 'Taking a while? Anyone can tap ▶'}</p>` : '';
   let bar = '';
   const last = rv.c + 1 >= rv.n;
   if (rv.stage === 'steps') {
@@ -1601,15 +1631,17 @@ function revBar(rv) {
       bar = `<button class="btn go" data-a="next" ${wait ? 'disabled' : ''}>${label}</button>${wait ? '<p class="soft">Tap ✅ or ❌ first.</p>' : ''}`;
     }
     if (owner !== me) bar += `<p class="soft">⏳ ${esc(V.players[owner].name)} is showing their chain…${V.players[owner].away || V.players[owner].out ? ' (the host can tap ▶)' : ''}</p>`;
+    if (extra) bar = bar.replace(/<p class="soft">⏳.*$/, why);
   } else if (rv.stage === 'fav') {
     const wait = V.score.fav && rv.toVote.length;   // when favorites count, everyone votes
     if (wait) {
       bar = rv.toVote.includes(me) ? '<p class="bigq" style="margin:4px 0">❤️ Tap your favorite drawing!</p>' : '';
       bar += `<p class="soft">⏳ Waiting for ${rv.toVote.length === 1 ? '1 vote' : `${rv.toVote.length} votes`}: ${names(rv.toVote)}</p>`;
-    } else if (boss) bar = `<button class="btn go" data-a="next">▶ See the points (${rv.voted} voted)</button>`;
+      if (canPlay && !isHost() && idleNow() > VOTE_IDLE) bar += '<button class="btn gold small" data-a="nextNow">⏭️ Go on without waiting</button>';
+    } else if (boss) bar = `<button class="btn go" data-a="next">▶ See the points (${rv.voted} voted)</button>${why}`;
     else bar = `<p class="soft">⏳ ${esc(V.players[owner].name)} goes on to the points…</p>`;
   } else {
-    if (boss) bar = `<button class="btn go" data-a="next">${last ? '🏁 See who won!' : '▶ Next chain'}</button>`;
+    if (boss) bar = `<button class="btn go" data-a="next">${last ? '🏁 See who won!' : '▶ Next chain'}</button>${why}`;
     else bar = `<p class="soft">⏳ ${esc(V.players[owner].name)} goes on to the ${last ? 'results' : 'next chain'}…</p>`;
     bar += '<button class="btn gray small" data-a="saveRev">📤 Save this chain</button>';
   }
@@ -1740,7 +1772,7 @@ function helpHTML() {
   <p>The chains go around the circle until every chain has visited everyone. Each chain ends with a guess.
   With an <b>even</b> number of players, you draw your own word first. With an <b>odd</b> number, you just pick it.</p>
   <h3>📖 5. The show!</h3>
-  <p>At the end, each chain is shown one page at a time. The chain’s owner taps <b>▶</b>. After the last page everyone taps their <b>❤️ favorite drawing</b> in it (not your own).</p>
+  <p>At the end, each chain is shown one page at a time. The chain’s owner taps <b>▶</b> (the host can too, and so can anyone if it’s taking a while). After the last page everyone taps their <b>❤️ favorite drawing</b> in it (not your own).</p>
   <p>When ❤️ favorites count for points, the show waits until everyone has picked one.</p>
   <p>After the game, <b>📄 Keep the drawings</b> makes a PDF to save or print: the 📚 whole game, or just 🎨 your own drawings with what each was meant to be and what people guessed. Every game stays in <b>📚 Past games</b> for 30 days.</p>
   <h3>⭐ Points (the host picks which count)</h3>
@@ -1898,7 +1930,7 @@ async function act(a, v) {
     case 'drawDone':
       if (isBlank(MINE.strokes)) { toast('✏️ Draw something first!'); return; }
       send({ t: 'drawn', r: V.round, strokes: MINE.strokes }); return;
-    case 'next': send({ t: 'next' }); return;
+    case 'next': case 'nextNow': if (V?.rev) send({ t: 'next', at: revSpot(V.rev), force: a === 'nextNow' }); return;
     case 'judge': { const [key, ok] = String(v).split('|'); send({ t: 'judge', key, ok: ok === '1' }); return; }
     case 'fav': send({ t: 'fav', page: n }); return;
     case 'saveRev': if (V?.rev) saveChain({ owner: V.rev.owner, pages: V.rev.pages }); return;
