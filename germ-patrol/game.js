@@ -15,7 +15,7 @@ import '../pinochle/js/coach.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
-import { pickCodeButton } from '../pinochle/js/roomcode.js';
+import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no turn; they can read the chat but not type in it).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML, watcherCount } from '../pinochle/js/watch.js';
@@ -86,15 +86,16 @@ const again = new Rematch({
     S.players.forEach((p, k) => { if (!keep.includes(k)) p.away = true; }); // backToLobby keeps only these
     backToLobby(); startOnline();
   },
-  takeOver: () => {
+  takeOver: (code = NET.code) => {
     clearTimeout(retryTimer); retries = 99; NET.lost = false;
-    hostGame(null, { code: NET.code, level: S?.level ?? NET.level, turnTime: S?.turnTime ?? NET.turnTime });
+    return hostGame(null, { code, level: S?.level ?? NET.level, turnTime: S?.turnTime ?? NET.turnTime });
   },
   quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t); },
   hangUp: () => NET.net?.conn?.close(),
   lost: () => NET.lost,
   busy: () => NET.busy,
 });
+peerRoomCode({ net: NET, createPeer, hostPeerId, reopen: (code) => again.o.takeOver(code) });   // ✏️ Change code
 const short = (n) => n.split(' ')[0];
 
 /* ───────── host tools: time limits, skip, more time, take out ───────── */
@@ -1113,7 +1114,7 @@ function renderLobby() {
   if (!box) { box = document.createElement('div'); box.id = 'lobbyBox'; wrap.append(box); }
   const L = NET.lobby, host = NET.mode === 'host';
   const media = NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : '';
-  const h = `${gameNameTag(GAME_LABEL)}<h2 style="margin:0">🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  const h = `${gameNameTag(GAME_LABEL)}<h2 style="margin:0">🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
     <p>Others open <b>James Games → Germ Patrol → 🌐 Join</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="shareRoom">📤 Share link</button></div>
     ${media}

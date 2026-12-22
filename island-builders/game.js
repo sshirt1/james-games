@@ -17,7 +17,7 @@ import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, rel
 // 👀 Watch mode: people who join only to watch (no seat, no turn, nobody's cards).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
-import { pickCodeButton } from '../pinochle/js/roomcode.js';
+import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 import { Rematch } from '../pinochle/js/rematch.js';
@@ -98,10 +98,10 @@ const again = new Rematch({
     S.players.forEach((p, k) => { if (!keep.includes(k)) p.away = true; }); // backToLobby keeps only these
     lastReport = ''; backToLobby(); startOnline();
   },
-  takeOver: () => {
+  takeOver: (code = NET.code) => {
     clearTimeout(retryTimer); retries = 99; NET.lost = false;
     const bots = S ? S.players.filter((p) => p.kind === 'bot' && !p.sub) : (NET.lobby || []).filter((x) => x.bot);
-    hostGame(null, { code: NET.code, opts: S ? gameOpts({ ...S, map: S.mapPick }) : { ...NET.opts }, turnTime: S?.turnTime ?? NET.turnTime,
+    return hostGame(null, { code, opts: S ? gameOpts({ ...S, map: S.mapPick }) : { ...NET.opts }, turnTime: S?.turnTime ?? NET.turnTime,
       bots: bots.map((b) => ({ name: b.name, level: b.level })) });
   },
   quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t); },
@@ -109,6 +109,7 @@ const again = new Rematch({
   lost: () => NET.lost,
   busy: () => NET.busy,
 });
+peerRoomCode({ net: NET, createPeer, hostPeerId, reopen: (code) => again.o.takeOver(code) });   // ✏️ Change code
 const myName = () => (account.user?.name || form.name || '').trim().slice(0, 14);
 
 const isHuman = (p) => S.players[p].kind === 'human';
@@ -1383,7 +1384,7 @@ function lobbyHTML() {
     <span class="nm2">${esc(x.name)}${x.host ? ' <span class="you">host</span>' : ''}${i === NET.seat ? ' <span class="you">you</span>' : ''}${mediaTags(x)}</span>
     ${x.bot ? (host ? `<button class="chip${x.level === 'easy' ? ' on' : ''}" data-a="botLvl" data-v="${i}:easy">🐣 Easy</button><button class="chip${x.level === 'smart' ? ' on' : ''}" data-a="botLvl" data-v="${i}:smart">🦉 Smart</button><button class="chip" data-a="botDel" data-v="${i}" aria-label="Remove">✖</button>` : `<span class="soft">${x.level === 'easy' ? '🐣 Easy' : '🦉 Smart'}</span>`) : ''}</div>`).join('');
   const media = NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'green' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'green' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : '';
-  return `${gameNameTag(GAME_LABEL)}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  return `${gameNameTag(GAME_LABEL)}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
     <p>Others open <b>James Games → Island Builders → 🌐 Play online</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:12px 0;text-align:left">${rows}</div>

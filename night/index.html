@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1b2a4a">
 <title>Game night · James Games</title>
-<meta name="claude:search" content="Game nights on James Games: plan a time to play one of the live online games (like Yaniv, Bingo, Mind Match or Letter Dash) with a 👥 group or some friends. Pick the game, the day and the time; everyone invited gets a 🔔 notification and a row on the home page, can say 👍 coming or 👎 can't come, and can add it to their calendar (Apple, Google or Outlook) with a join link and the room code in it. The room code is saved when the game night is planned: at game time the host taps Open the room, everyone gets 🎉 The room is open, and the link takes them straight into the room. A ⏰ reminder goes out about 15 minutes before. The host can change the time or cancel it, and anyone can share the game night's link, even with people who aren't on James Games.">
+<meta name="claude:search" content="Game nights on James Games: plan a time to play one of the live online games (like Yaniv, Bingo, Mind Match or Letter Dash) with a 👥 group or some friends. Pick the game, the day and the time; everyone invited gets a 🔔 notification and a row on the home page, can say 👍 coming or 👎 can't come, and can add it to their calendar (Apple, Google or Outlook) with a join link and the room code in it. The host picks the room code when planning it, before the invites go out: at game time the host taps Open the room, everyone gets 🎉 The room is open, and the link takes them straight into the room. A ⏰ reminder goes out about 15 minutes before. The host can change the time or cancel it, and anyone can share the game night's link, even with people who aren't on James Games.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <link rel="stylesheet" href="../groups/style.css">
@@ -37,6 +37,7 @@ const timeVal = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const face = (p) => `<span class="av">${avatarHTML(p.id, '🙂', '44px')}</span>`;
 const split = (label) => { const l = label || ''; return { emoji: l.split(' ')[0] || '🎮', name: l.split(' ').slice(1).join(' ') || l }; };
 
+const cleanCode = (t) => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const mode = q.get('id') ? 'view' : q.has('new') ? 'new' : 'list';
 const st = { night: null, nights: null, groups: null, friends: null, msg: '', bad: false, busy: false, confirm: '', moving: false, just: q.has('made'),
   // the plan form
@@ -60,6 +61,9 @@ function newHTML() {
     <div class="two"><div><label class="lab" for="nDate">📆 Day</label><input class="in" type="date" id="nDate" value="${st.date}" min="${dateVal(new Date())}"></div>
     <div><label class="lab" for="nTime">🕖 Time</label><input class="in" type="time" id="nTime" value="${st.time}" step="300"></div></div>
     <p class="soft" id="tzNote">Your time (${esc(G.myTimeZone().replace(/_/g, ' '))}). Everyone else sees it in their own time.</p>
+    <label class="lab" for="nCode">🔑 Room code</label>
+    <div class="coderow"><input class="in" id="nCode" maxlength="5" placeholder="PIZZA" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(st.code || '')}"><button class="chip" data-a="dice">🎲 Surprise me</button></div>
+    <p class="soft">Pick any 5 letters or numbers. Everyone gets this code with their invite. Anyone who types it can join, so make it hard to guess.</p>
     <label class="lab">👥 Who’s invited?</label>`;
   if (groups.length) {
     h += `<div class="chips">${groups.map((g) => `<button class="chip${st.group === g.id ? ' on' : ''}" data-a="group" data-v="${esc(g.id)}">${esc(g.emoji)} ${esc(g.name)} (${g.count})</button>`).join('')}
@@ -200,7 +204,7 @@ function draw() {
   if ($('gName')) st.gName = $('gName').value;
   if ($('sName')) { st.sName = $('sName').value; st.sPin = $('sPin').value; }
   const keep = { note: $('nNote')?.value };
-  if (mode === 'new') { const d = $('nDate'), t = $('nTime'); if (d) st.date = d.value; if (t) st.time = t.value; if (keep.note != null) st.note = keep.note; }
+  if (mode === 'new') { const d = $('nDate'), t = $('nTime'); if (d) st.date = d.value; if (t) st.time = t.value; if ($('nCode')) st.code = cleanCode($('nCode').value); if (keep.note != null) st.note = keep.note; }
   $('out').innerHTML = mode === 'view' ? viewHTML() : mode === 'new' ? newHTML() : listHTML();
   if (mode === 'view' && st.night) { const { emoji } = split(st.night.label || st.night.game); document.title = `${emoji} Game night · James Games`; }
 }
@@ -230,6 +234,7 @@ document.addEventListener('click', async (e) => {
   switch (a) {
     case 'game': st.game = b.dataset.v; st.msg = ''; draw(); return;
     case 'group': st.group = b.dataset.v; draw(); return;
+    case 'dice': { st.msg = ''; const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; draw(); st.code = Array.from({ length: 5 }, () => A[Math.floor(Math.random() * A.length)]).join(''); $('nCode').value = st.code; return; }
     case 'friends': st.showFriends = true; draw(); return;
     case 'pick': { const id = b.dataset.id; if (st.pick.has(id)) st.pick.delete(id); else st.pick.add(id); draw(); return; }
     case 'plan': {
@@ -239,11 +244,13 @@ document.addEventListener('click', async (e) => {
       const when = new Date(`${st.date}T${st.time || '19:00'}`);
       if (!st.date || Number.isNaN(when.getTime())) return fail('Pick a day and a time.');
       if (when.getTime() < Date.now() - 5 * 60000) return fail('That time has already passed. Pick a later one.');
+      if (!st.code) return fail('Pick a room code first.');
+      if (st.code.length !== 5) return fail(`The room code needs 5 letters or numbers. ${st.code} has ${st.code.length}.`);
       if (!st.group && !st.pick.size) return fail('Pick a group or some friends to invite.');
       st.busy = true; st.msg = ''; draw();
       try {
         const label = G.NIGHT_GAMES.find(([f]) => f === st.game)?.[1] || st.game;
-        const r = await G.planNight({ game: st.game, label, startsAt: when, note: st.note || '', group: st.group || null, friends: [...st.pick] });
+        const r = await G.planNight({ game: st.game, label, code: st.code, startsAt: when, note: st.note || '', group: st.group || null, friends: [...st.pick] });
         location.href = `?id=${r.id}&made=1`;
       } catch (x) { st.busy = false; fail(x.message); }
       return;
@@ -308,7 +315,7 @@ document.addEventListener('click', async (e) => {
     }
     case 'share': {
       const { name } = split(n.label || n.game);
-      const r = await G.shareLink(`${name} game night`, `Join our ${name} game night, ${G.whenText(n.startsAt)}:`, G.nightLink(n.id));
+      const r = await G.shareLink(`${name} game night`, `Join our ${name} game night, ${G.whenText(n.startsAt)}. Room code ${n.room || n.code}:`, G.nightLink(n.id));
       if (r === 'copied') { st.msg = '📋 Copied the link!'; st.bad = false; st.msgTop = true; draw(); }
       return;
     }
@@ -328,6 +335,7 @@ document.addEventListener('click', async (e) => {
       await loadNight();
   }
 });
+document.addEventListener('input', (e) => { if (e.target.id === 'nCode') { const v = cleanCode(e.target.value); if (v !== e.target.value) e.target.value = v; st.code = v; if (st.bad && v.length === 5) { st.msg = ''; document.querySelector('.bad')?.remove(); } } });
 document.addEventListener('change', (e) => { if (e.target.id === 'nDate') st.date = e.target.value; if (e.target.id === 'nTime') st.time = e.target.value; });
 
 draw();
