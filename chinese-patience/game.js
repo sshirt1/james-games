@@ -11,6 +11,8 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+// 🎓 Practice turn: a fixed deal with a coach that says what to tap (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
@@ -163,7 +165,7 @@ function turnTimeHTML(host) {
 
 function save() {
   try {
-    if (!S) return;
+    if (!S || practice) return;   // 🎓 practice is never saved
     if (NET.mode === 'offline') localStorage.setItem(KEY, JSON.stringify(S));
     else if (NET.mode === 'host') localStorage.setItem(ONLINE_KEY, JSON.stringify(S));
   } catch (e) { /* storage full or private mode */ }
@@ -295,6 +297,85 @@ function doAction(a) {
   if (NET.mode === 'client') { NET.net.send({ t: 'act', a }); render(); return; }
   const err = applyAction(mySeat(), a);
   if (err) { toast(err); render(); }
+}
+
+
+/* ───────── 🎓 practice turn ─────────
+   One whole turn on a fixed deal against Robo: an Ace on its Ace pile, a 2 from a row after it, a card under a row,
+   a card given to Robo’s pile, a card in an empty row, and a card on your own pile to end the turn. The coach
+   (pinochle/js/coach.js) rings each thing to tap; only that move works. Nothing is saved or counted. */
+const C = (r, s) => s * 13 + r - 1;   // rank 1–13, suit 0 ♠ 1 ♥ 2 ♦ 3 ♣
+const LESSON = {
+  tab: [C(9, 0), C(2, 1), C(13, 3), C(6, 2)],
+  draws: [C(1, 1), C(8, 1), C(3, 3), C(10, 2), C(11, 1)],   // your deck, top first
+  robo: C(4, 3),                                             // the top of Robo’s pile
+  // what to tap at each move (S.moves): [action, value]
+  steps: [['deck'], ['found', 1], ['tab', 1, 'found'], ['deck'], ['tab', 0], ['deck'], ['opp', 1], ['deck'], ['tab', 1], ['deck'], ['pile']],
+};
+const INTRO = [
+  { title: '🐉 Welcome to Chinese Patience!', body: '<p>Everyone has their own <b>deck</b> and <b>pile</b>. Be the first to get rid of <b>all</b> your cards!</p><p>In the middle are 4 <b>Ace piles</b> (Ace, 2, 3… of one suit) and 4 <b>rows</b> everyone shares.</p>' },
+  { title: 'Your turn', body: '<p>Turn over cards from your deck one at a time and put each one somewhere: an Ace pile, a row, or <b>someone else’s pile</b>! 🎁</p><p>When a card fits nowhere, it goes on <b>your own pile</b> and your turn ends.</p><p>Let’s play a turn against <b>Robo</b> 🤖.</p>' },
+];
+let practice = null;   // { saved: the real game to bring back, intro: page }
+const coach = new window.JGCoach({ name: '🐉 Chinese Patience', avoid: '#me', onExit: () => endPractice() });
+function startPractice() {
+  clearTimeout(timer);
+  practice = { saved: practice ? practice.saved : S, intro: 0 };
+  S = CP.newGame([{ name: setup.name || myName() || 'You', ai: false }, { name: 'Robo', ai: true, level: 'easy' }], { ...DEFAULTS }, 1);
+  const used = [...LESSON.tab, ...LESSON.draws, LESSON.robo];
+  const rest = [...Array(52).keys()].filter((c) => !used.includes(c));
+  for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+  const half = Math.floor(rest.length / 2);
+  S.tab = LESSON.tab.map((c) => [c]); S.found = [0, 0, 0, 0]; S.up = null; S.cur = 0; S.moves = 0; S.turns = 0; S.last = null;
+  S.players[0].stock = [...rest.slice(0, half), ...LESSON.draws.slice().reverse()]; S.players[0].waste = [];
+  S.players[1].stock = rest.slice(half); S.players[1].waste = [LESSON.robo];
+  ui = null; sel = null; hintMove = null;
+  pump();
+}
+function endPractice(then = 'menu') {
+  if (!practice) return;
+  clearTimeout(timer);
+  coach.close();
+  S = practice.saved; practice = null;
+  sel = null; hintMove = null; ui = then;
+  render();
+}
+const cn = (c) => `<b>${CP.name(c)}</b>`;
+const lessonStep = () => (practice && practice.intro >= INTRO.length && S.cur === 0 && S.phase === 'play' ? LESSON.steps[S.moves] || null : null);
+function practiceTip() {
+  const i = practice.intro;
+  if (i < INTRO.length) return { ...INTRO[i], step: `${i + 1}/${INTRO.length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  const st = lessonStep();
+  if (!st) return {
+    title: '🎉 That’s a turn!', where: 'top',
+    body: '<p>Now Robo takes a turn the same way. Watch out: Robo can put cards on <b>your</b> pile too!</p><p>When your deck runs out, your pile flips over to be your new deck. The first to get rid of every card wins! 🏆</p>',
+    buttons: [['🤖 Play the computer', () => endPractice('offline')], ['🔁 Practice again', () => startPractice()]],
+  };
+  const up = S.up;
+  switch (S.moves) {
+    case 0: return { title: '👆 Turn over a card', point: '[data-a="deck"]', body: '<p>Tap <b>your deck</b> to turn over its top card.</p>' };
+    case 1: return { title: '🅰️ An Ace!', point: '[data-a="found"][data-v="1"]', body: `<p>You turned over the ${cn(up)}. Aces start the <b>Ace piles</b>. It has to go there!</p><p>Tap the ♥ Ace pile.</p>` };
+    case 2: return sel && sel.z === 'tab' && sel.i === 1
+      ? { title: 'Now the Ace pile', point: '[data-a="found"][data-v="1"]', body: `<p>Tap the ♥ Ace pile to put the ${cn(C(2, 1))} on the Ace.</p>` }
+      : { title: '2️⃣ The 2♥ can go next!', point: '[data-a="tab"][data-v="1"]', body: `<p>Ace piles go up: A, 2, 3… in one suit. The ${cn(C(2, 1))} in the row is next!</p><p>Tap it to pick it up.</p>` };
+    case 3: case 5: case 7: case 9: return { title: '👆 Turn over the next card', point: '[data-a="deck"]', body: '<p>Tap your deck again.</p>' };
+    case 4: return { title: '⬇️ Put it in a row', point: '[data-a="tab"][data-v="0"]', body: `<p>In the rows, a card goes under one that is <b>one higher</b> and the <b>other color</b>.</p><p>Red ${cn(up)} goes under the black ${cn(C(9, 0))}. Tap that row.</p>` };
+    case 6: return { title: '🎁 Give it to Robo!', point: '[data-a="opp"][data-v="1"]', body: `<p>A card can go on <b>someone else’s pile</b> if it’s the <b>same suit</b> and <b>one up or down</b>.</p><p>Your ${cn(up)} fits on Robo’s ${cn(LESSON.robo)}. Now Robo has more cards to get rid of! Tap Robo’s pile.</p>` };
+    case 8: return { title: '⬜ An empty row', point: '[data-a="tab"][data-v="1"]', body: `<p><b>Any</b> card can go in an empty row. Put your ${cn(up)} there.</p>` };
+    case 10: return { title: '🛑 It fits nowhere', point: '[data-a="pile"]', body: `<p>The ${cn(up)} doesn’t fit on an Ace pile, a row or Robo’s pile.</p><p>Put it on <b>your own pile</b>. That ends your turn.</p>` };
+  }
+  return { title: '…', body: '' };
+}
+function practiceAllows(a, v) {
+  if (a === 'hint' || a === 'up') return true;
+  if (practice.intro < INTRO.length) { toast('Tap Next ▶️ in the tip box first.'); return false; }
+  const st = lessonStep();
+  if (!st) return false;
+  let want = st;
+  if (st[2] && sel && sel.z === 'tab' && sel.i === st[1]) want = [st[2]];
+  const ok = a === want[0] && (want[1] == null || a === 'found' || +v === want[1]);
+  if (!ok) toast('In practice, tap what the 👆 shows.');
+  return ok;
 }
 
 /* ───────── online: host ───────── */
@@ -660,7 +741,7 @@ function checkShout() {
 /* ───────── stats ───────── */
 let lastReport = '';
 function maybeReport() {
-  if (!S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
+  if (practice || !S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
   const me = mySeat(); if (me == null) return;
   if (NET.mode === 'offline' && !S.players[me].userId) { S.players[me].userId = account.user.id; save(); }
   if (S.players[me].userId !== account.user.id) return;
@@ -848,7 +929,9 @@ function landedAt(key) {
 let popped = -1;
 
 function render() {
-  renderMain(); renderMedia(); renderHostTools(); if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // the usageGame call counts this game once for the 📈 Usage page
+  renderMain(); renderMedia(); renderHostTools();
+  if (practice) coach.show(practiceTip()); else coach.close();
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // the usageGame call counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
   if (NET.mode === 'host' && S?.phase === 'over') logGameLength('chinese-patience', S.id, lengthGuess(S.opts || DEFAULTS, S.players.length, S.turnTime || 0), S.startedAt, { skip: !!S.resumed });
 }
@@ -1039,6 +1122,7 @@ function menuHTML() {
     ${accountHTML()}
     ${inProgress() ? `<button class="big go" data-a="continue">▶️ Continue your game<small>vs ${bots} computer${bots > 1 ? 's' : ''} · turn ${S.turns + 1}</small></button>` : ''}
     <div class="menugrid">
+      <button class="big learn" data-a="practice">🎓 Learn to play<small>A practice turn that shows you what to do</small></button>
       <button class="big" data-a="go" data-v="offline">🤖 Play the computer<small>Up to 3 computer players</small></button>
       <button class="big" data-a="go" data-v="online">🌐 Play online<small>Everyone on their own device</small></button>
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
@@ -1195,7 +1279,9 @@ function drop(dst) {
 async function act(a, v) {
   const n = +v;
   if (watching() && ['deck', 'up', 'pile', 'tab', 'found', 'opp', 'ownNow', 'hint', 'takeover'].includes(a)) return; // 👀 watchers can't play
+  if (practice && ['deck', 'up', 'pile', 'tab', 'found', 'opp', 'ownNow', 'hint', 'takeover'].includes(a) && !practiceAllows(a, v)) return;
   switch (a) {
+    case 'practice': startPractice(); return;
     case 'deck': {
       if (!S || S.phase !== 'play') return;
       if (!myTurn()) { toast(`Wait for your turn. ${S.players[S.cur].name} is playing.`); return; }
@@ -1338,7 +1424,7 @@ $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
 onAvatars(() => render());
 $('scoreBtn').onclick = () => act('scores');
-$('menuBtn').onclick = () => { ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
+$('menuBtn').onclick = () => { if (practice) { coach.exit(); return; } ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
 addEventListener('resize', render);
 addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */ } });
 
@@ -1362,4 +1448,4 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   pump();
 }
 verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__cp = { get S() { return S; }, set S(v) { S = v; }, pump, NET, act };
+window.__cp = { get S() { return S; }, set S(v) { S = v; }, pump, NET, act, get practice() { return practice; } };
