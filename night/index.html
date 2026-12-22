@@ -138,7 +138,7 @@ function viewHTML() {
     else if (G.canOpen(n)) {
       h += `<p>${n.isHost ? 'When you’re ready, open the room. Everyone gets a 🔔 to join.' : `${esc(n.hostName)} hasn’t opened the room yet. You can open it, and everyone gets a 🔔 to join.`}</p>
         <button class="btn go wide" data-a="openRoom">▶️ Open the room</button>
-        <p class="soft">In the game, start an online game the usual way. The room gets code ${esc(n.code)}.</p>`;
+        <p class="soft">This takes you into the game’s waiting room, code ${esc(n.code)}. Keep it open while the others join.</p>`;
       if (!n.isHost) h += `<a class="btn gray wide" href="${esc(G.roomLink(n.game, n.room || n.code))}">Try to join instead</a>`;
     } else if (soon) {
       h += `<p>⏳ Waiting for ${esc(n.hostName)} to open the room. This page updates by itself.</p>
