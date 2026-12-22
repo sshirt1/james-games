@@ -1309,7 +1309,7 @@ function drawStage() {
   if (fe && fe._key !== was) fe.scrollTop = fe.scrollHeight;   // newest guess in view
   paint($('status'), hostBar([
     `<button class="btn gold small" data-a="skip">⏭️ ${V.mode === 'points' && V.waiting.length ? 'Show the answer now' : 'End drawing'}</button>`,
-    V.until > 0 ? '<button class="btn gray small" data-a="more">➕ 30 s</button>' : '',
+    V.until > 0 ? '<button class="btn gray small" data-a="addTime">➕ 30 s</button>' : '',
     V.got.length ? '' : '<button class="btn gray small" data-a="newword">🔄 New word</button>',
   ].filter(Boolean)));
 }
@@ -1657,7 +1657,7 @@ async function act(a, v) {
     case 'markGot': ui = null; send({ t: 'got', k: n }); render(); return;
     case 'skip': send({ t: 'skip' }); return;
     case 'newword': send({ t: 'newword' }); return;
-    case 'more': send({ t: 'more' }); return;
+    case 'addTime': send({ t: 'more' }); return;   // (not 'more': that's the ➕ colors button)
     case 'hold': send({ t: 'hold' }); return;
     case 'people': ui = 'people'; render(); return;
     case 'askKick': kickSeat = n; uiBack = ui; ui = 'kick'; render(); return;
