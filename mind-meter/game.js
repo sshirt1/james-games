@@ -221,7 +221,7 @@ function practiceTip() {
   const g = G(), me = 0, L = g.last;
   if (ui === 'people') return { title: '👥 Players', body: '<p>As the host, you can take out a player who’s stuck. Tap ↩️ to go back.</p>' };
   if (g.turn === 0) {
-    if (g.phase === 'clue') return { title: '🤔 Leo is thinking…', body: '<p>Only <b>Leo</b> can see where the 🎯 spot is. He’s thinking of a clue that fits right there…</p>' };
+    if (g.phase === 'clue') return { title: '🤔 Leo is thinking…', body: '<p>Only <b>Leo</b> can see where the 🎯 spot is. Leo is thinking of a clue that fits right there…</p>' };
     if (g.phase === 'guess') {
       if (g.guesses[me] == null) {
         return touched
