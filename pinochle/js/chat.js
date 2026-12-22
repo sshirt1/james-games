@@ -32,8 +32,8 @@ const CSS = `
 .jgt-panel button{font:inherit;font-weight:900;border:0;border-radius:14px;min-width:48px;height:48px;padding:0;color:#fff;background:rgba(255,255,255,.15);cursor:pointer;
   -webkit-tap-highlight-color:transparent;flex:none}
 .jgt-panel .jgt-send{background:#2bb673;font-size:22px;min-width:56px}
-.jgt-emo{display:none;gap:4px}
-.jgt-emo button{flex:1;min-width:0;height:44px;font-size:24px}
+.jgt-emo{display:none;grid-template-columns:repeat(8,1fr);gap:4px}
+.jgt-emo button{min-width:0;padding:0;height:44px;font-size:24px}
 .jgt-list{flex:1;min-height:60px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;display:flex;flex-direction:column;gap:6px;padding:2px}
 .jgt-m{max-width:86%;align-self:flex-start;background:rgba(255,255,255,.13);border-radius:6px 16px 16px 16px;padding:5px 12px 7px;overflow-wrap:anywhere;
   -webkit-user-select:text;user-select:text}
@@ -51,7 +51,7 @@ const CSS = `
   box-shadow:0 4px 14px rgba(0,0,0,.4);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;animation:jgtin .2s ease-out}
 .jgt-pop b{color:#ffd43b}
 @keyframes jgtin{from{opacity:0;transform:translateY(-8px)}}
-@media (max-width:700px){.jgt-emo{display:flex}}
+@media (max-width:700px){.jgt-emo{display:grid}.jgt-short .jgt-emo button:nth-child(n+9),.jgt-tiny .jgt-emo{display:none}}
 @media (prefers-reduced-motion:reduce){.jgt-pop,.jgt-form.no{animation:none}}
 `;
 
@@ -70,7 +70,7 @@ export class Chat {
     this.panel = document.createElement('div');
     this.panel.className = 'jgt-panel'; this.panel.hidden = true;
     this.panel.setAttribute('role', 'dialog'); this.panel.setAttribute('aria-label', 'Chat');
-    this.panel.innerHTML = `<div class="jgt-top"><span>💬 Chat</span><button type="button" data-jgt="close" aria-label="Close chat">✖</button></div>
+    this.panel.innerHTML = `<div class="jgt-top"><span>💬 Chat</span><button type="button" data-jgt="close" aria-label="Close chat">✕</button></div>
       <div class="jgt-emo">${ui.emoji.map((e) => `<button type="button" data-jgt="e" data-e="${e}" aria-label="Send ${e}">${e}</button>`).join('')}</div>
       <div class="jgt-list" aria-live="polite"></div>
       <form class="jgt-form" autocomplete="off"><input type="text" maxlength="${MAX_TEXT}" placeholder="Type a message" aria-label="Type a message" enterkeyhint="send"><button class="jgt-send" aria-label="Send">➤</button></form>`;
@@ -228,7 +228,10 @@ export class Chat {
     const y = typing ? vTop + 6 : Math.max(top, vTop + 6);
     this.panel.style.top = `${y}px`;
     this.panel.style.right = `${right}px`;
-    this.panel.style.height = `${Math.max(170, Math.min(460, vTop + vH - y - 8))}px`;
+    const tall = Math.max(170, Math.min(460, vTop + vH - y - 8));
+    this.panel.style.height = `${tall}px`;
+    this.panel.classList.toggle('jgt-short', tall < 340);      // little room (typing): one row of emoji, or none
+    this.panel.classList.toggle('jgt-tiny', tall < 250);
     this.pops.style.top = `${top}px`; this.pops.style.right = `${right}px`;
     if (typing) this.box.scrollTop = this.box.scrollHeight;
   }

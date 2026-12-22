@@ -24,7 +24,8 @@ import { Chat } from './chat.js';
 import { watching } from './watch.js';
 import { topMenu } from './topmenu.js';
 
-export const REACTIONS = ['👏', '😂', '😮', '🔥', '👍', '😢', '🎉', '❤️'];
+export const REACTIONS = ['👏', '😂', '😮', '🔥', '👍', '😢', '🎉', '❤️',
+  '😡', '😱', '🤔', '😎', '🤪', '🙈', '😴', '💪'];   // two rows of 8 in the chat panel, four rows of 4 under 😀
 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
