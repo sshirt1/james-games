@@ -1640,6 +1640,7 @@ let reacts = null, again = null;
 function makeAgain() {
   if (again || !A.Rematch) return;
   reacts = new A.Reactions({
+    room: () => NET.code,
     active: () => !watching() && !!NET.mode && !NET.lost,
     isHost: () => NET.mode === 'host',
     mySeat: () => NET.seat,

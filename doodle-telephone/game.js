@@ -44,12 +44,12 @@ const JUDGES = [['auto', '🤖 Computer'], ['owner', '📖 Chain owner'], ['vote
 const JUDGE_INFO = {
   auto: 'The computer checks (capitals, plurals, “a/the” and one wrong letter don’t matter). The host or the chain’s owner can change it.',
   owner: 'The chain’s owner taps ✅ or ❌ for each guess in their chain.',
-  vote: 'During the show, everyone taps ✅ or ❌ on each guess to decide if it matches. Most votes wins (a tie goes by the computer’s check).',
+  vote: 'During the show, everyone taps ✅ or ❌ on each guess, and then on whether the chain came back home. Most votes wins (a tie goes by the computer’s check).',
 };
 const SCORES = [
   ['match', '✅ Guess matches', `+${E.PTS.match} to the guesser and +${E.PTS.match} to the artist when a guess matches the drawing’s word`],
   ['home', '🏠 Back home', `+${E.PTS.home} to the chain’s owner when the last guess matches the start word`],
-  ['fav', '❤️ Favorite drawing', `+${E.PTS.fav} for each vote your drawing gets`],
+  ['fav', '❤️ Favorite drawing', `Everyone picks a favorite drawing in each chain: +${E.PTS.fav} for each vote your drawing gets`],
   ['team', '🌈 Perfect chain', `Every guess right all the way around: everyone wins +${E.PTS.team}`],
 ];
 const DRAW_TIMES = [[60, '1 min'], [120, '2 min'], [180, '3 min'], [300, '5 min'], [0, '∞ None']];
@@ -85,6 +85,7 @@ const online = () => NET.mode !== 'offline';
 const cfgOf = (g) => ({ start: g.start, level: g.level, judge: g.judge, match: !!g.score?.match, home: !!g.score?.home, fav: !!g.score?.fav,
   team: !!g.score?.team, draw: g.timers?.draw ?? DEFAULTS.draw, guess: g.timers?.guess ?? DEFAULTS.guess });
 const reacts = new Reactions({
+  room: () => NET.code,
   active: () => !watching() && online() && !NET.lost && !practice,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
@@ -316,7 +317,8 @@ function practiceTip() {
   if (V.phase === 'reveal' && V.rev?.c === 0) {
     const st = V.rev.stage;
     if (st === 'steps') return { title: '📖 Your chain!', point: '[data-a="next"]', body: '<p>This is <b>your</b> chain. You tap <b>▶</b> to show it one page at a time. Did your word make it all the way around?</p><p>✅ A guess that matches its drawing scores +1 for the guesser and the artist.</p>' };
-    if (st === 'fav') return { title: '❤️ Pick a favorite', point: document.querySelector('[data-a="fav"]:not(.on)') ? '[data-a="fav"]' : '[data-a="next"]', body: '<p>Tap 🤍 under the drawing you like best (not your own), then <b>▶ Done voting</b>.</p>' };
+    if (st === 'home') return { title: '🏠 Did it come back home?', point: '[data-a="next"]', body: '<p>Now the whole chain: is the <b>last guess</b> the same as your <b>start word</b>? If it is, you get +3! Then tap <b>▶</b>.</p>' };
+    if (st === 'fav') return { title: '❤️ Pick a favorite', point: document.querySelector('[data-a="fav"]:not(.on)') ? '[data-a="fav"]' : '[data-a="next"]', body: '<p>Tap 🤍 under the drawing you like best (not your own), then <b>▶ See the points</b>.</p>' };
   }
   return {
     title: '🎉 That’s Doodle Telephone!', where: 'top',
@@ -740,7 +742,7 @@ function viewFor(seat) {
       })),
       favs: Object.values(R.favs).reduce((o, j) => { o[j] = (o[j] || 0) + 1; return o; }, {}),
       myFav: R.favs[seat] ?? null, voted: Object.keys(R.favs).length, votedBy: Object.keys(R.favs).map(Number),
-      toVote: S.ring.filter((k) => !S.players[k].out && !S.players[k].away && R.favs[k] == null && E.favChoices(S, R.c, k).length),
+      toVote: E.favWaiting(S),
       favChoices: E.favChoices(S, R.c, seat),
       undecided: E.undecided(S),
       res: ch.res,
@@ -1477,15 +1479,15 @@ function checkAbout(x, rv, home) {
   const who = !x.judge ? `🤖 The computer checked. ${owner === 'you' ? 'You' : owner} or the host can change it.`
     : V.judge === 'owner' ? `📖 Only ${owner} ${owner === 'you' ? 'decide' : 'decides'} (the host can too).`
       : '🗳️ Everyone votes. Most votes wins.';
-  return `<div class="about"><b>${home ? 'Does the last guess match the start word?' : 'Does this guess match?'}</b><br>${prize}<br>${who}</div>`;
+  return `<div class="about"><b>${home ? 'Does the last guess match the start word?' : 'Does this guess match its drawing’s word?'}</b><br>${prize}<br>${who}</div>`;
 }
 function checkHTML(key, x, rv) {
   const me = mySeat(), owner = rv.owner === me, home = key.endsWith(':home');
-  const what = home ? `🏠 Back home? It started as “${esc(x.against)}”` : `Was it “${esc(x.against)}”?`;
+  const what = home ? `🏠 ${x.verdict == null ? 'Back home?' : x.verdict ? 'Back home!' : 'Not back home'}` : `Was it “${esc(x.against)}”?`;
   let tag;
   if (x.verdict == null) tag = `<span class="tag wait">❓ ${what}</span>`;
   else tag = `<span class="tag ${x.verdict ? 'yes' : 'no'}">${x.verdict ? '✅' : '❌'} ${what}</span>`;
-  if (rv.stage !== 'steps' || me == null || V.players[me].out) return tag;
+  if (rv.stage !== (home ? 'home' : 'steps') || me == null || V.players[me].out) return tag;
   let btns = '';
   if (!x.judge) {
     if (owner || isHost()) btns = `<button class="jb" data-a="judge" data-v="${key}|${x.verdict ? 0 : 1}">${x.verdict ? '👎 Doesn’t count' : '👍 Count it'}</button>`;
@@ -1503,15 +1505,17 @@ function checkHTML(key, x, rv) {
 let lastRevKey = '';
 function revealStage() {
   const rv = V.rev, me = mySeat(), owner = rv.owner;
+  if (rv.stage === 'home') { homeStage(rv); revBar(rv); return; }
   const skel = `rev:${V.id}:${rv.c}:${rv.step}`;
   const isNewStep = skel !== lastRevKey;
-  const title = `<p class="bigq">📖 ${owner === me ? 'Your' : `${esc(V.players[owner].name)}’s`} chain <span class="soft" style="font-size:18px">(${rv.c + 1} of ${rv.n})</span></p>`;
-  const changed = paint($('stage'), `${title}<div class="chain">${rv.pages.map((pg, j) => pageHTML(pg, j, true, isNewStep && j === rv.step && j > 0)).join('')}</div><div id="favBox"></div><div id="sumBox"></div>`, skel);
+  const title = revTitle(rv);
+  const changed = paint($('stage'), `${title}<div class="chain">${rv.pages.map((pg, j) => pageHTML(pg, j, true, rv.stage === 'steps' && isNewStep && j === rv.step && j > 0)).join('')}</div><div id="favBox"></div><div id="sumBox"></div>`, skel);
   // Checks under each guess.
   for (const [key, x] of Object.entries(rv.checks)) {
     const j = +key.split(':')[0], el = $(`chk${j}`);
     if (!el) continue;
-    const keys = Object.keys(rv.checks).filter((k) => +k.split(':')[0] === j).sort();
+    // ("back home?" is asked on its own screen, homeStage(); after that its answer shows here too)
+    const keys = Object.keys(rv.checks).filter((k) => +k.split(':')[0] === j && (rv.stage !== 'steps' || !k.endsWith(':home'))).sort().reverse();
     paint(el, keys.map((k) => `<div class="chk">${checkHTML(k, rv.checks[k], rv)}</div>`).join(''));
   }
   // ❤️ Favorites: a button on every drawing I can vote for, and hearts on the ones with votes.
@@ -1527,33 +1531,58 @@ function revealStage() {
     el.classList.toggle('faved', mine && rv.stage === 'fav');
   });
   paint($('favBox'), rv.stage === 'fav'
-    ? `<div class="card" style="max-width:640px;margin:10px auto">${watching() ? '❤️ The players are picking their favorite drawing in this chain.' : `❤️ <b>Everyone votes:</b> which drawing in this chain do you like best?<br><small class="soft">${V.score.fav ? `The artist gets +${E.PTS.fav} for each vote.` : 'No points, just for fun.'} It doesn’t change whether guesses match. You can’t vote for your own.</small>`}<br><small class="soft">${rv.votedBy.length ? `✅ Voted: ${names(rv.votedBy)}` : 'Nobody has voted yet'}${rv.toVote.length ? `<br>⏳ Waiting for: ${names(rv.toVote)}` : ''}</small></div>` : '');
+    ? `<div class="card" style="max-width:640px;margin:10px auto">${watching() ? '❤️ The players are picking their favorite drawing in this chain.' : `❤️ <b>${V.score.fav ? 'Everyone picks one' : 'Pick one if you like'}:</b> which drawing in this chain do you like best?<br><small class="soft">${V.score.fav ? `The artist gets +${E.PTS.fav} for each vote.` : 'No points, just for fun.'} You can’t vote for your own.</small>`}<br><small class="soft">${rv.votedBy.length ? `✅ Voted: ${names(rv.votedBy)}` : 'Nobody has voted yet'}${rv.toVote.length ? `<br>⏳ Waiting for: ${names(rv.toVote)}` : ''}</small></div>` : '');
   paint($('sumBox'), rv.stage === 'sum' ? sumHTML(rv) : '');
   if (changed && isNewStep) {
     lastRevKey = skel;
     requestAnimationFrame(() => { (rv.stage === 'steps' ? $(`pg${rv.step}`) : $('favBox'))?.scrollIntoView({ behavior: 'smooth', block: rv.step ? 'center' : 'start' }); });
   }
-  // ▶ for the chain's owner (and the host).
+  revBar(rv);
+}
+const revTitle = (rv) => `<p class="bigq">📖 ${rv.owner === mySeat() ? 'Your' : `${esc(V.players[rv.owner].name)}’s`} chain <span class="soft" style="font-size:18px">(${rv.c + 1} of ${rv.n})</span></p>`;
+// 🏠 On its own screen, after the last page's check: did the whole chain come back to its start word?
+function homeStage(rv) {
+  const key = Object.keys(rv.checks).find((k) => k.endsWith(':home'));
+  if (!key) return;
+  const first = rv.pages[0], last = rv.pages[+key.split(':')[0]];
+  lastRevKey = `home:${V.id}:${rv.c}`;
+  const fresh = paint($('stage'), `${revTitle(rv)}<div class="homecard"><h3>🏠 Did it come back home?</h3>
+    <div class="cap">${capOf(first)}</div><div class="bubble">${esc(first.text)}</div>
+    <div class="harrow">⬇️</div>
+    <div class="cap">🏁 The last guess, by ${av(last.seat)} ${esc(nameOf(last.seat))}:</div><div class="bubble">${esc(last.text)}</div>
+    <div class="chk" id="chkHome"></div></div>`, lastRevKey);
+  paint($('chkHome'), checkHTML(key, rv.checks[key], rv));
+  if (fresh) requestAnimationFrame(() => $('stage').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+}
+// ▶ for the chain's owner (and the host).
+function revBar(rv) {
+  const me = mySeat(), owner = rv.owner;
   const boss = owner === me || isHost();
   let bar = '';
   const last = rv.c + 1 >= rv.n;
-  if (rv.stage === 'steps') {
+  if (rv.stage === 'steps' || rv.stage === 'home') {
     const nextKind = rv.step < V.nRounds ? (rv.step + 1) % 2 === 1 ? 'drawing' : 'guess' : null;
-    const label = nextKind ? `▶ Show the ${nextKind}` : '▶ Finish this chain';
+    const label = nextKind ? `▶ Show the ${nextKind}` : rv.stage === 'steps' && rv.pages.some((pg) => pg.kind === 'guess' && !pg.skip) ? '▶ Did it come back home?'
+      : rv.pages.some((pg) => pg.kind === 'draw' && !pg.skip) ? '▶ Pick favorites' : '▶ See the points';
     if (boss) {
       const wait = rv.undecided && owner === me;
       bar = `<button class="btn go" data-a="next" ${wait ? 'disabled' : ''}>${label}</button>${wait ? '<p class="soft">Tap ✅ or ❌ first.</p>' : ''}`;
     }
     if (owner !== me) bar += `<p class="soft">⏳ ${esc(V.players[owner].name)} is showing their chain…${V.players[owner].away || V.players[owner].out ? ' (the host can tap ▶)' : ''}</p>`;
   } else if (rv.stage === 'fav') {
-    if (boss) bar = `<button class="btn go" data-a="next">▶ Done voting (${rv.voted} voted)</button>`;
-    else bar = `<p class="soft">⏳ ${esc(V.players[owner].name)} goes on when everyone has voted.</p>`;
+    const wait = V.score.fav && rv.toVote.length;   // when favorites count, everyone votes
+    if (wait) {
+      bar = rv.toVote.includes(me) ? '<p class="bigq" style="margin:4px 0">❤️ Tap your favorite drawing!</p>' : '';
+      bar += `<p class="soft">⏳ Waiting for ${rv.toVote.length === 1 ? '1 vote' : `${rv.toVote.length} votes`}: ${names(rv.toVote)}</p>`;
+    } else if (boss) bar = `<button class="btn go" data-a="next">▶ See the points (${rv.voted} voted)</button>`;
+    else bar = `<p class="soft">⏳ ${esc(V.players[owner].name)} goes on to the points…</p>`;
   } else {
     if (boss) bar = `<button class="btn go" data-a="next">${last ? '🏁 See who won!' : '▶ Next chain'}</button>`;
     else bar = `<p class="soft">⏳ ${esc(V.players[owner].name)} goes on to the ${last ? 'results' : 'next chain'}…</p>`;
     bar += '<button class="btn gray small" data-a="saveRev">📤 Save this chain</button>';
   }
-  paint($('status'), `<div class="revbar">${bar}</div>${hostBar(rv.stage === 'steps' ? ['<button class="btn gold small" data-a="skip">⏭️ Next</button>'] : [])}`);
+  paint($('status'), `<div class="revbar">${bar}</div>${hostBar(rv.stage === 'steps' || rv.stage === 'home' ? ['<button class="btn gold small" data-a="skip">⏭️ Next</button>']
+    : rv.stage === 'fav' && V.score.fav && rv.toVote.length ? ['<button class="btn gold small" data-a="skip">⏭️ Go on without waiting</button>'] : [])}`);
 }
 function sumHTML(rv) {
   const r = rv.res;
@@ -1671,7 +1700,8 @@ function helpHTML() {
   <p>The chains go around the circle until every chain has visited everyone. Each chain ends with a guess.
   With an <b>even</b> number of players, you draw your own word first. With an <b>odd</b> number, you just pick it.</p>
   <h3>📖 5. The show!</h3>
-  <p>At the end, each chain is shown one page at a time. The chain’s owner taps <b>▶</b>. Then everyone taps their <b>❤️ favorite drawing</b> in it (not your own).</p>
+  <p>At the end, each chain is shown one page at a time. The chain’s owner taps <b>▶</b>. After the last page there are two more screens, one at a time: <b>🏠 did the chain come back</b> to its start word, and then everyone taps their <b>❤️ favorite drawing</b> in it (not your own).</p>
+  <p>When ❤️ favorites count for points, the show waits until everyone has picked one.</p>
   <h3>⭐ Points (the host picks which count)</h3>
   <p>✅ <b>Guess matches</b> the drawing’s word: +${E.PTS.match} to the guesser and +${E.PTS.match} to the artist.<br>
   🏠 <b>Back home:</b> the last guess matches the start word: +${E.PTS.home} to the chain’s owner.<br>
@@ -1679,7 +1709,7 @@ function helpHTML() {
   🌈 <b>Perfect chain:</b> every guess right all the way around: everyone wins +${E.PTS.team}!</p>
   <h3>⚖️ Does it match?</h3>
   <p>The host picks who decides: 🤖 the computer (capitals, plurals, “a” and “the”, and one wrong letter don’t matter), 📖 the chain’s owner, or 🗳️ everyone votes. A ✅ is what earns the match points.</p>
-  <p>There are two different votes in the show: ✅/❌ asks <b>“does this guess match?”</b>, and ❤️ asks <b>everyone</b> “which drawing do you like best?”</p>
+  <p>The votes come one at a time: ✅/❌ on a guess asks <b>“does this guess match its drawing’s word?”</b>, 🏠 asks <b>“did the whole chain come back home?”</b>, and ❤️ asks <b>everyone</b> “which drawing do you like best?”</p>
   <h3>⭐ For the host</h3>
   <p>Pick time limits so nobody gets stuck. When time runs out, whatever is drawn or typed so far is handed in. You can always ⏭️ go on without waiting, ➕ add time, and take out (or let back in) a player from 👥. If the host leaves or their device drops, a ⭐ backup host takes over and the game keeps going.</p>
   <div class="row"><button class="btn go" data-a="close">👍 Got it</button></div></div>`;

@@ -63,6 +63,7 @@ const isBot = (p) => p.ai && !p.sub;
 
 /* ───────── 😀 quick reactions and 🔁 play again ───────── */
 const reacts = new Reactions({
+  room: () => NET.code,
   active: () => !watching() && online() && !NET.lost,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,

@@ -27,7 +27,7 @@ function playAll(S, guessFor = (k, word) => word) {
 }
 // Shows every chain to the end (the host taps ▶), returning each chain's result.
 function showAll(S, each = () => {}) {
-  while (S.phase === 'reveal') { each(S); E.next(S, 0, true); }
+  while (S.phase === 'reveal') { each(S); E.skip(S); }
 }
 
 t('needs 3 players', () => {
@@ -177,7 +177,13 @@ t('the show: owner taps through, checks, favorites and points', () => {
   const notOwner = S.ring.find((k) => k !== owner);
   assert.match(E.next(S, notOwner), /owner/);
   for (let i = 1; i <= S.nRounds; i++) assert.equal(E.next(S, owner), null);
-  assert.ok(R.checks['2:match'] && R.checks['4:match'] && R.checks['4:home']);
+  // The last guess is checked first; "did the chain come back home?" comes next, on its own screen.
+  assert.ok(R.checks['2:match'] && R.checks['4:match'] && !R.checks['4:home']);
+  assert.equal(R.stage, 'steps');
+  assert.equal(E.next(S, owner), null);
+  assert.equal(R.stage, 'home');
+  assert.ok(R.checks['4:home']);
+  assert.match(E.judge(S, owner, '4:match', false), /Not now/);
   assert.equal(E.verdict(S, '2:match'), true);
   assert.equal(E.verdict(S, '4:home'), true);
   E.next(S, owner);
@@ -186,21 +192,31 @@ t('the show: owner taps through, checks, favorites and points', () => {
   const d1 = ch.pages[1].seat, d3 = ch.pages[3].seat;
   assert.match(E.fav(S, d1, 1), /someone else/);
   assert.equal(E.fav(S, d3, 1), null);
+  // Favorites count here, so the show waits for everyone's vote (the host can go on).
+  assert.match(E.next(S, owner), /Everyone picks/);
+  assert.match(E.next(S, 0, true), /Everyone picks/);
   assert.equal(E.fav(S, d1, 3), null);                // (with 4 players the owner drew page 1)
+  const [a, b] = E.favWaiting(S);
+  S.players[a].away = true;                           // away or taken out: not waited for
+  E.removePlayer(S, b);
+  assert.deepEqual(E.favWaiting(S), []);
+  S.players[a].away = false; E.bringBack(S, b);
+  assert.equal(E.favWaiting(S).length, 2);
+  E.fav(S, a, 1); E.fav(S, b, 1);
   E.next(S, owner);
   assert.equal(S.rev.stage, 'sum');
   const res = ch.res;
   assert.equal(res.perfect, true);
   assert.equal(res.home, true);
   assert.deepEqual(res.match, { 2: true, 4: true });
-  // Points: 2 matches (+1 guesser +1 artist each), home +3 to the owner, 2 favorites, perfect: everyone +2.
+  // Points: 2 matches (+1 guesser +1 artist each), home +3 to the owner, 4 favorites, perfect: everyone +2.
   const expect = Object.fromEntries(S.ring.map((k) => [k, 2]));
   for (const j of [2, 4]) { expect[ch.pages[j].seat] += 1; expect[ch.pages[j - 1].seat] += 1; }
   expect[owner] += 3;
-  expect[d1] += 1; expect[d3] += 1;
+  expect[d1] += 3; expect[d3] += 1;
   assert.deepEqual(Object.fromEntries(S.ring.map((k) => [k, S.players[k].score])), expect);
   assert.equal(S.players[owner].stats.homes, 1);
-  assert.equal(S.players[d1].stats.favs + S.players[d3].stats.favs, 2);
+  assert.equal(S.players[d1].stats.favs + S.players[d3].stats.favs, 4);
   E.next(S, owner);
   assert.equal(S.rev.c, 1);
   showAll(S);
@@ -232,7 +248,7 @@ t('a wrong guess: no match, not perfect, and the host can change the computer’
   if (someone != null) assert.match(E.judge(S, someone, '2:match', true), /host or the chain/);
   assert.equal(E.judge(S, owner, '2:match', true), null);   // "that counts!"
   assert.equal(E.verdict(S, '2:match'), true);
-  E.next(S, 0, true); E.next(S, 0, true);
+  E.next(S, 0, true); E.next(S, 0, true); E.skip(S);   // back home, favorites, points
   assert.equal(S.chains[0].res.match[2], true);
 });
 
@@ -247,9 +263,12 @@ t('chain owner decides: ▶ waits for ✅ or ❌ (the host can go on)', () => {
   if (other != null) assert.match(E.judge(S, other, '2:match', true), /owner decides/);
   assert.equal(E.judge(S, owner, '2:match', false), null);
   assert.equal(E.verdict(S, '2:match'), false);
+  assert.equal(E.next(S, owner), null);
+  assert.equal(S.rev.stage, 'home');
+  assert.match(E.next(S, owner), /first/);
   assert.equal(E.judge(S, owner, '2:home', true), null);
   assert.equal(E.next(S, owner), null);
-  E.next(S, owner);
+  E.skip(S);
   assert.equal(S.chains[0].res.match[2], false);
   assert.equal(S.chains[0].res.home, true);
 });

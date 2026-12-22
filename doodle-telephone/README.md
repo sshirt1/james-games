@@ -10,7 +10,7 @@ The telephone game with drawings, for 3–16 players, played online. Each person
    - **Odd number of players:** you only pick the word; the next person draws it.
    - Either way, every chain visits every player once and **ends on a guess** (n pages after the word with an even n, n − 1 with an odd n).
    - Tap **✅ Done** to hand in a page, and **✏️ Change it** / **✏️ Keep drawing** to take it back while the round is still going. When time runs out, whatever is drawn or typed so far is handed in. An empty page is skipped, and the next person works from the newest page that isn't.
-3. **📖 The show.** The chains are shown one at a time, a page at a time; the chain's owner taps **▶** (the host can too). Each guess shows whether it matched the word its drawing was meant to be, and the last guess shows whether the chain **🏠 came back home** to the start word. Then everyone taps their **❤️ favorite drawing** in that chain (not their own), and the chain's points are shown. A **📤 Save this chain** button makes one tall picture of the whole chain to share or save.
+3. **📖 The show.** The chains are shown one at a time, a page at a time; the chain's owner taps **▶** (the host can too). Each guess shows whether it matched the word its drawing was meant to be, and when everyone votes, that vote comes first. Next, on its own screen, the last guess is compared with the start word: did the chain **🏠 come back home**? Then everyone taps their **❤️ favorite drawing** in that chain (not their own), and the chain's points are shown. A **📤 Save this chain** button makes one tall picture of the whole chain to share or save.
 4. **🏆 Results.** Scores (if points are on) and **📚 All the chains**, each one to look at again and save as a picture.
 
 **Word count:** start word choices say how many words they are, and a guesser is told how many words the drawing was made from. During the show each ✅/❌ check says what it's worth and who decides, and the ❤️ vote lists who has voted.
@@ -25,7 +25,7 @@ Brushes: ✏️ Pen, 🖍️ Marker (wide, lets black lines show through), 🪨 
 - **⭐ What scores points** (each on or off):
   - ✅ **Guess matches:** +1 to the guesser and +1 to the artist.
   - 🏠 **Back home:** +3 to the chain's owner when the last guess matches the start word.
-  - ❤️ **Favorite drawing:** +1 to the artist for each vote. (The favorite vote always happens; this decides whether it scores.)
+  - ❤️ **Favorite drawing:** +1 to the artist for each vote. (The favorite vote always happens. When it scores, the show waits until everyone here has picked one, and the host can ⏭️ go on without waiting. When it doesn't, voting is just for fun.)
   - 🌈 **Perfect chain:** no page skipped and every guess matched: everyone wins +2.
   - None on: "just for laughs", no winner (stats count the game as played, not won).
 - **📚 Words:** about 770 kid-friendly words and phrases in `words.js` (🙂 Easy 263, 😎 Medium 295, 🤯 Hard 209, or 🎲 Mix), each sorted into animals, food, things, places, people and jobs, actions, and silly phrases. The 3 choices come from 3 different kinds, and no word comes up twice in a game until the list runs out.

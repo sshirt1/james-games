@@ -59,6 +59,7 @@ const teamName = (t) => TEAM_DOT[t] + ' ' + TEAM[t];
 // ------------------------------------------------------------------ 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js)
 const onlineNow = () => NET.mode !== 'off';
 const reacts = new Reactions({
+  room: () => NET.code,
   active: () => !watching() && onlineNow() && !NET.lost,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.mySeat,

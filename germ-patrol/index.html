@@ -204,6 +204,13 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
 /* 👀 room for the watch pill (bottom left), so it never covers the action buttons or the turn text */
 body.jgw-pad #bar{padding-left:86px}
 body.jgw-me #bar{padding-left:176px}
+@media (max-width:560px){
+  /* online on a phone the 💬 button joins the top bar: let the status text drop to its own line */
+  header:has(>.rx-tray:not([hidden])){flex-wrap:wrap;gap:2px 4px}
+  header:has(>.rx-tray:not([hidden]))>#roomTag{display:none}
+  header:has(>.rx-tray:not([hidden]))>#status{order:20;flex-basis:100%}
+  header:has(>.rx-tray:not([hidden]))>.icon,header:has(>.rx-tray:not([hidden]))>.ht-btn,header>.rx-tray>.icon{width:auto;min-width:42px;height:42px;font-size:19px;padding:0 3px}
+}
 </style>
 </head>
 <body>

@@ -149,6 +149,7 @@ const placeIcon = (n) => ['🥇', '🥈', '🥉'][n - 1] || `#${n}`;
 
 /* ───────── 😀 quick reactions and 🔁 race again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
 const reacts = new Reactions({
+  room: () => NET.code,
   active: () => !watching() && online() && !NET.lost && !practice,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,

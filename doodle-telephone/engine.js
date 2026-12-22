@@ -15,8 +15,8 @@
 //
 // At the end the chains are shown one at a time, a page at a time (the chain's owner taps ▶). Each guess is
 // checked against the word its drawing was meant to show (by the computer, the chain's owner, or everyone's
-// vote: the host's choice), the last guess is checked against the start word, and everyone taps their
-// favorite drawing in the chain. Points (each one on or off, the host's choice):
+// vote: the host's choice). Then, each on its own screen: the last guess is checked against the start word, and
+// everyone taps their favorite drawing in the chain (when favorites count, the show waits for every vote). Points (each one on or off, the host's choice):
 //   ✅ match: a guess matches its drawing's word: +1 to the guesser and +1 to the artist
 //   🏠 home:  the last guess matches the start word: +3 to the chain's owner
 //   ❤️ fav:   +1 to an artist for each favorite vote
@@ -291,7 +291,7 @@
   }
 
   // ---------------------------------------------------------------- the show at the end
-  // rev: { c: chain being shown, step: last page shown, stage: 'steps'|'fav'|'sum',
+  // rev: { c: chain being shown, step: last page shown, stage: 'steps'|'home'|'fav'|'sum',
   //   checks: { '<page>:match'|'<page>:home': { auto, against, owner, flip, votes: {seat: true|false} } },
   //   favs: { seat: page } }
   function startReveal(S) {
@@ -312,15 +312,18 @@
         if (word) R.checks[`${j}:match`] = { auto: same(pg.text, word.text), against: word.text, owner: null, flip: null, votes: {} };
       }
     }
-    if (j === S.nRounds) {
-      // Did it come back home? The last guess that was made, against the start word.
-      for (let i = j; i >= 1; i--) {
-        const g = ch.pages[i];
-        if (g.kind !== 'guess' || g.skip) continue;
-        R.checks[`${i}:home`] = { auto: same(g.text, ch.pages[0].text), against: ch.pages[0].text, owner: null, flip: null, votes: {} };
-        break;
-      }
+  }
+  // Did the chain come back home? The last guess that was made, against the start word. It's asked on its own
+  // screen, after the last page's own check. False when the chain has no guess.
+  function addHomeCheck(S) {
+    const R = S.rev, ch = S.chains[R.c];
+    for (let i = S.nRounds; i >= 1; i--) {
+      const g = ch.pages[i];
+      if (g.kind !== 'guess' || g.skip) continue;
+      R.checks[`${i}:home`] = R.checks[`${i}:home`] || { auto: same(g.text, ch.pages[0].text), against: ch.pages[0].text, owner: null, flip: null, votes: {} };
+      return true;
     }
+    return false;
   }
   // The answer for a check right now: true/false, or null when it's waiting for the chain's owner.
   function verdict(S, key) {
@@ -334,13 +337,16 @@
   }
   const finalVerdict = (S, key) => verdict(S, key) ?? S.rev.checks[key]?.auto ?? false;
   const shownChecks = (S) => Object.keys(S.rev.checks);
-  // A check on the newest page still needs the owner's ✅ or ❌.
-  const undecided = (S) => S.judge === 'owner' && shownChecks(S).some((key) => needsJudge(S, key.split(':')[1]) && verdict(S, key) == null);
+  // Which check can be decided on which screen: a guess's own check while pages are shown, "back home?" on its own.
+  const stageOf = (key) => (key.endsWith(':home') ? 'home' : 'steps');
+  // A check on this screen still needs the owner's ✅ or ❌.
+  const undecided = (S) => S.judge === 'owner'
+    && shownChecks(S).some((key) => stageOf(key) === S.rev.stage && needsJudge(S, key.split(':')[1]) && verdict(S, key) == null);
 
   // ✅/❌ on a check. Computer checks: the host or the chain's owner can change it. Owner: the owner (or host).
   // Everyone votes: anyone still in the game (tap the same again to take it back).
   function judge(S, k, key, ok, host = false) {
-    if (S.phase !== 'reveal' || S.rev.stage !== 'steps') return 'Not now.';
+    if (S.phase !== 'reveal' || S.rev.stage !== stageOf(key)) return 'Not now.';
     const x = S.rev.checks[key];
     if (!x) return 'Not now.';
     const owner = S.chains[S.rev.c].owner === k;
@@ -373,19 +379,29 @@
   // Drawings in the show's chain that someone other than k could vote for.
   const favChoices = (S, c, k) => S.chains[c].pages.map((pg, j) => (pg.kind === 'draw' && !pg.skip && pg.seat !== k ? j : -1)).filter((j) => j >= 0);
 
-  // ▶ The chain's owner (or the host) shows the next page, then the favorite vote, then the points, then the next chain.
-  function next(S, k, host = false) {
+  // Who still has to pick a favorite. Players who are out or away, or who have nothing to vote for (the only
+  // drawings are their own), aren't waited for.
+  const favWaiting = (S) => (S.phase === 'reveal' && S.rev.stage === 'fav'
+    ? S.ring.filter((k) => !S.players[k].out && !S.players[k].away && S.rev.favs[k] == null && favChoices(S, S.rev.c, k).length) : []);
+
+  // ▶ The chain's owner (or the host) shows the next page, then "back home?", then the favorite vote, then the points,
+  // then the next chain. force: the host goes on without waiting for votes.
+  function next(S, k, host = false, force = false) {
     if (S.phase !== 'reveal') return 'Not now.';
     const R = S.rev, ch = S.chains[R.c];
     if (!host && ch.owner !== k) return 'The chain’s owner taps ▶.';
-    if (R.stage === 'steps') {
+    if (R.stage === 'steps' || R.stage === 'home') {
       if (!host && undecided(S)) return 'Tap ✅ or ❌ first.';
       if (R.step < S.nRounds) { R.step += 1; addChecks(S); return null; }
+      if (R.stage === 'steps' && addHomeCheck(S)) { R.stage = 'home'; return null; }
       const anyDrawing = ch.pages.some((pg) => pg.kind === 'draw' && !pg.skip);
       if (anyDrawing) { R.stage = 'fav'; return null; }
       scoreChain(S); R.stage = 'sum'; return null;
     }
-    if (R.stage === 'fav') { scoreChain(S); R.stage = 'sum'; return null; }
+    if (R.stage === 'fav') {
+      if (S.score.fav && !force && favWaiting(S).length) return 'Everyone picks a favorite first.';
+      scoreChain(S); R.stage = 'sum'; return null;
+    }
     // 'sum': the next chain, or the end.
     if (R.c + 1 >= S.chains.length) { finish(S); return null; }
     S.rev = { c: R.c + 1, step: 0, stage: 'steps', checks: {}, favs: {} };
@@ -449,7 +465,7 @@
   // The host goes on without waiting: ends the round, or shows the next thing.
   function skip(S) {
     if (working(S)) return endRound(S);
-    if (S.phase === 'reveal') return next(S, 0, true);
+    if (S.phase === 'reveal') return next(S, 0, true, true);
     return 'The game is over.';
   }
   function places(S) {
@@ -486,7 +502,7 @@
     MAX_TEXT, REROLLS, PTS, LEVELS, STARTS, JUDGES, rng, shuffle, cleanText, hasLetters, oneOff, matchKey, same,
     newGame, nextWords, kindOf, chainFor, picId, promptFor, inRing, working, waitingFor,
     pickWord, writeWord, reroll, drawDone, guessDone, setDraft, undoDone, endRound,
-    relevant, needsJudge, verdict, undecided, judge, fav, favChoices, next, scoreChain, scoring, finish, skip, places,
+    relevant, needsJudge, verdict, undecided, judge, fav, favChoices, favWaiting, next, scoreChain, scoring, finish, skip, places,
     addWatcher, removePlayer, bringBack,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

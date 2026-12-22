@@ -54,6 +54,7 @@ const isScreen = () => online() && NET.seat >= WATCH;
 // A board screen (a TV) shows everyone's reactions but has no 😀 button, and isn't part of Play again: when the
 // room moves to a new host it just reconnects to the same code by itself.
 const reacts = new Reactions({
+  room: () => NET.code,
   active: () => !watching() && online() && !NET.lost && !isScreen(),
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
