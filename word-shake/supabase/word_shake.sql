@@ -27,7 +27,7 @@ create table if not exists public.word_shake_game_players (
   player_id uuid references public.pinochle_players (id) on delete set null, -- null = guest or computer
   name text not null,
   is_bot boolean not null default false,
-  level text,                       -- computers: easy, medium or hard
+  level text,                       -- computers: easy, medium, hard or ultra
   score int not null,
   place int not null check (place between 1 and 8),
   words int not null default 0,     -- words found
@@ -105,7 +105,7 @@ begin
       case when bot then null else nullif(p ->> 'userId', '')::uuid end,
       left(coalesce(nullif(btrim(p ->> 'name'), ''), case when bot then 'Computer' else 'Guest' end), 24),
       bot,
-      case when bot and p ->> 'level' in ('easy', 'medium', 'hard') then p ->> 'level' end,
+      case when bot and p ->> 'level' in ('easy', 'medium', 'hard', 'ultra') then p ->> 'level' end,
       s,
       1 + (select count(*) from unnest(scores) x where x > s),
       least(greatest(coalesce((p ->> 'words')::int, 0), 0), cl),

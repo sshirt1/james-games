@@ -17,6 +17,7 @@ export const NIGHT_GAMES = [
   ['family-game', '👨‍👩‍👧‍👦 The Family Game'], ['gem-hunt', '💎 Gem Hunt'], ['germ-patrol', '🦠 Germ Patrol'],
   ['island-builders', '🏝️ Island Builders'], ['letter-dash', '🔤 Letter Dash'], ['letter-lists', '📝 Letter Lists'],
   ['mind-match', '🧠 Mind Match'], ['mind-meter', '🎯 Mind Meter'], ['if-you-were', '💭 If You Were…'], ['pinochle', '♠️ Pinochle'], ['tile-tycoon', '🏢 Tile Tycoon'],
+  ['spades', '♠️ Spades'], ['hearts', '♥️ Hearts'],
   ['two-truths', '🤥 Two Truths & a Lie'], ['word-shake', '🔠 Word Shake'], ['yaniv', '🃏 Yaniv'],
 ];
 export const GROUP_EMOJIS = ['👥', '🏢', '👨‍👩‍👧‍👦', '🏠', '🎓', '⚽', '🎲', '🃏', '🌟', '🎉', '☕', '🚀'];
@@ -75,6 +76,9 @@ export async function planNight({ game, label, startsAt, note = '', group = null
 export const myNights = () => rpc('jg_nights_mine');
 export async function getNight(id) { const n = await rpc('jg_night_get', { p_id: id }); keepAvatars(n?.people); return n; }
 export const answerNight = (id, answer) => rpc('jg_night_answer', { p_id: id, p_answer: answer });
+export const answerNightGuest = (id, token, name, answer) => rpc('jg_night_guest_answer', { p_id: id, p_token: token, p_name: name, p_answer: answer });
+export const claimNightGuest = (id, token) => rpc('jg_night_guest_claim', { p_id: id, p_token: token });
+export const removeNightGuest = (id, guest) => rpc('jg_night_guest_remove', { p_id: id, p_guest: guest });
 export async function cancelNight(id) { await rpc('jg_night_cancel', { p_id: id }); push({ action: 'night_cancel', id }); }
 export const moveNight = (id, startsAt) => rpc('jg_night_move', { p_id: id, p_starts: new Date(startsAt).toISOString(), p_tz: myTimeZone() });
 // Ask for the ⏰ reminders that are due (game_nights_cron.sql does it every 5 minutes; this is a back-up). Safe to call often.

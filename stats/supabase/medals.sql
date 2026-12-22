@@ -53,7 +53,8 @@ with games (game, fn, title) as (values
   ('doodletelephone', 'doodle_telephone_leaderboard', 'Doodle Telephone'),
   ('wordgarden', 'word_garden_leaderboard', 'Word Garden'), ('wordshake', 'word_shake_leaderboard', 'Word Shake'),
   ('dogdokurace', 'dogdoku_race_leaderboard', 'Dogdoku Race'), ('brainwager', 'brain_wager_leaderboard', 'Brain Wager'),
-  ('ifyouwere', 'if_you_were_leaderboard', 'If You Were…')),
+  ('ifyouwere', 'if_you_were_leaderboard', 'If You Were…'),
+  ('spades', 'spades_leaderboard', 'Spades'), ('hearts', 'hearts_leaderboard', 'Hearts')),
 common (field, min, name, ico, need, tier, sort) as (values
   ('wins', 1, 'First Win', '🏆', 'Win a game of %s', 1, 1),
   ('wins', 5, 'High Five', '🖐️', 'Win 5 games of %s', 1, 2),
@@ -202,6 +203,16 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('dogdoku', 'wins', 300, 'Dogdoku Master', '🏅', 'Beat 300 levels', 4, 26),
   ('dogdoku', 'breeds', 12, 'Dog Friend', '🐕', 'Meet 12 different breeds', 2, 27),
   ('dogdoku', 'breeds', 24, 'Dog Whisperer', '🐕', 'Meet 24 different breeds', 4, 28),
+  -- Spades and Hearts (spades/supabase/spades.sql, hearts/supabase/hearts.sql)
+  ('spades', 'made', 25, 'Good Guesser', '🤝', 'Make your team''s bid 25 times in Spades', 1, 20),
+  ('spades', 'made', 100, 'Bid Boss', '🎯', 'Make your team''s bid 100 times in Spades', 3, 21),
+  ('spades', 'nils', 1, 'Nothing Doing', '0️⃣', 'Make a Nil bid in Spades', 2, 22),
+  ('spades', 'nils', 10, 'Nil Ninja', '🥷', 'Make 10 Nil bids in Spades', 3, 23),
+  ('spades', 'bestScore', 500, 'Five Hundred', '🌟', 'Finish a Spades game with 500 points or more', 2, 24),
+  ('hearts', 'moons', 1, 'Moon Shot', '🌙', 'Shoot the moon in Hearts', 2, 20),
+  ('hearts', 'moons', 5, 'Astronaut', '🚀', 'Shoot the moon 5 times in Hearts', 4, 21),
+  ('hearts', 'clean', 10, 'Squeaky Clean', '✨', 'Get through 10 rounds of Hearts with no points', 1, 22),
+  ('hearts', 'clean', 50, 'Untouchable', '🛡️', 'Get through 50 rounds of Hearts with no points', 3, 23),
   -- Franchise Frenzy (franchise-frenzy/supabase/franchise_frenzy.sql): level reached, athletes, events
   ('franchisefrenzy', 'level', 5, 'Rookie Owner', '🧢', 'Reach level 5 in Franchise Frenzy', 1, 1),
   ('franchisefrenzy', 'level', 10, 'Team Builder', '🏟️', 'Reach level 10 in Franchise Frenzy', 1, 2),
@@ -294,6 +305,7 @@ begin
     ('germpatrol', 'germ_patrol_game_players'), ('letterdash', 'letter_dash_game_players'), ('letterdash', 'letter_dash_solo'),
     ('doodletelephone', 'doodle_telephone_game_players'), ('wordgarden', 'word_garden_game_players'), ('wordshake', 'word_shake_game_players'),
     ('dogdokurace', 'dogdoku_race_game_players'), ('brainwager', 'brain_wager_game_players'), ('ifyouwere', 'if_you_were_game_players'),
+    ('spades', 'spades_game_players'), ('hearts', 'hearts_game_players'),
     ('dogdoku', 'dogdoku_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
   loop
     if to_regclass('public.' || t.tbl) is null then continue; end if;

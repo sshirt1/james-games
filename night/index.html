@@ -23,7 +23,7 @@
 </div>
 <script src="../pinochle/vendor/supabase.js"></script>
 <script type="module">
-import { account, verify } from '../pinochle/js/account.js';
+import { account, verify, signIn } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars } from '../pinochle/js/avatar.js';
 import { friendsList } from '../pinochle/js/friends.js';
 import * as G from '../pinochle/js/groups.js';
@@ -40,7 +40,7 @@ const split = (label) => { const l = label || ''; return { emoji: l.split(' ')[0
 const mode = q.get('id') ? 'view' : q.has('new') ? 'new' : 'list';
 const st = { night: null, nights: null, groups: null, friends: null, msg: '', bad: false, busy: false, confirm: '', moving: false, just: q.has('made'),
   // the plan form
-  game: q.get('game') || '', group: q.get('group') || '', pick: new Set(), showFriends: false };
+  signingIn: false, game: q.get('game') || '', group: q.get('group') || '', pick: new Set(), showFriends: false };
 // a sensible first time: 7 PM today, or tomorrow when it's already evening
 { const d = new Date(); if (d.getHours() >= 18) d.setDate(d.getDate() + 1); d.setHours(19, 0, 0, 0); st.date = dateVal(d); st.time = '19:00'; }
 
@@ -77,6 +77,42 @@ function newHTML() {
   return h;
 }
 
+// ---------------------------------------------------------------- answering without an account
+// What this device answered as a guest, per game night: { token, name, answer }.
+const guestKey = () => `jamesGames.nightGuest.${q.get('id')}`;
+function guestMe() { try { return JSON.parse(localStorage.getItem(guestKey())) || st.guest || null; } catch (e) { return st.guest || null; } }
+function saveGuest(v) { st.guest = v; try { v ? localStorage.setItem(guestKey(), JSON.stringify(v)) : localStorage.removeItem(guestKey()); } catch (e) { /* private browsing */ } }
+const uuid = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
+
+const answerButtons = (mine, act) => `<div class="btns">
+  <button class="btn ${mine === 'yes' ? 'go' : 'gray'}" data-a="${act}" data-v="yes" ${st.busy ? 'disabled' : ''}>👍 I’m coming</button>
+  <button class="btn ${mine === 'no' ? 'red' : 'gray'}" data-a="${act}" data-v="no" ${st.busy ? 'disabled' : ''}>👎 Can’t come</button></div>`;
+function rsvpHTML(n) {
+  let h = '<div class="card"><h2>🙋 Are you coming?</h2>';
+  if (account.user) h += `<p class="soft">Answering as ${esc(account.user.name)}.</p>${answerButtons(n.me, 'rsvp')}`;
+  else {
+    const g = guestMe(), mine = g && (n.guests || []).some((x) => x.name === g.name) ? g.answer : null;
+    h += `<label class="lab" for="gName">✏️ Your name</label><input class="in" id="gName" maxlength="30" autocomplete="name" value="${esc(st.gName ?? g?.name ?? '')}">
+      <p class="soft">No account needed. Type your name, then tap one.</p>${answerButtons(mine, 'guest')}`;
+    if (st.signingIn) {
+      h += `<h3>🔑 Sign in</h3><label class="lab" for="sName">Name</label><input class="in" id="sName" maxlength="20" autocomplete="username" value="${esc(st.sName || '')}">
+        <label class="lab" for="sPin">PIN</label><input class="in" id="sPin" type="password" autocomplete="current-password" value="${esc(st.sPin || '')}">
+        <button class="btn go wide" data-a="signIn" ${st.busy ? 'disabled' : ''}>Sign in</button>`;
+    } else h += '<button class="btn yel wide" data-a="showSignIn">🔑 I have an account</button>';
+  }
+  return h + (st.msgTop ? '' : say()) + '</div>';
+}
+
+// Invited people get the full list (with who hasn't answered); someone with just the link sees who answered.
+function comingHTML(n) {
+  const all = [...(n.people || n.going || []), ...(n.guests || []).map((g) => ({ ...g, guest: true }))];
+  const row = (p, tag) => `<div class="row">${p.guest || !p.id ? '<span class="av">🙂</span>' : face(p)}<span class="w"><b>${esc(p.name)}${p.id && p.id === account.user?.id ? ' (you)' : ''}</b>${p.guest ? '<span>Guest</span>' : ''}</span><span class="tag">${tag}</span>${
+    p.guest && n.isHost ? `<button class="chip" data-a="dropGuest" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">${st.confirm === p.id ? 'Remove?' : '✖'}</button>` : ''}</div>`;
+  const yes = all.filter((p) => p.answer === 'yes'), no = all.filter((p) => p.answer === 'no'), maybe = all.filter((p) => !p.answer);
+  return `<div class="card"><h2>🙂 Who’s coming (${yes.length})</h2>${all.length ? '' : '<p class="soft">No answers yet.</p>'}
+    ${yes.map((p) => row(p, '👍')).join('')}${maybe.map((p) => row(p, '❓')).join('')}${no.map((p) => row(p, '👎')).join('')}</div>`;
+}
+
 // ---------------------------------------------------------------- one game night
 function viewHTML() {
   const n = st.night;
@@ -90,7 +126,8 @@ function viewHTML() {
     <p class="soft">${n.cancelled ? '❌ Cancelled' : over ? 'This game night is over.' : esc(G.fromNow(n.startsAt).replace(/^now$/, 'Starting now!'))} · Planned by ${esc(n.isHost ? 'you' : n.hostName)}${n.groupName ? ` for ${esc(n.groupEmoji)} ${esc(n.groupName)}` : ''}</p>
     ${n.note ? `<div class="note">📝 ${esc(n.note)}</div>` : ''}`;
   if (st.just) h += '<p class="ok">🎉 It’s planned! Everyone invited got a 🔔 notification. Add it to your calendar below.</p>';
-  h += say();
+  if (over || n.cancelled) h += say();
+  else if (st.msg && st.msgTop) h += say();
   if (n.cancelled) return h + `<p class="bad">❌ ${esc(n.hostName)} cancelled this game night.</p><a class="btn gray wide" href="./">📅 My game nights</a></div>`;
   if (!over) {
     h += `<p>Room code <span class="code">${esc(n.room || n.code)}</span></p>`;
@@ -109,23 +146,15 @@ function viewHTML() {
     } else h += `<p class="soft">${n.isHost ? 'You can open the room up to 2 hours before.' : `${esc(n.hostName)} opens the room at game time. You’ll get a 🔔 when it’s open.`}</p>`;
   }
   h += '</div>';
-  if (n.invited && !over) {
-    h += `<div class="card"><h2>🙋 Are you coming?</h2><div class="btns">
-      <button class="btn ${n.me === 'yes' ? 'go' : 'gray'}" data-a="rsvp" data-v="yes">👍 I’m coming</button>
-      <button class="btn ${n.me === 'no' ? 'red' : 'gray'}" data-a="rsvp" data-v="no">👎 Can’t come</button></div></div>`;
-  }
+  if (!over) h += rsvpHTML(n);
+  h += comingHTML(n);
   if (!over) {
     h += `<div class="card"><h2>📅 Add to your calendar</h2><p class="soft">It has the join link and the room code, and a reminder 15 minutes before.</p><div class="btns">
       <button class="btn" data-a="ics">🍎 Apple / iPad / iPhone</button>
       <a class="btn" href="${esc(G.googleCalLink(n))}" target="_blank" rel="noopener">📆 Google Calendar</a>
       <a class="btn" href="${esc(G.outlookCalLink(n))}" target="_blank" rel="noopener">📧 Outlook</a></div>
-      <h3>🔗 Share it</h3><p class="soft">Anyone with the link can see the time and join the room, even without an account.</p><div class="btns">
+      <h3>🔗 Share it</h3><p class="soft">Anyone with the link can see who’s coming, answer and join the room, even without an account.</p><div class="btns">
       <button class="btn yel" data-a="copy">📋 Copy link</button>${navigator.share ? '<button class="btn yel" data-a="share">📤 Share</button>' : ''}</div></div>`;
-  }
-  if (n.invited && n.people) {
-    const yes = n.people.filter((p) => p.answer === 'yes'), no = n.people.filter((p) => p.answer === 'no'), maybe = n.people.filter((p) => !p.answer);
-    const rows = (list, tag) => list.map((p) => `<div class="row">${face(p)}<span class="w"><b>${esc(p.name)}${p.id === account.user?.id ? ' (you)' : ''}</b></span><span class="tag">${tag}</span></div>`).join('');
-    h += `<div class="card"><h2>🙂 Who’s coming</h2>${rows(yes, '👍')}${rows(maybe, '❓')}${rows(no, '👎')}</div>`;
   }
   if (n.isHost && !over) {
     h += '<div class="card"><h2>⚙️ For the host</h2>';
@@ -141,7 +170,6 @@ function viewHTML() {
     }
     h += '</div>';
   }
-  if (!account.user) h += '<p class="msg">🔑 Have a James Games account? Sign in on the home page to say if you’re coming.</p>';
   return h;
 }
 
@@ -161,12 +189,20 @@ function listHTML() {
 }
 
 function draw() {
+  // keep what's typed (the page redraws by itself near game time)
+  if ($('gName')) st.gName = $('gName').value;
+  if ($('sName')) { st.sName = $('sName').value; st.sPin = $('sPin').value; }
   const keep = { note: $('nNote')?.value };
   if (mode === 'new') { const d = $('nDate'), t = $('nTime'); if (d) st.date = d.value; if (t) st.time = t.value; if (keep.note != null) st.note = keep.note; }
   $('out').innerHTML = mode === 'view' ? viewHTML() : mode === 'new' ? newHTML() : listHTML();
   if (mode === 'view' && st.night) { const { emoji } = split(st.night.label || st.night.game); document.title = `${emoji} Game night · James Games`; }
 }
 onAvatars(draw);
+
+async function claimGuest() {
+  const g = guestMe();
+  if (g) try { await G.claimNightGuest(q.get('id'), g.token); saveGuest(null); } catch (e) { /* try again next visit */ }
+}
 
 async function loadNight() {
   try {
@@ -180,7 +216,7 @@ async function loadNight() {
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
   const a = b.dataset.a, n = st.night;
-  if (a !== 'cancel') st.confirm = '';
+  if (a !== 'cancel' && a !== 'dropGuest') st.confirm = '';
   switch (a) {
     case 'game': st.game = b.dataset.v; st.msg = ''; draw(); return;
     case 'group': st.group = b.dataset.v; draw(); return;
@@ -204,25 +240,57 @@ document.addEventListener('click', async (e) => {
     }
     case 'openRoom': G.startNightRoom(n); return;
     case 'rsvp': {
+      st.msgTop = false;
       const v = n.me === b.dataset.v ? null : b.dataset.v;
       st.just = false;
-      try { await G.answerNight(n.id, v); st.msg = v === 'yes' ? '👍 See you there!' : v === 'no' ? 'Thanks for letting everyone know.' : ''; st.bad = false; } catch (x) { st.msg = x.message; st.bad = true; }
+      try { await G.answerNight(n.id, v); saveGuest(null); st.msg = v === 'yes' ? '👍 See you there!' : v === 'no' ? 'Thanks for letting everyone know.' : ''; st.bad = false; } catch (x) { st.msg = x.message; st.bad = true; }
       await loadNight(); return;
     }
-    case 'ics': G.downloadIcs(n); st.msg = '📅 Open the file to add it to your calendar.'; st.bad = false; draw(); return;
+    case 'guest': {
+      st.msgTop = false;
+      const name = $('gName').value.trim().replace(/\s+/g, ' ');
+      if (!name) { st.msg = 'Type your name first.'; st.bad = true; draw(); $('gName').focus(); return; }
+      const v = b.dataset.v, me = { token: guestMe()?.token || uuid(), name, answer: v };
+      st.busy = true; st.just = false; draw();
+      try {
+        await G.answerNightGuest(n.id, me.token, name, v);
+        saveGuest(me); st.gName = name;
+        st.msg = v === 'yes' ? `👍 See you there, ${name}!` : 'Thanks for letting everyone know.'; st.bad = false;
+      } catch (x) { st.msg = x.message; st.bad = true; }
+      st.busy = false; await loadNight(); return;
+    }
+    case 'showSignIn': st.signingIn = true; st.sName = $('gName').value.trim(); st.msg = ''; draw(); return;
+    case 'signIn': {
+      st.msgTop = false;
+      draw();   // picks up what's typed
+      st.busy = true; st.msg = ''; draw();
+      try {
+        await signIn(st.sName, st.sPin, false);
+        st.signingIn = false; st.sPin = '';
+        await claimGuest();
+      } catch (x) { st.msg = x.message; st.bad = true; }
+      st.busy = false; await loadNight(); return;
+    }
+    case 'dropGuest':
+      if (st.confirm !== b.dataset.id) { st.confirm = b.dataset.id; draw(); return; }
+      st.confirm = '';
+      try { await G.removeNightGuest(n.id, b.dataset.id); } catch (x) { st.msg = x.message; st.bad = true; }
+      await loadNight(); return;
+    case 'ics': G.downloadIcs(n); st.msg = '📅 Open the file to add it to your calendar.'; st.bad = false; st.msgTop = true; draw(); return;
     case 'copy': {
       const ok = await G.copyText(G.nightLink(n.id));
-      st.msg = ok ? '📋 Copied! Paste the link in a message, an email or a calendar invite.' : 'Couldn’t copy on this device.'; st.bad = !ok; st.just = false; draw(); return;
+      st.msg = ok ? '📋 Copied! Paste the link in a message, an email or a calendar invite.' : 'Couldn’t copy on this device.'; st.bad = !ok; st.just = false; st.msgTop = true; draw(); return;
     }
     case 'share': {
       const { name } = split(n.label || n.game);
       const r = await G.shareLink(`${name} game night`, `Join our ${name} game night, ${G.whenText(n.startsAt)}:`, G.nightLink(n.id));
-      if (r === 'copied') { st.msg = '📋 Copied the link!'; st.bad = false; draw(); }
+      if (r === 'copied') { st.msg = '📋 Copied the link!'; st.bad = false; st.msgTop = true; draw(); }
       return;
     }
     case 'move': st.moving = true; draw(); return;
     case 'noMove': st.moving = false; draw(); return;
     case 'saveMove': {
+      st.msgTop = true;
       const when = new Date(`${$('nDate').value}T${$('nTime').value || '19:00'}`);
       if (Number.isNaN(when.getTime()) || when.getTime() < Date.now() - 5 * 60000) { st.msg = 'Pick a time that hasn’t passed yet.'; st.bad = true; draw(); return; }
       try { await G.moveNight(n.id, when); st.moving = false; st.msg = '✅ The new time is saved.'; st.bad = false; } catch (x) { st.msg = x.message; st.bad = true; }
@@ -230,7 +298,7 @@ document.addEventListener('click', async (e) => {
     }
     case 'cancel':
       if (st.confirm !== 'cancel') { st.confirm = 'cancel'; draw(); return; }
-      st.confirm = '';
+      st.confirm = ''; st.msgTop = true;
       try { await G.cancelNight(n.id); st.msg = ''; } catch (x) { st.msg = x.message; st.bad = true; }
       await loadNight();
   }
@@ -241,6 +309,7 @@ draw();
 await verify().catch(() => {});
 G.remindersDue();
 if (mode === 'view') {
+  if (account.user) await claimGuest();
   await loadNight();
   // near game time, keep the page up to date (room opened, who's coming)
   setInterval(() => {

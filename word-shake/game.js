@@ -27,7 +27,7 @@ const DONE_KEY = 'wordShake.reported', PENDING_KEY = 'wordShake.pendingReports',
 const $ = (id) => document.getElementById(id);
 const MAX_PLAYERS = 8;
 const BOT_NAMES = ['Robo', 'Bolt', 'Pixel', 'Gizmo', 'Sparky', 'Chip', 'Zippy'];
-const LEVELS = [['easy', '🟢 Easy'], ['medium', '🟡 Medium'], ['hard', '🔴 Hard']];
+const LEVELS = [['easy', '🟢 Easy'], ['medium', '🟡 Medium'], ['hard', '🔴 Hard'], ['ultra', '🟣 Ultra']];
 const SIZES = [[4, '4×4'], [5, '5×5'], [6, '6×6']];
 const TIMES = [[60, '1 min'], [90, '1½ min'], [120, '2 min'], [180, '3 min']];
 const ROUNDS = [[1, '1'], [3, '3'], [5, '5']];
@@ -855,6 +855,7 @@ function statsHTML() {
         <div class="stat"><b>${s.words}</b><span>📝 words found</span></div>
         <div class="stat"><b>${s.unique}</b><span>✨ words only you found</span></div>
         <div class="stat"><b>${s.longest} ${s.longestWord ? `<small>${esc(up(s.longestWord))}</small>` : ''}</b><span>📏 longest word (letters)</span></div>
+        <div class="stat"><b>${s.bestScore}</b><span>🏅 best game score</span></div>
         <div class="stat"><b>${s.bestRound}</b><span>🚀 best round</span></div>
       </div>`;
       if (d.recent.length) {
@@ -863,8 +864,8 @@ function statsHTML() {
       }
     }
   } else if (account.enabled) h += '<p class="soft">🔑 Sign in from the menu to get your own stats.</p>';
-  h += '<h4>Everyone</h4><table class="stable"><tr><th>Player</th><th>Wins</th><th>Win %</th><th>Only-you words</th></tr>'
-    + ((v.lb || []).map((p) => `<tr><td><button class="link" data-a="statsOf" data-v="${esc(p.id)}">${esc(p.name)}</button></td><td>${p.wins} / ${p.games}</td><td>${pct(p.winPct)}</td><td>${p.unique}</td></tr>`).join('') || '<tr><td colspan="4" class="soft">Nobody has finished a game yet.</td></tr>') + '</table>';
+  h += '<h4>Everyone</h4><table class="stable"><tr><th>Player</th><th>Wins</th><th>Win %</th><th>Only-you words</th><th>Best game</th></tr>'
+    + ((v.lb || []).map((p) => `<tr><td><button class="link" data-a="statsOf" data-v="${esc(p.id)}">${esc(p.name)}</button></td><td>${p.wins} / ${p.games}</td><td>${pct(p.winPct)}</td><td>${p.unique}</td><td>${p.bestScore}</td></tr>`).join('') || '<tr><td colspan="5" class="soft">Nobody has finished a game yet.</td></tr>') + '</table>';
   h += `<div class="row">${d && account.user && d.user.id !== account.user.id ? '<button class="btn gray" data-a="stats">🙂 My stats</button>' : ''}${backBtn}</div>`;
   return h;
 }
@@ -1162,7 +1163,7 @@ const CFG_HELP = {
   time: 'How long everyone has to find words each round. When the time runs out, the words get scored.',
   rounds: 'How many rounds to play. Each round shakes a new grid. The most points after the last round wins.',
   words: 'Which words count. 🗣️ Everyday words: common words people really use, like CAT, JUMP and HAPPY. 📚 All words: every word in the big word list, even odd ones like QI, ZA and XU.',
-  minLen: 'The shortest word that counts. 3 letters lets words like CAT and DOG count. 4 letters makes it harder.',
+  minLen: 'The shortest word that counts. 3 letters lets words like CAT and DOG count. 4, 5 or 6 letters makes it harder. With 5 or 6, a bigger grid gives you more words to find.',
   cancel: 'What happens when two people find the same word. ❌ Crossed out: nobody scores it, so look for words nobody else will find! 👯 Both score: everyone who found it gets the points. ✨ Only-you ×2: everyone who found it gets the points, and words that only you found score double.',
   nextTime: 'How long the round’s scores stay on the screen before the next round starts by itself. “👆 Host taps” means the next round only starts when the host taps 🎲 Shake a new grid.',
 };
@@ -1184,7 +1185,7 @@ function settingsHTML(c, edit) {
     <div class="step"><span>${tip('⏱️ Time', CFG_HELP.time)}</span>${seg(TIMES, c.time, 'cfgTime')}</div>
     <div class="step"><span>${tip('🔁 Rounds', CFG_HELP.rounds)}</span>${seg(ROUNDS, c.rounds, 'cfgRounds')}</div>
     <div class="step"><span>${tip('📚 Words', CFG_HELP.words)}</span>${seg([['everyday', E.WORD_LISTS.everyday.label], ['all', E.WORD_LISTS.all.label]], c.words, 'cfgWords')}</div>
-    <div class="step"><span>${tip('✋ Shortest word', CFG_HELP.minLen)}</span>${seg([[3, '3 letters'], [4, '4 letters']], c.minLen, 'cfgMinLen')}</div>
+    <div class="step"><span>${tip('✋ Shortest word', CFG_HELP.minLen)}</span>${seg([[3, '3 letters'], [4, '4 letters'], [5, '5 letters'], [6, '6 letters']], c.minLen, 'cfgMinLen')}</div>
     <div class="step"><span>${tip('👯 Same words', CFG_HELP.cancel)}</span>${seg(SAME_OPTS, E.sameOf(c), 'cfgSame')}</div>
     ${online() ? `<div class="step"><span>${tip('⏭️ Next round', CFG_HELP.nextTime)}</span>${seg(NEXT_TIMES, c.nextTime ?? 0, 'cfgNextTime')}</div>
     <p class="soft" style="font-size:14px">During a round you can ➕ add time or ⏹️ end it. 👥 lets you take out someone who’s stuck.</p>` : ''}
@@ -1327,7 +1328,7 @@ async function act(a, v) {
       else if (a === 'cfgTime' && TIMES.some((o) => o[0] === n)) c.time = n;
       else if (a === 'cfgRounds' && ROUNDS.some((o) => o[0] === n)) c.rounds = n;
       else if (a === 'cfgWords' && E.WORD_LISTS[v]) { c.words = v; loadDict(v).catch(() => {}); }
-      else if (a === 'cfgMinLen') c.minLen = n === 4 ? 4 : 3;
+      else if (a === 'cfgMinLen') c.minLen = [3, 4, 5, 6].includes(n) ? n : 3;
       else if (a === 'cfgSame' && E.SAME.includes(v)) { c.same = v; c.cancel = v === 'cross'; }
       if (!online()) saveCfg(cfg);
       if (isHost()) pump(); else render();
