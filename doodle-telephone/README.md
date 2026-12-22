@@ -19,7 +19,7 @@ The telephone game with drawings, for 3–16 players, played online. Each person
 
 ## Drawing tools
 
-Brushes: ✏️ Pen, 🖍️ Marker (wide, lets black lines show through), 🪨 Chalk, 💨 Spray, ✒️ Fancy (thick and thin) and 🌈 Rainbow, plus 10 colors, 3 sizes, 🧽 eraser, ↩️ undo and 🗑️ clear. A bar above the game shows the round and how many are left.
+Brushes: ✏️ Pen, 🖍️ Marker (wide, lets black lines show through), 🪨 Chalk, 💨 Spray, 🌈 Rainbow and 🔺 Shapes (line, circle, box, triangle, star, heart; empty or filled), plus 10 colors, 3 sizes, 🧽 eraser, ↩️ undo and 🗑️ clear. A bar above the game shows the round and how many are left.
 
 ## Host choices (lobby)
 
@@ -48,6 +48,9 @@ Brushes: ✏️ Pen, 🖍️ Marker (wide, lets black lines show through), 🪨 
 | `pad.js` | The drawing canvas (a copy of Draw & Guess's, plus a locked mode for a handed-in drawing and `drawStrokes()` for the 📤 picture) |
 | `game.js` | Screens, controls, timers, host tools, online play, the 📤 chain picture, camera/mic and stats |
 | `pdf.js` | The 📄 PDFs on the end screen: 📚 the whole game or 🎨 my drawings (US Letter pages painted as pictures, with a small PDF writer; no library) |
+| `albums.js` | 📚 Past games: every finished game kept 30 days on the device (IndexedDB) and, for signed-in players, once per game in Supabase |
+| `supabase/doodle_albums.sql` | The table and functions for the Supabase copy (30 days, at most 100 MB in all). Run once, after `doodle_telephone.sql` |
+| `test/albums.test.mjs` | Checks that a saved game comes back the same, and the shapes: `node doodle-telephone/test/albums.test.mjs` |
 | `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
 | `supabase/doodle_telephone.sql` | Stats tables, security rules and stats functions |
 | `test/engine.test.js` | Rules checks: `node doodle-telephone/test/engine.test.js` |

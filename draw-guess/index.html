@@ -226,6 +226,13 @@ table.stable td,table.stable th{padding:4px;border-bottom:1px solid rgba(255,255
 }
 /* 👀 the watch pill: on wide screens the drawing reaches the bottom left, so put it up by the top bar there */
 @media (min-width:900px){:root{--jgw-top:70px;--jgw-bottom:auto}}
+/* 🔺 shapes (pinochle/js/shapes.js) */
+.shapes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%}
+.shapes .tool{min-width:0;padding:0 4px}
+.tool.fill{flex-direction:column;gap:1px;line-height:1.1;padding:2px 6px}
+.tool.fill small{font-size:12px}
+.tool svg{display:block}
+@media (max-width:900px){.shapes{display:flex}.shapes .tool{flex:1 1 0}}
 </style>
 </head>
 <body>

@@ -16,6 +16,8 @@
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId, probeRoom } from './net.js';
 import { BackupHost } from '../pinochle/js/backup.js';
 import { partsOf, makePDF } from './pdf.js';
+import { albumOf, isWhole, keepHere, keepOnline, listHere, listOnline, getAlbum, KEEP_DAYS } from './albums.js';
+import { shapeRow, fillBtn, shapesIcon } from '../pinochle/js/shapes.js';
 import { Pad, COLORS, SIZES, BRUSHES, cleanStrokes, isBlank, drawStrokes, W as PW, H as PH } from './pad.js';
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
@@ -60,7 +62,7 @@ const GUESS_TIMES = [[30, '30 s'], [60, '1 min'], [120, '2 min'], [180, '3 min']
 
 let S = null;            // the whole game (host only)
 let V = null;            // what this device may see: the host's view for my seat
-let ui = 'menu';         // screen on top: 'menu' | 'stats' | 'help' | 'people' | 'kick' | 'confirmLeave' | 'chain' | 'pdf' | null
+let ui = 'menu';         // screen on top: 'menu' | 'stats' | 'help' | 'people' | 'kick' | 'confirmLeave' | 'chain' | 'pdf' | 'albums' | 'album' | null
 let uiBack = 'menu';
 let statsView = null;
 let kickSeat = -1, chainSel = -1;
@@ -79,6 +81,7 @@ const tool = Object.assign({ color: COLORS[0], size: SIZES[1], eraser: false, br
 if (!BRUSHES.some(([b]) => b === tool.brush)) tool.brush = 'pen';
 if (!COLORS.includes(tool.color)) tool.color = COLORS[0];
 if (!SIZES.includes(tool.size)) tool.size = SIZES[1];
+tool.shape = null;   // always start with a brush
 
 // mode: 'offline' (not in a room), 'host' or 'client'.
 const NET = { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, cfg: { ...cfg }, msg: '', busy: false, lost: false };
@@ -496,11 +499,21 @@ function fetchPics(ids) {
 function afterView() {
   if (!V) return;
   if (PICS.gid !== V.id) PICS = { gid: V.id, map: {} };
+  askAllPics(); keepAlbum();
   if (V.task?.kind === 'draw') {
     const key = `${V.id}:${V.round}`;
     if (MINE.key !== key) MINE = { key, strokes: savedMine(key), asked: false };
     if (V.task.ink > 0 && !MINE.strokes.length && !MINE.asked) { MINE.asked = true; send({ t: 'mine' }); }  // I reloaded
   }
+}
+// The last page of the show: get any drawing this device hasn't seen yet, while the host is sure to be here.
+let gotAll = '';
+function askAllPics() {
+  if (V.phase !== 'reveal' || V.rev.c < V.rev.n - 1 || V.rev.stage !== 'sum' || gotAll === V.id) return;
+  gotAll = V.id;
+  const ids = [];
+  for (let c = 0; c < V.rev.n; c++) for (let j = 1; j <= V.nRounds; j += 2) if (!PICS.map[`${c}.${j}`]) ids.push(`${c}.${j}`);
+  for (let i = 0; i < ids.length; i += 12) send({ t: 'pics', ids: ids.slice(i, i + 12) });
 }
 function gotPics(m) {
   if (!V || m.id !== V.id) return;
@@ -528,7 +541,7 @@ function mountPads() {
     if (!pad) {
       pad = new Pad(cv, { mine, onOp: mine ? () => keepMine() : null });
       if (mine) {
-        Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser, brush: tool.brush });
+        Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser, brush: tool.brush, shape: tool.shape, fill: !!tool.fill });
         cv.addEventListener('pointerdown', () => { const el = cv.parentElement?.querySelector('.nopic'); if (el && !pad.locked) el.hidden = true; });
       }
       pads.set(cv, pad);
@@ -1091,24 +1104,22 @@ function roundRect(ctx, x, y, w, h, r) {
 /* ───────── 📄 the whole game, or just my drawings, as a PDF (pdf.js) ───────── */
 // Making it can take a while, and phones only open the share screen right after a tap: so it's made first, and then
 // a box asks where to put it.
-let PDF = null;   // { game, step: 'busy' | 'ready' | 'fail', mine, done, all, file }
-async function startPDF(mine) {
-  if (V?.phase !== 'over' || PDF?.step === 'busy' && PDF.game === V.id) return;
-  const me = mySeat(), players = V.players, name = (k) => players[k]?.name || '?';
-  const parts = partsOf(E, V.chains, name, mine ? me : null);
+let PDF = null;   // { album, step: 'busy' | 'ready' | 'fail', mine, done, all, file, from }
+async function startPDF(album, mine, from) {
+  if (!album || PDF?.step === 'busy' && PDF.album.id === album.id) return;
+  const name = (k) => album.players[k]?.name || '?', me = album.me;
+  const parts = partsOf(E, album.chains, name, mine ? me : null);
   if (!parts.length) return;
-  const job = PDF = { game: V.id, step: 'busy', mine, done: 0, all: 0, file: null };
-  uiBack = null; ui = 'pdf'; render();
+  const job = PDF = { album, step: 'busy', mine, done: 0, all: 0, file: null, from };
+  ui = 'pdf'; render();
   const show = () => { if (PDF === job && ui === 'pdf') renderModal(); };
   try {
-    const ids = parts.flatMap((p) => p.items.map((d) => d.pic)), map = PICS.map;
-    for (let i = 0; i < ids.length; i += 12) {   // a few at a time: the host only answers so many at once
-      const some = ids.slice(i, i + 12);
-      if (!(await fetchPics(some)) && !(await fetchPics(some))) throw new Error('drawings missing');
-      if (PDF !== job || PICS.map !== map) return;   // a new game has started
+    if (!isWhole(album)) {   // still at the table: the rest is on the host's device
+      if (V?.id !== album.id || !(await fetchAll())) throw new Error('drawings missing');
+      Object.assign(album.pics, PICS.gid === album.id ? PICS.map : {});
     }
-    const now = new Date(), day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const blob = await makePDF({ parts, pics: map, name, date: now.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }),
+    const now = new Date(album.at), day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const blob = await makePDF({ parts, pics: album.pics, name, date: now.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }),
       title: mine ? `Doodle Telephone: ${name(me)}’s drawings` : 'Doodle Telephone',
       onPage: (done, all) => { Object.assign(job, { done, all }); show(); } });
     const who = mine ? `-${name(me).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'my'}-drawings` : '';
@@ -1117,6 +1128,71 @@ async function startPDF(mine) {
   } catch (e) { job.step = 'fail'; }
   show();
 }
+// Every drawing of the game that just ended, a few at a time (the host only answers so many at once).
+async function fetchAll() {
+  const gid = V.id, ids = V.chains.flatMap((ch) => ch.pages.map((pg) => pg.pic).filter(Boolean)).filter((id) => !PICS.map[id]);
+  for (let i = 0; i < ids.length; i += 12) {
+    const some = ids.slice(i, i + 12);
+    if (!(await fetchPics(some)) && !(await fetchPics(some))) return false;
+    if (V?.id !== gid || PICS.gid !== gid) return false;   // a new game has started
+  }
+  return true;
+}
+
+/* ───────── 📚 past games (albums.js): kept on this device, and on the accounts of the people who played ───────── */
+let ALBUM = null;      // the last finished game at this table: stays when the host leaves
+let albumView = null;  // the past game on the screen: { loading } | { album } | { none: true }
+let albumList = null;  // null: loading
+const nowAlbum = () => (ALBUM && ALBUM.id === V?.id ? ALBUM : null);
+async function keepAlbum() {
+  if (practice || V.phase !== 'over' || !V.chains || ALBUM?.id === V.id) return;
+  const me = watching() || V.players[NET.seat]?.watch ? null : mySeat(), a = ALBUM = albumOf(V, PICS.map, me), v = V;
+  keepHere(a).catch(() => {});   // what's here already, in case this device closes now
+  if (!isWhole(a)) { await fetchAll(); if (PICS.gid === a.id) { Object.assign(a.pics, albumOf(v, PICS.map, me).pics); keepHere(a).catch(() => {}); } }
+  if (me == null || !account.user || !sb || v.players[me].userId !== account.user.id) return;
+  // the signed-in players take turns, so normally only the first one sends it
+  const turn = v.players.filter((p, k) => p.userId && k < me).length;
+  a.online = await keepOnline(sb, a, 1500 + turn * 2500).catch(() => false);
+  if (V?.id === a.id) render();
+}
+async function openAlbums() {
+  ui = 'albums'; albumList = null; render();
+  const [here, there] = await Promise.all([listHere(), account.user && sb ? listOnline(sb).catch(() => []) : []]);
+  const all = new Map(there.map((x) => [x.id, x]));
+  for (const x of here) all.set(x.id, x);
+  albumList = [...all.values()].sort((a, b) => b.at - a.at);
+  if (ui === 'albums') render();
+}
+async function openAlbum(id) {
+  ui = 'album';
+  if (albumView?.album?.id === id) { render(); return; }
+  const v = albumView = { loading: true }; render();
+  try { v.album = ALBUM?.id === id && isWhole(ALBUM) ? ALBUM : await getAlbum(id, sb, account.user?.id); } catch (e) { /* none */ }
+  v.loading = false;
+  if (albumView === v && ui === 'album') render();
+}
+const longDay = (t) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+function albumsHTML() {
+  const back = '<div class="row"><button class="btn gray" data-a="albumsBack">↩️ Back</button></div>';
+  if (!albumList) return `<h2>📚 Past games</h2><p class="soft">Loading…</p>${back}`;
+  return `<h2>📚 Past games</h2><p class="soft">Games stay here for ${KEEP_DAYS} days. ${account.user ? 'Games you played signed in show on all your devices.' : 'Sign in when you play to see them on all your devices.'}</p>
+    ${albumList.length ? `<div class="gallery">${albumList.map((x) => `<button class="gal" data-a="openAlbum" data-v="${esc(x.id)}"><b>📖 ${esc(longDay(x.at))}</b><small>${esc(x.names.join(', '))}</small></button>`).join('')}</div>` : '<p>No games yet. Play one and its drawings show up here! 🎨</p>'}${back}`;
+}
+function albumHTML() {
+  const v = albumView || {}, a = v.album, back = '<div class="row"><button class="btn gray" data-a="pastGames">↩️ Past games</button></div>';
+  if (v.loading) return `<h2>📖 One moment…</h2>${back}`;
+  if (!a) return `<h2>😕 Can’t find that game</h2><p>Drawings are kept for ${KEEP_DAYS} days. If you played signed in, sign in here too.</p>${back}`;
+  const name = (k) => a.players[k]?.name || '?', mine = a.me != null && partsOf(E, a.chains, name, a.me).length;
+  return `<h2>📖 ${esc(longDay(a.at))}</h2><div class="row pdfrow"><button class="btn" data-a="albumPdf" data-v="all">📄 Whole game</button>${mine ? '<button class="btn" data-a="albumPdf" data-v="mine">🎨 My drawings</button>' : ''}</div>
+    ${partsOf(E, a.chains, name).map((p) => `<h3 style="margin-top:20px">${esc(p.title)}</h3><div class="card">🌱 “${esc(p.start)}”</div>${p.items.map((d) => `<div class="albitem"><p>✏️ <b>${esc(name(d.seat))}</b> drew “${esc(d.word)}”${d.favs ? ` ❤️ ${d.favs}` : ''}</p>
+      <canvas class="albart" width="640" height="480" data-art="${esc(d.pic)}"></canvas>${d.guesses.map((g) => `<p>🤔 <b>${esc(name(g.seat))}</b> guessed “${esc(g.text)}”${g.ok ? ' ✅' : ''}</p>`).join('')}</div>`).join('')}`).join('')}${back}`;
+}
+function paintAlbum() {
+  const pics = albumView?.album?.pics || {};
+  document.querySelectorAll('canvas[data-art]').forEach((cv) => drawStrokes(cv.getContext('2d'), pics[cv.dataset.art] || [], 0, 0, cv.width));
+}
+const lastGameBtn = () => (ALBUM ? '<div class="row"><button class="btn gold small" data-a="lastGame">📖 Last game’s drawings</button></div>' : '');
+
 const canShareFile = (file) => { try { return !!navigator.share && !!navigator.canShare?.({ files: [file] }); } catch (e) { return false; } };
 async function sharePDF() {
   try { await navigator.share({ files: [PDF.file], title: 'Doodle Telephone' }); } catch (e) { if (e?.name !== 'AbortError') downloadPDF(); }
@@ -1130,9 +1206,9 @@ function downloadPDF() {
 }
 function pdfHTML() {
   const P = PDF, what = P.mine ? '🎨 My drawings' : '📚 The whole game';
-  const back = '<button class="btn gray" data-a="close">↩️ Back</button>';
+  const back = `<button class="btn gray" data-a="pdfBack">↩️ Back</button>`;
   if (P.step === 'busy') return `<h2>📄 Making the PDF…</h2><p>${what}</p><p class="soft">${P.all ? `Page ${P.done + 1} of ${P.all}` : 'Getting the drawings'}</p><div class="row">${back}</div>`;
-  if (P.step === 'fail') return `<h2>😕 That didn’t work</h2><p>Some drawings didn’t arrive. The host has to still be here.</p><div class="row"><button class="btn go" data-a="${P.mine ? 'pdfMine' : 'pdfAll'}">🔄 Try again</button>${back}</div>`;
+  if (P.step === 'fail') return `<h2>😕 That didn’t work</h2><p>Some drawings didn’t arrive.</p><div class="row"><button class="btn go" data-a="pdfAgain">🔄 Try again</button>${back}</div>`;
   const share = canShareFile(P.file);
   return `<h2>📄 Your PDF is ready!</h2><p>${what} · ${P.all} page${P.all === 1 ? '' : 's'}</p>
     <div class="row">${share ? '<button class="btn go" data-a="pdfShare">📤 Save or share</button>' : ''}<button class="btn ${share ? 'gray' : 'go'}" data-a="pdfSave">⬇️ Download</button></div><div class="row">${back}</div>`;
@@ -1413,8 +1489,9 @@ function drawStage() {
 function toolsHTML() {
   const sw = COLORS.map((c) => `<button class="sw ${!tool.eraser && tool.color === c ? 'on' : ''}" style="--c:${c}" data-a="color" data-v="${c}" aria-label="Color"></button>`).join('');
   const sz = SIZES.map((s, i) => `<button class="tool ${!tool.eraser && tool.size === s ? 'on' : ''}" data-a="size" data-v="${s}" aria-label="Brush size"><span class="dot" style="width:${[8, 16, 26][i]}px;height:${[8, 16, 26][i]}px"></span></button>`).join('');
-  const br = BRUSHES.map(([b, e, label]) => `<button class="tool brush ${!tool.eraser && tool.brush === b ? 'on' : ''}" data-a="brush" data-v="${b}">${e}<small>${label}</small></button>`).join('');
-  return `<div class="brushes">${br}</div><div class="swatches">${sw}</div>${sz}<button class="tool ${tool.eraser ? 'on' : ''}" data-a="eraser" aria-label="Eraser">🧽</button><button class="tool" data-a="padUndo" aria-label="Undo">↩️</button><button class="tool" data-a="clear" aria-label="Clear">🗑️</button>`;
+  const br = BRUSHES.map(([b, e, label]) => `<button class="tool brush ${!tool.eraser && !tool.shape && tool.brush === b ? 'on' : ''}" data-a="brush" data-v="${b}">${e}<small>${label}</small></button>`).join('')
+    + `<button class="tool brush ${tool.shape && !tool.eraser ? 'on' : ''}" data-a="shapes">${shapesIcon}<small>Shapes</small></button>`;
+  return `<div class="brushes">${br}</div>${shapeRow(tool, '<button class="tool tobrush" data-a="shapes" aria-label="Back to the brushes">✏️</button>')}<div class="swatches">${sw}</div>${sz}${fillBtn(tool)}<button class="tool ${tool.eraser ? 'on' : ''}" data-a="eraser" aria-label="Eraser">🧽</button><button class="tool" data-a="padUndo" aria-label="Undo">↩️</button><button class="tool" data-a="clear" aria-label="Clear">🗑️</button>`;
 }
 
 function guessStage() {
@@ -1574,7 +1651,7 @@ function overStage() {
     : '<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>');
   const drew = (k) => k != null && V.chains.some((ch) => ch.pages.some((pg) => pg.kind === 'draw' && !pg.skip && pg.seat === k));
   if (V.chains.some((ch) => ch.pages.some((pg) => pg.kind === 'draw' && !pg.skip))) {
-    h += `<h3 style="text-align:center;margin-top:18px">📄 Keep the drawings (PDF)</h3><div class="row pdfrow"><button class="btn" data-a="pdfAll">📚 Whole game</button>${drew(mySeat()) ? '<button class="btn" data-a="pdfMine">🎨 My drawings</button>' : ''}</div>`;
+    h += `<h3 style="text-align:center;margin-top:18px">📄 Keep the drawings (PDF)</h3><div class="row pdfrow"><button class="btn" data-a="pdfAll">📚 Whole game</button>${drew(mySeat()) ? '<button class="btn" data-a="pdfMine">🎨 My drawings</button>' : ''}</div><p class="soft" style="text-align:center;font-size:15px;margin:6px 0">💾 Kept for ${KEEP_DAYS} days in 📚 Past games on this device${nowAlbum()?.online ? ' and in your 👤 Profile' : ''}, even if the host leaves.</p>`;
   }
   h += `<h3 style="text-align:center;margin-top:18px">📚 All the chains</h3><div class="gallery">${V.chains.map((ch, c) => {
     const lastG = [...ch.pages].reverse().find((pg) => pg.kind === 'guess' && !pg.skip);
@@ -1589,6 +1666,7 @@ function overStage() {
 /* ───────── overlay screens ───────── */
 function renderModal() {
   let h = '';
+  const calm = !V || V.phase === 'over';   // no game going on: past games may cover the screen
   const PS = PV(), hold = isHost() ? (holding() ? holdPeople() : null) : PS?.hold;
   if (ui === 'paused') h = pauseHTML({ saved: true, guests: pausedGuests }, null, () => '', esc);
   else if (PS?.pause && online() && PS.phase !== 'over' && (!watching() || PS.pause.saved) && !(PS.pause.no != null && pauseNoSeen === PS.pause.at)) h = pauseHTML(PS.pause, NET.seat, (k) => PS.players[k]?.name || '', esc, { leave: 'continue', host: isHost() });
@@ -1598,13 +1676,15 @@ function renderModal() {
   else if (ui === 'people' && isHost() && S) h = peopleHTML();
   else if (ui === 'kick' && isHost()) h = kickHTML();
   else if (ui === 'chain' && V?.chains?.[chainSel]) h = chainHTML(chainSel);
-  else if (ui === 'pdf' && V?.phase === 'over' && PDF?.game === V.id) h = pdfHTML();
+  else if (ui === 'pdf' && PDF && calm) h = pdfHTML();
+  else if (ui === 'albums' && calm) h = albumsHTML();
+  else if (ui === 'album' && calm) h = albumHTML();
   else if (ui === 'confirmLeave') h = `${GAME_TAG}<h2>Leave the game?</h2><p>${isHost() ? again.hostLeaveNote() || backup.note() || 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${PV() && PV().phase !== 'over' && !watching() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${PV() && PV().phase !== 'over' && !watching() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'menu' || (!V && !NET.lobby)) h = menuHTML();
-  else if (NET.lost) h = again.lostHTML(esc) || backup.lostHTML() || `<h2>⚠️ Lost the connection</h2><p>Trying to get back in…</p><div class="row"><button class="btn" data-a="reconnect">🔄 Reconnect</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
+  else if (NET.lost) h = (again.lostHTML(esc) || backup.lostHTML() || `<h2>⚠️ Lost the connection</h2><p>Trying to get back in…</p><div class="row"><button class="btn" data-a="reconnect">🔄 Reconnect</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`) + (calm ? lastGameBtn() : '');
   else if (!V && NET.lobby) h = lobbyHTML();
-  if ((ui === 'chain' || ui === 'pdf') && !h) ui = null;
-  paint($('modal'), h);
+  if (['chain', 'pdf', 'albums', 'album'].includes(ui) && !(h && (ui === 'chain' || calm))) ui = null;
+  if (paint($('modal'), h) && ui === 'album') paintAlbum();
   $('overlay').classList.toggle('show', !!h);
 }
 
@@ -1654,7 +1734,7 @@ function helpHTML() {
   <h3>🌱 1. Start your chain</h3>
   <p>Everyone picks a secret start word (or writes their own, if the host allows it). That starts <b>your chain</b>.</p>
   <h3>✏️ 2. Draw it</h3>
-  <p>Draw the word you see with your finger. Pick a brush (✏️ pen, 🖍️ marker, chalk, 💨 spray, ✒️ fancy or 🌈 rainbow), colors 🎨, sizes, the 🧽 eraser, ↩️ undo or 🗑️ start over. <b>No letters or numbers!</b> Tap <b>✅ Done</b> when you’re finished.</p>
+  <p>Draw the word you see with your finger. Pick a brush (✏️ pen, 🖍️ marker, chalk, 💨 spray or 🌈 rainbow) or 🔺 <b>Shapes</b> (drag to make a line, circle, box, triangle, star or heart, empty or filled), colors 🎨, sizes, the 🧽 eraser, ↩️ undo or 🗑️ start over. <b>No letters or numbers!</b> Tap <b>✅ Done</b> when you’re finished.</p>
   <h3>🤔 3. Guess it</h3>
   <p>Look at the drawing you get and type what you think it is. Then the next person draws <b>your guess</b>!</p>
   <h3>🔁 4. Pass it on</h3>
@@ -1663,7 +1743,7 @@ function helpHTML() {
   <h3>📖 5. The show!</h3>
   <p>At the end, each chain is shown one page at a time. The chain’s owner taps <b>▶</b>. After the last page everyone taps their <b>❤️ favorite drawing</b> in it (not your own).</p>
   <p>When ❤️ favorites count for points, the show waits until everyone has picked one.</p>
-  <p>After the game, <b>📄 Keep the drawings</b> makes a PDF to save or print: the 📚 whole game, or just 🎨 your own drawings with what each was meant to be and what people guessed.</p>
+  <p>After the game, <b>📄 Keep the drawings</b> makes a PDF to save or print: the 📚 whole game, or just 🎨 your own drawings with what each was meant to be and what people guessed. Every game stays in <b>📚 Past games</b> for 30 days.</p>
   <h3>⭐ Points (the host picks which count)</h3>
   <p>✅ <b>Guess matches</b> the drawing’s word: +${E.PTS.match} to the guesser and +${E.PTS.match} to the artist.<br>
   ❤️ <b>Favorite drawing:</b> +${E.PTS.fav} for each vote.<br>
@@ -1690,7 +1770,8 @@ function menuHTML() {
     <div class="menugrid">
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
       <button class="big" data-a="help">❓ How to play<small>Draw, guess, pass it on</small></button>
-      <button class="big learn" data-a="practice" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>A practice round with pretend players</small></button>
+      <button class="big" data-a="pastGames">📚 Past games<small>Drawings from the last ${KEEP_DAYS} days</small></button>
+      <button class="big learn" data-a="practice" style="margin:0">🎓 Learn to play<small>A practice round with pretend players</small></button>
     </div>
     <div class="row"><a class="btn gray small" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div>`;
 }
@@ -1773,6 +1854,7 @@ function lobbyHTML() {
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     ${people}
     <p class="soft" style="font-size:14px">${L.length} of up to ${MAX_PLAYERS} players (at least ${MIN_PLAYERS}). ${chainText(L.length)}</p>
+    ${lastGameBtn()}
     ${timeEstimate('doodle-telephone', lengthGuess(c, Math.max(MIN_PLAYERS, L.length)))}
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${watchLobbyHTML()}
@@ -1788,7 +1870,7 @@ function setTool(change) {
   Object.assign(tool, change);
   try { localStorage.setItem(TOOL_KEY, JSON.stringify(tool)); } catch (e) { /* */ }
   const pad = myPad();
-  if (pad) Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser, brush: tool.brush });
+  if (pad) Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser, brush: tool.brush, shape: tool.shape, fill: !!tool.fill });
   render();
 }
 let draftTimer = 0;
@@ -1805,7 +1887,10 @@ async function act(a, v) {
     case 'undo': send({ t: 'undo' }); return;
     case 'color': setTool({ color: v, eraser: false }); return;
     case 'size': setTool({ size: n, eraser: false }); return;
-    case 'brush': setTool({ brush: v, eraser: false }); return;
+    case 'brush': setTool({ brush: v, eraser: false, shape: null }); return;
+    case 'shapes': setTool({ shape: tool.shape && !tool.eraser ? null : tool.shape || 'oval', eraser: false }); return;
+    case 'shape': setTool({ shape: v, eraser: false }); return;
+    case 'fill': setTool({ fill: !tool.fill }); return;
     case 'eraser': setTool({ eraser: !tool.eraser }); return;
     case 'padUndo': padOp('u'); return;
     case 'clear': padOp('x'); return;
@@ -1821,8 +1906,14 @@ async function act(a, v) {
     case 'skip': send({ t: 'skip' }); return;
     case 'more': send({ t: 'more' }); return;
     case 'people': ui = 'people'; render(); return;
-    case 'pdfAll': startPDF(false); return;
-    case 'pdfMine': startPDF(true); return;
+    case 'pdfAll': case 'pdfMine': startPDF(nowAlbum(), a === 'pdfMine', null); return;
+    case 'albumPdf': startPDF(albumView?.album, v === 'mine', 'album'); return;
+    case 'pdfAgain': startPDF(PDF?.album, PDF?.mine, PDF?.from); return;
+    case 'pdfBack': ui = PDF?.from || null; render(); return;
+    case 'pastGames': openAlbums(); return;
+    case 'openAlbum': openAlbum(v); return;
+    case 'lastGame': if (ALBUM) openAlbum(ALBUM.id); return;
+    case 'albumsBack': ui = V || NET.lobby ? null : 'menu'; render(); return;
     case 'pdfShare': if (PDF?.file) sharePDF(); return;
     case 'pdfSave': if (PDF?.file) downloadPDF(); return;
     case 'askKick': kickSeat = n; uiBack = ui; ui = 'kick'; render(); return;
@@ -1921,6 +2012,9 @@ const savedOnline = loadJSON(ONLINE_KEY);
 const toOpen = roomToOpen();   // a game night's room, or the waiting room this tab was hosting
 if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') && savedOnline.phase !== 'over') {
   backup.reopen(savedOnline.online.code, (h) => hostGame(savedOnline, null, h));
+} else if (q.get('album')) {   // 📚 from 👤 Profile → My recent games
+  setURL({}); ui = 'album'; albumView = { loading: true }; render();
+  verify().catch(() => {}).then(() => { albumView = null; openAlbum(q.get('album')); });
 } else if (toOpen) {
   openRoom(toOpen, { net: NET, host: (t) => hostGame(null, t), join: joinGame });
 } else if (q.get('resume')) {
@@ -1934,4 +2028,4 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
 verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__dt = { get S() { return S; }, get V() { return V; }, NET, E, act, get PICS() { return PICS; }, get MINE() { return MINE; }, pads, get practice() { return practice; } };
+window.__dt = { get ALBUM() { return ALBUM; }, get S() { return S; }, get V() { return V; }, NET, E, act, get PICS() { return PICS; }, get MINE() { return MINE; }, pads, get practice() { return practice; } };
