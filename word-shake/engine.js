@@ -209,9 +209,9 @@
   // ───────── computer players
   // Each computer gets a list of words to "find" at set times. Easy ones find a few short words,
   // hard ones lots of words, long ones too, and
-  // ultra ones find most of the words in the grid. They only use everyday words, so they often pick
+  // ultra ones about 30% more than hard. They only use everyday words, so they often pick
   // the same words as people (and get crossed out!).
-  const BOT = { easy: { share: 0.12, max: 6, len: 4 }, medium: { share: 0.25, max: 14, len: 5 }, hard: { share: 0.45, max: 30, len: 9 }, ultra: { share: 0.8, max: 120, len: 16 } };
+  const BOT = { easy: { share: 0.12, max: 6, len: 4 }, medium: { share: 0.25, max: 14, len: 5 }, hard: { share: 0.45, max: 30, len: 9 }, ultra: { share: 0.585, max: 39, len: 9 } };
   function planBots(S, dicts) {
     S.plan = {};
     const d = dicts.everyday || dicts.list;
@@ -224,7 +224,7 @@
       // With a long shortest word, even easy computers need to reach a bit past it.
       const pool = all.filter((w) => w.length <= Math.max(b.len, S.cfg.minLen + (p.level === 'easy' ? 0 : 1)));
       // Shorter words come first in the bag (people find those first too).
-      const bag = pool.map((w) => ({ w, r: Math.random() * (1 + (w.length - 3) * (p.level === 'ultra' ? 0 : p.level === 'hard' ? 0.3 : 0.9)) })).sort((a, c) => a.r - c.r).map((x) => x.w);
+      const bag = pool.map((w) => ({ w, r: Math.random() * (1 + (w.length - 3) * (p.level === 'hard' || p.level === 'ultra' ? 0.3 : 0.9)) })).sort((a, c) => a.r - c.r).map((x) => x.w);
       const n = Math.min(b.max, Math.max(1, Math.round(pool.length * b.share * (0.8 + Math.random() * 0.4))));
       S.plan[k] = bag.slice(0, n).map((w) => ({ w, at: S.goAt + 2000 + Math.random() * (total - 4000) })).sort((a, c) => a.at - c.at);
     });
