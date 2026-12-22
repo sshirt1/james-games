@@ -16,7 +16,16 @@
     _ game, _ toy, _ party, _ hat, _ shoes, _ coat, _ time, _ day, _ night, _ boat, _ car, _ truck,
     apple _, banana _, chocolate _, cheese _, peanut _, lemon _, strawberry _, pop _, jelly _, candy _, butter _, pan _,
     race _, jump _, swimming _, soccer _, tree _, flower _, garden _, farm _, beach _, camp _, treasure _, secret _,
-    lost my _, look at the _, I love _, ride a _, brush your _, eat your _, open the _, let's go _, time for _, clean your _, climb a _, wash your _
+    lost my _, look at the _, I love _, ride a _, brush your _, eat your _, open the _, let's go _, time for _, clean your _, climb a _, wash your _,
+    _ tree, _ pants, _ shirt, _ socks, _ boots, _ glasses, _ jar, _ candy, _ chips, _ dough, _ butter, _ nut,
+    _ berry, _ corn, _ lunch, _ tooth, _ hair, _ face, _ nose, _ feet, _ tail, _ queen, _ princess, _ fairy,
+    _ friend, _ teacher, _ doll, _ puppet, _ bus, _ train, _ bike, _ plane, _ wagon, _ ship, _ slide, _ swing,
+    _ castle, _ camp, _ farm, _ fort, _ bow, _ fire, _ moon, _ clown, _ balloon, _ bee, _ frog, _ worm,
+    _ bunny, _ turtle, pizza _, cookie _, egg _, corn _, pumpkin _, cow _, pig _, spider _, lion _, shark _,
+    puppy _, turtle _, bee _, bug _, mouse _, belly _, ear _, arm _, shoe _, hat _, rocket _, car _,
+    train _, bus _, bike _, boat _, toy _, story _, color _, paint _, puppet _, pajama _, pillow _, castle _,
+    giant _, tiny _, loud _, soft _, wet _, stinky _, sticky _, zoo _, ball _, bat _, fairy _, monster _,
+    cup _, new _, best _, my favorite _
   `);
   const REGULAR = list(`
     back _, break _, down _, up _, over _, under _, out _, in _, free _, long _, short _, high _,
@@ -44,7 +53,24 @@
     roller _, royal _, rubber _, safety _, salt _, second _, shopping _, side _, silver _, sleeping _, slow _, small _,
     _ tower, _ track, _ trip, _ wall, _ watch, _ wave, _ wheel, _ window, _ wood, _ word, _ work, _ zone,
     social _, sound _, space _, speed _, spring _, steel _, street _, strong _, summer _, sweet _, table _, talent _,
-    tea _, thunder _, ticket _, time _, toilet _, tour _, traffic _, true _, video _, wild _, winter _, world _
+    tea _, thunder _, ticket _, time _, toilet _, tour _, traffic _, true _, video _, wild _, winter _, world _,
+    _ age, _ alarm, _ angel, _ attack, _ back, _ base, _ beach, _ beat, _ bite, _ body, _ bone, _ bottle,
+    _ break, _ bridge, _ builder, _ building, _ cap, _ captain, _ chart, _ chase, _ chest, _ city, _ class, _ clock,
+    _ cloud, _ coach, _ coffee, _ collar, _ color, _ computer, _ control, _ corner, _ counter, _ crew, _ cross, _ crown,
+    _ desk, _ doctor, _ dream, _ driver, _ dust, _ eye, _ fan, _ fight, _ force, _ gate, _ gear, _ gift,
+    _ group, _ gum, _ hammer, _ holder, _ horn, _ hotel, _ ice, _ island, _ jack, _ jacket, _ jam, _ kick,
+    _ kit, _ ladder, _ league, _ lesson, _ level, _ life, _ log, _ love, _ magazine, _ maker, _ match, _ mirror,
+    _ model, _ money, _ mountain, _ nail, _ name, _ note, _ opener, _ pack, _ pad, _ page, _ pan, _ partner,
+    _ path, _ pepper, _ picture, _ pin, _ pipe, _ player, _ pole, _ price, _ pump, _ punch, _ rack, _ record,
+    _ report, _ ride, _ saw, _ season, after _, alarm _, animal _, art _, baseball _, basketball _, battle _, bell _,
+    blind _, body _, bone _, bow _, box _, brick _, broken _, cash _, chicken _, child _, clean _, cloud _,
+    club _, cook _, cool _, corner _, court _, crazy _, daily _, dark _, day _, desk _, diamond _, dirty _,
+    dish _, drum _, emergency _, empty _, evil _, extra _, face _, false _, fan _, fashion _, final _, fishing _,
+    flying _, football _, forest _, french _, frozen _, fruit _, game _, gift _, gold _, golf _, gum _, gym _,
+    hammer _, health _, hidden _, house _, iron _, job _, junk _, land _, lip _, lock _, loose _, low _,
+    sugar _, maple _, market _, match _, metal _, missing _, mother _, motor _, nail _, name _, news _, oil _,
+    pay _, pet _, pine _, plastic _, pool _, potato _, stage _, rest _, ring _, rough _, round _, science _,
+    screen _, self _, shadow _, show _, sign _, sky _, smart _, smoke _
   `);
   const api = { EASY, REGULAR };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

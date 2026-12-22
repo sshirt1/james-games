@@ -13,7 +13,7 @@ const round = (words, cfg = {}) => {
 const wi = (S, w) => S.words.findIndex((x) => x.w === w);
 
 t('cues: plenty, one blank each, no repeats in a pack', () => {
-  for (const [k, min] of [['EASY', 130], ['REGULAR', 280]]) {
+  for (const [k, min] of [['EASY', 240], ['REGULAR', 500]]) {
     assert(E.CUES[k].length >= min, `${k} ${E.CUES[k].length}`);
     assert.strictEqual(new Set(E.CUES[k]).size, E.CUES[k].length, k);
     for (const c of E.CUES[k]) assert.strictEqual(c.split('_').length, 2, c);
