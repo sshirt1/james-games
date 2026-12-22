@@ -29,7 +29,7 @@ const FILES = ['./', './index.html', './homeplay.js', './manifest.json', './icon
   './dogdoku/', './dogdoku/index.html', './dogdoku/engine.js', './dogdoku/game.js', './dogdoku/dogs.js', './dogdoku/thumb.jpg',
   './dogdoku-race/', './dogdoku-race/index.html', './dogdoku-race/rules.js', './dogdoku-race/game.js', './dogdoku-race/net.js', './dogdoku-race/thumb.jpg',
   './draw-guess/', './draw-guess/index.html', './draw-guess/engine.js', './draw-guess/game.js', './draw-guess/net.js', './draw-guess/pad.js', './draw-guess/words.js', './draw-guess/thumb.jpg',
-  './doodle-telephone/', './doodle-telephone/index.html', './doodle-telephone/engine.js', './doodle-telephone/game.js', './doodle-telephone/net.js', './doodle-telephone/pad.js', './doodle-telephone/words.js', './pinochle/js/relay.js', './doodle-telephone/thumb.jpg',
+  './doodle-telephone/', './doodle-telephone/index.html', './doodle-telephone/engine.js', './doodle-telephone/game.js', './doodle-telephone/net.js', './doodle-telephone/pad.js', './doodle-telephone/words.js', './pinochle/js/relay.js', './pinochle/js/direct.js', './doodle-telephone/thumb.jpg',
   './pocket-pet/', './pocket-pet/index.html', './pocket-pet/game.js', './pocket-pet/pet.js', './pocket-pet/draw.js', './pocket-pet/rooms.js', './pocket-pet/thumb.jpg',
   './island-builders/', './island-builders/index.html', './island-builders/engine.js', './island-builders/game.js', './island-builders/net.js', './island-builders/thumb.jpg',
   './bingo/', './bingo/index.html', './bingo/engine.js', './bingo/game.js', './bingo/net.js',
@@ -41,7 +41,7 @@ const FILES = ['./', './index.html', './homeplay.js', './manifest.json', './icon
   // shared with Pinochle: online play and accounts (Tile Tycoon, Yaniv, Casino, Chinese Patience, Island Builders, Mind Match, Capture the Flag, Letter Lists, Gem Hunt, Two Truths, Draw & Guess, Doodle Telephone, the Family Game, Mind Meter, Bingo, Germ Patrol, Dogdoku and Pocket Pet load these)
   './pinochle/vendor/peerjs.min.js', './pinochle/vendor/supabase.js', './pinochle/js/account.js', './pinochle/js/config.js',
   './pinochle/js/avatar.js', './pinochle/js/media.js', './pinochle/js/hosttools.js', './pinochle/js/async.js', './pinochle/js/pause.js',
-  './pinochle/js/lobbyhelp.js', './pinochle/js/roomcode.js', './pinochle/js/rooms.js', './pinochle/js/roomlist.js', './pinochle/js/relay.js', './pinochle/js/backup.js', './pinochle/js/errlog.js', './pinochle/js/meter.js', './pinochle/js/gamename.js', './pinochle/js/friends.js', './pinochle/js/gametime.js', './pinochle/js/groups.js', './pinochle/js/watch.js',
+  './pinochle/js/lobbyhelp.js', './pinochle/js/roomcode.js', './pinochle/js/rooms.js', './pinochle/js/roomlist.js', './pinochle/js/relay.js', './pinochle/js/direct.js', './pinochle/js/backup.js', './pinochle/js/errlog.js', './pinochle/js/meter.js', './pinochle/js/gamename.js', './pinochle/js/friends.js', './pinochle/js/gametime.js', './pinochle/js/groups.js', './pinochle/js/watch.js',
   './pinochle/js/reactions.js', './pinochle/js/chat.js', './pinochle/js/playersfold.js', './pinochle/js/topmenu.js', './pinochle/js/rematch.js', './pinochle/js/coach.js',
   // 🏘️ groups and 📅 game nights
   './groups/', './groups/index.html', './groups/style.css', './night/', './night/index.html'];

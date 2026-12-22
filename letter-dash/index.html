@@ -1924,7 +1924,7 @@ function startFromURL() {
   if (urlDone || !A.createPeer) return;
   urlDone = true;
   const q = new URLSearchParams(location.search), saved = load(KEY_ONLINE, null), toOpen = A.roomToOpen();   // toOpen: a game night's room, or the waiting room this tab was hosting
-  if (q.get('host') && saved && saved.code === q.get('host') && saved.G && saved.G.phase !== 'over') { setup.mode = 'online'; renderSetup(); hostRoom(saved); }
+  if (q.get('host') && saved && saved.code === q.get('host') && saved.G && saved.G.phase !== 'over') { setup.mode = 'online'; renderSetup(); backup.reopen(saved.code, (h) => hostRoom(saved, null, h)); }
   else if (toOpen) { setup.mode = 'online'; renderSetup(); A.openRoom(toOpen, { net: NET, host: (t) => hostRoom(null, t), join: joinRoom }); }
   else if (q.get('join')) {
     setup.mode = 'online'; onlineForm.code = q.get('join').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); renderSetup();

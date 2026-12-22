@@ -129,9 +129,16 @@ function roomSetup() {
 function E(r) { const P = C.PIECES[r]; return P ? P.e : '❔'; }
 function PN(r) { const P = C.PIECES[r]; return P ? P.e + ' ' + P.n : 'piece'; }
 
+const ONLINE_KEY = 'captureFlag.online';   // the online game this device hosts, so a reload picks it up again
 function save() {
-  if (!G || G.role !== 'local') return;
+  if (!G) return;
   try {
+    if (G.role === 'host') {
+      if (G.st.phase === 'over' || G.pause?.saved) localStorage.removeItem(ONLINE_KEY);
+      else localStorage.setItem(ONLINE_KEY, JSON.stringify({ code: NET.code, seat: NET.mySeat, st: { ...G.st, setTurnTime: G.turnTime || 0, setLevel: NET.lobby?.level || 'smart' } }));
+      return;
+    }
+    if (G.role !== 'local') return;
     localStorage.setItem(KEY, JSON.stringify({ st: G.st, me: G.me, local: G.local, draft: G.draft }));
   } catch (e) { /* storage full or private mode */ }
 }
@@ -1271,6 +1278,7 @@ function leaveOnline() {
   endOnline();
 }
 function endOnline() {
+  if (NET.mode === 'host') localStorage.removeItem(ONLINE_KEY);
   hostURL('');
   clearTimers();
   if (NET.media) { NET.media.stopAll(); NET.media = null; }
@@ -1614,10 +1622,14 @@ addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */
 {
   const q = new URLSearchParams(location.search);
   const sv = saved(), toOpen = roomToOpen();   // toOpen: a game night's room, or the waiting room this tab was hosting
+  const on = loadJSON(ONLINE_KEY), mine = on && on.code === q.get('host') && C.SIZES[on.st?.size] ? on : null;
   // keep only the test PeerJS server settings (peerHost…) in the address, so a link's join reaches the same server
   const bare = () => { const k = new URLSearchParams(); for (const [x, y] of q) if (/^peer/.test(x)) k.set(x, y); return location.pathname + (k.toString() ? '?' + k : ''); };
   if (q.get('resume')) { history.replaceState(null, '', location.pathname); render(); resumeFromList(q.get('resume')); }
-  else if (toOpen) { history.replaceState(null, '', bare()); opts.vs = 'online'; ui = 'menu'; render(); openRoom(toOpen, { net: NET, host: (t) => hostGame(null, t), join: (c) => { form.code = c; return joinGame(); } }); }
+  else if (mine) {   // the page reloaded in the middle of a game this device hosts
+    opts.vs = 'online'; ui = 'menu'; NET.code = mine.code; NET.mySeat = mine.seat; render();
+    backup.reopen(mine.code, (h) => takeOverGame(mine.st, h));
+  } else if (toOpen) { history.replaceState(null, '', bare()); opts.vs = 'online'; ui = 'menu'; render(); openRoom(toOpen, { net: NET, host: (t) => hostGame(null, t), join: (c) => { form.code = c; return joinGame(); } }); }
   else if (q.get('join')) { history.replaceState(null, '', bare()); opts.vs = 'online'; form.code = q.get('join').toUpperCase().slice(0, 5); ui = 'menu'; render(); joinFromLink(form.code, { net: NET, join: () => joinGame(), render }); }
   else if (q.get('watch')) { history.replaceState(null, '', bare()); opts.vs = 'online'; form.code = q.get('watch').toUpperCase().slice(0, 5); ui = 'menu'; render(); joinGame(true); }   // 👀 a watch link
   else if (sv) resume(sv);
