@@ -137,7 +137,7 @@ function initHome() {
   $('#keepBtn').classList.toggle('hidden', !soloSave());
   if (soloSave()) $('#soloBtn').firstChild.textContent = 'New solo game';
   $('#tutorialBtn').onclick = startTutorial;
-  $('#hostBtn').onclick = startHost;
+  $('#hostBtn').onclick = () => startHost();   // not startHost itself: the click event isn't a takeOver
   $('#joinBtn').onclick = () => startClient($('#codeInput').value.trim().toUpperCase());
   $('#watchBtn').onclick = () => startClient($('#codeInput').value.trim().toUpperCase(), { watch: true });
   $('#codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#joinBtn').click(); });

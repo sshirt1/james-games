@@ -173,6 +173,26 @@ export function inviteButton(code) {
   return `<button type="button" class="lh-help lh-inv" data-jg-invite="${esc(code)}">📨 Invite friends<small>They get a notification</small></button>`;
 }
 
+// 📅 "Open the room" on a game night's page brought this tab here: start the room right away, so the host doesn't
+// have to find "Start a room" themselves. Waits for the game to draw its button. (randomCode() in net.js takes the
+// saved code, which also stops this from happening again on a reload.)
+(function startNightRoomNow() {
+  let n = null;
+  try { n = JSON.parse(sessionStorage.getItem('jg.nightRoom') || 'null'); } catch (e) { return; }
+  if (!n || !(n.until > Date.now()) || !location.pathname.includes(`/${n.game}/`)) return;
+  let tries = 0;
+  const timer = setInterval(() => {
+    if (++tries > 100 || !sessionStorage.getItem('jg.nightRoom')) { clearInterval(timer); return; }
+    const b = document.querySelector('[data-a="host"], [data-o="host"], #hostBtn');
+    if (b) {
+      if (!b.disabled && (b.id !== 'hostBtn' || b.onclick)) { clearInterval(timer); b.click(); }
+      return;
+    }
+    // some games keep "Start a room" one screen further in, behind 🌐 Play online
+    document.querySelector('[data-a="go"][data-v="online"], [data-k="vs"][data-v="online"]:not(.on)')?.click();
+  }, 100);
+})();
+
 // 📅 This tab came from "Open the room" on a game night's page (pinochle/js/groups.js startNightRoom): the room is
 // made, so save its code on the game night and tell everyone it's open. Once.
 function nightRoomShown(code) {
