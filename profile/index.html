@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1b2a4a">
 <title>Profile · James Games</title>
-<meta name="claude:search" content="Profile is a James Games player's own page, seen only by them and their friends. It shows what the Leaderboard doesn't (no wins, win rates or places): when they joined and how long they've been friends, their Pocket Pet, their favorite games by how often they play them (solo games like Dogdoku and Letter Dash count too) with when they last played each, a 12-week calendar of the days they played with day streaks, their favorite day and time of day, a showcase of up to three medals they choose, their recent games and who they were with, (with an ➕ Add button on anyone who isn't a friend yet), a ⚙️ My account part on your own profile (🙈 hide me from the public trophies, 🚪 sign out), and on your own profile the people you played with lately, with buttons to add them as friends or 🎮 invite them to a game in one tap (the game opens and invites them as soon as the room is ready; Word Garden starts a game with them picked). A friend's profile shows how many games you played together and has a 🎮 Play together button.">
+<meta name="claude:search" content="Profile is a James Games player's own page, seen only by them and their friends. It shows what the Leaderboard doesn't (no wins, win rates or places): when they joined and how long they've been friends, their Pocket Pet, their favorite games by how often they play them (solo games like Dogdoku and Letter Dash count too) with when they last played each, a 12-week calendar of the days they played with day streaks, their favorite day and time of day, a showcase of up to three medals they choose, their recent games and who they were with, (with an ➕ Add button on anyone who isn't a friend yet), a ⚙️ My account part on your own profile (✏️ change your name without losing anything, 🙈 hide me from the public trophies, 🚪 sign out), and on your own profile the people you played with lately, with buttons to add them as friends or 🎮 invite them to a game in one tap (the game opens and invites them as soon as the room is ready; Word Garden starts a game with them picked). A friend's profile shows how many games you played together and has a 🎮 Play together button.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -112,6 +112,8 @@ h2 small{font-size:16px;opacity:.75;font-weight:700;margin-left:6px}
 .chipp .sbtn{min-height:48px}
 .tag{font-size:14px;font-weight:800;background:#d3f9d8;color:#1d7f50;border-radius:12px;padding:4px 10px;flex:none}
 .acct .signed{margin:0 0 10px;font-size:20px}
+.nm{width:100%;box-sizing:border-box;min-height:64px;padding:0 18px;border:3px solid #c5cde0;border-radius:18px;font:inherit;font-size:24px;font-weight:800;color:var(--dark);background:#fff}
+.nm:focus{outline:none;border-color:#4c6ef5}
 .acset{display:flex;align-items:center;gap:14px;margin:14px 0 4px;padding:14px 16px;border-radius:20px;background:#f1f3f9;cursor:pointer;font-size:19px;font-weight:800}
 .acset input{width:34px;height:34px;flex:none;accent-color:#2f9e44}
 .acset span{flex:1}
@@ -177,7 +179,7 @@ h2 small{font-size:16px;opacity:.75;font-weight:700;margin-left:6px}
 
 <script src="../pinochle/vendor/supabase.js"></script>
 <script type="module">
-import { account, supabaseClient as sb, verify, signOut } from '../pinochle/js/account.js';
+import { account, supabaseClient as sb, verify, signOut, changeName } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, rememberAvatar, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { askFriend, answerFriend, openFriends, friendsList } from '../pinochle/js/friends.js';
 import { PENDING_INVITE } from '../pinochle/js/lobbyhelp.js';
@@ -467,11 +469,12 @@ function recentHTML() {
   }).join('')}</div></div>`;
 }
 
-// ⚙️ My account (it used to be the ⚙️ Account button on the home page): your face, 🙈 hide me, sign out.
+// ⚙️ My account (it used to be the ⚙️ Account button on the home page): ✏️ change my name, 🙈 hide me, sign out.
 let acctMsg = '';
 function accountHTML() {
   return `<h2 id="account">⚙️ My account</h2><div class="card acct">
     <p class="signed">Signed in as <b>${esc(account.user?.name || P.user.name)}</b></p>
+    <div class="acts"><button class="act soft" data-a="rename">✏️ Change my name</button></div>
     <label class="acset"><input type="checkbox" id="acHide" ${hidden ? 'checked' : ''} ${hidden == null ? 'disabled' : ''}><span>🙈 Hide me from the public trophies
       <small>Your name stays off the 🌟 trophy leaders that everyone sees. Your 👥 friends still see your stats, and your wins and 🏅 medals still count.</small></span></label>
     ${hidden == null ? '<p class="err">Couldn’t load this setting. Check the internet and tap 🔄.</p>' : ''}
@@ -489,7 +492,7 @@ document.addEventListener('change', async (e) => {
 
 // ---------------------------------------------------------------- pop-ups
 const ov = $('ov'), pan = $('pan');
-let pop = null;   // { kind: 'game', id, name } | { kind: 'medals', pick: [] }
+let pop = null;   // { kind: 'game', id, name } | { kind: 'medals', pick: [] } | { kind: 'name', val, busy, err, done }
 function openPop(p) { pop = p; drawPop(); ov.hidden = false; }
 function closePop() { ov.hidden = true; pop = null; }
 function drawPop() {
@@ -502,6 +505,18 @@ function drawPop() {
     pan.innerHTML = `<button class="x" data-a="close" aria-label="Close">✖️</button><h3>🎮 Play with ${esc(pop.name)}</h3>
       <p>Pick a game. It opens, you start an online game, and ${esc(pop.name)} gets a 🔔 invite as soon as your room is ready.</p>
       <div class="gpick">${order.map((k, i) => { const g = gameOf(k); return `<button class="gp" style="--c:${g.color}" data-a="go" data-g="${esc(k)}"><span class="e">${icon(g, 30)}</span><span>${esc(g.name)}${i < fav.length && fav.includes(k) ? '<small>⭐ a favorite</small>' : g.async ? '<small>Take your time</small>' : ''}</span></button>`; }).join('')}</div>`;
+    return;
+  }
+  if (pop.kind === 'name') {
+    pan.innerHTML = pop.done
+      ? `<button class="x" data-a="close" aria-label="Close">✖️</button><h3>✅ Hi, ${esc(pop.done)}!</h3>
+      <p>Next time you sign in, use <b>${esc(pop.done)}</b> and the same PIN.</p>
+      <div class="pfoot"><button class="act go" data-a="close">👍 OK</button></div>`
+      : `<button class="x" data-a="close" aria-label="Close">✖️</button><h3>✏️ Change my name</h3>
+      <p>You keep all your games, medals, friends and stats. You’ll sign in with your new name and the same PIN.</p>
+      <form id="nameForm"><input class="nm" id="newName" aria-label="My new name" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" value="${esc(pop.val)}" ${pop.busy ? 'disabled' : ''}></form>
+      ${pop.err ? `<p class="err" role="alert">${esc(pop.err)}</p>` : ''}
+      <div class="pfoot"><button class="act go" data-a="savename" ${pop.busy ? 'disabled' : ''}>${pop.busy ? '⏳ Saving…' : '💾 Save'}</button><button class="act soft" data-a="close">Cancel</button></div>`;
     return;
   }
   const mine = [...medals.mine.values()].sort((a, b) => (medals.byId.get(b.medal)?.tier || 0) - (medals.byId.get(a.medal)?.tier || 0) || b.earnedAt.localeCompare(a.earnedAt));
@@ -522,6 +537,21 @@ function playWith(gameKey, id, name) {
   try { localStorage.setItem(PENDING_INVITE, JSON.stringify({ ids: [id], names: name, game: g.folder, until: Date.now() + 30 * 60e3 })); } catch (e) { /* */ }
   location.href = `../${g.folder}/`;
 }
+
+async function saveName() {
+  const p = pop;
+  if (p?.kind !== 'name' || p.busy || p.done) return;
+  p.val = $('newName').value.trim().replace(/\s+/g, ' '); p.err = '';
+  if (p.val === account.user?.name) { closePop(); return; }
+  p.busy = true; drawPop();
+  try { p.done = (await changeName(p.val)).name; } catch (e) {
+    p.err = /not signed in|JWT/i.test(e.message) ? 'Your sign-in ran out. Sign out and back in, then try again.' : e.message || 'That didn’t save. Try again.';
+  }
+  p.busy = false;
+  if (pop === p) { drawPop(); if (!p.done) $('newName').focus(); }
+  if (p.done) load({ quiet: true });
+}
+document.addEventListener('submit', (e) => { if (e.target.id === 'nameForm') { e.preventDefault(); saveName(); } });
 
 let busy = false;
 async function act(a, el) {
@@ -554,6 +584,8 @@ async function act(a, el) {
       P.showcase = (data || []).map((m) => ({ medal: m, earnedAt: medals.mine.get(m)?.earnedAt }));
       closePop(); render(); return;
     }
+    case 'rename': openPop({ kind: 'name', val: account.user?.name || P.user.name }); $('newName').focus(); $('newName').select(); return;
+    case 'savename': saveName(); return;
     case 'signout':
       if (!confirm('Sign out on this device? You can sign in again with your name and PIN.')) return;
       await signOut().catch(() => {});

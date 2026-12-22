@@ -290,6 +290,8 @@ create or replace function public.jg_medal_trigger()
 returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  -- a ✏️ new name (change_name.sql) can't earn anything
+  if tg_op = 'UPDATE' and to_jsonb(new) - 'name' = to_jsonb(old) - 'name' then return null; end if;
   if new.player_id is not null then
     begin
       perform jg_award_medals(new.player_id, tg_argv[0]);
