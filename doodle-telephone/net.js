@@ -1,7 +1,8 @@
-// Online play over WebRTC (PeerJS), the same way Draw & Guess, Two Truths and Pinochle do it. No server of our own:
-// the host's browser runs the game and every other player connects to it directly.
-// PeerJS's free cloud broker is used only to introduce the browsers to each other.
-/* global Peer */
+// Online play through Supabase Realtime (pinochle/js/relay.js). The host's browser runs the game and every other
+// player talks to it through the database's live channels, so joining doesn't depend on PeerJS's free service or
+// on two devices being able to reach each other directly. PeerJS is only used for camera and mic.
+import { supabaseClient } from '../pinochle/js/account.js';
+import { RelayPeer } from '../pinochle/js/relay.js';
 
 const PREFIX = 'doodletel-';
 
@@ -32,10 +33,11 @@ function peerOptions() {
 
 export function createPeer(id) {
   return new Promise((resolve, reject) => {
-    const peer = id ? new Peer(id, peerOptions()) : new Peer(peerOptions());
-    const t = setTimeout(() => reject(new Error('Could not reach the matchmaking server. Check your connection and try again.')), 15000);
+    if (!supabaseClient) { reject(new Error('Online play isn’t set up.')); return; }
+    const peer = new RelayPeer(supabaseClient, id, peerOptions());
+    const t = setTimeout(() => { peer.destroy(); reject(new Error('Could not reach the game server. Check your connection and try again.')); }, 15000);
     peer.on('open', () => { clearTimeout(t); resolve(peer); });
-    peer.on('error', (e) => { clearTimeout(t); reject(e); });
+    peer.on('error', (e) => { clearTimeout(t); peer.destroy(); reject(e); });
   });
 }
 
