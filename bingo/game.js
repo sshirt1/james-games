@@ -17,6 +17,8 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { Reactions } from '../pinochle/js/reactions.js';
+// 🎓 Learn to play: a pretend round with a coach (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 const GAME_TAG = gameNameTag('🎱 Bingo'); // shown at the top of the ☰ menu (and its leave check) and of the waiting room
 
 const q = new URLSearchParams(location.search);
@@ -543,7 +545,7 @@ function toggleMark(k, i) {
   const s = myMarks(k), ref = cells[i];
   if (s.has(ref)) s.delete(ref); else s.add(ref);
   marks.m[k] = [...s];
-  saveJSON(K.marks, marks);
+  if (!practice) saveJSON(K.marks, marks);
   render();
 }
 
@@ -710,7 +712,8 @@ function render() {
   renderModal();
   renderMedia();
   // counts each round once for the 📈 Usage page (every device sees the round's seed)
-  if (rd()?.seed) usageGame('bingo-' + rd().seed, isHost() ? 'start' : 'join');
+  if (practice) { practiceTick(); coach.show(practiceTip()); } else coach.close();
+  if (rd()?.seed && !practice) usageGame('bingo-' + rd().seed, isHost() ? 'start' : 'join');
   // ⏱ the host sends how long the game took (from the first round to the end), so the waiting room's time guess learns
   if (isHost() && S?.phase === 'over' && S.hist[0]?.started) logGameLength('bingo', S.gid, bingoGuess(), S.hist[0].started);
 }
@@ -804,6 +807,7 @@ function menuHTML() {
     ${account.user ? '' : `<div class="prow"><span class="lab">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="20" placeholder="Name" autocomplete="off"></div>`}
     ${canResume ? `<button class="big go" data-a="resume">▶️ Back to my room ${esc(resume.S.code)}<small>You’re the host. Everyone’s still there.</small></button>` : ''}
     ${canBack ? `<button class="big go" data-a="rejoin" data-v="${esc(last.code)}">↩️ Back to room ${esc(last.code)}<small>${last.role === 'screen' ? 'As a big screen' : 'Same cards as before'}</small></button>` : ''}
+    <button class="big learn" data-a="learn">🎓 Learn to play<small>A practice round with a coach</small></button>
     <button class="big ${canResume || canBack ? '' : 'go'}" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room<small>You call the numbers. Up to ${MAX_PLAYERS} players, each on their own device</small></button>
     <p class="center" style="margin:16px 0 6px">…or join a room:</p>
     <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="CODE" maxlength="5" autocapitalize="characters" autocomplete="off" class="codein">
@@ -1485,6 +1489,9 @@ function hostCfg(k, v) {
 }
 async function act(a, v, el) {
   const [p, d] = String(v ?? '').split(':');
+  if (a === 'learn') { startPractice(); return; }
+  if (practice && a === 'menu') { coach.exit(); return; }
+  if (practice && !practiceAllows(a, v)) return;
   if (a.startsWith('cfg:')) { if (isHost()) hostCfg(a.slice(4), v); return; }
   switch (a) {
     case 'host': return hostGame(null);
@@ -1508,6 +1515,7 @@ async function act(a, v, el) {
     case 'myMarks': localStorage.setItem(K.auto, v); render(); return;
     case 'mark': toggleMark(+p, +d); return;
     case 'claim':
+      if (practice) { practiceClaim(); return; }
       if (claimBusy) return;
       if (isHost()) { claim(PID); return; }
       claimBusy = true; renderBar();
@@ -1640,6 +1648,100 @@ async function keepAwake() { try { if (inRoom() && !wakeLock && navigator.wakeLo
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); if (isHost()) { sendRo(); sendSt(); } } });
 document.addEventListener('click', keepAwake, { once: true });
 onAvatars(() => render());
+
+
+/* ───────── 🎓 learn to play ─────────
+   A pretend round on this device (no room, nothing sent): one card, calls that come by themselves, and the coach
+   (pinochle/js/coach.js) showing how to find and tap each call and when to tap 🎉 BINGO!. Only the called square can be
+   tapped. Nothing is saved or counted. */
+let practice = null;   // { intro, calls: every call in order, n: how many are out, timer, marksWas }
+const coach = new window.JGCoach({ name: '🎱 Bingo', avoid: '.card', onExit: () => endPractice() });
+const B_INTRO = [
+  { title: '🎱 Welcome to Bingo!', body: '<p>The <b>caller</b> calls out one square at a time, like <b>B 7</b>.</p><p>If it’s on your card, tap it! Get <b>5 in a row</b> and tap 🎉 <b>BINGO!</b></p>' },
+  { title: '⭐ Your card', body: '<p>This card is yours. B, I, N, G and O are the columns: B 7 is in the <b>B</b> column.</p><p>The ⭐ <b>FREE</b> space in the middle is already marked. Let’s play!</p>' },
+];
+function startPractice() {
+  if (inRoom()) return;
+  const th = E.themeById('numbers') || THEMES[0], seed = 'practice-seed-2';
+  const pool = E.makePool(th, seed, 15);
+  const cells = E.makeCard(pool, seed, E.cardKey(PID, 0), true);
+  const decoys = pool.flat().filter((x) => !cells.includes(x));
+  const calls = [decoys[3], cells[10], cells[11], decoys[20], cells[13], decoys[40], cells[14]];
+  practice = { intro: 0, calls, n: 0, timer: 0, marksWas: marks };
+  marks = { seed: '', m: {} };
+  NET.role = 'demo'; NET.code = '';
+  R.ro = { e: 1, v: 1, h: 'leo', code: '', cfg: { ...DEFAULTS, theme: 'numbers', marks: 'tap', claim: 'tap', hint: 0, auto: 0, cards: 1, look: localStorage.getItem(K.look) || 'fun' },
+    players: [{ p: PID, n: 'You', c: 1 }, { p: 'leo', n: 'Leo', c: 1 }], hist: [] };
+  R.st = { e: 1, v: 1, h: 'leo', code: '', ph: 'play', t: now(), rd: { n: 1, seed, pat: 'line', th: th.id, po: 15, fr: true, calls: [], paused: true, nx: 0, cl: 0 }, w: [], pen: {}, ng: [] };
+  R.stAt = now(); ui = null;
+  render();
+}
+function endPractice(then) {
+  if (!practice) return;
+  clearTimeout(practice.timer);
+  marks = practice.marksWas; practice = null;
+  coach.close();
+  NET.role = 'off'; NET.code = ''; R.st = R.ro = null; ui = null;
+  render();
+  if (then === 'again') startPractice();
+}
+// Put out the next call (read aloud like a real one).
+function practiceCall() {
+  if (!practice || practice.n >= practice.calls.length) return;
+  practice.n++;
+  const r = R.st.rd;
+  r.calls = practice.calls.slice(0, practice.n);
+  R.stAt = now();
+  speak(E.sayText(roundTheme(r), r.calls[r.calls.length - 1]));
+  render();
+}
+function practiceLater(ms) { clearTimeout(practice.timer); practice.timer = setTimeout(practiceCall, ms); }
+function practiceState() {
+  const r = R.st.rd, cells = myCards()[0], last = r.calls[r.calls.length - 1];
+  const mine = myMarks(0), st = E.status(cells, mine, 'line');
+  if (R.st.w.length) return { kind: 'won' };
+  if (st.away === 0) return { kind: 'bingo' };
+  if (last == null) return { kind: 'start' };
+  const i = cells.indexOf(last);
+  if (i >= 0 && !mine.has(last)) return { kind: 'find', i, last };
+  return { kind: i >= 0 ? 'got' : 'miss', last };
+}
+function practiceAllows(a, v) {
+  if (['close', 'again', 'sound'].includes(a) || (a === 'open' && v === 'calls')) return true;
+  const s = practiceState();
+  if (a === 'mark' && s.kind === 'find' && v === `0:${s.i}`) return true;
+  if (a === 'claim' && s.kind === 'bingo') return true;
+  toast(a === 'claim' ? 'Not yet! You need 5 in a row first.' : 'Wait for the caller, then tap the square they call.');
+  return false;
+}
+function practiceTip() {
+  const i = practice.intro;
+  if (i < B_INTRO.length) return { ...B_INTRO[i], step: `${i + 1}/${B_INTRO.length}`, next: () => { practice.intro++; if (practice.intro >= B_INTRO.length) practiceLater(800); render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  const s = practiceState(), th = roundTheme(), say = s.last != null ? `<b>${esc(shortCall(th, s.last))}</b>` : '';
+  const row = E.status(myCards()[0], myMarks(0), 'line').away;
+  switch (s.kind) {
+    case 'start': return { title: '👂 Listen…', body: '<p>Here comes the first call!</p>' };
+    case 'find': return { title: `📣 ${shortCall(th, s.last)}!`, point: `[data-a="mark"][data-v="0:${s.i}"]`, body: `<p>The caller said ${say}. It’s on your card! Tap it.</p>${practice.n > 2 ? `<p>${row} more for a row!</p>` : ''}` };
+    case 'got': return { title: '✅ Marked!', body: `<p>Now wait for the next call…</p>${row === 1 ? '<p>🔥 You’re <b>1 away</b> from a row!</p>' : ''}` };
+    case 'miss': return { title: `📣 ${shortCall(th, s.last)}`, body: `<p>The caller said ${say}. Look at your card: it isn’t there. 🤷</p><p>Nothing to tap this time. Wait for the next call…</p>` };
+    case 'bingo': return { title: '🎉 5 in a row!', point: '[data-a="claim"]', body: '<p>Your middle row is full (the ⭐ counts)! Quick, tap <b>BINGO!</b></p><p>Tap it only when you really have one: a wrong BINGO makes you wait 3 calls.</p>' };
+    default: return { title: '🥇 You won!', where: 'top',
+      body: '<p>That’s Bingo! In a real game the host picks the pattern (a row, 4 corners, the whole card…) and how many winners there are.</p><p>Tap <b>🏠 Start a room</b> to be the caller, or join a friend’s room with its code.</p>',
+      buttons: [['👍 Got it', () => endPractice()], ['🔁 Practice again', () => endPractice('again')]] };
+  }
+}
+// After each change: move the round along (a new call when the last one is dealt with).
+function practiceTick() {
+  if (!practice || practice.intro < B_INTRO.length) return;
+  const s = practiceState();
+  if ((s.kind === 'got' || s.kind === 'miss') && practice.waitN !== practice.n) { practice.waitN = practice.n; practiceLater(s.kind === 'miss' ? 3500 : 1500); }
+}
+function practiceClaim() {
+  R.st.w = [{ p: PID, nm: 'You', u: null, k: 0, pl: 1, at: R.st.rd.calls.length, done: R.st.rd.calls.length, by: 'claim', time: now() }];
+  R.st.rd.paused = true;
+  confetti(60); speak('Bingo! You got 1st place!');
+  render();
+}
 
 /* ───────── a pretend game for the picture on the home page (?demo=1) ───────── */
 function demo() {
