@@ -10,6 +10,8 @@ import { Media } from '../pinochle/js/media.js';
 // Host tools: a turn time limit and the 👥 players panel (shared by the online games).
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 import { usageStart } from '../pinochle/js/usage.js';
+// 🎓 Learn to play: a coached practice battle (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
@@ -213,7 +215,7 @@ function schedule() {
     G.timers[b] = setTimeout(() => {
       G.timers[b] = 0;
       if (!G || G.st !== s || s.phase !== 'play' || s.boards[b].turn !== B.turn) { schedule(); return; }
-      const a = C.chooseAction(C.viewFor(s, seat, true), seat, p.level || 'smart');
+      const a = practice ? practiceBotMove() : C.chooseAction(C.viewFor(s, seat, true), seat, p.level || 'smart');
       if (a) doAct(seat, a); else schedule();
     }, delay);
   });
@@ -305,6 +307,7 @@ function render() {
   if (NET.mode === 'host' && G?.role === 'host' && G.st.phase === 'over') logGameLength('capture-the-flag', G.st.id, lengthGuess(G.st.mode, G.st.size, G.st.memory, G.turnTime, G.st.seats), G.st.startedAt, { skip: !!G.resumed });
 }
 function renderMain() {
+  if (practice && G) coach.show(practiceTip()); else coach.close();
   renderModal();
   const v = view();
   const board = $('board');
@@ -498,6 +501,7 @@ function evText(v, e) {
 function tapCell(i) {
   const v = view();
   if (!v || watching()) return;
+  if (practice && !practiceTap(i)) return;
   const me = G.me, b = C.boardOf(v, me), side = C.sideOf(me), B = v.boards[b];
   if (v.phase === 'setup') {
     if (v.seats[me].ready || !G.draft[me]) return;
@@ -544,6 +548,80 @@ function tapReserve(pid) {
   if (!C.dropSquares(v, G.me, groupOf(res, pid) === 'F').length) { toast('Your home rows are full.'); return; }
   G.sel = G.sel && G.sel.pid === pid ? null : { pid };
   render();
+}
+
+
+// ------------------------------------------------------------------ 🎓 learn to play
+// A short practice battle on the 8×8 board with a few pieces each, against Robo (whose moves are scripted). The coach
+// (pinochle/js/coach.js) shows moving, attacking, the 🐭 Mouse's trick and the 🐇 Rabbit's long run to the enemy flag.
+// Only the coached move can be made. Nothing is saved or counted, and a saved game on this device is left alone.
+let practice = null;   // { intro, bot: Robo moves made }
+const coach = new window.JGCoach({ name: '🚩 Capture the Flag', avoid: '#board', onExit: () => endPractice() });
+// [from, to] for you, then Robo's reply. Board squares: row * 8 + column, row 0 at Robo's end.
+const P_MOVES = [[43, 35], [35, 27], [44, 36], [36, 28], [56, 0]];
+const P_BOT = [[19, 27], [20, 28], [13, 12], [12, 4]];
+const P_INTRO = [
+  { title: '🚩 Welcome to Capture the Flag!', body: '<p>Each army hides a 🚩 <b>flag</b>. Take the other army’s flag to win!</p><p>You can see your own pieces. Robo’s pieces are secret <b>❔</b> until they fight.</p>' },
+  { title: '🔢 Bigger wins', body: '<p>Every animal has a number: 🐉 10 is the strongest, 🐭 1 the smallest.</p><p>Move onto an enemy to <b>attack</b>: both are shown and the bigger number wins. In a real game you hide your army first; this time it’s done for you.</p>' },
+];
+function startPractice() {
+  clearTimers();
+  const s = C.newMatch({ mode: 'duel', size: 'quick', seats: [{ name: 'You', kind: 'human' }, { name: 'Robo', kind: 'bot', level: 'easy' }] });
+  const put = (i, r, o) => { s.boards[0].cells[i] = { id: s.nextId++, r, o, seen: false, mv: false }; };
+  put(63, 'F', 0); put(62, 'B', 0); put(43, 8, 0); put(44, 1, 0); put(56, 2, 0);
+  put(0, 'F', 1); put(1, 'B', 1); put(19, 6, 1); put(20, 10, 1); put(13, 7, 1);
+  s.boards[0].cells[20].seen = true;   // Robo's Dragon has been found already, so it shows
+  s.seats.forEach((p) => { p.ready = true; });
+  s.phase = 'play';
+  practice = { intro: 0, bot: 0 };
+  G = { role: 'practice', st: s, me: 0, local: [0], draft: {}, sel: null, pick: null, timers: [0, 0], shown: new Set(), overSeen: true };   // (the coach shows the end, not the game-over box)
+  ui = null;
+  changed();
+}
+function endPractice(then) {
+  if (!practice) return;
+  clearTimers(); clearTimeout(battleT); $('battle').classList.remove('show');
+  practice = null; coach.close();
+  G = null; ui = 'menu';
+  render();
+  if (then === 'again') startPractice();
+  if (then === 'play') { ui = 'menu'; render(); }
+}
+const pMove = () => P_MOVES[G.st.boards[0].ply / 2];
+function practiceBotMove() {
+  const m = P_BOT[practice.bot++];
+  return m ? { type: 'move', from: m[0], to: m[1] } : null;
+}
+// Taps on the board: only the coached piece, then its coached square.
+function practiceTap(i) {
+  const v = view(), B = v.boards[0];
+  if (practice.intro < P_INTRO.length) { toast('Tap Next ▶️ in the tip box first.'); return false; }
+  if (v.phase !== 'play' || B.turn !== 0) return true;   // (the game ignores taps out of turn by itself)
+  const m = pMove(); if (!m) return false;
+  if (i === m[0] || (G.sel && G.sel.cell === m[0] && i === m[1])) return true;
+  toast(G.sel && G.sel.cell === m[0] ? 'In practice, tap the square with the 👆.' : 'In practice, tap the piece with the 👆.', 1600);
+  return false;
+}
+function practiceTip() {
+  const i = practice.intro;
+  if (i < P_INTRO.length) return { ...P_INTRO[i], step: `${i + 1}/${P_INTRO.length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  const v = view(), B = v.boards[0];
+  if (v.phase === 'over') return { title: '🏆 You captured the flag!', where: 'top',
+    body: '<p>The 🐇 Rabbit is weak, but it can <b>run</b> as far as it likes in a straight line.</p><p>In a real game, hide your 🚩 at the back and guard it with 💣 bombs: they can’t move, and they knock out anyone who attacks them (except the 🦡 Badger, who clears them).</p>',
+    buttons: [['▶️ Play for real', () => endPractice('play')], ['🔁 Practice again', () => endPractice('again')]] };
+  if (B.turn !== 0) return { title: '🤖 Robo’s turn', body: '<p>Robo is moving…</p>' };
+  const m = pMove(); if (!m) return { title: '…', body: '' };
+  const picked = G.sel && G.sel.cell === m[0];
+  const ring = (k) => `#board .cell[data-i="${k}"]`;
+  const step = B.ply / 2;
+  const T = [
+    ['🦁 Move forward', '<p>Tap your 🦁 <b>Lion</b> (8), then tap the dot in front of it. Animals move <b>one</b> square: up, down or sideways.</p>', 'Now tap the dot to move there.'],
+    ['⚔️ Attack!', '<p>A secret ❔ piece came close. Your Lion is strong, so let’s attack! Tap the 🦁, then the red square.</p>', 'Tap the ❔ to attack it!'],
+    ['🐉 Uh-oh, a Dragon!', '<p>Robo’s 🐉 Dragon (10) was found in an earlier battle, so everyone can see it. It beats everyone… except the 🐭 <b>Mouse</b>, if the Mouse attacks first! Move your 🐭 up next to it.</p>', 'Tap the dot to move the Mouse.'],
+    ['🐭 Mouse attack!', '<p>Now the Mouse attacks the Dragon! Tap the 🐭, then the 🐉.</p>', 'Tap the 🐉!'],
+    ['🐇 Run, Rabbit, run!', '<p>The 🐇 <b>Rabbit</b> can run any distance in a straight line. Robo’s ❔ in the corner hasn’t moved… maybe it’s the flag! Tap the 🐇.</p>', 'Tap the far corner to run all the way there!'],
+  ][step];
+  return { title: T[0], point: ring(picked ? m[1] : m[0]), body: picked ? `<p>${T[2]}</p>` : T[1] };
 }
 
 // ------------------------------------------------------------------ battle pop-up
@@ -635,6 +713,7 @@ const MODALS = {
       if (NET.msg) h += `<p style="color:#ffa8a8;font-weight:700">${esc(NET.msg)}</p>`;
       if (NET.busy) h += `<p>⏳ Connecting…</p>`;
     } else h += `<button class="big go" data-a="start" style="margin-top:12px">▶️ Start${sv ? ' a new game' : ''}</button>`;
+    h += `<button class="big learn" data-a="learn" style="margin-top:10px">🎓 Learn to play<small>A short practice battle with a coach</small></button>`;
     h += `<div class="row"><button class="btn small gray" data-a="stats">📊 Stats</button><button class="btn small gray" data-a="help">❓ How to play</button><a class="btn small gray" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div>`;
     return h;
   },
@@ -753,6 +832,7 @@ function bindModal() {
 function action(a, d) {
   switch (a) {
     case 'start': startOffline(); break;
+    case 'learn': startPractice(); break;
     case 'resume': resume(saved()); break;
     case 'close': ui = null; render(); break;
     case 'help': uiBack = ui; ui = 'help'; render(); break;
@@ -809,7 +889,9 @@ function action(a, d) {
 }
 
 $('helpBtn').onclick = () => { uiBack = ui; ui = 'help'; render(); };
-$('menuBtn').onclick = () => { ui = G ? 'gameMenu' : 'menu'; render(); };
+$('menuBtn').onclick = () => {
+  if (practice) { coach.exit(); return; }
+  ui = G ? 'gameMenu' : 'menu'; render(); };
 window.addEventListener('resize', () => render());
 
 
@@ -1288,7 +1370,7 @@ function accountHTML() {
 let lastReport = '';
 // When a game ends, a signed-in player on this device sends it to the family stats (the first report counts).
 function maybeReport(v) {
-  if (!v || v.phase !== 'over' || !v.id || !account.user || !sb || watching()) return;   // 👀 watchers don't count
+  if (practice || !v || v.phase !== 'over' || !v.id || !account.user || !sb || watching()) return;   // 👀 watchers don't count
   const me = G.me, p = v.seats[me];
   if (G.role === 'local' && !p.userId && p.kind === 'human') { G.st.seats[me].userId = account.user.id; p.userId = account.user.id; save(); }
   if (p.userId !== account.user.id) return;
