@@ -854,7 +854,7 @@ function renderMain() {
   else if (S.phase === 'roundEnd') msg = 'Round over!';
   else if (holdNow) msg = '';
   else if (S.phase === 'pass') msg = mine ? `${PASS_TXT[E.passDir(S)]}: tap 3 cards you don’t want.` : '⏳ Waiting for everyone to pass…';
-  else if (mine) msg = S.phase === 'bid' ? '🤔 How many tricks will you take?' : sel.length ? '👆 Tap it again (or ▶️ Play).' : can.length === 1 && can[0] === E.TWO_CLUBS ? '👉 You start: play the 2♣.' : '👉 Your turn!';
+  else if (mine) msg = S.phase === 'bid' ? (S.opts.whiz ? '🧙 Whiz: bid your spades, or Nil.' : '🤔 How many tricks will you take?') : sel.length ? '👆 Tap it again (or ▶️ Play).' : can.length === 1 && can[0] === E.TWO_CLUBS ? '👉 You start: play the 2♣.' : '👉 Your turn!';
   else if (cur?.away && !cur.ai) msg = `💤 ${esc(cur.name)} left. Waiting for them to come back…`;
   else if (cur) msg = `⏳ ${esc(cur.name)} is ${cur.ai ? 'thinking' : S.phase === 'bid' ? 'bidding' : 'playing'}…`;
   $('msg').innerHTML = msg;
@@ -864,7 +864,9 @@ function renderMain() {
   // buttons
   let btns = '';
   if (!W && mine && S.phase === 'bid') {
-    btns = `<div class="bids">${S.opts.nil ? `<button class="bid nil ${sug?.n === 0 ? 'sug' : ''}" data-a="bid" data-v="0">Nil</button>` : ''}${Array.from({ length: 13 }, (_, i) => `<button class="bid ${sug?.n === i + 1 ? 'sug' : ''}" data-a="bid" data-v="${i + 1}">${i + 1}</button>`).join('')}</div>`;
+    // Whiz: just two buttons, Nil or your number of spades
+    const nums = S.opts.whiz ? [E.whizBid(S, mySeat())].filter(Boolean) : Array.from({ length: 13 }, (_, i) => i + 1);
+    btns = `<div class="bids">${S.opts.nil ? `<button class="bid nil ${sug?.n === 0 ? 'sug' : ''}" data-a="bid" data-v="0">Nil</button>` : ''}${nums.map((n) => `<button class="bid ${sug?.n === n ? 'sug' : ''}" data-a="bid" data-v="${n}">${n}</button>`).join('')}</div>`;
   }
   const passBtn = mine && S.phase === 'pass' ? `<button class="btn go" data-a="doPass" ${sel.length === 3 ? '' : 'disabled'}>${PASS_TXT[E.passDir(S)]} (${sel.length}/3)</button>` : '';
   const playBtn = mine && S.phase === 'play' && sel.length ? '<button class="btn go" data-a="doPlay">▶️ Play</button>' : '';
@@ -999,6 +1001,7 @@ function menuHTML() {
 const OPT_DEFS = SPADES ? {
   end: ['🏁 Play to', 'The first team to reach this many points wins. A bigger number means a longer game.'],
   nil: ['0️⃣ Nil bids', 'Lets you bid Nil: you promise to take NO tricks. Worth +100 if you do it, −100 if you take even one.'],
+  whiz: ['🧙 Whiz mode', 'When On, you can only bid the number of spades in your hand, or Nil. No spades means you bid Nil. Nil bids are always allowed in Whiz.'],
   bags: ['👜 Bag penalty', 'Each extra trick over your team’s bid is a “bag”. When this is On, every 10 bags cost your team 100 points.'],
 } : {
   end: ['🏁 Game ends at', 'The game ends when someone reaches this many points. The player with the FEWEST points wins.'],
@@ -1108,6 +1111,7 @@ function helpHTML() {
       <h3>♠️ Spades are trump</h3><p>A spade beats every card of the other suits:</p>${ex([c('A', 'HEARTS'), c(2, 'SPADES')], '<span class="arrow">👉 the 2♠ wins</span>')}
       <p>You can’t <b>start</b> a trick with a spade until someone has used one on another suit (or spades are all you have).</p>
       <h3>🤔 Bidding</h3><p>Look at your cards and say how many tricks you think you’ll take. Aces, kings and spades are good for tricks. Your bid and your partner’s are added together.</p>
+      <p>🧙 <b>Whiz mode</b> (a setting): you can only bid the number of spades you hold, or Nil.</p>
       <h3>⭐ Points</h3>
       <p>✅ Make your team’s bid: <b>10 points for each trick you bid</b>, plus 1 for each extra trick (a “bag” 👜).</p>
       <p>❌ Miss it: <b>lose</b> 10 points for each trick you bid.</p>
@@ -1270,6 +1274,7 @@ async function act(a, v) {
       if (a === 'onlineOpt' && NET.mode !== 'host') return;
       const o = a === 'soloOpt' ? setup.opts : NET.opts;
       o[k] = k === 'end' ? +x : x === '1';
+      if (SPADES && o.whiz) o.nil = true; // Whiz needs Nil
       if (a === 'soloOpt') { saveSetup(); render(); } else pump();
       return;
     }

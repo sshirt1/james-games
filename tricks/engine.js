@@ -15,7 +15,7 @@
   const TWO_CLUBS = card(2, CLUBS), QUEEN = card('Q', SPADES), JACK_D = card('J', DIAMONDS);
 
   const DEFAULTS = {
-    spades: { end: 500, nil: true, bags: true },
+    spades: { end: 500, nil: true, bags: true, whiz: false },
     hearts: { end: 100, pass: true, jack: false },
   };
   const CHOICES = { spades: { end: [200, 300, 500] }, hearts: { end: [50, 75, 100] } };
@@ -23,8 +23,11 @@
     const d = DEFAULTS[game];
     const out = { end: CHOICES[game].end.includes(+o?.end) ? +o.end : d.end };
     for (const k of Object.keys(d)) if (k !== 'end') out[k] = o && k in o ? !!o[k] : d[k];
+    if (out.whiz) out.nil = true; // Whiz: every bid is your number of spades, or Nil
     return out;
   }
+  // In Whiz, the number a seat must bid if it doesn't go Nil.
+  const whizBid = (S, seat) => S.players[seat].hand.filter((c) => suit(c) === SPADES).length;
   const PASS_DIRS = ['left', 'right', 'across', 'none'];
   const passDir = (S) => (S.game !== 'hearts' || !S.opts.pass ? 'none' : PASS_DIRS[(S.round - 1) % 4]);
   const passTo = (seat, dir) => (seat + { left: 1, right: 3, across: 2, none: 0 }[dir]) % 4;
@@ -143,6 +146,7 @@
       if (S.cur !== seat) return 'It isn’t your turn.';
       const n = a.n;
       if (!Number.isInteger(n) || n < 0 || n > 13 || (n === 0 && !S.opts.nil)) return 'Bid a number from 1 to 13.';
+      if (S.opts.whiz && n !== 0 && n !== whizBid(S, seat)) return whizBid(S, seat) ? `Whiz: bid ${whizBid(S, seat)} (your spades) or Nil.` : 'Whiz: you have no spades, so bid Nil.';
       p.bid = n; S.cur = next(seat);
       if (S.players.every((q) => q.bid != null)) startPlay(S);
       return null;
@@ -303,6 +307,12 @@
     const mate = S.players[partner(seat)];
     const nilOk = S.opts.nil && level !== 'easy' && mate.bid !== 0 && sp.length <= 3 && !sp.some((c) => rank(c) >= 9)
       && !h.some((c) => rank(c) === 12) && h.filter((c) => rank(c) >= 10).length <= 1;
+    if (S.opts.whiz) {
+      // only two choices: Nil, or the number of spades
+      if (!sp.length) return 0;
+      const weak = level !== 'easy' && mate.bid !== 0 && sp.length <= 3 && !sp.some((c) => rank(c) >= 10) && t <= 1.3;
+      return weak ? 0 : sp.length;
+    }
     if (nilOk) return 0;
     if (level === 'easy') t += (rand() - 0.5) * 2;
     return Math.max(1, Math.min(13, Math.round(t)));
@@ -415,7 +425,7 @@
 
   const api = {
     SUITS, RANKS, CLUBS, DIAMONDS, SPADES, HEARTS, TWO_CLUBS, QUEEN, JACK_D, DEFAULTS, CHOICES,
-    suit, rank, card, red, name, next, team, partner, cleanOpts, passDir, passTo, shuffle,
+    suit, rank, card, red, name, next, team, partner, cleanOpts, whizBid, passDir, passTo, shuffle,
     newGame, startRound, legal, winnerIndex, trickPoints, apply, places, choose, isBoss,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

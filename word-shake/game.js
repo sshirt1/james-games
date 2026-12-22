@@ -25,7 +25,7 @@ const DONE_KEY = 'wordShake.reported', PENDING_KEY = 'wordShake.pendingReports',
 const $ = (id) => document.getElementById(id);
 const MAX_PLAYERS = 8;
 const BOT_NAMES = ['Robo', 'Bolt', 'Pixel', 'Gizmo', 'Sparky', 'Chip', 'Zippy'];
-const LEVELS = [['easy', '🟢 Easy'], ['medium', '🟡 Medium'], ['hard', '🔴 Hard']];
+const LEVELS = [['easy', '🟢 Easy'], ['medium', '🟡 Medium'], ['hard', '🔴 Hard'], ['ultra', '🟣 Ultra']];
 const SIZES = [[4, '4×4'], [5, '5×5'], [6, '6×6']];
 const TIMES = [[60, '1 min'], [90, '1½ min'], [120, '2 min'], [180, '3 min']];
 const ROUNDS = [[1, '1'], [3, '3'], [5, '5']];

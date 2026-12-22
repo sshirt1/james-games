@@ -73,4 +73,21 @@ function scoreRound(bids, taken, start) {
   S = scoreRound([4, 4, 3, 2], [7, 2, 3, 1], (s) => { s.teams[0].bags = 8; });
   assert.equal(S.teams[0].score, 70 + 3 - 100); assert.equal(S.teams[0].bags, 1);
 }
+// Whiz: every bid is Nil or the number of spades
+for (let i = 0; i < 150; i++) {
+  const S = E.newGame('spades', people('medium'), { end: 200, nil: false, whiz: true });
+  assert(S.opts.nil, 'Whiz always allows Nil');
+  const level = ['easy', 'medium', 'hard'][i % 3];
+  while (S.phase !== 'over') {
+    if (S.phase === 'roundEnd') { E.apply(S, 0, { t: 'next' }); continue; }
+    const k = S.cur;
+    if (S.phase === 'bid') {
+      const sp = E.whizBid(S, k);
+      assert(E.apply(S, k, { t: 'bid', n: sp === 13 ? 12 : sp + 1 }), 'a wrong Whiz bid is refused');
+      const a = E.choose(S, k, level);
+      assert(a.n === 0 || a.n === sp, 'computers bid Nil or their spades');
+    }
+    assert(!E.apply(S, k, E.choose(S, k, level)));
+  }
+}
 console.log('ok', games, 'games', { moons, nils });
