@@ -1438,7 +1438,7 @@ function workStatus() {
   else if (!waiting.length && V.task?.done) h += '<div class="waitlist">🎉 Everyone’s done! Here comes the next round…</div>';
   h += hostBar([
     `<button class="btn gold small" data-a="skip">⏭️ Go on now</button>`,
-    V.until > 0 ? '<button class="btn gray small" data-a="more">➕ 30 s</button>' : '',
+    V.until > 0 ? '<button class="btn gray small" data-a="addTime">➕ 30 s</button>' : '',
   ].filter(Boolean));
   return h;
 }
@@ -1937,7 +1937,7 @@ async function act(a, v) {
     case 'openChain': chainSel = n; uiBack = null; ui = 'chain'; render(); return;
     case 'saveChain': if (V?.chains?.[n]) saveChain(V.chains[n]); return;
     case 'skip': send({ t: 'skip' }); return;
-    case 'more': send({ t: 'more' }); return;
+    case 'addTime': send({ t: 'more' }); return;   // (not 'more': that's the ➕ colors button)
     case 'people': ui = 'people'; render(); return;
     case 'pdfAll': case 'pdfMine': startPDF(nowAlbum(), a === 'pdfMine', null); return;
     case 'albumPdf': startPDF(albumView?.album, v === 'mine', 'album'); return;
