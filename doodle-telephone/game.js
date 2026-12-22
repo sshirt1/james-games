@@ -55,7 +55,7 @@ const JUDGE_INFO = {
 const SCORES = [
   ['match', '✅ Guess matches', `+${E.PTS.match} to the guesser and +${E.PTS.match} to the artist when a guess matches the drawing’s word`],
   ['fav', '❤️ Favorite drawing', `Everyone picks a favorite drawing in each chain: +${E.PTS.fav} for each vote your drawing gets`],
-  ['team', '🌈 Perfect chain', `Every guess right all the way around: everyone wins +${E.PTS.team}`],
+  ['team', '🌈 Perfect chain', `The last guess is the start word again: everyone wins +${E.PTS.team}`],
 ];
 const DRAW_TIMES = [[60, '1 min'], [120, '2 min'], [180, '3 min'], [300, '5 min'], [0, '∞ None']];
 const GUESS_TIMES = [[30, '30 s'], [60, '1 min'], [120, '2 min'], [180, '3 min'], [0, '∞ None']];
@@ -1526,7 +1526,7 @@ const names = (seats) => seats.map((k) => esc(nameOf(k))).join(', ');
 function checkAbout(x, rv) {
   const owner = rv.owner === mySeat() ? 'you' : esc(V.players[rv.owner].name);
   const prize = V.score.match ? `Yes = +${E.PTS.match} for the guesser and +${E.PTS.match} for the artist`
-      : V.score.team ? 'Every Yes helps make a 🌈 perfect chain' : 'No points, just for fun';
+      : V.score.team ? 'A Yes can help make a 🌈 perfect chain' : 'No points, just for fun';
   const who = !x.judge ? `🤖 The computer checked. ${owner === 'you' ? 'You' : owner} or the host can change it.`
     : V.judge === 'owner' ? `📖 Only ${owner} ${owner === 'you' ? 'decide' : 'decides'} (the host can too).`
       : '🗳️ Everyone votes. Most votes wins.';
@@ -1622,7 +1622,7 @@ function sumHTML(rv) {
   if (!r) return '';
   const first = rv.pages[0]?.text, lastG = [...rv.pages].reverse().find((pg) => pg.kind === 'guess' && !pg.skip);
   let h = '<div class="sum">';
-  if (r.perfect) h += `<div class="card rainbow">🌈 Perfect chain! Every guess was right!${V.score.team ? `<br>Everyone wins +${E.PTS.team}!` : ''}</div>`;
+  if (r.perfect) h += `<div class="card rainbow">🌈 Perfect chain! ${r.home ? 'It ended just like it started!' : 'Every guess was right!'}${V.score.team ? `<br>Everyone wins +${E.PTS.team}!` : ''}</div>`;
   if (r.home === true) h += `<div class="card good">🏠 It came back home! “${esc(first)}” → “${esc(lastG?.text)}”</div>`;
   else if (lastG) h += `<div class="card">🌱 “${esc(first)}” turned into 🤔 “${esc(lastG.text)}”</div>`;
   const gains = Object.entries(r.gains || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
@@ -1747,7 +1747,7 @@ function helpHTML() {
   <h3>⭐ Points (the host picks which count)</h3>
   <p>✅ <b>Guess matches</b> the drawing’s word: +${E.PTS.match} to the guesser and +${E.PTS.match} to the artist.<br>
   ❤️ <b>Favorite drawing:</b> +${E.PTS.fav} for each vote.<br>
-  🌈 <b>Perfect chain:</b> every guess right all the way around: everyone wins +${E.PTS.team}!</p>
+  🌈 <b>Perfect chain:</b> the last guess is the start word again, even if the chain went off track on the way (and nobody missed a turn): everyone wins +${E.PTS.team}!</p>
   <h3>⚖️ Does it match?</h3>
   <p>The host picks who decides: 🤖 the computer (capitals, plurals, “a” and “the”, and one wrong letter don’t matter), 📖 the chain’s owner, or 🗳️ everyone votes. A ✅ is what earns the match points.</p>
   <p>The votes come one at a time: ✅/❌ on a guess asks <b>“does this guess match its drawing’s word?”</b>, and ❤️ asks <b>everyone</b> “which drawing do you like best?”</p>

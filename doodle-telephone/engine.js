@@ -20,7 +20,8 @@
 //   ✅ match: a guess matches its drawing's word: +1 to the guesser and +1 to the artist
 //   🏠 home:  the last guess matches the start word: no points, just nice to see (and medals)
 //   ❤️ fav:   +1 to an artist for each favorite vote
-//   🌈 team:  a perfect chain (every page done and every guess matches): everyone gets +2
+//   🌈 team:  a perfect chain (every page done, and it ends on its start word; going off track in between is fine):
+//             everyone gets +2
 (function (root) {
   'use strict';
 
@@ -414,10 +415,11 @@
       if (S.score.match) { add(g.seat, PTS.match); add(d.seat, PTS.match); }
     }
     if (res.home) S.players[ch.owner].stats.homes += 1;
-    // A perfect chain: no page skipped, and every guess matched its drawing.
+    // A perfect chain: no page skipped, and it finished the way it started, even if it went off track on the way.
+    // (Or every guess matched its drawing: whoever judges may accept words the computer wouldn't.)
     const pages = ch.pages.slice(1);
     res.perfect = pages.length > 0 && pages.every((pg) => !pg.skip)
-      && pages.every((pg, i) => pg.kind !== 'guess' || res.match[i + 1] === true);
+      && (res.home || pages.every((pg, i) => pg.kind !== 'guess' || res.match[i + 1] === true));
     if (res.perfect) {
       for (const k of S.ring) {
         if (S.players[k].out) continue;

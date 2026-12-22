@@ -27,7 +27,7 @@ Brushes: ✏️ Pen, 🖍️ Marker (wide, lets black lines show through), 🪨 
 - **⭐ What scores points** (each on or off):
   - ✅ **Guess matches:** +1 to the guesser and +1 to the artist.
   - ❤️ **Favorite drawing:** +1 to the artist for each vote. (The favorite vote always happens. When it scores, the show waits until everyone here has picked one, and the host can ⏭️ go on without waiting. When it doesn't, voting is just for fun.)
-  - 🌈 **Perfect chain:** no page skipped and every guess matched: everyone wins +2.
+  - 🌈 **Perfect chain:** no page skipped, and the last guess matches the start word, even if the chain went off track on the way: everyone wins +2.
   - None on: "just for laughs", no winner (stats count the game as played, not won).
 - **📚 Words:** about 770 kid-friendly words and phrases in `words.js` (🙂 Easy 263, 😎 Medium 295, 🤯 Hard 209, or 🎲 Mix), each sorted into animals, food, things, places, people and jobs, actions, and silly phrases. The 3 choices come from 3 different kinds, and no word comes up twice in a game until the list runs out.
 - **⏱️ Time limits:** ✏️ drawing 1, 2 (default), 3 or 5 minutes or none; 🤔 guessing 30 s, 1 min (default), 2 or 3 minutes or none. Picking a start word uses the guessing time.
