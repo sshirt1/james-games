@@ -123,7 +123,7 @@ import { account, supabaseClient as sb, verify } from '../pinochle/js/account.js
 // Folder → how the game shows here (same names as the home page).
 const NAMES = {
   home: ['🏠', 'Home page'], stats: ['🏆', 'Leaderboard'], groups: ['🏘️', 'Groups'], profile: ['👤', 'Profile'], night: ['📅', 'Game nights'], 'word-garden': ['🌻', 'Word Garden'], 'word-shake': ['🔠', 'Word Shake'],
-  'mind-meter': ['🎯', 'Mind Meter'], 'if-you-were': ['💭', 'If You Were…'], bingo: ['🎱', 'Bingo'], 'island-builders': ['🏝️', 'Island Builders'], 'pocket-pet': ['🐣', 'Pocket Pet'], 'draw-guess': ['🎨', 'Draw & Guess'], 'doodle-telephone': ['📞', 'Doodle Telephone'], 'letter-dash': ['🔤', 'Letter Dash'],
+  'mind-meter': ['🎯', 'Mind Meter'], 'fill-the-blank': ['🖍️', 'Fill the Blank'], 'if-you-were': ['💭', 'If You Were…'], bingo: ['🎱', 'Bingo'], 'island-builders': ['🏝️', 'Island Builders'], 'pocket-pet': ['🐣', 'Pocket Pet'], 'draw-guess': ['🎨', 'Draw & Guess'], 'doodle-telephone': ['📞', 'Doodle Telephone'], 'letter-dash': ['🔤', 'Letter Dash'],
   dogdoku: ['🐶', 'Dogdoku'], 'dogdoku-race': ['🏁', 'Dogdoku Race'], 'two-truths': ['🤥', 'Two Truths & a Lie'], 'family-game': ['👨‍👩‍👧‍👦', 'The Family Game'], 'letter-lists': ['📝', 'Letter Lists'], 'gem-hunt': ['💎', 'Gem Hunt'], 'brain-wager': ['💡', 'Brain Wager'],
   'capture-the-flag': ['🚩', 'Capture the Flag'], 'mind-match': ['🧠', 'Mind Match'], 'chinese-patience': ['🐉', 'Chinese Patience'], casino: ['♦️', 'Casino'],
   yaniv: ['🃏', 'Yaniv'], pinochle: ['🂭', 'Pinochle'], 'tile-tycoon': ['🏢', 'Tile Tycoon'], dominoes: ['🁫', 'Domino Rally'], 'charge-rush': ['🔋', 'Charge Rush'],
@@ -137,7 +137,7 @@ const TYPE_OF = {
   'tile-tycoon': 'board', 'island-builders': 'board', 'capture-the-flag': 'board', 'germ-patrol': 'board',
   bingo: 'board', 'dogdoku-race': 'board',
   'word-garden': 'word', 'word-shake': 'word', 'letter-dash': 'word', 'letter-lists': 'word', 'gem-hunt': 'word',
-  'mind-match': 'guess', 'brain-wager': 'guess', 'two-truths': 'guess', 'draw-guess': 'guess', 'family-game': 'guess', 'mind-meter': 'guess', 'if-you-were': 'guess', 'doodle-telephone': 'guess',
+  'mind-match': 'guess', 'brain-wager': 'guess', 'two-truths': 'guess', 'draw-guess': 'guess', 'family-game': 'guess', 'mind-meter': 'guess', 'fill-the-blank': 'guess', 'if-you-were': 'guess', 'doodle-telephone': 'guess',
   dogdoku: 'kids', 'charge-rush': 'kids', dominoes: 'kids', 'pocket-pet': 'kids', 'franchise-frenzy': 'kids',
 };
 // fixed colors per kind (validated as a set; a kind keeps its color when others are hidden)
