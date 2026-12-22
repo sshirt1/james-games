@@ -20,6 +20,8 @@ import { gameNameTag } from '../pinochle/js/gamename.js';
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 import { Rematch } from '../pinochle/js/rematch.js';
+// 🎓 Practice round: a fixed deal with a coach that says what to tap (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 const KEY = 'yaniv.v1', ONLINE_KEY = 'yaniv.online.v1', SETUP_KEY = 'yaniv.setup';
 const DONE_KEY = 'yaniv.reported', PENDING_KEY = 'yaniv.pendingReports';
 const NAME_KEY = 'yaniv.name', TOKEN_KEY = 'yaniv.token';
@@ -165,7 +167,7 @@ function turnTimeHTML(host) {
 
 function save() {
   try {
-    if (!S) return;
+    if (!S || practice) return;   // 🎓 a practice round is never saved
     if (NET.mode === 'offline') localStorage.setItem(KEY, JSON.stringify(S));
     else if (NET.mode === 'host') localStorage.setItem(ONLINE_KEY, JSON.stringify(S));
   } catch (e) { /* storage full or private mode */ }
@@ -186,6 +188,107 @@ const myTurn = () => S && S.phase === 'play' && S.cur === mySeat() && !computerP
 // Who may start the next round: offline the person, online the host.
 const canNext = () => NET.mode !== 'client';
 
+/* ───────── 🎓 practice round ─────────
+   A short round on a fixed deal: you against Bolt, 5 cards each. The coach (pinochle/js/coach.js) walks you
+   through throwing one card, a set, a run, taking from the throw or the deck, and calling Yaniv. Only the move
+   the coach asks for works, nothing is saved or counted, and a game in progress comes back afterwards. */
+const CD = (r, s) => s * 13 + r - 1; // rank 1–13, suit 0 ♠ 1 ♥ 2 ♦ 3 ♣
+const LESSON = {
+  you: [CD(13, 0), CD(9, 1), CD(9, 3), CD(3, 2), CD(1, 3)],
+  bolt: [CD(12, 1), CD(8, 0), CD(11, 3), CD(7, 1), CD(6, 0)],
+  first: CD(2, 2),
+  // the deck, top first: Bolt, you, Bolt, you, Bolt
+  draws: [CD(10, 3), CD(4, 2), CD(10, 0), CD(2, 0), CD(13, 1)],
+  mine: [{ cards: [CD(13, 0)], take: CD(2, 2) }, { cards: [CD(9, 1), CD(9, 3)], take: 'deck' }, { cards: [CD(2, 2), CD(3, 2), CD(4, 2)], take: 'deck' }],
+  his: [{ cards: [CD(12, 1)], take: 'deck' }, { cards: [CD(8, 0)], take: 'deck' }, { cards: [CD(11, 3)], take: 'deck' }],
+};
+const INTRO = [
+  { title: '🃏 Welcome to Yaniv!', body: '<p>The goal: have the <b>fewest points</b> in your hand.</p><p>🅰️ Ace = 1 · 2 to 10 = their number · J Q K = 10 · 🃏 Joker = 0</p><p>The little number at the bottom of each card shows its points.</p>' },
+  { title: 'How a turn works', body: '<p>On your turn you do <b>two</b> things:</p><p>1️⃣ <b>Throw</b> cards from your hand.<br>2️⃣ <b>Take</b> one card: from the deck, or the card just thrown.</p><p>Let’s try it! You’re playing against Bolt 🤖.</p>' },
+];
+let practice = null;   // { saved: the real game to bring back, intro: page }
+const coach = new window.JGCoach({ name: '🃏 Yaniv', avoid: '#hand, #bar, #mid', onExit: () => endPractice() });
+function startPractice() {
+  clearTimeout(timer);
+  practice = { saved: practice ? practice.saved : S, intro: 0 };
+  S = YV.newGame([{ name: setup.name || myName() || 'You', ai: false }, { name: 'Bolt', ai: true, level: 'easy' }], { ...DEFAULTS, hand: 5, limit: 7 });
+  const used = [...LESSON.you, ...LESSON.bolt, LESSON.first, ...LESSON.draws];
+  const rest = S.deck.concat(S.last, ...S.players.map((p) => p.hand)).filter((c) => !used.includes(c));
+  S.players[0].hand = YV.sortHand(LESSON.you); S.players[1].hand = YV.sortHand(LESSON.bolt);
+  S.players[0].av = '🙂'; S.players[1].av = BOTS[0].av;
+  S.last = [LESSON.first]; S.deck = [...LESSON.draws, ...rest]; S.pile = [];
+  S.cur = 0; S.turns = 0; S.moves = []; S.lastMove = null; S.log = ['Practice round: you go first.'];
+  ui = null; sel = []; hintMove = null; shownResult = ''; lastThrowKey = '';
+  pump();
+}
+function endPractice(then = 'menu') {
+  if (!practice) return;
+  clearTimeout(timer);
+  coach.close();
+  S = practice.saved; practice = null;
+  sel = []; hintMove = null; ui = then;
+  pump();
+}
+const myMovesDone = () => S.moves.filter((m) => m.seat === 0).length;
+const lessonWant = () => (practice && S.phase === 'play' && S.cur === 0 ? LESSON.mine[myMovesDone()] || null : null);
+const nm = (c) => `<b>${YV.name(c)}</b>`;
+function practiceTip() {
+  const i = practice.intro;
+  if (i < INTRO.length) {
+    return { ...INTRO[i], step: `${i + 1}/${INTRO.length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  }
+  if (ui === 'confirmYaniv') return { title: '📣 Shout it!', body: '<p>Tap <b>📣 YANIV!</b> to show everyone your cards.</p>', point: '[data-a="yanivNow"]' };
+  if (S.phase !== 'play') {
+    const r = S.result, b = r.totals[1];
+    return {
+      title: '🎉 You won the round!', where: 'bottom',
+      body: `<p>Bolt adds the <b>${b} points</b> left in his hand to his score. You add <b>0</b>.</p>
+        <p>⚠️ Careful: if someone has the <b>same or fewer</b> points when you call Yaniv, that’s an <b>ASSAF</b>, and you get your points <b>plus 30</b>!</p>
+        <p>Scores add up every round. Go over <b>200</b> and you’re out. The last player left wins.</p>`,
+      buttons: [['🤖 Play the computer', () => endPractice('offline')], ['🔁 Practice again', () => startPractice()], ['☰ Menu', () => endPractice('menu')]],
+    };
+  }
+  if (S.cur !== 0) {
+    const lm = S.lastMove;
+    const did = lm && lm.seat === 0 ? `<p>👍 You threw <b>${YV.total(lm.threw)}</b> points${lm.took === 'deck' ? ' and took a card from the deck' : ` and took back only <b>${YV.val(lm.took)}</b>`}. Your hand is now <b>${YV.total(S.players[0].hand)}</b>.</p>` : '';
+    return { title: '🤖 Bolt’s turn', body: `${did}<p>Watch what Bolt throws. It shows in the middle of the table.</p>`, point: '#seat-top .opp, #seat-left .opp, #seat-right .opp' };
+  }
+  const n = myMovesDone(), want = LESSON.mine[n];
+  if (!want) {
+    return { title: '📣 Call YANIV!', body: `<p>Your hand is only <b>${YV.total(S.players[0].hand)} points</b>. When your hand is <b>7 or less</b>, you can shout YANIV on your turn.</p><p>Tap <b>📣 YANIV!</b></p>`, point: '#yanivBtn' };
+  }
+  const left = want.cards.filter((c) => !sel.includes(c));
+  if (left.length) {
+    const point = `#hand [data-v="${left[0]}"]`;
+    if (n === 0) return { title: 'Throw your biggest card', body: `<p>Your ${nm(want.cards[0])} is worth <b>10 points</b>, the most in your hand.</p><p>Tap it.</p>`, point };
+    if (n === 1) return { title: 'Throw a pair!', body: `<p>You have <b>two 9s</b>. Cards with the <b>same number</b> can be thrown <b>together</b>. That’s 18 points gone at once!</p><p>Tap ${left.length === 2 ? 'both 9s' : 'the other 9'}.</p>`, point };
+    return { title: 'Throw a run!', body: `<p>You got the ${nm(CD(4, 2))}! ${nm(CD(2, 2))} ${nm(CD(3, 2))} ${nm(CD(4, 2))} are <b>in a row</b> and the <b>same suit</b>. That’s a <b>run</b>, and you can throw all of it.</p><p>Tap ${left.length === 3 ? 'all three' : 'the rest of them'}.</p>`, point };
+  }
+  if (want.take === 'deck') {
+    const thrown = S.last;
+    return n === 1
+      ? { title: 'Now take from the deck', body: `<p>Bolt threw ${nm(thrown[0])}. That’s <b>10 points</b>: too many!</p><p>Tap the <b>deck</b> to take a surprise card instead.</p>`, point: '#mid .deck' }
+      : { title: 'Take from the deck', body: '<p>Bolt’s card is high again. Tap the <b>deck</b>.</p>', point: '#mid .deck' };
+  }
+  return { title: 'Now take a card', body: `<p>The card on the table is a ${nm(want.take)}: only <b>2 points</b>!</p><p>Tap it to take it.</p>`, point: `#mid [data-a="take"][data-v="${want.take}"]` };
+}
+// Bolt's moves in the practice round (then whatever a computer would do).
+function practiceBotMove(k) {
+  const m = LESSON.his[S.moves.filter((x) => x.seat === k).length];
+  return m && m.cards.every((c) => S.players[k].hand.includes(c)) ? { t: 'play', ...m } : YV.chooseMove(S, k, 'easy');
+}
+
+// In the practice round, only the move the coach asks for works (with a nudge toward it).
+function practiceAllows(x) {
+  if (practice.intro < INTRO.length) { toast('Tap Next ▶️ in the tip box first.'); return false; }
+  const want = lessonWant();
+  if (!want) return false;
+  if (x.card != null && !want.cards.includes(x.card) && !sel.includes(x.card)) { toast('In practice, tap the card with the 👆.'); return false; }
+  if (x.take != null && x.take !== want.take) { toast(want.take === 'deck' ? 'Tap the deck this time.' : 'Tap the low card on the table this time.'); return false; }
+  if (x.take != null && (sel.length !== want.cards.length || !want.cards.every((c) => sel.includes(c)))) { toast('First tap all the cards with the 👆.'); return false; }
+  return true;
+}
+
 /* ───────── running the game ───────── */
 function pump() {
   clearTimeout(timer);
@@ -195,7 +298,7 @@ function pump() {
     timer = setTimeout(() => {
       if (!S || S.phase !== 'play' || !computerPlays(S.cur)) return;
       const k = S.cur, p = S.players[k];
-      const err = YV.apply(S, k, YV.chooseMove(S, k, p.level));
+      const err = YV.apply(S, k, practice ? practiceBotMove(k) : YV.chooseMove(S, k, p.level));
       if (err) console.warn('computer move failed', err);
       pump();
     }, wait);
@@ -657,7 +760,7 @@ function places() {
   return place;
 }
 function maybeReport() {
-  if (!S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
+  if (!S || practice || S.phase !== 'over' || !S.id || !account.user || !sb) return;
   const me = mySeat(); if (me == null) return;
   if (NET.mode === 'offline' && !S.players[me].userId) { S.players[me].userId = account.user.id; save(); }
   if (S.players[me].userId !== account.user.id) return;
@@ -824,7 +927,9 @@ function sizeCards() {
 }
 
 function render() {
-  renderMain(); renderMedia(); renderHostTools(); if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // the usageGame call counts this game once for the 📈 Usage page
+  renderMain(); renderMedia(); renderHostTools();
+  if (practice) coach.show(practiceTip()); else coach.close();
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // the usageGame call counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
   if (NET.mode === 'host' && S?.phase === 'over') logGameLength('yaniv', S.id, lengthGuess(S.opts, S.players.length, S.turnTime), S.startedAt, { skip: !!S.resumed });
 }
@@ -984,7 +1089,8 @@ function resultHTML() {
       : NET.mode === 'host' ? again.html(esc) + '<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn gray" data-a="lobbyAgain">⚙️ Change settings</button></div>'
         : '<div class="row"><button class="btn gray" data-a="go" data-v="menu">☰ Menu</button><button class="btn go" data-a="again">🔁 Play again</button></div>';
     if (!watching()) btns = friendButton(S.players) + btns;   // 👥 ask the other players to be friends
-  } else btns = canNext() ? '<div class="row"><button class="btn go" data-a="next">▶️ Next round</button></div>' : '<p class="soft">⏳ Waiting for the host to start the next round…</p>';
+  } else if (practice) btns = '';   // 🎓 the coach has the buttons
+  else btns = canNext() ? '<div class="row"><button class="btn go" data-a="next">▶️ Next round</button></div>' : '<p class="soft">⏳ Waiting for the host to start the next round…</p>';
   return `<div class="banner">${banner}</div>
     <table class="res"><tr><th>Player</th><th>Cards</th><th>Added</th><th>Score</th></tr>${rows}</table>
     <p class="soft" style="font-size:15px">Out when you go over ${S.opts.out}.${S.opts.halve ? ' Land exactly on 50, 100, 150… to cut your score in half!' : ''}</p>
@@ -1006,6 +1112,7 @@ function menuHTML() {
   return `<div class="setup menu"><h2 class="title">🃏 Yaniv</h2><p class="soft">Get your hand as low as you can, then shout YANIV!</p>
     ${accountHTML()}
     ${inProgress() ? `<button class="big go" data-a="continue">▶️ Continue your game<small>vs ${bots} computer${bots > 1 ? 's' : ''} · round ${S.round}</small></button>` : ''}
+    <button class="big learn" data-a="practice">🎓 Learn to play<small>A practice round that shows you what to do</small></button>
     <div class="menugrid">
       <button class="big" data-a="go" data-v="offline">🤖 Play the computer<small>Up to 3 computer players</small></button>
       <button class="big" data-a="go" data-v="online">🌐 Play online<small>Everyone on their own device</small></button>
@@ -1146,14 +1253,17 @@ async function act(a, v) {
     case 'card': {
       if (!S || S.phase !== 'play') return;
       if (!myTurn()) { toast(`Wait for your turn. ${S.players[S.cur].name} is playing.`); return; }
+      if (practice && !practiceAllows({ card: n })) return;
       sel = sel.includes(n) ? sel.filter((x) => x !== n) : [...sel, n];
       hintMove = null; render(); return;
     }
     case 'clearSel': sel = []; render(); return;
+    case 'practice': startPractice(); return;
     case 'take': {
       if (!S || !myTurn()) return;
       if (!sel.length) { toast('First tap the cards you want to throw.'); return; }
       if (!selValid()) { toast('Those cards don’t go together. Throw one card, a set (like 7-7) or a run of 3+ in one suit.'); return; }
+      if (practice && !practiceAllows({ take: v === 'deck' ? 'deck' : n })) return;
       const cards = YV.classify(sel).order; sel = [];
       doAction({ t: 'play', cards, take: v === 'deck' ? 'deck' : n });
       return;
@@ -1283,7 +1393,7 @@ $('speedBtn').onclick = () => {
   toast(speed === 'slow' ? '🐢 Computers play slowly' : '🐇 Computers play fast');
   render();
 };
-$('menuBtn').onclick = () => { ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
+$('menuBtn').onclick = () => { if (practice) { coach.exit(); return; } ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
 addEventListener('resize', render);
 addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */ } });
 
@@ -1311,4 +1421,4 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   pump();
 }
 verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__yv = { get S() { return S; }, set S(v) { S = v; }, pump, NET, act };
+window.__yv = { get S() { return S; }, set S(v) { S = v; }, pump, NET, act, get practice() { return practice; } };

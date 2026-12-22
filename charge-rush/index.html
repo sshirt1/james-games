@@ -44,6 +44,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 .steps b{color:#1a7f4b}
 .big{background:#1a7f4b;color:#fff;font-size:24px;font-weight:700;padding:12px 44px;border-radius:18px;box-shadow:0 5px 0 #11603a}
 .big:active{transform:translateY(3px);box-shadow:0 2px 0 #11603a}
+.learn{display:block;margin:14px auto 0;background:#7048e8;color:#fff;font-size:20px;font-weight:700;padding:10px 28px;border-radius:16px;box-shadow:0 5px 0 #4c2fb0}
+.learn[hidden]{display:none}
+#spot{position:absolute;pointer-events:none}
 .final{font-size:64px;font-weight:700;color:#1a7f4b;line-height:1;margin:4px 0}
 @media(max-width:600px){header{gap:10px;padding:8px 10px}header h1{font-size:20px}.stat span{font-size:22px}}
 </style>
@@ -61,6 +64,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
   </header>
   <div id="stage">
     <canvas id="cv"></canvas>
+    <div id="spot"></div>
     <div class="ov" id="ov">
       <div class="card">
         <div class="gn-tag" id="gnTag" role="note" aria-label="You are playing Charge Rush" style="display:none">🔋 Charge Rush</div>
@@ -73,10 +77,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
           <li><b>Three</b> dead devices and the game is over</li>
         </ul>
         <button class="big" id="play">Play</button>
+        <button class="learn" id="learn">🎓 Learn to play</button>
       </div>
     </div>
   </div>
 </div>
+<!-- 🎓 the practice round's tip box (shared with other games) -->
+<script src="../pinochle/js/coach.js"></script>
 <script>
 {
 const W=1000,H=700;
@@ -149,6 +156,7 @@ function update(dt){
   S.t+=dt;
   const k=1+S.t/100;
   S.spawnIn-=dt;
+  if(P)S.spawnIn=99; // practice: no surprise gadgets
   const active=S.devices.filter(d=>d.st!=='done'&&d.st!=='dead').length;
   const maxN=Math.min(10,3+Math.floor(S.t/18));
   if(S.spawnIn<=0){if(active<maxN)spawn();S.spawnIn=Math.max(1.3,4.5-S.t*.035)*(.7+Math.random()*.6)}
@@ -156,10 +164,11 @@ function update(dt){
     d.age+=dt;const T=TYPES[d.type];
     if(d.st==='charging'){
       d.bat+=T.charge*dt;
-      if(d.bat>=100){d.bat=100;d.st='done';d.tm=0;d.pad.dev=null;S.score++;fx(d.x,d.y-T.h/2-20,'+1','#3ddc84');snd('done');hud();
+      if(d.bat>=100){d.bat=100;d.st='done';d.tm=0;d.pad.dev=null;S.score++;fx(d.x,d.y-T.h/2-20,'+1','#3ddc84');snd('done');hud();if(P)practiceStep();
         if(S.score===UNLOCK&&!pads[4].on){pads[4].on=true;fx(pads[4].x,pads[4].y-70,'New charger!','#ffd60a');snd('unlock')}}
     }else if(d.st==='loose'||d.st==='drag'){
-      d.bat-=T.drain*k*dt;
+      d.bat-=T.drain*k*dt*(P?P.drain:1);
+      if(P&&d.bat<P.floor)d.bat=P.floor; // practice: nothing runs out
       if(d.bat<=0){d.bat=0;d.st='dead';d.tm=0;for(const[id,v]of drags)if(v===d)drags.delete(id);
         S.lives--;fx(d.x,d.y-T.h/2-20,'Dead!','#ff5a5f');snd('dead');hud();
         if(S.lives<=0)gameOver();}
@@ -260,7 +269,7 @@ function release(e){
   if(pad){d.st='charging';d.pad=pad;pad.dev=d;d.x=pad.x;d.y=pad.y;snd('place')}
   else{d.st='loose';d.rot=(Math.random()-.5)*.35}
 }
-cv.addEventListener('pointerup',release);cv.addEventListener('pointercancel',release);
+cv.addEventListener('pointerup',e=>{release(e);if(P)practiceTip()});cv.addEventListener('pointercancel',release);
 document.addEventListener('gesturestart',e=>e.preventDefault());
 
 /* ---------- sound ---------- */
@@ -284,10 +293,11 @@ function hud(){
 function show(title,text,scoreHtml,btn,steps){
   $('gnTag').style.display=title==='Charge Rush'?'none':''; // game name on the Paused / game-over card
   $('ovTitle').textContent=title;$('ovText').textContent=text;$('ovScore').innerHTML=scoreHtml||'';
-  $('play').textContent=btn;$('steps').hidden=!steps;$('ov').hidden=false;
+  $('play').textContent=btn;$('steps').hidden=!steps;$('learn').hidden=!!(S&&S.paused);$('ov').hidden=false;
 }
 function gameOver(){
   S.running=false;drags.clear();
+  if(P)return;
   const isBest=S.score>best;if(isBest){best=S.score;try{localStorage.setItem('chargeRushBest',best)}catch(_){}}
   hud();
   setTimeout(()=>show(isBest&&S.score>0?'New best!':'Out of power',
@@ -296,18 +306,65 @@ function gameOver(){
 }
 $('play').addEventListener('click',()=>{
   if(S&&S.paused){S.paused=false;$('ov').hidden=true;$('pause').textContent='Pause';return}
+  if(P)endPractice();
   reset(true);$('ov').hidden=true;$('pause').textContent='Pause';snd('start');
   window.jgUsage?.start(); // a new run, for the 📈 Usage page
 });
-function pause(){if(!S||!S.running||S.paused)return;S.paused=true;$('pause').textContent='Resume';
+function pause(){if(!S||!S.running||S.paused||P)return;S.paused=true;$('pause').textContent='Resume';
   show('Paused','Take a breather. The batteries are waiting.','', 'Resume',false)}
-$('pause').addEventListener('click',()=>{if(S&&S.paused)$('play').click();else pause()});
+
+/* ---------- 🎓 practice round ----------
+   A slow, safe round with a coach (pinochle/js/coach.js): first one phone, then two gadgets at once, then a word about
+   low batteries. Nothing runs out, nothing new appears, and the best score isn't touched. */
+let P=null; // { step, drain, floor }
+const coach=new window.JGCoach({name:'🔋 Charge Rush',avoid:'header',onExit:()=>endPractice(true)});
+// #spot sits over a spot in the room, so the coach can ring it.
+function spotOn(x,y,w,h){const r=cv.getBoundingClientRect(),st=$('spot').style;
+  st.left=(ox+(x-w/2)*sc)+'px';st.top=(oy+(y-h/2)*sc)+'px';st.width=w*sc+'px';st.height=h*sc+'px'}
+function addDev(type,x,y,bat){const d={type,x,y,bat,st:'loose',age:0,tm:0,rot:0,pad:null};S.devices.push(d);return d}
+function startPractice(){
+  reset(true);S.devices=[];
+  P={step:0,drain:0,floor:30};
+  addDev('phone',500,300,30);
+  $('ov').hidden=true;$('pause').textContent='Pause';snd('start');
+  practiceTip();
+}
+function practiceStep(){
+  if(!P)return;
+  if(P.step===1&&S.score>=1){P.step=2;P.drain=.5;P.floor=12;addDev('watch',380,330,55);addDev('headphones',640,330,45)}
+  else if(P.step===2&&S.score>=3){P.step=3}
+  practiceTip();
+}
+function practiceTip(){
+  if(!P)return;
+  const live=S.devices.filter(d=>d.st==='loose'||d.st==='drag'||d.st==='charging');
+  if(P.step===0)return coach.show({title:'🔋 Welcome to Charge Rush!',step:'1/2',next:()=>{P.step=1;practiceTip()},
+    body:'<p>Gadgets in this room are running out of power. Each one shows its <b>battery</b> above it.</p><p>Your job: put them on a <b>charger ⚡</b> before the battery reaches <b>0%</b>.</p>'});
+  if(P.step===1){
+    const d=live[0];
+    if(d&&d.st==='charging')return coach.show({title:'⚡ It’s charging!',body:'<p>See the green ring fill up? When it reaches <b>100%</b>, the phone is done and you get a point.</p>',point:null});
+    if(d)spotOn(d.x,d.y,90,110);
+    return coach.show({title:'👆 Drag the phone',body:'<p>Put your finger on the <b>phone</b> and drag it onto one of the dark round <b>chargers ⚡</b> in the corners.</p>',point:d&&d.st==='loose'?'#spot':null});
+  }
+  if(P.step===2)return coach.show({title:'🎉 +1! Now two at once',body:'<p>A watch and headphones need power too. Drag <b>both</b> onto chargers.</p><p>💡 On an iPad you can drag with <b>two fingers at once</b>!</p>',point:null});
+  coach.show({title:'🌟 You’ve got it!',where:'bottom',
+    body:'<p>In the real game, more gadgets keep coming and batteries drain <b>faster</b>.</p><p>When a battery is almost empty it <b>blinks red</b>. If it reaches 0%, you lose a 🔋 life. Lose three and the game is over.</p><p>At 15 points a <b>5th charger</b> appears!</p>',
+    buttons:[['▶️ Play for real',()=>{endPractice();$('play').click()}],['🔁 Practice again',()=>startPractice()]]});
+}
+// Stop practicing. home: back to the start card.
+function endPractice(home){
+  if(!P)return;P=null;coach.close();
+  if(home){reset(false);show('Charge Rush','Gadgets all over the room are running out of power. Get them onto a charger before their battery hits zero.','','Play',true)}
+}
+$('learn').addEventListener('click',startPractice);
+$('pause').addEventListener('click',()=>{if(P){coach.exit();return}if(S&&S.paused)$('play').click();else pause()});
 $('snd').addEventListener('click',()=>{muted=!muted;$('snd').textContent=muted?'Sound off':'Sound on'});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 
 reset(false);
 let last=performance.now();
 function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;clock+=dt;
+  if(P&&P.step===1)practiceTip(); // keep the 👆 on the phone as it moves
   if(S&&S.running&&!S.paused)update(dt);else if(S)S.devices.forEach(d=>d.age+=dt);
   draw();requestAnimationFrame(frame)}
 requestAnimationFrame(frame);

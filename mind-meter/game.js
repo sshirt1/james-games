@@ -17,6 +17,8 @@ import { gameNameTag } from '../pinochle/js/gamename.js';
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 import { Rematch } from '../pinochle/js/rematch.js';
+// 🎓 Practice round with pretend players and a coach (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 const GAME_TAG = gameNameTag('🎯 Mind Meter'); // shown at the top of what ☰ opens and of the waiting room
 
 const E = window.MindMeterEngine;
@@ -51,7 +53,7 @@ const isHost = () => NET.mode === 'host';
 
 /* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
 const reacts = new Reactions({
-  active: () => !watching() && online() && !NET.lost,
+  active: () => !watching() && online() && !NET.lost && !practice,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
   nameOf: (k) => (S ? S.players[k]?.name : NET.lobby?.[k]?.name),
@@ -92,7 +94,7 @@ const G = () => (isHost() && S ? viewFor(NET.seat) : S); // what this device sho
 const mySeat = () => (S && S.players[NET.seat] ? NET.seat : null);
 const awaySeats = () => (S ? S.players.map((p, k) => (p.away || p.out ? k : -1)).filter((k) => k >= 0) : []);
 const nameOf = (g, k) => (k === mySeat() ? 'You' : g.players[k].name);
-const pAvatar = (p) => (p.out ? '🚫' : p.away ? '💤' : avatarHTML(p.userId, '🙂'));
+const pAvatar = (p) => (p.out ? '🚫' : p.away ? '💤' : avatarHTML(p.userId, p.emoji || '🙂'));
 const team = (g) => g.cfg.mode === 'team';
 const amGiver = (g) => g.giver === mySeat();
 
@@ -103,7 +105,7 @@ const timed = () => !!(S && ['clue', 'guess'].includes(S.phase) && S.endsAt > 0)
 const phaseTime = (g) => (g.phase === 'clue' ? g.cfg.clueTime : g.cfg.guessTime) * 1000;
 const fmt = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
-function save() { try { if (isHost() && S) localStorage.setItem(ONLINE_KEY, JSON.stringify(S)); } catch (e) { /* storage full */ } }
+function save() { try { if (isHost() && S && !practice) localStorage.setItem(ONLINE_KEY, JSON.stringify(S)); } catch (e) { /* storage full */ } }
 
 /* ───────── the game loop (on the host) ───────── */
 function pump() {
@@ -130,6 +132,7 @@ setInterval(tick, 250);
 // A request from a player (or the host's own). Returns an error message, or null.
 function handle(seat, msg) {
   if (!S) return 'The game hasn’t started.';
+  if (practice) { const r = practiceHandle(seat, msg); if (r !== undefined) return r; }
   const now = Date.now();
   let err = null;
   switch (msg.t) {
@@ -152,6 +155,101 @@ function handle(seat, msg) {
   if (!err) pump();
   return err;
 }
+
+/* ───────── 🎓 practice round ─────────
+   Two rounds on this device with pretend players (Leo and Ava), run by the same host code as a real room but with
+   no network: first Leo gives a clue and you guess, then you give a clue and they guess. The coach
+   (pinochle/js/coach.js) says what to do. Nothing is saved, counted or sent. */
+let practice = null;   // { intro, did: {} (pretend moves already scheduled), timers: [] }
+const coach = new window.JGCoach({ name: '🎯 Mind Meter', avoid: '#stage .meter, #stage .row, #stage .clueRow, #bar', onExit: () => endPractice() });
+const LESSON = [
+  { giver: 1, left: 'Cold', right: 'Hot', target: 82, clue: 'Hot chocolate ☕', guesses: { 2: 74 } },
+  { giver: 0, left: 'Tiny', right: 'Huge', target: 22, guesses: { 1: 25, 2: 11 } },
+];
+const PINTRO = [
+  { title: '🎯 Welcome to Mind Meter!', body: '<p>The meter has two opposite ends, like <b>Cold ↔ Hot</b>.</p><p>Each round, one player is the <b>clue giver</b>. Only they can see a secret 🎯 <b>spot</b> on the meter, and they give a clue that fits right there.</p><p>Everyone else turns a needle to guess where the spot is.</p>' },
+  { title: 'Let’s practice!', body: '<p>You’re playing with <b>Leo</b> 🦁 and <b>Ava</b> 🦋, two pretend players.</p><p>First Leo gives a clue and you guess. Then it’s your turn to give one!</p>' },
+];
+function startPractice() {
+  if (online()) return;
+  endPracticeTimers();
+  practice = { intro: 0, did: {}, timers: [] };
+  Object.assign(NET, { mode: 'host', seat: 0, code: '', net: null, lobby: null, lost: false, skew: 0 });
+  S = E.newGame({ players: [{ name: myName() || 'You' }, { name: 'Leo', emoji: '🦁' }, { name: 'Ava', emoji: '🦋' }], cfg: { mode: 'solo', clueTime: 0, guessTime: 0, laps: 1 } });
+  S.total = LESSON.length; S.hostSeat = 0;
+  ui = null;
+  practiceRound(0);
+}
+function practiceRound(i) {
+  const L = LESSON[i];
+  Object.assign(S, { turn: i, giver: L.giver, phase: 'clue', card: { left: L.left, right: L.right, i: null, own: false }, target: L.target,
+    clue: '', guesses: {}, team: { v: 50, ready: {}, by: null }, last: null, endsAt: 0 });
+  pump();
+}
+function endPracticeTimers() { for (const t of practice?.timers || []) clearTimeout(t); }
+function endPractice(then = 'menu') {
+  if (!practice) return;
+  endPracticeTimers(); practice = null;
+  coach.close();
+  Object.assign(NET, { mode: 'offline', seat: 0, code: '', net: null, lobby: null, lost: false });
+  S = null; clueDraft = ''; roundKey = ''; stageKey = ''; ui = then;
+  render();
+}
+// The pretend players' moves, each once, a little after it's their turn.
+function practiceBots() {
+  if (!practice || !S || practice.intro < PINTRO.length) return;
+  const L = LESSON[S.turn], later = (key, ms, f) => { if (practice.did[key]) return; practice.did[key] = 1; practice.timers.push(setTimeout(() => { if (practice && S) f(); }, ms)); };
+  if (S.phase === 'clue' && L.clue) later(`clue${S.turn}`, 4500, () => handle(L.giver, { t: 'clue', text: L.clue }));
+  if (S.phase === 'guess') {
+    let ms = 2500;
+    for (const [k, v] of Object.entries(L.guesses)) { later(`g${S.turn}.${k}`, ms, () => handle(+k, { t: 'guess', v })); ms += 2200; }
+  }
+}
+// Host actions in practice: Next goes to the next lesson round; skipping isn't part of the lesson.
+function practiceHandle(seat, msg) {
+  if (msg.t === 'next') {
+    if (S.phase !== 'reveal') return 'Not yet.';
+    if (S.turn + 1 < LESSON.length) { practiceRound(S.turn + 1); return null; }
+    return null;
+  }
+  if (['skip', 'addTime', 'pause'].includes(msg.t) && seat === 0) { toast('In practice, follow the 👆.'); return null; }
+  return undefined;
+}
+function practiceTip() {
+  const i = practice.intro;
+  if (i < PINTRO.length) return { ...PINTRO[i], step: `${i + 1}/${PINTRO.length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  const g = G(), me = 0, L = g.last;
+  if (ui === 'people') return { title: '👥 Players', body: '<p>As the host, you can take out a player who’s stuck. Tap ↩️ to go back.</p>' };
+  if (g.turn === 0) {
+    if (g.phase === 'clue') return { title: '🤔 Leo is thinking…', body: '<p>Only <b>Leo</b> can see where the 🎯 spot is. He’s thinking of a clue that fits right there…</p>' };
+    if (g.phase === 'guess') {
+      if (g.guesses[me] == null) {
+        return touched
+          ? { title: '🔒 Lock it in', body: '<p>Happy with your needle? Tap <b>🔒 Lock it in</b>.</p><p>You can drag it again first if you like.</p>', point: '#lockBtn' }
+          : { title: `Leo says: “${esc(g.clue)}”`, body: '<p>Hot chocolate is <b>very hot</b>, so the spot is probably near the <b>Hot</b> end. But is it <i>all</i> the way?</p><p>👆 <b>Drag the needle</b> to where you think the 🎯 is.</p>', point: '#stage .meter.live svg' };
+      }
+      return { title: '⏳ Waiting for Ava', body: '<p>Nice! Ava is still turning her needle. When everyone has locked in, the answer shows.</p>' };
+    }
+    if (g.phase === 'reveal') {
+      const p = L.pts[me];
+      return { title: p >= 3 ? '🎉 Great guess!' : '👀 There’s the answer!', point: '[data-a="next"]',
+        body: `<p>You got <b>+${p}</b>. The closer your needle is to the middle of the 🎯, the more points: <b>4</b> for a bullseye, then 3, 2, 1.</p><p>Leo, the clue giver, gets the <b>average</b> of everyone’s points, so good clues pay off!</p><p>Tap <b>▶️ Next round</b>.</p>` };
+    }
+  }
+  if (g.phase === 'clue') {
+    return clueDraft.trim()
+      ? { title: '✅ Send your clue', body: `<p>“${esc(clueDraft.trim())}”: nice! Tap <b>✅ Send</b>.</p>`, point: '[data-a="sendClue"]' }
+      : { title: '💬 Your turn to give a clue!', point: '#clueBox',
+        body: '<p>Now <b>you</b> can see the 🎯 spot. It’s on the <b>Tiny</b> side, but not all the way.</p><p>Think of something a little small, like <b>“a cat”</b> 🐱 or <b>“a shoe”</b> 👟. Type it in the box.</p><p>💡 Say a thing, not a number!</p>' };
+  }
+  if (g.phase === 'guess') return { title: '🤐 No hints!', body: '<p>Leo and Ava are turning their needles to match your clue. Clue givers aren’t allowed to help!</p>' };
+  return {
+    title: '🎉 That’s Mind Meter!', where: 'bottom',
+    body: `<p>You got the <b>average</b> of Leo’s and Ava’s points: <b>+${L.pts[me]}</b>.</p><p>In a real game everyone takes a turn giving clues, and the most points wins. There’s also a 🤝 <b>One team</b> mode, where everyone turns one needle together.</p><p>To play for real, tap <b>🌐 Start a room</b> and share the code.</p>`,
+    buttons: [['👍 Got it', () => endPractice('menu')], ['🔁 Practice again', () => startPractice()]],
+  };
+}
+
 /* ───────── ⏸️ finish later (online) ───────── */
 // Anyone can ask to stop and finish later (☰ → ⏸️ Finish later). When everyone here says OK, the host saves the game
 // in Supabase and it shows in ⏸️ Paused games at the top of the home page. If someone says no, the one who asked can
@@ -323,6 +421,7 @@ function turnTo(v) {
     const go = () => { lastMove = Date.now(); send({ t: 'move', v: needle }); };
     if (Date.now() - lastMove > 90) go(); else moveTimer = setTimeout(go, 90);
   } else updateLockBtn();
+  if (practice && touched) coach.show(practiceTip());
 }
 document.addEventListener('pointerdown', (e) => {
   const svg = e.target.closest?.('.meter.live svg'); if (!svg) return;
@@ -815,9 +914,9 @@ let toastTimer = 0;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3500); }
 
 function render() {
-  if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
-  if (isHost() && S?.phase === 'over') logGameLength('mind-meter', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: !!S.resumed });
+  if (isHost() && !practice && S?.phase === 'over') logGameLength('mind-meter', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: !!S.resumed });
   syncRound();
   const g = G();
   renderTop(g);
@@ -826,11 +925,12 @@ function render() {
   renderStage(g);
   renderModal(g);
   renderMedia();
+  if (practice) { coach.show(practiceTip()); practiceBots(); } else coach.close();
 }
 
 const rNum = (g) => `Round ${g.turn + 1} of ${g.total}`;
 function renderTop(g) {
-  $('roomTag').textContent = online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
+  $('roomTag').textContent = practice ? '🎓' : online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
   let t = '';
   if (g) {
     const me = mySeat();
@@ -1104,6 +1204,7 @@ function menuHTML() {
   return `<h2 class="title">🎯 Mind Meter</h2><p class="soft">One clue. One secret spot. Can you read their mind?</p>
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
+    <button class="big learn" data-a="practice">🎓 Learn to play<small>A practice round with pretend players</small></button>
     <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Start a room<small>2 to ${MAX_PLAYERS} players, each on their own device (3 or more is best)</small></button>
     <p style="margin-top:16px">…or join someone's room:</p>
     <div class="prow joinrow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
@@ -1236,6 +1337,7 @@ async function act(a, v) {
       if (ui === 'menu' && (S || NET.lobby)) ui = null;
       render(); return;
     case 'host': rememberName(); hostGame(); return;
+    case 'practice': rememberName(); startPractice(); return;
     case 'join': rememberName(); joinGame(form.code); return;
     case 'watch': rememberName(); joinGame(form.code, true); return;
     case 'reconnect': { retries = 0; clearTimeout(retryTimer); const q = new URLSearchParams(location.search); joinGame(NET.code || q.get('join') || q.get('watch'), NET.watching || (!NET.code && !!q.get('watch'))); return; }
@@ -1285,7 +1387,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('input', (e) => {
   const t = e.target;
-  if (t.id === 'clueBox') { clueDraft = t.value.slice(0, E.MAX_CLUE); return; }
+  if (t.id === 'clueBox') { clueDraft = t.value.slice(0, E.MAX_CLUE); if (practice) coach.show(practiceTip()); return; }
   const f = t.dataset.f;
   if (f) form[f] = f === 'code' ? t.value.toUpperCase() : t.value;
 });
@@ -1303,6 +1405,7 @@ $('peopleBtn').onclick = () => act('people');
 $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
 $('menuBtn').onclick = () => {
+  if (practice) { coach.exit(); return; }
   NET.msg = '';
   if (online()) { ui = 'confirmLeave'; render(); return; }
   ui = 'menu'; render();
@@ -1327,4 +1430,4 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
 verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__mm = { get S() { return S; }, set S(x) { S = x; }, NET, E, act, render, viewFor: (k) => viewFor(k), playerTotals };
+window.__mm = { get S() { return S; }, set S(x) { S = x; }, NET, E, act, render, viewFor: (k) => viewFor(k), playerTotals, get practice() { return practice; } };

@@ -6,6 +6,7 @@ A collection of small touch games for kids, made for iPad (Safari) and working i
 
 - **Home page:** `index.html` shows a big tile for every game, split into five sections: 🎲 Board Games, 🔤 Word Games, 🤔 Guessing Games, 🃏 Card Games and 🧸 Kids Games (in that order), with the 🏆 Leaderboard button above them all (signed-in players find it in the account box instead, next to 👤 Profile). The list boxes at the top (📨 invites, 📅 game nights, ▶️ Keep playing, 🔔 Your move) fold up when you tap their heading (remembered on the device, with a count while folded) and show the first 3 rows with a ⬇️ Show all button.
 - **🔍 Find a game:** a search box at the top of the home page ([`search.js`](search.js)) filters the games as you type. It knows each game's name plus hidden search words: the names of the well-known games ours are like (Scrabble finds Word Garden, Boggle finds Word Shake), other names people use, common misspellings and plain words like cards, drawing or words. Results only show our own game names and pictures.
+- **🎓 Learn to play:** games have a 🎓 Learn to play button that plays a short practice round with tips along the way (a pulsing 👆 shows what to tap, 🔈 reads the tips aloud). Online games practice with pretend players on the device. Practice rounds don't save, count or go online. The tip box is shared: [`pinochle/js/coach.js`](pinochle/js/coach.js).
 - **Each game lives in its own folder.**
 
 | Game | Section | Folder | What it is |
