@@ -540,6 +540,7 @@ function apply(s, a) {
       if (s.phase === 'roll' && a.card !== 'ranger') return err('Roll first.');
       if (a.card === 'plenty' && !(RES.includes(a.res) && RES.includes(a.res2))) return err('Pick 2 cards.');
       if (a.card === 'grab' && !RES.includes(a.res)) return err('Pick a card type.');
+      if (a.card === 'roads' && !(pl.left.road > 0 && roadSpots(s, p).length)) return err('There’s nowhere to build a road. Keep your card!');
       pl.cards.splice(i, 1); s.playedCard = true;
       const C = CARDS[a.card];
       log(s, `${C.emoji} ${pl.name} played ${C.name}!`);
