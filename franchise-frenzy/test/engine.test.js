@@ -61,8 +61,9 @@ assert.equal(FF.cardMults(S.cards, null).snacks, 1.5);
 assert.equal(FF.CARDS.filter((c) => !c.special).length, 90);
 assert.equal(new Set(FF.CARDS.map((c) => c.id)).size, FF.CARDS.length, 'athlete ids are unique');
 for (const st of FF.STATIONS) for (let sp = 0; sp < 5; sp++) assert.equal(FF.CARDS.filter((c) => c.sport === sp && c.station === st.id).length, 2, 'two stars per money maker per sport');
-// coaches cost more when athletes boost that money maker
-assert.equal(FF.coachCost(0, 1, FF.cardMults(S.cards, 0)), FF.coachCost(0, 1) * 2);
+// a coach's price stays the same whatever athletes you have or money makers you upgrade
+{ const B0 = FF.newBoard(0), before = FF.bCoach(FF.newGame(0), B0, 1); B0.stations[0].lv = 80; B0.stations[1].lv = 50;
+  assert.equal(FF.bCoach(S, B0, 1), before); assert.equal(FF.coachCost(0, 1), FF.STATIONS[1].coach * FF.levelScale(0)); }
 let seed = 1; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const got = FF.openBox(S, 'locker', rnd); assert.equal(got.length, 4); assert.equal(S.boxes.locker, 0);
 assert(got.every((x) => !FF.CARD[x.id].special), 'event athletes only come from events');
@@ -76,7 +77,7 @@ assert(FF.scout(S, 'bb0') && S.cards.bb0 === 1 && S.fame === 5);
 assert(!FF.scout(S, 'bb17')); S.fame = 500; assert(FF.scout(S, 'bb17') && S.fame === 0);
 S.fame = 30; assert(FF.buyPerk(S, 'money') && FF.perkLevel(S, 'money') === 1 && FF.perkPrice(S, 'money') === 90);
 const plain = FF.cardMults(S.cards, 0).tickets; assert(Math.abs(FF.boostMults(S, 0).tickets - plain * 1.2) < 1e-9, 'Marketing ×1.2');
-S.perks.coach = 2; const B9 = FF.newBoard(9); assert(Math.abs(FF.bCoach(S, B9, 1) / FF.coachCost(9, 1, FF.cardMults(S.cards, 4), FF.pricesFor(B9).coach[1]) - 0.85 * 0.85) < 1e-9);
+S.perks.coach = 2; const B9 = FF.newBoard(9); assert(Math.abs(FF.bCoach(S, B9, 1) / FF.coachCost(9, 1, FF.pricesFor(B9).coach[1]) - 0.85 * 0.85) < 1e-9);
 S.perks.scout = 1; S.boxes.locker = 1; assert.equal(FF.openBox(S, 'locker', rnd).length, 5);
 S.perks.boxes = 3; S.freeBoxAt = 0; FF.claimFreeBox(S, 1000); assert.equal(S.freeBoxAt, 1000 + 3 * 3600e3);
 assert.equal(FF.awayCap({ perks: { away: 2 } }), 16 * 3600e3);

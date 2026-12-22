@@ -949,6 +949,16 @@ function sizeCards() {
   const cw = Math.max(38, Math.min(innerWidth <= 900 ? 62 : 104, Math.floor((w - gap * (n - 1)) / n), Math.floor(innerHeight * 0.135)));
   document.documentElement.style.setProperty('--cw', cw + 'px');
 }
+// On a short window (a computer browser that's wide but not tall) the deck and the last throw can need more
+// height than the middle of the table has, and then they spill over the other player's box and the
+// "Your turn" line. Shrink the cards a little at a time until they fit. (Phones scroll instead, so not there.)
+function fitCards() {
+  if (!S || innerWidth <= 900) return;
+  const mid = $('mid'), root = document.documentElement.style;
+  const need = () => Math.max(0, ...[...mid.querySelectorAll('.pilebox')].map((e) => e.offsetHeight)) + 8;
+  let cw = parseFloat(root.getPropertyValue('--cw')) || 0;
+  for (let i = 0; i < 30 && cw > 38 && need() > mid.clientHeight; i++) root.setProperty('--cw', (cw -= 3) + 'px');
+}
 
 function render() {
   renderMain(); renderMedia(); renderHostTools();
@@ -1037,6 +1047,7 @@ function renderMain() {
     <button class="btn" data-a="hint" ${mine ? '' : 'disabled'}>💡 Hint</button>
     <button class="btn ${mine && YV.canYaniv(S, me) ? 'ready' : ''}" id="yanivBtn" data-a="yaniv" ${mine ? '' : 'disabled'}>📣 YANIV!</button>
     ${awayCur ? `<button class="btn gray small" data-a="takeover" data-v="${S.cur}">🤖 Computer plays for ${esc(S.players[S.cur].name)}</button>` : ''}`;
+  fitCards();
   renderModal();
 }
 

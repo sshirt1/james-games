@@ -194,6 +194,28 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
 .stable{width:100%;border-collapse:collapse;font-size:16px;background:rgba(255,255,255,.04);border-radius:12px}
 .stable td,.stable th{text-align:left;padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.06)}
 .stable .tbl{font-size:13px;color:var(--muted)}
+/* a computer window that's wide but short: smaller player boxes (their throw is on the table already),
+   so the deck and the last throw fit between them and your hand (game.js fitCards shrinks the cards if needed) */
+@media (min-width:901px) and (max-height:800px){
+  .opp{padding:6px 10px}
+  .opp .av{font-size:26px}
+  .opp .nm{font-size:17px}
+  .backs{height:34px}.back{width:24px;height:34px;margin-left:-14px}
+  .opp .mvthrew{display:none}
+  .tk .card.mini,.mv .card.mini,.lab.took .card.mini{--cw:24px}
+  .lab.took{min-height:36px}
+  #me{gap:4px}
+  #hand{padding-top:10px}
+  .btn{min-height:54px;font-size:19px}
+  .total{min-height:52px}
+}
+@media (min-width:901px) and (max-height:680px){
+  .opp .av{font-size:22px}
+  .backs{height:26px}.back{width:18px;height:26px;margin-left:-11px;border-width:1.5px}
+  #msg{font-size:17px;min-height:22px}
+  .btn{min-height:48px;font-size:18px}
+  .total{min-height:46px;font-size:19px}
+}
 @media (max-width:900px){
   #roomTag{display:none}
   header h1{display:none}

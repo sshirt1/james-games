@@ -280,13 +280,13 @@
     while (n > 0 && costOf(L, k, lv, n, tm) > coins * (1 + 1e-9)) n--;
     return n;
   }
-  // Coaches cost more when your athletes boost that money maker, so hiring one always takes some
-  // tapping and upgrading first, even late in the game with a strong roster.
-  const coachCost = (L, k, mults, cm = 1) => STATIONS[k].coach * cm * levelScale(L) * (mults ? mults[STATIONS[k].id] : 1);
+  // A coach's price is set by the level (or event) alone: it never goes up with athletes or upgrades.
+  // (Only the 🧢 Coaching Clinic front-office upgrade changes it, and only down.)
+  const coachCost = (L, k, cm = 1) => STATIONS[k].coach * cm * levelScale(L);
   // The same, for a board (using its level's or event's prices).
   const bProfit = (B, k, lv, mults) => profitAt(B.L, k, lv, mults, pricesFor(B).tier[k]);
   const bCost = (B, k, lv, n) => costOf(B.L, k, lv, n, pricesFor(B).tier[k]);
-  const bCoach = (S, B, k) => coachCost(B.L, k, cardMults(S.cards, boardSport(B)), pricesFor(B).coach[k]) * Math.pow(0.85, perkLevel(S, 'coach'));
+  const bCoach = (S, B, k) => coachCost(B.L, k, pricesFor(B).coach[k]) * Math.pow(0.85, perkLevel(S, 'coach'));
 
   // ── Saves ──
   function newBoard(L, event) {
