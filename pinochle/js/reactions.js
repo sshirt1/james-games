@@ -1,5 +1,6 @@
 // 😀 Quick reactions for the live online games, so players without a mic or camera can still cheer.
-// While you're in an online room, 😀 and 💬 sit in the game's top bar, just before its 🎤 button (#micBtn). Tap 😀 for a
+// While you're in an online room, 😀 and 💬 sit in the game's top bar, just before its #micBtn (which
+// is itself inside the ☰ menu: topmenu.js). Tap 😀 for a
 // bar of emoji; tapping one floats it up everyone's screen with your name under it. Nothing is saved.
 // 💬 is typed chat (chat.js). On phones only 💬 shows, to save room: its panel has the emoji in it too.
 // A device can send about one a second (and 5 every 6 seconds); the host drops anything faster, so
@@ -21,6 +22,7 @@
 
 import { Chat } from './chat.js';
 import { watching } from './watch.js';
+import { topMenu } from './topmenu.js';
 
 export const REACTIONS = ['👏', '😂', '😮', '🔥', '👍', '😢', '🎉', '❤️'];
 
@@ -58,8 +60,8 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){@keyframes rxfly{0%{opacity:0}10%{opacity:1}80%{opacity:1}100%{opacity:0}}}
 `;
 
-// Where the buttons go: just before the first of these that's on screen (each game's 🎤 button in its top bar).
-const SPOTS = ['#micBtn', '#micG', '#micR', '.top-media .media-mic'];
+// Where the buttons go: just before the first of these that's on screen (each game's 🎤 button, kept hidden in its top bar).
+const SPOTS = ['#micBtn', '#micG', '#micR', '#helperToggle'];
 const shown = (el) => !!el && el.getClientRects().length > 0;
 // Is the top bar behind a full-screen box right now (the waiting room, a menu, the end of a game)?
 const covered = (bar) => {
@@ -78,6 +80,7 @@ export class Reactions {
     const s = document.createElement('style');
     s.textContent = CSS;
     document.head.append(s);
+    topMenu();   // ☰ holds 🎤 📷 ❓ and other options
     const make = (cls, text, label) => {
       const b = document.createElement('button');
       b.type = 'button'; b.dataset.cls = cls; b.className = `${cls} rx-plain`; b.textContent = text; b.setAttribute('aria-label', label);

@@ -290,6 +290,7 @@ video.cam.mirror{transform:scaleX(-1)}
     <h1>🌐 Letter <b>Dash</b></h1>
     <button class="icon" id="micR" aria-label="Microphone">🔇</button>
     <button class="icon" id="camR" aria-label="Camera">🚫</button>
+    <button class="icon" id="helpR" aria-label="How to play">❓</button>
     <button class="icon" id="roomMenu" aria-label="Menu">☰</button>
   </div>
   <div class="scroll" id="roomBox"></div>
@@ -304,6 +305,7 @@ video.cam.mirror{transform:scaleX(-1)}
     <button class="icon" id="micG" aria-label="Microphone" hidden>🔇</button>
     <button class="icon" id="camG" aria-label="Camera" hidden>🚫</button>
     <button class="icon" id="sndB" aria-label="Sound">🔊</button>
+    <button class="icon" id="helpG" aria-label="How to play">❓</button>
     <button class="icon" id="pause" aria-label="Pause">⏸</button>
   </div>
   <div class="main">
@@ -1080,7 +1082,7 @@ $('ov').addEventListener('click', (e) => {
   else if (act === 'leaveRoom') { hideCard(); if (again) again.leave(() => leaveOnline()); else leaveOnline(); }
   else if (act === 'backToRoom') { hideCard(); if (G && G.online && NET.mode === 'host') backToLobby(); }
   else if (act === 'help') showHow();
-  else if (act === 'close') { if (G && G.online && G.phase !== 'play') phaseCard(); else hideCard(); }
+  else if (act === 'close') { if (G && G.phase !== 'play') phaseCard(); else hideCard(); }
   else if (act === 'stayOnline') { if (G && G.online && G.phase === 'paused' && canControl()) resumePlay(); else if (G && G.online && G.phase !== 'play') phaseCard(); else hideCard(); }
   else if (act === 'stats') showStats();
   else if (act === 'leave') { G = null; localStorage.removeItem(KEY_GAME); showStart(); }
@@ -1088,6 +1090,7 @@ $('ov').addEventListener('click', (e) => {
   else if (act === 'stay') { if (G.phase === 'paused') resumePlay(); else if (G.phase !== 'play') phaseCard(); else hideCard(); }
 });
 $('pause').onclick = pause;
+$('helpR').onclick = $('helpG').onclick = () => { if (G && !G.online) pause(); showHow(); };   // in the ☰ menu (topmenu.js)
 $('undo').onclick = undo;
 $('say').onclick = () => { const s = setup.speak; setup.speak = true; speak(G.topic.n); setup.speak = s; };
 $('menu').onclick = () => {
