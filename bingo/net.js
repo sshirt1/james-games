@@ -10,6 +10,8 @@
 //                       over plain HTTPS, so other players never get them (that keeps big rooms light).
 // Tested with 195 listeners on the free plan: every call arrived, in about 0.05 s.
 
+import { pickedCode } from '../pinochle/js/roomcode.js';
+
 const TOPIC = 'jg-bingo-';
 
 export function randomCode() {
@@ -19,6 +21,8 @@ export function randomCode() {
     sessionStorage.removeItem('jg.nightRoom');
     if (n && n.until > Date.now() && location.pathname.includes(`/${n.game}/`) && /^[A-Z0-9]{5}$/.test(n.code)) return n.code;
   } catch (e) { /* */ }
+  const mine = pickedCode();   // ✏️ a code the host picked (pinochle/js/roomcode.js)
+  if (mine) return mine;
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let s = '';
   for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)];

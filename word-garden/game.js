@@ -140,13 +140,13 @@ function menuHTML() {
   const resume = saved && !saved.over ? `<button class="btn big green" data-a="resume">▶️ Keep playing <small style="font-weight:700">(${saved.players.slice(1).map((p) => p.name).join(', ')})</small></button>
     <div style="height:10px"></div>` : '';
   return `<div class="hero"><div class="big">🌻</div><p>Grow words in the garden! Make words with your letter tiles.</p></div>
-    <button class="btn big learn" data-a="learn">🎓 Learn to play</button><div style="height:14px"></div>
     <div class="card"><h2>🤖 Play the computer</h2>${resume}
       <button class="btn big" data-a="soloSetup">🌱 New game</button></div>
     <div class="card"><h2>👥 Play friends online</h2>${onlineHTML()}</div>
     <div class="card">${accountHTML()}</div>
     <div class="row"><a class="btn gray" href="../">🏠 All games</a><button class="btn gray" data-a="help">❓ How to play</button>
-      <a class="btn gray" href="../stats/">🏆 Leaderboard</a></div>`;
+      <a class="btn gray" href="../stats/">🏆 Leaderboard</a></div>
+    <button class="btn big learn" data-a="learn" style="margin-top:14px">🎓 Learn to play</button>`;
 }
 
 function onlineHTML() {

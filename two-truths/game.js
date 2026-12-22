@@ -16,10 +16,12 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { pickCodeButton } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no guesses, nobody's sentences until the answer).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { Reactions } from '../pinochle/js/reactions.js';
+import { foldPlayers } from '../pinochle/js/playersfold.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 const NAME_TAG = gameNameTag('🤥 Two Truths & a Lie');   // shown at the top of what ☰ opens and of the waiting room
 const E = window.TwoTruthsEngine;
@@ -73,6 +75,7 @@ const isHost = () => NET.mode === 'host';
 /* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
 // The host's whole game is S; every device (the host too) draws from its view V.
 const reacts = new Reactions({
+  room: () => NET.code,
   active: () => !watching() && online() && !NET.lost && !practice,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
@@ -80,6 +83,7 @@ const reacts = new Reactions({
   toHost: (m) => NET.net?.send(m),
   toAll: (m) => { NET.net?.broadcast(m); NET.watch?.toWatchers(m); },
 });
+foldPlayers('two-truths');   // 👥 the players strip folds into one button on small screens
 const again = new Rematch({
   phase: () => { const G = isHost() ? S : V; return watching() ? '' : !online() ? '' : G ? (G.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''; },
   isHost: () => NET.mode === 'host',
@@ -979,8 +983,8 @@ function writeStage() {
     : '<p class="bigq">✏️ Write about YOU!</p><p class="sub">2 things that are <b>true</b> and 1 that is a <b>lie</b>. Then tap 🤥 next to the lie.</p>';
   const html = `${tabs}${head}
     ${rows}
-    <p class="sub" style="margin-top:12px">💡 Need an idea? Tap one:</p><div class="ideas">${IDEAS.map((x) => `<button class="chip" data-a="idea" data-v="${esc(x)}">${esc(x.trim())}…</button>`).join('')}</div>
-    <div class="row"><button class="btn go" data-a="submit">✅ ${n > 1 ? `Set ${cur + 1} done` : 'Done'}</button></div>`;
+    <div class="row"><button class="btn go" data-a="submit">✅ ${n > 1 ? `Set ${cur + 1} done` : 'Done'}</button></div>
+    <p class="sub" style="margin-top:12px">💡 Need an idea? Tap one:</p><div class="ideas">${IDEAS.map((x) => `<button class="chip" data-a="idea" data-v="${esc(x)}">${esc(x.trim())}…</button>`).join('')}</div>`;
   return [{ html, key: `write-form:${V.id}:${cur}` }, waitingLine() + hb];
 }
 
@@ -1131,8 +1135,8 @@ function menuHTML() {
   return `<h2 class="title">🤥 Two Truths &amp; a Lie</h2><p class="soft">Write 2 true things and 1 fib. Can they find your lie?</p>
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
-    <button class="big learn" data-a="practice">🎓 Learn to play<small>A practice round with pretend players</small></button>
     <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room<small>Then share the code. 2 to ${MAX_PLAYERS} players, each on their own device</small></button>
+    ${pickCodeButton()}
     <p style="margin-top:16px">…or join someone's room:</p>
     <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
       <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>
@@ -1141,6 +1145,7 @@ function menuHTML() {
     <div class="menugrid">
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
       <button class="big" data-a="help">❓ How to play<small>With examples</small></button>
+      <button class="big learn" data-a="practice" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>A practice round with pretend players</small></button>
     </div>
     <div class="row"><a class="btn gray small" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div>`;
 }

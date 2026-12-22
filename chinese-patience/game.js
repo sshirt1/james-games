@@ -17,6 +17,7 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { pickCodeButton } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no turn).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
@@ -56,6 +57,7 @@ const online = () => NET.mode !== 'offline';
 
 /* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
 const reacts = new Reactions({
+  room: () => NET.code,
   active: () => !watching() && online() && !NET.lost,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
@@ -1122,11 +1124,11 @@ function menuHTML() {
     ${accountHTML()}
     ${inProgress() ? `<button class="big go" data-a="continue">▶️ Continue your game<small>vs ${bots} computer${bots > 1 ? 's' : ''} · turn ${S.turns + 1}</small></button>` : ''}
     <div class="menugrid">
-      <button class="big learn" data-a="practice">🎓 Learn to play<small>A practice turn that shows you what to do</small></button>
       <button class="big" data-a="go" data-v="offline">🤖 Play the computer<small>Up to 3 computer players</small></button>
       <button class="big" data-a="go" data-v="online">🌐 Play online<small>Everyone on their own device</small></button>
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
       <button class="big" data-a="help">❓ How to play<small>With pictures</small></button>
+      <button class="big learn" data-a="practice" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>A practice turn that shows you what to do</small></button>
     </div>
     <div class="row"><a class="btn gray small" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div></div>`;
 }
@@ -1171,6 +1173,7 @@ function onlineHTML() {
     ${account.user ? `<div class="acct">${avatarHTML(account.user.id, '🙂')} Playing as <b>${esc(account.user.name)}</b> · 📊 games count in your stats</div>`
       : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
     <div class="row"><button class="btn go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button></div>
+    ${pickCodeButton()}
     <p style="margin-top:18px">…or join someone’s room:</p>
     <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
       <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>

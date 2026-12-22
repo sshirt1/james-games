@@ -4,6 +4,8 @@
 /* global Peer */
 
 // Spades and Hearts share this file; each game's rooms get their own names.
+import { pickedCode } from '../pinochle/js/roomcode.js';
+
 const PREFIX = `tricks-${window.TRICK}-`;
 
 export function randomCode() {
@@ -13,6 +15,8 @@ export function randomCode() {
     sessionStorage.removeItem('jg.nightRoom');
     if (n && n.until > Date.now() && location.pathname.includes(`/${n.game}/`) && /^[A-Z0-9]{5}$/.test(n.code)) return n.code;
   } catch (e) { /* */ }
+  const mine = pickedCode();   // ✏️ a code the host picked (pinochle/js/roomcode.js)
+  if (mine) return mine;
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let s = '';
   for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)];

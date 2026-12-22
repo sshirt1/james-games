@@ -11,6 +11,7 @@ import { usageGame } from '../pinochle/js/usage.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, TURN_TIME_TEXT, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { pickCodeButton } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { Reactions } from '../pinochle/js/reactions.js';
@@ -63,6 +64,7 @@ const isBot = (p) => p.ai && !p.sub;
 
 /* ───────── 😀 quick reactions and 🔁 play again ───────── */
 const reacts = new Reactions({
+  room: () => NET.code,
   active: () => !watching() && online() && !NET.lost,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
@@ -990,11 +992,11 @@ function menuHTML() {
   return `<div class="setup menu"><h2 class="title">${EMOJI} ${TITLE}</h2><p class="soft">${SPADES ? 'Team up, bid your tricks, and take exactly what you said.' : 'Dodge the hearts and that sneaky Queen of Spades.'}</p>
     ${accountHTML()}
     ${inProgress() ? '<button class="big go" data-a="continue">▶️ Continue your game</button>' : ''}
-    <button class="big learn" data-a="lesson">🎓 Learn to play<small>Play a practice hand with a coach</small></button>
     <div class="menugrid">
       <button class="big" data-a="go" data-v="offline">🤖 Play the computer<small>${SPADES ? 'You and a robot partner' : '3 computer players'}</small></button>
       <button class="big" data-a="go" data-v="online">🌐 Play online<small>2 to 4 people, with mic and camera</small></button>
       <button class="big" data-a="help">❓ How to play<small>With pictures</small></button>
+      <button class="big learn" data-a="lesson" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>Play a practice hand with a coach</small></button>
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Yours and your friends’' : 'Sign in to keep yours'}</small></button>
     </div>
     <div class="row"><a class="btn gray small" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div></div>`;
@@ -1036,6 +1038,7 @@ function onlineHTML() {
     ${account.user ? `<div class="acct">${avatarHTML(account.user.id, '🙂')} Playing as <b>${esc(account.user.name)}</b> · 📊 games count in your stats</div>`
       : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
     <div class="row"><button class="btn go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button></div>
+    ${pickCodeButton()}
     <p style="margin-top:18px">…or join someone’s room:</p>
     <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
       <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>

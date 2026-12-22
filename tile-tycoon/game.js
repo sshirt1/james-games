@@ -16,6 +16,7 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { pickCodeButton } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no turn, nobody's tiles). Not the same as a 📺 board screen:
 // a watcher is a person, with a name, 🎤 and 📷.
@@ -54,6 +55,7 @@ const isScreen = () => online() && NET.seat >= WATCH;
 // A board screen (a TV) shows everyone's reactions but has no 😀 button, and isn't part of Play again: when the
 // room moves to a new host it just reconnects to the same code by itself.
 const reacts = new Reactions({
+  room: () => NET.code,
   active: () => !watching() && online() && !NET.lost && !isScreen(),
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
@@ -1137,12 +1139,12 @@ function menuHTML() {
   return `<div class="setup menu"><h2 class="title">🏢 Tile Tycoon</h2><p class="soft">Build companies, buy shares, get rich in mergers!</p>
     ${accountHTML()}
     ${inProgress() ? `<button class="big go" data-a="continue">▶️ Continue your game<small>vs ${S.players.filter((p) => p.ai).length} computer${S.players.filter((p) => p.ai).length > 1 ? 's' : ''} · turn ${S.turn}</small></button>` : ''}
-    <button class="big learn" data-a="learn">🎓 Learn to play<small>A practice turn with a coach</small></button>
     <div class="menugrid">
       <button class="big" data-a="go" data-v="offline">📴 Play offline<small>You against the computer</small></button>
       <button class="big" data-a="go" data-v="online">🌐 Play online<small>Each person on their own device</small></button>
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
       <button class="big" data-a="help">❓ How to play<small>The rules, quickly</small></button>
+      <button class="big learn" data-a="learn" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>A practice turn with a coach</small></button>
     </div>
     <div class="row"><a class="btn gray small" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div></div>`;
 }
@@ -1162,6 +1164,7 @@ function onlineHTML() {
     ${account.user ? `<div class="acct">🙂 Playing as <b>${esc(account.user.name)}</b> · 📊 games count in your stats</div>`
       : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
     <div class="row"><button class="btn go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button></div>
+    ${pickCodeButton()}
     <p style="margin-top:18px">…or join someone's room:</p>
     <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
       <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>

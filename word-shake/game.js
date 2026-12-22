@@ -14,10 +14,12 @@ import { usageGame } from '../pinochle/js/usage.js';
 import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { pickCodeButton } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no words of their own, nobody's words until time's up).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { Reactions } from '../pinochle/js/reactions.js';
+import { foldPlayers } from '../pinochle/js/playersfold.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 const GAME_LABEL = '🔠 Word Shake';
 
@@ -63,6 +65,7 @@ const isBoss = () => isHost() || isLocal();
 
 /* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
 const reacts = new Reactions({
+  room: () => NET.code,
   active: () => !watching() && online() && !NET.lost,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
@@ -70,6 +73,7 @@ const reacts = new Reactions({
   toHost: (m) => NET.net?.send(m),
   toAll: (m) => { NET.net?.broadcast(m); NET.watch?.toWatchers(m); },
 });
+foldPlayers('word-shake');   // 👥 the players strip folds into one button on small screens
 // The settings of the game on show (the host's waiting-room settings, or the finished game's), for the next game.
 const cfgNow = () => (S ? { ...NET.cfg, ...S.cfg, nextTime: S.timers ? S.timers.next : NET.cfg.nextTime } : { ...NET.cfg });
 const again = new Rematch({
@@ -1130,11 +1134,11 @@ function menuHTML() {
     ${saved ? `<button class="big go" data-a="resume">▶️ Keep playing<small>Round ${saved.round} of ${saved.cfg.rounds}</small></button>` : ''}
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
-    ${inGame ? '' : '<button class="big learn" data-a="learn">🎓 Learn to play<small>A short practice round with tips</small></button>'}
     <div class="menugrid">
       <button class="big ${inGame || saved ? '' : 'go'}" data-a="setup">🤖 Play vs computers<small>On this device</small></button>
       <button class="big" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Start a room<small>2 to 8 players, each on their own device</small></button>
     </div>
+    ${pickCodeButton()}
     <p style="margin-top:16px">…or join someone's room:</p>
     <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
       <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>
@@ -1143,6 +1147,7 @@ function menuHTML() {
     <div class="menugrid">
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Yours and everyone’s' : 'Everyone’s'}</small></button>
       <button class="big" data-a="help">❓ How to play<small>With examples</small></button>
+      ${inGame ? '' : '<button class="big learn" data-a="learn" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>A short practice round with tips</small></button>'}
     </div>
     <div class="row"><a class="btn gray small" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div>`;
 }

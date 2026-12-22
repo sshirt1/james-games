@@ -177,6 +177,13 @@ table.stable td,table.stable th{padding:4px;border-bottom:1px solid rgba(255,255
   #roomTag{display:none}
   .step{flex-wrap:wrap}
 }
+@media (max-width:560px){
+  /* online on a phone the 💬 button joins the top bar: let the status text drop to its own line */
+  header:has(>.rx-tray:not([hidden])){flex-wrap:wrap;gap:2px 4px}
+  header:has(>.rx-tray:not([hidden]))>#roomTag{display:none}
+  header:has(>.rx-tray:not([hidden]))>#turnBox{order:20;flex-basis:100%}
+  header:has(>.rx-tray:not([hidden]))>.icon,header:has(>.rx-tray:not([hidden]))>.ht-btn,header>.rx-tray>.icon{width:auto;min-width:42px;height:42px;font-size:19px;padding:0 3px}
+}
 </style>
 </head>
 <body>
