@@ -24,7 +24,8 @@ export const account = {
 };
 account.load();
 
-function emailFor(name) {
+// jg_name_email() in stats/supabase/change_name.sql must give the same answer.
+export function emailFor(name) {
   const n = String(name || '').trim().toLowerCase();
   let slug = n.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   if (slug.length < 2 || slug !== n.replace(/\s+/g, '-')) {
@@ -85,6 +86,18 @@ export async function signIn(rawName, pin, create) {
     account.user = await loadProfile(userId, name).catch(() => ({ id: userId, name }));
   }
   account.user = { id: account.user.id, name: account.user.name, avatar: account.user.avatar || null };
+  account.save();
+  return account.user;
+}
+
+// ✏️ A new name for the signed-in account. Everything belongs to the account's id, so nothing is lost; from now on
+// they sign in with the new name and the same PIN (stats/supabase/change_name.sql).
+export async function changeName(rawName) {
+  if (!sb || !account.user) throw new Error('Sign in first.');
+  const name = cleanName(rawName);
+  if (name.length < 2 || name.length > 20) throw new Error('Name must be 2–20 characters.');
+  const p = await rpc('jg_change_name', { p_name: name, p_email: emailFor(name) });
+  account.user = { id: p.id, name: p.name, avatar: p.avatar || null };
   account.save();
   return account.user;
 }
