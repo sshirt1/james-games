@@ -2,6 +2,8 @@
 // Sign-in and avatars use Pinochle's shared code, so one account works in every game.
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
+// 🎓 Learn to play (shared tip box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 
 const FF = window.FF;
 const { fmt, fmtTime } = FF;
@@ -17,6 +19,7 @@ function readSave(key) { try { return FF.migrate(JSON.parse(localStorage.getItem
 let S = readSave(keyFor()) || FF.newGame();
 let dirty = false;
 function save() {
+  if (practice) return;   // 🎓 the practice team is never saved
   S.last = Date.now(); S.saved = Date.now(); dirty = true;
   if (S.event) S.event.score = Math.round(FF.eventScore(S) * 1000) / 1000;
   try { localStorage.setItem(keyFor(), JSON.stringify(S)); } catch (e) { /* private mode */ }
@@ -43,6 +46,7 @@ function setRev(r) { cloud.rev = r || 0; try { localStorage.setItem(REV_KEY(), S
 // Switch to a save from the account (if it's further along than this device's).
 function adopt(server) {
   if (!server) return;
+  if (practice) { practice.saved = server; return; }   // 🎓 it comes back when practice ends
   const wasPlaying = playing;
   S = server; S.last = Math.min(Date.now(), S.last || Date.now());
   catchUp(Date.now(), false); save();
@@ -50,7 +54,7 @@ function adopt(server) {
   toast('☁️ Loaded your franchise from your account');
 }
 async function cloudPush(force) {
-  if (!sb || !account.user || cloud.busy || cloud.state === 'missing') return;
+  if (practice || !sb || !account.user || cloud.busy || cloud.state === 'missing') return;
   if (!dirty && !force) return;
   const me = account.user.id;
   cloud.busy = true; dirty = false; cloud.lastPush = Date.now();
@@ -567,6 +571,9 @@ const form = { name: '', pin: '', msg: '', show: false };
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button,[data-task]'); if (!b || b.disabled) return;
   const d = b.dataset, B = board();
+  if (practice && b.closest('.jgc')) return;   // the tip box's own buttons
+  if (practice && !practiceAllows(d, b.id)) return;
+  if (practice && b.id === 'menuBtn') { coach.exit(); return; }
   if (d.tap != null) { if (FF.tap(B, +d.tap)) renderTiles(); return; }
   if (d.buy != null) { if (FF.buy(S, B, +d.buy)) { renderTiles(); renderSide(); renderTop(); } return; }
   if (d.hire != null) { if (FF.hire(S, B, +d.hire)) { toast('🧢 Coach hired! It runs by itself now.'); save(); renderTiles(); renderSide(); renderTop(); } return; }
@@ -604,6 +611,7 @@ document.addEventListener('click', async (e) => {
     case 'rankBtn': case 'rankBtn2': leaderboardSheet(); break;
     case 'menuBtn': save(); cloudPush(); showStart(); break;
     case 'playBtn': startPlaying(); break;
+    case 'learnBtn': startPractice(); break;
     case 'howBtn': howSheet(); break;
     case 'franchiseBtn': franchiseSheet(); break;
     case 'resetBtn': resetGame(); break;
@@ -706,6 +714,74 @@ function checkEvents() {
   }
 }
 
+
+/* ───────── 🎓 learn to play ─────────
+   A practice franchise that only lives in memory (your real one is put aside and comes back after, with what its
+   coaches earned meanwhile). The coach (pinochle/js/coach.js) shows tapping, upgrading, hiring a coach and season
+   tasks; only the move it shows can be made. Nothing is saved, sent to the cloud or counted. */
+let practice = null;   // { saved: your real S, step, gift }
+const coach = new window.JGCoach({ name: '🏟️ Franchise Frenzy', avoid: '#grid', onExit: () => endPractice() });
+function startPractice() {
+  if (practice) return;
+  save();
+  practice = { saved: S, step: 0 };
+  S = FF.newGame(); S.franchise = { city: 'Practice', mascot: 'Pups', named: true }; S.buy = 1;
+  view = 'main';
+  $('start').classList.add('hidden'); $('app').classList.remove('hidden');
+  playing = true; buildField(); practiceCoach();
+}
+function endPractice(then) {
+  if (!practice) return;
+  S = practice.saved; practice = null;
+  coach.close(); closeSheet();
+  catchUp(Date.now(), false);
+  view = 'main';
+  if (then === 'again') { startPractice(); return; }
+  if (then === 'play') { startPlaying(); return; }
+  showStart();
+}
+const P_INTRO = [
+  { title: '🏟️ Welcome to Franchise Frenzy!', body: '<p>You run a sports team! Your <b>money makers</b> earn 🪙 coins, and coins make them bigger and faster.</p><p>This is a practice team, so your real one is safe.</p>' },
+];
+function practiceAllows(d, id) {
+  if (['menuBtn', 'howBtn'].includes(id) || d.close != null) return true;
+  const want = practiceWant();
+  const ok = want === 'tap' ? d.tap === '0' : want === 'buy' ? d.buy === '0' : want === 'hire' ? d.hire === '0' : want === 'claim' ? d.claim === '0' : false;
+  if (!ok) toast('In practice, tap what the 👆 shows.');
+  return ok;
+}
+// What the player should do now.
+function practiceWant() {
+  const B = S.main, st = B.stations[0];
+  if (practice.step < P_INTRO.length) return 'intro';
+  if (!st.coach) {
+    if (st.lv < 2) return B.coins >= FF.bCost(B, 0, st.lv, 1) ? 'buy' : st.run ? 'wait' : 'tap';
+    if (!practice.gift) return 'gift';
+    return 'hire';
+  }
+  if (!B.claimed[0]) return FF.taskDone(B, FF.tasksFor(0)[0]) ? 'claim' : 'earn';
+  return 'done';
+}
+function practiceTip() {
+  const i = practice.step;
+  if (i < P_INTRO.length) return { ...P_INTRO[i], next: () => { practice.step++; practiceCoach(); } };
+  const B = S.main, want = practiceWant(), tile = '#grid .st:first-child';
+  switch (want) {
+    case 'tap': return { title: '👆 Tap to sell!', point: '#grid [data-tap="0"]', body: `<p>Tap the 🎟️ <b>Ticket Booth</b>. When the bar fills, you get coins. Then tap again!</p><p>🪙 ${fmt(B.coins)} of ${fmt(FF.bCost(B, 0, B.stations[0].lv, 1))} for an upgrade.</p>` };
+    case 'wait': return { title: '⏳ Selling…', point: '#grid [data-tap="0"]', body: `<p>Wait for the bar to fill, then tap again.</p><p>🪙 ${fmt(B.coins)} of ${fmt(FF.bCost(B, 0, B.stations[0].lv, 1))} for an upgrade.</p>` };
+    case 'buy': return { title: '⬆️ Upgrade!', point: '#grid [data-buy="0"]', body: '<p>You have enough coins! Tap <b>⬆️ +1</b> to level up. Each level earns more per sale, and every ⭐ milestone doubles it.</p>' };
+    case 'gift': return { title: '🧢 Coaches', point: tile, body: '<p>Tapping all day is tiring! A 🧢 <b>coach</b> sells by itself, even when the game is closed.</p><p>Coaches cost 🪙 50. Here’s a practice gift!</p>',
+      buttons: [['🎁 Get 🪙 50', () => { practice.gift = true; S.main.coins += 50; renderTiles(); renderTop(); practiceCoach(); }]] };
+    case 'hire': return { title: '🧢 Hire a coach', point: '#grid [data-hire="0"]', body: '<p>Tap <b>🧢 Coach</b> to hire one for the Ticket Booth.</p>' };
+    case 'earn': return { title: '📋 Season tasks', point: '#side .tasks', where: 'top', body: '<p>Look, the booth runs by itself now! 🎉</p><p>Over here are your <b>season tasks</b>. Finish them to get 💎 gems and 🎁 boxes of star athletes. Wait for the first one…</p>' };
+    case 'claim': return { title: '✅ Task done!', point: '#side [data-claim="0"]', where: 'top', body: '<p>You earned 10 coins! Tap <b>✅ Get</b> to collect your prize.</p>' };
+    default: return { title: '🏆 You’ve got it!', where: 'top',
+      body: '<p>Finish <b>all</b> the tasks to win the season and move up a league. Open more money makers, hire coaches, and use 📣 <b>Hype</b> for double money!</p>',
+      buttons: [['▶️ Play for real', () => endPractice('play')], ['🔁 Practice again', () => endPractice('again')]] };
+  }
+}
+function practiceCoach() { if (practice && playing) coach.show(practiceTip()); }
+
 let lastUi = 0, lastSave = Date.now();
 function frame() {
   const now = Date.now();
@@ -723,6 +799,7 @@ function frame() {
     if (playing) { renderTop(); renderSide(); renderTabs(); }
   }
   if (playing) renderTiles();
+  if (practice && now - lastUi < 20) practiceCoach();
   if (now - lastSave > 5000) { lastSave = now; save(); }
   if (account.user && cloud.state === 'ok' && dirty && now - cloud.lastPush > 60e3) cloudPush();
   requestAnimationFrame(frame);
