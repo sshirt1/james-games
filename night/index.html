@@ -188,8 +188,9 @@ function viewHTML() {
 function listHTML() {
   if (!account.user) return signInHTML('see your game nights');
   if (st.nights == null) return st.msg ? `<div class="msg">😕 ${esc(st.msg)}</div>` : '<div class="msg">⏳ Loading…</div>';
-  const list = st.nights.filter((n) => !n.cancelled);
+  const list = st.nights;
   let h = '<div class="card"><h2>📅 My game nights</h2>';
+  if (q.has('gone')) h += '<p class="ok">✅ Cancelled. It’s off everyone’s lists.</p>';
   h += list.length ? list.map((n) => {
     const { emoji, name } = split(n.label || n.game);
     return `<a class="row" href="?id=${esc(n.id)}"><span class="e">${esc(emoji)}</span><span class="w"><b>${esc(name)}</b>
@@ -219,6 +220,7 @@ async function claimGuest() {
 async function loadNight(quiet = false) {
   try {
     const was = st.night, n = await G.getNight(q.get('id'));
+    if (n?.cancelled && n.isHost) { location.replace('./'); return; }   // the host knows; anyone else with the link is told
     st.night = n || false;
     if (n && st.ready && !n.cancelled && G.roomOpen(n)) { G.enterRoom(n, guestName()); return; }
     if (quiet && was && n && document.activeElement?.tagName === 'INPUT' && G.roomOpen(was) === G.roomOpen(n) && was.cancelled === n.cancelled) return;
@@ -330,8 +332,8 @@ document.addEventListener('click', async (e) => {
     }
     case 'cancel':
       if (st.confirm !== 'cancel') { st.confirm = 'cancel'; draw(); return; }
-      st.confirm = ''; st.msgTop = true;
-      try { await G.cancelNight(n.id); st.msg = ''; } catch (x) { st.msg = x.message; st.bad = true; }
+      st.confirm = ''; st.msgTop = true; b.disabled = true; b.textContent = '⏳ Cancelling…';
+      try { await G.cancelNight(n.id); location.replace('./?gone=1'); return; } catch (x) { st.msg = x.message; st.bad = true; }
       await loadNight();
   }
 });
