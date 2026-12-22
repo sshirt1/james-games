@@ -119,6 +119,7 @@
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .big { padding: 16px 22px; font-size: 20px; font-weight: 800; border-radius: 20px; }
   .big.primary { background: var(--accent); color: #fff; }
+  .big.learn { background: #7048e8; color: #fff; box-shadow: 0 6px 0 #4c2fb0; }
   .big.go { background: var(--play); color: #fff; }
   .big.danger { background: #ff4d6d; color: #fff; }
   .sheetText { font-size: 20px; font-weight: 700; margin: 0 0 14px; }
@@ -174,6 +175,13 @@
   @media (max-width: 700px) {
     .tool { min-width: 60px; height: 66px; font-size: 25px; }
     #modeSwitch button { padding: 8px 12px; font-size: 17px; }
+  }
+  /* phones: the count gets smaller and can shrink, so ☰ always fits */
+  @media (max-width: 480px) {
+    #top { gap: 6px; }
+    #count { padding: 8px 8px; font-size: 14px; min-width: 0; flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    #modeSwitch button { padding: 8px 9px; font-size: 15px; }
+    #top .iconBtn { flex: none; }
   }
 </style>
 </head>
@@ -268,6 +276,7 @@
     <div class="gn-tag" role="note" aria-label="You are playing Domino Rally">🎲 Domino Rally</div>
     <h2>☰ Menu</h2>
     <div class="row">
+      <button class="big learn" id="learnBtn">🎓 Learn to play</button>
       <button class="big primary" id="buildsBtn">💾 My builds</button>
       <button class="big" id="menuPhotoBtn">📸 Take a photo</button>
       <button class="big primary" id="exampleBtn">🎁 Show me an example</button>
