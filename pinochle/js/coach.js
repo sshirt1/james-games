@@ -76,6 +76,9 @@
       this.min = localStorage.getItem(MIN_KEY) === '1';
       this.speakOn = localStorage.getItem(SPEAK_KEY) === '1';
       this.box = null; this.ring = null; this.hand = null; this.timer = 0;
+      this._userAt = 0; this._autoAt = 0;
+      // the player scrolling by hand: leave them be for a moment
+      for (const ev of ['wheel', 'touchmove']) addEventListener(ev, () => { this._userAt = Date.now(); }, { passive: true });
     }
     get active() { return !!this.box; }
 
@@ -146,11 +149,19 @@
         el = list.find((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(x).visibility !== 'hidden'; }) || null;
       }
       if (!el || this.tip.done) this.hidePoint();
-      if (el && !this.tip.done && this._scrolled !== this.key) {
-        // once per tip: bring the thing to tap into view (after that, the player can scroll freely)
+      if (el && !this.tip.done) {
+        // bring the thing to tap into view: once for each tip, and again if a redraw moved it away
+        // (but not while the player is scrolling by hand)
+        const r0 = el.getBoundingClientRect(), now = Date.now();
+        // hidden: off the screen, or under something else (like a top bar that stays put)
+        const hit = r0.width && r0.bottom > 0 && r0.top < innerHeight ? document.elementFromPoint(r0.left + r0.width / 2, Math.min(innerHeight - 2, Math.max(1, r0.top + r0.height / 2))) : null;
+        const covered = !!hit && !el.contains(hit) && !hit.contains(el) && !hit.closest('.jgc');
+        const away = r0.bottom < 0 || r0.top > innerHeight || covered;
+        const again = away && now - this._userAt > 3000 && now - this._autoAt > 1500;
+        if (this._scrolled !== this.key || again) {
         this._scrolled = this.key;
-        const r0 = el.getBoundingClientRect();
-        if (r0.top < 0 || r0.bottom > innerHeight) { try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { el.scrollIntoView(); } }
+        if (r0.top < 0 || r0.bottom > innerHeight || covered) { this._autoAt = now; try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { el.scrollIntoView(); } }
+        }
       }
       if (el && !this.tip.done) {
         const r = el.getBoundingClientRect(), pad = 6;
