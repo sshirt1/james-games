@@ -75,6 +75,17 @@ assert.strictEqual(IB.geo({}).hexes.length, 19);
   assert(IB.apply(s, { type: 'bank', give: 'wood', get: 'stone' }).ok);
   assert.strictEqual(s.players[0].hand.wood, 0); assert.strictEqual(s.players[0].hand.stone, 1);
 }
+// a Road Crew card isn't used up when there's nowhere to build, and a turn can end without paying for anything
+{
+  const s = IB.newGame({ seed: 3, players: [{ kind: 'human' }, { kind: 'bot' }] });
+  s.phase = 'main'; s.round = 3; s.players[0].cards.push({ t: 'roads', r: 1 });
+  assert(!IB.apply(s, { type: 'play', card: 'roads' }).ok);
+  assert.strictEqual(s.players[0].cards.length, 1); assert(!s.playedCard);
+  s.players[0].hand.wood = s.players[0].hand.brick = 1;
+  assert(!IB.apply(s, { type: 'road', e: 0 }).ok, 'a road that joins nothing');
+  assert(IB.apply(s, { type: 'end' }).ok);
+  assert.strictEqual(s.players[0].hand.wood + s.players[0].hand.brick, 2);
+}
 // the surprise-card pile: 14 rangers, 2 road crews, 2 gift boxes, 2 magnets, 5 stars, well shuffled
 {
   const first = {}, M = 5000;

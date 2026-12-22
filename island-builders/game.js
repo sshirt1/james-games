@@ -1138,9 +1138,10 @@ function statusText() {
     case 'discard': return '🦝 Too many cards! Give half back.';
     case 'robber': return mine ? `🦝 ${who}tap a tile for the raccoon` : `🦝 ${who}is moving the raccoon…`;
     case 'steal': return mine ? `🦝 ${who}take a card from someone` : `🦝 ${who}is taking a card…`;
-    case 'roads': return mine ? `🛤️ ${who}tap a free road (${S.freeRoads} left)` : `🛤️ ${who}is building free roads…`;
+    case 'roads': return mine && pick ? '🛤️ Not built yet! Tap ✅ Build here' : mine ? `🛤️ ${who}tap a free road (${S.freeRoads} left)` : `🛤️ ${who}is building free roads…`;
     case 'main':
       if (!mine) return `🔨 ${who}${away}is building…`;
+      if (mode && pick) return `${{ road: '🛤️', house: '🏠', castle: '🏰' }[mode]} Not built yet! Tap ✅ Build here`;
       if (mode) return { road: '🛤️ Tap where the road goes', house: '🏠 Tap where the house goes', castle: '🏰 Tap a house to make it a castle' }[mode];
       return `🔨 ${who}build, trade, then ✅ Done`;
     case 'over': return `🏆 ${nm(S.winner)} wins!`;
@@ -1230,6 +1231,7 @@ function currentModal() {
   if (NET.lost && online()) return 'lost';
   if ((ui === 'trade' || ui === 'card') && !(S && me() != null)) ui = null;
   if (ui === 'trade' && !canAct()) { ui = null; T.asking = null; }
+  if (ui === 'unbuilt' && !(canAct() && (pick || mode || S.phase === 'roads'))) ui = null;
   if (ui) return ui;
   if (!S) return NET.lobby ? 'lobby' : 'menu';
   if (needCover()) return 'cover';
@@ -1279,6 +1281,14 @@ function modalHTML(k) {
     case 'lobby': return lobbyHTML();
     case 'stats': return statsHTML();
     case 'confirmNew': return `<h2>Start a new island?</h2><p>The game you’re playing now will be lost.</p><div class="row"><button class="btn gray" data-a="go" data-v="menu">⬅️ No, go back</button><button class="btn red" data-a="go" data-v="setup">🆕 Yes, new game</button></div>`;
+    case 'unbuilt': {   // Done (or Skip) was tapped with something not built yet
+      const free = S.phase === 'roads', what = free ? 'road' : mode || 'road', e = { road: '🛤️', house: '🏠', castle: '🏰' }[what];
+      return `<div style="font-size:56px">${e}</div><h2>Your ${what} isn’t built yet!</h2>
+        <p>${free ? `You still have ${S.freeRoads} free road${S.freeRoads === 1 ? '' : 's'}. If you skip, you lose ${S.freeRoads === 1 ? 'it' : 'them'}.` : `${pick ? '' : 'You didn’t pick a spot. '}You still have your cards. You only pay when it’s built.`}</p>
+        <div style="display:grid;gap:12px;margin-top:12px">${pick ? '<button class="big green" data-a="ubBuild">✅ Build it</button>' : ''}
+        <button class="big${pick ? '' : ' green'}" data-a="close">🗺️ ${pick ? 'Go back' : 'Pick a spot'}</button>
+        <button class="big gray" data-a="ubLeave">${free ? '⏭️ Skip free roads' : '➡️ End turn without it'}</button></div>`;
+    }
     case 'confirmLeave': return `${gameNameTag(GAME_LABEL)}<h2>Leave the online game?</h2><p>${NET.mode === 'host' ? (again.hostLeaveNote() || backup.note()) || 'You are the host: the game ends for everyone.' : 'You can come back with the same room code.'}</p>${S && S.phase !== 'over' && !watching() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${S && S.phase !== 'over' && !watching() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn go" data-a="leave">🚪 Leave</button></div>`;
     case 'gameMenu': return `${gameNameTag(GAME_LABEL)}<h2>☰ Menu</h2><p class="soft">Your game is saved. You can keep playing later.</p><div class="menugrid">
       <button class="big green" data-a="close">▶️ Keep playing</button><button class="big" data-a="go" data-v="menu">🏝️ Start screen</button></div>
@@ -1506,12 +1516,17 @@ async function act(a, v) {
         doAction({ type: 'roll', dice: pDice() }); return;
       }
       doAction({ type: 'roll' }); return;
-    case 'skipRoads': doAction({ type: 'skipRoads' }); return;
+    case 'skipRoads': if (canAct() && S.phase === 'roads') { ui = 'unbuilt'; render(); } return;
+    // the "not built yet" box: build it, go back, or finish without it
+    case 'ubBuild': ui = null; if (pick) confirmPick(); else render(); return;
+    case 'ubLeave': { const free = S?.phase === 'roads'; ui = null; mode = null; pick = null; doAction({ type: free ? 'skipRoads' : 'end' }); return; }
     case 'ok': confirmPick(); return;
     case 'unpick': pick = null; render(); return;
     case 'mode': mode = mode === v ? null : v; pick = null; render(); return;
-    case 'buy': mode = null; doAction({ type: 'buyCard' }); return;
-    case 'end': mode = null; pick = null; doAction({ type: 'end' }); return;
+    case 'buy': mode = null; pick = null; doAction({ type: 'buyCard' }); return;
+    case 'end':
+      if (pick || mode) { ui = 'unbuilt'; render(); return; }   // something was started but not built: ask first
+      doAction({ type: 'end' }); return;
     case 'trade': mode = null; pick = null; Object.assign(T, { bg: null, give: zero(), get: zero(), asking: null }); ui = 'trade'; render(); return;
     case 'card': T.card = v; T.picks = []; ui = 'card'; render(); return;
     case 'pp': T.picks.push(v); render(); return;
@@ -1669,6 +1684,8 @@ function render() {
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
   // (players who left and were taken over by the computer still count as people: they started the game)
   if (NET.mode === 'host' && S?.phase === 'over') logGameLength('island-builders', S.id, lengthGuess(S.target, S.players.length, S.players.filter((p) => p.kind === 'human' || p.sub).length, S.turnTime || 0), S.startedAt, { skip: !!S.resumed });
+  // a spot picked earlier is forgotten once the turn is over (time ran out, say)
+  if ((pick || mode) && !canAct()) { pick = null; mode = null; }
   layout();
   const k = currentModal();
   modalShown = !!k;
