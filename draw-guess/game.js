@@ -17,6 +17,8 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+// 🎓 Practice round with pretend players and a coach (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
@@ -74,7 +76,7 @@ const NET = { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: 
 const online = () => NET.mode !== 'offline';
 
 function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
-function save() {
+function save() { if (practice) return;
   try { if (NET.mode === 'host' && S) localStorage.setItem(ONLINE_KEY, JSON.stringify(S)); } catch (e) { /* storage full */ }
 }
 let saveTimer = 0;
@@ -86,7 +88,7 @@ const isHost = () => NET.mode === 'host';
 /* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
 // The host's whole game is S; every device (the host too) draws from its view V.
 const reacts = new Reactions({
-  active: () => !watching() && online() && !NET.lost,
+  active: () => !watching() && online() && !NET.lost && !practice,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
   nameOf: (k) => ((isHost() ? S : V) ? (isHost() ? S : V).players[k]?.name : NET.lobby?.[k]?.name),
@@ -133,7 +135,7 @@ const shuffle = (a) => E.shuffle(a, Math.random);
 const mySeat = () => (V && V.players[NET.seat] ? NET.seat : null);
 const awaySeats = () => (S ? S.players.map((p, k) => (p.away ? k : -1)).filter((k) => k >= 0) : []);
 const nameOf = (k) => (k === mySeat() ? 'You' : V.players[k]?.name || '?');
-const pAvatar = (p) => (p.away ? '💤' : avatarHTML(p.userId, '🙂'));
+const pAvatar = (p) => (p.away ? '💤' : avatarHTML(p.userId, p.emoji || '🙂'));
 const teamOf = (k) => (V.mode === 'teams' && V.players[k]?.team != null ? V.teams[V.players[k].team] : null);
 const tStyle = (T) => (T ? `style="--tc:${T.color}"` : '');
 
@@ -205,6 +207,7 @@ function hostTick() {
 // A request from a player (or the host themselves). Returns an error message, or null.
 function handle(seat, msg) {
   if (!S) return 'The game hasn’t started.';
+  if (practice) { const r = practiceHandle(seat, msg); if (r !== undefined) return r; }
   const host = seat === HS();
   switch (msg.t) {
     case 'pause': return pauseAction(seat, !!msg.ok, !!msg.leave);
@@ -235,6 +238,114 @@ function handle(seat, msg) {
   }
   return 'Unknown move.';
 }
+/* ───────── 🎓 practice round ─────────
+   Two rounds on this device with pretend players (Leo and Ava), run by the same host code as a real room but with
+   no network: Leo draws a sun and you guess it, then you draw and they guess. The coach (pinochle/js/coach.js)
+   says what to do. Nothing is saved, counted or sent. */
+let practice = null;   // { intro, did: {}, timers: [] }
+const coach = new window.JGCoach({ name: '🎨 Draw & Guess', avoid: '#gform, #tools, .pad', onExit: () => endPractice() });
+const PINTRO = [
+  { title: '🎨 Welcome to Draw & Guess!', body: '<p>One player <b>draws</b> a secret word with their finger. Everyone else types <b>guesses</b>.</p><p>The first one to guess it gets <b>+1</b>, and so does the drawer!</p>' },
+  { title: 'Let’s practice!', body: '<p>You’re playing with <b>Leo</b> 🦁 and <b>Ava</b> 🦋, two pretend players.</p><p>First Leo draws and you guess. Then it’s your turn to draw!</p>' },
+];
+// Leo's sun: a circle, then rays.
+function sunOps() {
+  const circle = [];
+  for (let a = 0; a <= 360; a += 10) circle.push(400 + Math.round(90 * Math.cos(a * Math.PI / 180)), 290 + Math.round(90 * Math.sin(a * Math.PI / 180)));
+  const ops = [{ k: 's', c: '#fcc419', w: 12, p: circle.slice(0, 2) }];
+  for (let i = 2; i < circle.length; i += 8) ops.push({ k: 'm', p: circle.slice(i, i + 8) });
+  for (let a = 0; a < 360; a += 45) {
+    const r = a * Math.PI / 180, x0 = 400 + Math.round(115 * Math.cos(r)), y0 = 290 + Math.round(115 * Math.sin(r));
+    ops.push({ k: 's', c: '#f76707', w: 12, p: [x0, y0, 400 + Math.round(175 * Math.cos(r)), 290 + Math.round(175 * Math.sin(r))] });
+  }
+  ops.push({ k: 's', c: '#212529', w: 5, p: [370, 270, 372, 272] }, { k: 's', c: '#212529', w: 5, p: [430, 270, 432, 272] }, { k: 's', c: '#212529', w: 5, p: [360, 315, 380, 335, 400, 340, 420, 335, 440, 315] });
+  return ops;
+}
+function startPractice() {
+  if (online()) return;
+  endPracticeTimers();
+  practice = { intro: 0, did: {}, timers: [] };
+  Object.assign(NET, { mode: 'host', seat: 0, code: '', lobby: null, lost: false,
+    net: { send() {}, broadcast() {}, conns: new Map(), close() {} } });   // no network: messages to Leo and Ava go nowhere
+  S = E.newGame({ players: [{ name: myName() || 'You' }, { name: 'Leo', emoji: '🦁' }, { name: 'Ava', emoji: '🦋' }], mode: 'classic', turns: 1, level: 'easy',
+    timers: { pick: 0, draw: 0, next: 0 }, hints: { length: 0, letters: -1 } });   // the length shows, but no letters
+  S.order = [1, 0]; S.nRounds = 2; S.hostSeat = 0;
+  S.drawers = [1]; S.phase = 'pick';
+  S.choices = ['sun']; E.pickWord(S, 1, 0);
+  ui = null;
+  pump();
+}
+function endPracticeTimers() { for (const t of practice?.timers || []) { clearTimeout(t); clearInterval(t); } }
+function endPractice(then = 'menu') {
+  if (!practice) return;
+  endPracticeTimers(); practice = null;
+  coach.close();
+  Object.assign(NET, { mode: 'offline', seat: 0, code: '', net: null, lobby: null, lost: false });
+  S = null; V = null; ui = then;
+  render();
+}
+function later(key, ms, f) { if (practice.did[key]) return; practice.did[key] = 1; practice.timers.push(setTimeout(() => { if (practice && S) f(); }, ms)); }
+function practiceBots() {
+  if (!practice || !S || practice.intro < PINTRO.length || S.phase !== 'draw') return;
+  if (S.round === 0 && !practice.did.sun) {
+    practice.did.sun = 1;
+    sunOps().forEach((op, i) => practice.timers.push(setTimeout(() => { if (practice && S?.phase === 'draw' && S.round === 0) hostOp(1, op); }, 600 + i * 180)));
+    later('avaWrong', 9000, () => { if (S.phase === 'draw' && S.round === 0) handle(2, { t: 'guess', text: 'orange' }); });
+  }
+  if (S.round === 1 && !practice.did.watch) {
+    practice.did.watch = 1;
+    // Once you've drawn something, give it a few seconds, then they guess.
+    const iv = setInterval(() => {
+      if (!practice || !S || S.phase !== 'draw' || S.round !== 1) { clearInterval(iv); return; }
+      if ((S.pics?.[0] || []).filter((s) => s.p).length) {
+        clearInterval(iv);
+        later('g1', 4000, () => { if (S.phase === 'draw') handle(1, { t: 'guess', text: 'a blob' }); });
+        later('g2', 8000, () => { if (S.phase === 'draw') handle(2, { t: 'guess', text: S.word }); });
+      }
+    }, 500);
+    practice.timers.push(iv);
+  }
+}
+function practiceHandle(seat, msg) {
+  if (seat !== 0) return undefined;
+  if (msg.t === 'skip' && S.phase === 'reveal') {
+    E.nextRound(S);
+    if (S.phase === 'pick') S.choices = ['fish', 'tree', 'house'];
+    pump(); return null;
+  }
+  if (['skip', 'newword', 'more', 'hold', 'pause'].includes(msg.t)) { toast('In practice, follow the 👆.'); return null; }
+  return undefined;
+}
+function practiceTip() {
+  const i = practice.intro;
+  if (i < PINTRO.length) return { ...PINTRO[i], step: `${i + 1}/${PINTRO.length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  if (!V) return { title: '…', body: '' };
+  if (ui === 'people') return { title: '👥 Players', body: '<p>As the host, you can take out a player who’s stuck. Tap ↩️ to go back.</p>' };
+  if (V.phase === 'draw' && V.round === 0) {
+    const typed = ($('gin')?.value || '').trim();
+    return typed
+      ? { title: '➤ Send your guess', point: '#gform button', body: `<p>Tap <b>➤</b> (or Enter) to send “${esc(typed)}”.</p><p>Wrong guesses show for everyone. If you’re one letter off, you’ll see 🔥 So close!</p>` }
+      : { title: '🤔 What is Leo drawing?', point: '#gin', body: '<p>Watch the picture appear. When you know what it is, <b>type your guess</b> in the box.</p><p>The dashes show how many letters the word has.</p>' };
+  }
+  if (V.phase === 'reveal' && V.round === 0) {
+    const got = (V.last?.got || V.got || []).includes(0);
+    return { title: got ? '🎉 You got it!' : '☀️ It was a sun!', point: '[data-a="skip"]', body: `<p>${got ? 'You guessed first, so you got <b>+1</b>, and Leo got <b>+1</b> for a good drawing.' : 'Someone else guessed it first.'}</p><p>Now it’s <b>your</b> turn to draw. Tap <b>▶️ Next round</b>.</p>` };
+  }
+  if (V.phase === 'pick') return { title: '✏️ Pick a word to draw', point: '.choices', body: '<p>Only <b>you</b> can see these words. Pick the one you want to draw!</p>' };
+  if (V.phase === 'draw') {
+    const drew = (S.pics?.[0] || []).some((s) => s.p);
+    return drew
+      ? { title: '🖍️ Keep drawing!', body: '<p>Leo and Ava are guessing. No letters or numbers, just pictures! Use the colors and ↩️ Undo if you need to.</p>' }
+      : { title: `🖍️ Draw a ${esc(V.word || 'picture')}!`, point: '.pad.mine', body: '<p>Use your <b>finger</b> to draw on the white board. Pick colors and brush sizes from the tools.</p>' };
+  }
+  return {
+    title: '🎉 That’s Draw & Guess!', where: 'top',
+    body: '<p>Ava guessed your drawing, so you both got <b>+1</b>!</p><p>In a real game everyone takes turns drawing. The host can also pick ⭐ <b>Speed Points</b> or 🏁 <b>Team Race</b>.</p><p>To play for real, tap <b>🏠 Start a room</b> and share the code.</p>',
+    buttons: [['👍 Got it', () => endPractice('menu')], ['🔁 Practice again', () => startPractice()]],
+  };
+}
+document.addEventListener('input', (e) => { if (practice && e.target.id === 'gin') coach.show(practiceTip()); });
+
 /* ───────── ⏸️ finish later (online) ───────── */
 // Anyone can ask to stop and finish later (☰ → ⏸️ Finish later). When everyone here says OK, the host saves the game
 // in Supabase and it shows in ⏸️ Paused games at the top of the home page. If someone says no, the one who asked can
@@ -1017,9 +1128,9 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 function paint(el, html, key = html) { if (!el || el._key === key) return; el._key = key; el.innerHTML = html; }
 
 function render() {
-  if (!watching()) usageGame(V?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (!watching() && !practice) usageGame(V?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
-  if (isHost() && S?.phase === 'over') {
+  if (isHost() && !practice && S?.phase === 'over') {
     logGameLength('draw-guess', S.id, lengthGuess({ mode: S.mode, turns: S.turns, nTeams: S.teams.length, ...S.timers }, S.startPlayers || S.players.length, S.nRounds), S.startedAt, { skip: !!S.resumed });
   }
   if (V) wantAvatars(V.players.map((p) => p.userId));
@@ -1030,10 +1141,11 @@ function render() {
   mountPads();
   renderMedia();
   tick();
+  if (practice) { coach.show(practiceTip()); practiceBots(); } else coach.close();
 }
 
 function renderTop() {
-  $('roomTag').textContent = online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
+  $('roomTag').textContent = practice ? '🎓' : online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
   $('peopleBtn').style.display = isHost() && S ? '' : 'none';
   let t = '';
   if (V) {
@@ -1344,6 +1456,7 @@ function menuHTML() {
   return `<h2 class="title">🎨 Draw &amp; Guess</h2><p class="soft">Draw a secret word. Can everyone guess it?</p>
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
+    <button class="big learn" data-a="practice">🎓 Learn to play<small>A practice round with pretend players</small></button>
     <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room<small>Then share the code. 2 to ${MAX_PLAYERS} players, each on their own device</small></button>
     <p style="margin-top:16px">…or join someone's room:</p>
     <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
@@ -1523,6 +1636,7 @@ async function act(a, v) {
     case 'stats': openStats(account.user?.id || null); return;
     case 'statsOf': openStats(v); return;
     case 'host': rememberName(); hostGame(); return;
+    case 'practice': rememberName(); startPractice(); return;
     case 'join': rememberName(); joinGame(form.code); return;
     case 'watch': rememberName(); joinGame(form.code, true); return;
     case 'reconnect': { retries = 0; clearTimeout(retryTimer); const q = new URLSearchParams(location.search); joinGame(NET.code || q.get('join') || q.get('watch'), NET.watching || (!NET.code && !!q.get('watch'))); return; }
@@ -1601,7 +1715,8 @@ $('helpBtn').onclick = () => act('help');
 $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
 $('peopleBtn').onclick = () => act('people');
-$('menuBtn').onclick = () => { ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
+$('menuBtn').onclick = () => {
+  if (practice) { coach.exit(); return; } ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
 onAvatars(() => render());
 addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */ } save(); });
 
@@ -1621,4 +1736,4 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
 verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__dg = { get S() { return S; }, get V() { return V; }, NET, E, act, get PIC() { return PIC; }, pads };
+window.__dg = { get S() { return S; }, get V() { return V; }, NET, E, act, get PIC() { return PIC; }, pads, get practice() { return practice; } };
