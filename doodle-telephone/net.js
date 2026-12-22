@@ -1,6 +1,7 @@
 // Online play through Supabase Realtime (pinochle/js/relay.js). The host's browser runs the game and every other
 // player talks to it through the database's live channels, so joining doesn't depend on PeerJS's free service or
 // on two devices being able to reach each other directly. PeerJS is only used for camera and mic.
+import { pickedCode } from '../pinochle/js/roomcode.js';
 import { supabaseClient } from '../pinochle/js/account.js';
 import { RelayPeer } from '../pinochle/js/relay.js';
 
@@ -13,6 +14,8 @@ export function randomCode() {
     sessionStorage.removeItem('jg.nightRoom');
     if (n && n.until > Date.now() && location.pathname.includes(`/${n.game}/`) && /^[A-Z0-9]{5}$/.test(n.code)) return n.code;
   } catch (e) { /* */ }
+  const mine = pickedCode();   // ✏️ a code the host picked (pinochle/js/roomcode.js)
+  if (mine) return mine;
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let s = '';
   for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)];

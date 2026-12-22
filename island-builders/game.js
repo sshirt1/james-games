@@ -17,6 +17,7 @@ import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, rel
 // 👀 Watch mode: people who join only to watch (no seat, no turn, nobody's cards).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
+import { pickCodeButton } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 import { Rematch } from '../pinochle/js/rematch.js';
@@ -1347,6 +1348,7 @@ function onlineHTML() {
     ${account.user ? `<div class="acct">${avatarHTML(account.user.id, '😀')} Playing as <b>${esc(account.user.name)}</b> · 📊 games count in your stats</div>`
       : `<div class="prow"><input class="txt" data-f="name" value="${esc(form.name)}" maxlength="14" placeholder="Your name"></div>`}
     <div class="row"><button class="btn go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button></div>
+    ${pickCodeButton()}
     <p style="margin-top:18px">…or join someone’s room:</p>
     <div class="prow"><input class="txt" data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
       <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>

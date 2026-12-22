@@ -17,6 +17,7 @@ import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
+import { pickCodeButton } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { notifications } from '../pinochle/js/async.js';
 // 👀 Watch mode: people who join a live room only to watch (no seat, no answers, nobody's answer until time's up).
@@ -1296,6 +1297,7 @@ function menuHTML() {
       <button class="big gold" data-a="make" data-v="tournament">🏆 Tournament<small>Rounds on a schedule, with standings</small></button>
       <button class="big" data-a="practice">🙂 Practice<small>Play alone on this device</small></button>
     </div>
+    ${pickCodeButton()}
     <p style="margin-top:16px">…or join with a code:</p>
     <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Code" maxlength="6" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
       <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>

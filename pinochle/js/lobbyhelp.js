@@ -9,6 +9,7 @@
 // changes a setting) doesn't close it. It brings its own styles, which follow the text colour, so they work on
 // dark and light screens alike.
 // Used by the online games' waiting rooms (see CLAUDE.md).
+import { codeUsed } from './roomcode.js';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -165,7 +166,7 @@ export function lobbyHelpButton(action = 'help', value = '', sub = 'How the game
 // The "📨 Invite friends" button for an online game's waiting room: friends get a 🔔 notification and an invite on the
 // home page that opens this room (pinochle/js/friends.js). Shown only on a device that's signed in to an account.
 export function inviteButton(code) {
-  nightRoomShown(code);
+  nightRoomShown(code); codeUsed(code);
   let signedIn = false;
   try { signedIn = !!JSON.parse(localStorage.getItem('pinochle.account') || 'null'); } catch (e) { /* */ }
   if (!code || !signedIn) return '';
