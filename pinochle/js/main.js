@@ -58,6 +58,7 @@ const hostSeat = () => (app.mode === 'host' ? app.seat : app.hostSeat ?? 0);
 
 // ====================================================================== 😀 reactions and 🔁 play again
 const reacts = new Reactions({
+  room: () => app.code,
   active: () => online() && !app.lost && !!app.view,
   isHost: () => app.mode === 'host',
   mySeat: () => app.seat,

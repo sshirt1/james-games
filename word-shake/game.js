@@ -18,6 +18,7 @@ import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no words of their own, nobody's words until time's up).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { Reactions } from '../pinochle/js/reactions.js';
+import { foldPlayers } from '../pinochle/js/playersfold.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 const GAME_LABEL = '🔠 Word Shake';
 
@@ -63,6 +64,7 @@ const isBoss = () => isHost() || isLocal();
 
 /* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
 const reacts = new Reactions({
+  room: () => NET.code,
   active: () => !watching() && online() && !NET.lost,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
@@ -70,6 +72,7 @@ const reacts = new Reactions({
   toHost: (m) => NET.net?.send(m),
   toAll: (m) => { NET.net?.broadcast(m); NET.watch?.toWatchers(m); },
 });
+foldPlayers('word-shake');   // 👥 the players strip folds into one button on small screens
 // The settings of the game on show (the host's waiting-room settings, or the finished game's), for the next game.
 const cfgNow = () => (S ? { ...NET.cfg, ...S.cfg, nextTime: S.timers ? S.timers.next : NET.cfg.nextTime } : { ...NET.cfg });
 const again = new Rematch({

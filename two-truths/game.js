@@ -20,6 +20,7 @@ import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no guesses, nobody's sentences until the answer).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { Reactions } from '../pinochle/js/reactions.js';
+import { foldPlayers } from '../pinochle/js/playersfold.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 const NAME_TAG = gameNameTag('🤥 Two Truths & a Lie');   // shown at the top of what ☰ opens and of the waiting room
 const E = window.TwoTruthsEngine;
@@ -73,6 +74,7 @@ const isHost = () => NET.mode === 'host';
 /* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
 // The host's whole game is S; every device (the host too) draws from its view V.
 const reacts = new Reactions({
+  room: () => NET.code,
   active: () => !watching() && online() && !NET.lost && !practice,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
@@ -80,6 +82,7 @@ const reacts = new Reactions({
   toHost: (m) => NET.net?.send(m),
   toAll: (m) => { NET.net?.broadcast(m); NET.watch?.toWatchers(m); },
 });
+foldPlayers('two-truths');   // 👥 the players strip folds into one button on small screens
 const again = new Rematch({
   phase: () => { const G = isHost() ? S : V; return watching() ? '' : !online() ? '' : G ? (G.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''; },
   isHost: () => NET.mode === 'host',
@@ -979,8 +982,8 @@ function writeStage() {
     : '<p class="bigq">✏️ Write about YOU!</p><p class="sub">2 things that are <b>true</b> and 1 that is a <b>lie</b>. Then tap 🤥 next to the lie.</p>';
   const html = `${tabs}${head}
     ${rows}
-    <p class="sub" style="margin-top:12px">💡 Need an idea? Tap one:</p><div class="ideas">${IDEAS.map((x) => `<button class="chip" data-a="idea" data-v="${esc(x)}">${esc(x.trim())}…</button>`).join('')}</div>
-    <div class="row"><button class="btn go" data-a="submit">✅ ${n > 1 ? `Set ${cur + 1} done` : 'Done'}</button></div>`;
+    <div class="row"><button class="btn go" data-a="submit">✅ ${n > 1 ? `Set ${cur + 1} done` : 'Done'}</button></div>
+    <p class="sub" style="margin-top:12px">💡 Need an idea? Tap one:</p><div class="ideas">${IDEAS.map((x) => `<button class="chip" data-a="idea" data-v="${esc(x)}">${esc(x.trim())}…</button>`).join('')}</div>`;
   return [{ html, key: `write-form:${V.id}:${cur}` }, waitingLine() + hb];
 }
 

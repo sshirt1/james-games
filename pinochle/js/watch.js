@@ -29,6 +29,8 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 let host = null;   // WatchHost when this page hosts a room
 let client = null; // { net, onChange, onSeat } when this page joined a room (as a player or a watcher)
+let chatHook = null; // 💬 chat.js: what a watcher typed, on the host
+export function onWatcherChat(fn) { chatHook = fn; }
 const state = { list: [], allow: true, seatFree: false, media: true, me: null, hand: false };
 
 /* ───────── host ───────── */
@@ -75,6 +77,7 @@ export class WatchHost {
     if (m.t === 'media') { w.cam = !!m.cam; w.mic = !!m.mic; this.changed(); }
     else if (m.t === 'w-hand') { w.hand = !!m.on; if (w.hand) toast(`🙋 ${w.name} would like to play.`); this.changed(); }
     else if (m.t === 'join' && !m.watch) { this.w.delete(conn); this.changed(); } // now a player (the game's onJoin has them)
+    else if (m.t === 'chat' || m.t === 'chat-get') chatHook?.(w, m);
     // anything else (a move, a vote…) is ignored: watchers can't play
   }
   changed() { this.onChange(); this.announce(); }

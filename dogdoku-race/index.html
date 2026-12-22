@@ -256,6 +256,8 @@ video.cam.mirror{transform:scaleX(-1)}
 h3{margin:12px 0 4px}
 .panel .gn-tag{color:var(--ink)}
 .soft14{font-size:14px;color:#5b6b58}
+/* phones: the racers in one row you can swipe, so the puzzle fits */
+@media (max-width:560px){.racers{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;padding:3px}.racer{flex:1 0 158px}.racer.me{order:-1}}
 </style>
 </head>
 <body>

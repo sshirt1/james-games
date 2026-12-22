@@ -17,6 +17,7 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { Reactions } from '../pinochle/js/reactions.js';
+import { foldPlayers } from '../pinochle/js/playersfold.js';
 // 🎓 Learn to play: a pretend round with a coach (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
 const GAME_TAG = gameNameTag('🎱 Bingo'); // shown at the top of the ☰ menu (and its leave check) and of the waiting room
@@ -89,6 +90,7 @@ const markMode = () => { const m = cfg().marks; return m === 'choose' ? (localSt
 // (3 every 10 s), and the host passes on fewer of them the bigger the room is (see calmRoom), so reactions never
 // crowd out the calls on Supabase's free plan.
 const reacts = new Reactions({
+  room: () => NET.code,
   active: () => (isHost() || NET.role === 'player') && !!R.st && R.st.ph !== 'closed' && NET.status === 'ok',
   isHost: () => isHost(),
   mySeat: () => PID,                                   // in Bingo a player is known by their id, not a seat
@@ -96,7 +98,9 @@ const reacts = new Reactions({
   toHost: (m) => NET.room?.tell('react', { ...m, p: PID }),
   toAll: (m) => NET.room?.send('react', { ...m, code: NET.code }),
   cap: { gap: 2000, max: 3, per: 10000 },
+  chatGap: () => Math.max(300, active().length * 40),   // 💬 a big room gets typed messages in batches
 });
+foldPlayers('bingo');   // 👥 the players strip folds into one button on small screens
 let calmAt = 0;
 // Host: is there room for one more reaction to go to everyone? About 40 deliveries a second at most, whatever the size.
 function calmRoom() {
@@ -275,7 +279,7 @@ function saveReport() {
 function onInbox(ev, m) {
   if (!isHost() || !S || typeof m.p !== 'string' || m.p.length > 40) return;
   const x = S.players.find((y) => y.p === m.p);
-  if (ev === 'react') { if (x && !x.o && calmRoom()) reacts.fromPlayer(m.p, { t: 'react', e: m.e }); return; }
+  if (ev === 'react') { if (x && !x.o && (m.t === 'chat' || calmRoom())) reacts.fromPlayer(m.p, m.t === 'chat' ? { t: 'chat', list: m.list } : { t: 'react', e: m.e }); return; }
   if (ev === 'hello') {
     if (m.screen) { clearTimeout(roTimer); roTimer = setTimeout(sendRo, 400); return; }
     const n = cleanName(m.n) || 'Player';

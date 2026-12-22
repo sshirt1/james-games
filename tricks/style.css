@@ -163,7 +163,7 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
   /* a phone can have up to 8 top-bar buttons online: let the status text drop to its own line */
   header{flex-wrap:wrap;row-gap:4px}
   header{gap:4px;padding:6px}
-  header .icon,header .ht-btn{width:44px;min-width:44px;height:44px;font-size:20px;padding:0}
+  header .icon,header .ht-btn{width:42px;min-width:42px;height:44px;font-size:20px;padding:0}
   #status{order:20;flex-basis:100%;text-align:center}
 }
 
@@ -218,3 +218,4 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
 #mid{overflow:hidden}
 @media (max-width:900px){ .opp .has-video,.meav.has-video{min-width:72px;min-height:52px} .opp video.cam,.meav video.cam{width:72px;height:52px} }
 a.btn{border-radius:14px}
+@media (max-width:560px){ #mid{--cw:44px;padding:0} #table{gap:4px} }   /* phones: a smaller trick, so your hand fits without scrolling */
