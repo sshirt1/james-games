@@ -1165,6 +1165,7 @@ function renderOnline() {
     ${u ? `<p>Playing as <b>${esc(u.name)}</b></p>` : `<label for="oName">Your name</label><input id="oName" maxlength="14" placeholder="Name" value="${esc(onlineForm.name)}" autocomplete="nickname">`}
     <button class="big" data-o="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button>
     <p class="small">Then share the code or the link. 2 to ${MAX_ONLINE} players, each on their own device.</p>
+    ${A.pickCodeButton()}
     <p>…or join someone’s room:</p>
     <div class="row"><input id="oCode" maxlength="5" placeholder="CODE" value="${esc(onlineForm.code)}" autocapitalize="characters" autocomplete="off" aria-label="Room code"><button class="alt big" data-o="join" style="font-size:20px" ${NET.busy ? 'disabled' : ''}>🔑 Join</button>${A.watchClient ? `<button class="watchb" data-o="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button>` : ''}</div>
     ${A.watchClient ? '<p class="small">👀 Watch: see the game without playing.</p>' : ''}
@@ -1921,6 +1922,7 @@ import { account, signIn, signOut, verify, supabaseClient } from '../pinochle/js
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 // online play: rooms (net.js), camera and mic, the host's 👥 panel and the waiting room's ❓ help
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId } from './net.js';
+import { pickCodeButton } from '../pinochle/js/roomcode.js';
 import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
@@ -1933,7 +1935,7 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 window.LD_ACCT = { account, signIn, signOut, verify, sb: supabaseClient, avatarHTML, wantAvatars, onAvatars, openAvatarBuilder,
-  NetHost, NetClient, createPeer, randomCode, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, inviteButton, friendButton, usageGame,
+  NetHost, NetClient, createPeer, randomCode, pickCodeButton, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, inviteButton, friendButton, usageGame,
   timeEstimate, logGameLength, WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML, Reactions, Rematch };
 window.dispatchEvent(new Event('ld-account'));
 </script>

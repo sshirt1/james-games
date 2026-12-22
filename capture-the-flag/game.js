@@ -13,6 +13,7 @@ import { usageStart } from '../pinochle/js/usage.js';
 // 🎓 Learn to play: a coached practice battle (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
+import { pickCodeButton } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
@@ -708,7 +709,7 @@ const MODALS = {
     if (opts.vs === 'online') {
       h += account.user ? '' : `<div class="opt"><span class="ol">Your name</span><input class="txt" id="nameIn" maxlength="14" placeholder="Name" value="${esc(form.name)}"></div>`;
       h += `
-        <div class="menugrid"><button class="big go" data-a="host">🏠 Host a game<small>Get a code to share</small></button>
+        <div class="menugrid"><div><button class="big go" data-a="host" style="width:100%">🏠 Host a game<small>Get a code to share</small></button>${pickCodeButton()}</div>
         <div style="display:flex;flex-direction:column;gap:8px"><input class="txt codein" id="codeIn" maxlength="5" placeholder="CODE" value="${esc(form.code)}"><div style="display:flex;gap:8px"><button class="btn" data-a="join" style="flex:1">🚪 Join</button><button class="btn gray" data-a="watch" style="flex:1">👀 Watch</button></div></div></div>
         <p class="soft" style="font-size:14px;margin:4px 0 0">👀 Watch: see the game without playing.</p>`;
       if (NET.msg) h += `<p style="color:#ffa8a8;font-weight:700">${esc(NET.msg)}</p>`;
@@ -1032,11 +1033,12 @@ async function hostGame(re) {
   }
   render();
   try {
-    let code = re ? re.code : randomCode(), peer = null;
-    for (let i = 0; i < (re ? 15 : 1) && !peer; i++) {
+    let code = re ? re.code : '', peer = null;
+    for (let i = 0; i < (re ? 15 : 4) && !peer; i++) {
+      if (!re) code = randomCode();
       try { peer = await createPeer(hostPeerId(code)); } catch (e) {
-        if (!re || e.type !== 'unavailable-id') throw e;
-        await new Promise((r) => setTimeout(r, 3000)); // the old host's page may still hold the code for a moment
+        if (e.type !== 'unavailable-id') throw e;
+        if (re) await new Promise((r) => setTimeout(r, 3000)); // the old host's page may still hold the code for a moment
       }
     }
     if (!peer) throw new Error('Could not re-open the room. Try again in a minute.');

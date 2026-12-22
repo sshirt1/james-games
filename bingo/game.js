@@ -15,6 +15,7 @@ import { Media } from '../pinochle/js/media.js';
 import { usageGame } from '../pinochle/js/usage.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
+import { pickCodeButton, isPicked } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 import { foldPlayers } from '../pinochle/js/playersfold.js';
@@ -318,6 +319,16 @@ async function connect(code) {
 }
 // Listen for a moment to see if a room is already running under this code.
 const listenFor = (ms) => new Promise((res) => setTimeout(() => res(R.st), ms));
+// ✏️ A code the host picked could well be in use (a random one hardly ever is), and starting on top of it would take over
+// that room. So ask for its host to answer, and wait past their 5-second heartbeat in case the question got lost.
+async function roomInUse() {
+  NET.room.tell('hello', { p: PID, screen: true });   // (a "screen" gets the player list without being added to it)
+  for (const t0 = now(); now() - t0 < 6500;) {
+    await new Promise((r) => setTimeout(r, 200));
+    if (R.st || R.ro) return true;
+  }
+  return false;
+}
 
 async function hostGame(resume) {
   if (!sb) { NET.msg = 'Online rooms need the James Games server, which didn’t load. Check your internet.'; render(); return; }
@@ -330,7 +341,7 @@ async function hostGame(resume) {
       if (!resume) code = randomCode();
       R.st = R.ro = null;
       await connect(code);
-      const found = await listenFor(resume ? 3000 : 1500);
+      const found = !resume && isPicked(code) ? await roomInUse() : await listenFor(resume ? 3000 : 1500);
       if (resume) {
         // Someone took over while this device was away: join as a player instead.
         if (found && beats(found, { e: resume.epoch, h: resume.hostPid, v: resume.v })) { NET.role = 'player'; NET.busy = false; setLast('player'); toast(`${nameOf(found.h)} is the host now.`); sayHello(); render(); return; }
@@ -812,6 +823,7 @@ function menuHTML() {
     ${canResume ? `<button class="big go" data-a="resume">▶️ Back to my room ${esc(resume.S.code)}<small>You’re the host. Everyone’s still there.</small></button>` : ''}
     ${canBack ? `<button class="big go" data-a="rejoin" data-v="${esc(last.code)}">↩️ Back to room ${esc(last.code)}<small>${last.role === 'screen' ? 'As a big screen' : 'Same cards as before'}</small></button>` : ''}
     <button class="big ${canResume || canBack ? '' : 'go'}" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room<small>You call the numbers. Up to ${MAX_PLAYERS} players, each on their own device</small></button>
+    ${pickCodeButton()}
     <p class="center" style="margin:16px 0 6px">…or join a room:</p>
     <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="CODE" maxlength="5" autocapitalize="characters" autocomplete="off" class="codein">
       <button class="btn go" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button></div>
