@@ -12,8 +12,8 @@ A party game for 2–10 players (3 or more is best). Online only: each person pl
 - **The end:** **📄 See the report** shows every round's question, everyone's picks and points. **🖨️ Save as PDF** opens the print window.
 - **Sign-in** (optional) with the family games account shared with Pinochle shows each player's cartoon avatar and keeps **📊 stats**: wins, games, 👥 popular picks, 🔮 mind reads, 🪞 how often your own pick about yourself was the most popular, and your best score. Each signed-in player's device sends the finished game (the first one counts), and the game also shows on the site's 🏆 Leaderboard page with medals. **One-time setup:** run [`supabase/if_you_were.sql`](supabase/if_you_were.sql) in the family Supabase project (SQL Editor → New query → paste → Run), then run [`../stats/supabase/medals.sql`](../stats/supabase/medals.sql) again for the medals.
 
-Files: `supabase/if_you_were.sql` (stats tables and functions), `questions.js` (the built-in questions), `engine.js` (rules, no screen code), `game.js` (screens, online play, report), `net.js` (PeerJS rooms, like Mind Meter). The host's browser runs the game; if the host reloads, the room re-opens with the same code and players can rejoin.
+Files: `supabase/if_you_were.sql` (stats tables and functions), `questions.js` (the built-in questions), `engine.js` (rules, no screen code), `game.js` (screens, online play, report), `net.js` (online rooms, shared: `pinochle/js/rooms.js`). The host's browser runs the game; if the host reloads, the room re-opens with the same code and players can rejoin.
 
-To test online play without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
+To test camera and mic without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
 
 Rules test: `node if-you-were/test/engine.test.js`

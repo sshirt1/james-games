@@ -11,6 +11,7 @@
 // Tested with 195 listeners on the free plan: every call arrived, in about 0.05 s.
 
 import { pickedCode } from '../pinochle/js/roomcode.js';
+import { countMessages } from '../pinochle/js/meter.js';
 
 const TOPIC = 'jg-bingo-';
 
@@ -70,10 +71,12 @@ export class Room {
   // To everyone (host only).
   send(event, payload) {
     if (!this.main) return Promise.resolve();
+    countMessages(1 + (this.h.people?.() || 0));   // in once, out to everyone listening
     return this.main.send({ type: 'broadcast', event, payload }).catch(() => {});
   }
   // To the host, over HTTPS (works even while this device's live link is reconnecting).
   async tell(event, payload) {
+    countMessages(2);
     if (!this.out) this.out = this.sb.channel(this.topic + '-in', { config: { broadcast: { self: false } } });
     try {
       if (this.out.httpSend) await this.out.httpSend(event, payload);

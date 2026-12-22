@@ -14,8 +14,8 @@ A word-clue team game for 2–12 players. Online only: each person plays on thei
 - **The end:** the whole map, every clue and card, **📄 See the report** and **🖨️ Save as PDF**.
 - **Sign-in** (optional) with the family games account shared with Pinochle shows avatars and keeps **📊 stats**, the 🏆 Leaderboard (wins count Red against Blue only) and medals. **One-time setup:** run [`supabase/secret_agents.sql`](supabase/secret_agents.sql) in the family Supabase project, then [`../stats/supabase/medals.sql`](../stats/supabase/medals.sql) again for the medals.
 
-Files: `engine.js` (rules, no screen code), `words.js` (the words), `game.js` (screens, online play, report), `net.js` (PeerJS rooms, like Fill the Blank), `supabase/secret_agents.sql` (stats).
+Files: `engine.js` (rules, no screen code), `words.js` (the words), `game.js` (screens, online play, report), `net.js` (online rooms, shared: `pinochle/js/rooms.js`), `supabase/secret_agents.sql` (stats).
 
-To test online play without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
+To test camera and mic without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
 
 Rules test: `node secret-agents/test/engine.test.js`

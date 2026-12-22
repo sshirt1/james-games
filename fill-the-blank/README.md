@@ -13,8 +13,8 @@ A party word game for 3–12 players. Online only: each person plays on their ow
 - **Host tools, so nobody gets stuck:** time to write (or no limit), 🔀 new clue, ⏭️ show the words now, ➕ add 30 seconds, and 👥 take a player out or let them back in.
 - **Sign-in** (optional) with the family games account shared with Pinochle shows avatars and keeps **📊 stats**, the 🏆 Leaderboard and medals. **One-time setup:** run [`supabase/fill_the_blank.sql`](supabase/fill_the_blank.sql) in the family Supabase project (SQL Editor → New query → paste → Run), then run [`../stats/supabase/medals.sql`](../stats/supabase/medals.sql) again for the medals.
 
-Files: `engine.js` (rules, no screen code), `cues.js` (the clues), `game.js` (screens, online play, report), `net.js` (PeerJS rooms, like If You Were…), `supabase/fill_the_blank.sql` (stats).
+Files: `engine.js` (rules, no screen code), `cues.js` (the clues), `game.js` (screens, online play, report), `net.js` (online rooms, shared: `pinochle/js/rooms.js`), `supabase/fill_the_blank.sql` (stats).
 
-To test online play without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
+To test camera and mic without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
 
 Rules test: `node fill-the-blank/test/engine.test.js`

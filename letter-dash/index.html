@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1079,7 +1080,7 @@ $('ov').addEventListener('click', (e) => {
   else if (act === 'askLeave') askLeave();
   else if (act === 'chYes' || act === 'chNo') vote(G && G.online ? NET.seat : null, act === 'chYes');
   else if (act === 'chCount') { if (G && G.phase === 'challenge' && NET.mode === 'host') countVotes(); }
-  else if (act === 'leaveRoom') { hideCard(); if (again) again.leave(() => leaveOnline()); else leaveOnline(); }
+  else if (act === 'leaveRoom') { hideCard(); if (again) again.leave(() => backup.leave(() => leaveOnline())); else leaveOnline(); }
   else if (act === 'backToRoom') { hideCard(); if (G && G.online && NET.mode === 'host') backToLobby(); }
   else if (act === 'help') showHow();
   else if (act === 'close') { if (G && G.phase !== 'play') phaseCard(); else hideCard(); }
@@ -1261,9 +1262,9 @@ $('roomMenu').onclick = askLeave;
 function askLeave() {
   const host = NET.mode === 'host';
   if (G && G.online && host && G.phase === 'play') pause();
-  const next = host && again ? again.hostLeaveNote() : '';   // 🔁 someone else will keep the room going
+  const next = host && again ? again.hostLeaveNote() || backup.note() : '';   // 🔁 someone else will keep the room going
   showCard(`<div class="gtag">🔤 LETTER DASH${G && G.round ? ' · ROUND ' + G.round : ''}${NET.code ? ' · ROOM ' + esc(NET.code) : ''}</div><div class="em">🚪</div><h2>${host && !next ? 'Close the room?' : 'Leave the game?'}</h2>
-    <p>${host ? esc(next) || 'Everyone in the room will have to stop.' : 'You can come back with the room code.'}</p>
+    <p>${host ? next || 'Everyone in the room will have to stop.' : 'You can come back with the room code.'}</p>
     <div class="btns"><button class="big" data-act="stayOnline">${G ? '▶ Keep playing' : '↩️ Stay'}</button>
     ${host && G && G.online ? '<button class="soft" data-act="backToRoom">🌐 End this game, back to the room</button>' : ''}
     <button class="soft" data-act="leaveRoom" style="color:#c2255c">🚪 ${host && !next ? 'Close the room' : 'Leave'}</button></div>`);
@@ -1283,23 +1284,24 @@ function showHow() {
 // ── host ──
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // takeOver = { code, opts }: the host left, so this device opens the same room again (🔁 rematch.js).
-async function hostRoom(resume, takeOver) {
+// handoff = { tries, sure }: this device is the ⭐ backup host taking over a game (pinochle/js/backup.js).
+async function hostRoom(resume, takeOver, handoff) {
   if (!resume && !myName()) { NET.msg = 'Type your name first.'; renderOnline(); $('oName') && $('oName').focus(); return; }
   const fixed = resume ? resume.code : takeOver && takeOver.code;
   NET.busy = true; NET.msg = fixed ? `Opening room ${fixed} again…` : 'Making a room…'; renderOnline();
   try {
     let peer = null, code = fixed || '';
-    for (let i = 0; i < (takeOver ? takeOver.tries || 15 : resume ? 8 : 4) && !peer; i++) {
+    for (let i = 0; i < (handoff ? handoff.tries : takeOver ? takeOver.tries || 15 : resume ? 8 : 4) && !peer; i++) {
       if (!fixed) code = A.randomCode();
-      try { peer = await A.createPeer(A.hostPeerId(code)); } catch (e) {
+      try { peer = await A.createPeer(A.hostPeerId(code), handoff); } catch (e) {
         if (e.type !== 'unavailable-id') throw e;
-        if (fixed) await sleep(3000);   // the old page may still hold the code for a moment
+        if (fixed && !handoff) await sleep(3000);   // the old page may still hold the code for a moment
       }
     }
     if (!peer) throw new Error('Could not open the room. Try again in a minute.');
     leaveOnline(true);
     Object.assign(NET, { mode: 'host', code, peer, msg: '', lost: false });
-    NET.net = new A.NetHost(peer, code, { onJoin: hostOnJoin, onJoined: hostChanged, onMessage: hostOnMessage, onLeave: hostOnLeave });
+    NET.net = new A.NetHost(peer, code, { onJoin: hostOnJoin, onJoined: hostChanged, onMessage: hostOnMessage, onLeave: hostOnLeave, onTaken: () => backup && backup.replaced() });
     if (A.WatchHost) NET.watch = new A.WatchHost(NET.net, { view: watchView, seatFree: () => !(G && G.online) && !!NET.lobby && NET.lobby.length < MAX_ONLINE, onChange: hostChanged });
     setupMedia(peer);
     NET.opts = { ...((takeOver && takeOver.opts) || setup.online) };
@@ -1315,6 +1317,7 @@ async function hostRoom(resume, takeOver) {
       if (G.phase === 'play') { G.phase = 'paused'; G.left = resume.left; }
       if (G.phase === 'out' && G.outBy == null) G.phase = 'paused';
       showGame(); phaseCard(); persist();
+      if (handoff) return true;
     } else {
       G = null; NET.seat = 0;
       NET.lobby = [{ name: myName(), host: true, token: myToken, userId: (signedIn() && signedIn().id) || null, peerId: peer.id, cam: false, mic: false, e: (setup.players[0] && setup.players[0].e) || FACES[0] }];
@@ -1323,7 +1326,7 @@ async function hostRoom(resume, takeOver) {
   } catch (e) {
     if (takeOver) { leaveOnline(); setup.mode = 'online'; renderSetup(); }
     NET.msg = e.message || String(e);
-    if (resume) setURL({});
+    if (resume && !handoff) setURL({});
   } finally { NET.busy = false; renderOnline(); }
 }
 function hostChanged() { if (G && G.online) { persist(); render(); } else { broadcast(); } }
@@ -1425,6 +1428,7 @@ function broadcast() {
   if (NET.mode !== 'host' || !NET.net) return;
   if (G && G.online) NET.net.broadcast((seat) => stateFor(seat));
   else if (NET.lobby) { const l = lobbyView(); NET.net.broadcast((seat) => ({ t: 'lobby', seat, lobby: l, opts: NET.opts, code: NET.code })); }
+  if (backup) backup.send();   // ⭐
   if (NET.watch) NET.watch.send();   // 👀 watchers get the game too (and the watcher list is brought up to date before the room is drawn)
   if (!(G && G.online) && NET.lobby) renderRoom();
 }
@@ -1465,7 +1469,7 @@ async function joinRoom(code, retry, watch = false) {
   } finally { NET.busy = false; renderOnline(); }
 }
 function showLost() {
-  const rm = again && again.lostHTML(esc);   // 🔁 the host left: the next host is opening the room again
+  const rm = again && (again.lostHTML(esc) || backup.lostHTML());   // 🔁 the host left: the next host is opening the room again
   if (rm) { showCard(rm, 'phase'); return; }
   showCard(`<div class="em">📡</div><h2>Lost the connection</h2><p>Trying to get back in…</p>
     <div class="btns"><button class="soft" data-act="leaveRoom">🚪 Leave</button></div>`, 'phase');
@@ -1476,12 +1480,14 @@ function autoReconnect() {
   retryT = setTimeout(async () => {
     if (!NET.lost) return;
     retries++;
+    if (backup && await backup.takeOver()) return;   // ⭐ the host is gone and I'm the backup
     await joinRoom(NET.code, true, NET.watching);
     if (NET.lost) autoReconnect(); else retries = 0;
-  }, 4000);
+  }, backup ? backup.wait() : 4000);
 }
 function clientOnMessage(msg) {
   if (!msg) return;
+  if (backup && backup.fromHost(msg)) return;
   if (again && (reacts.fromHost(msg) || again.fromHost(msg))) return;
   if (msg.t === 'welcome') NET.seat = msg.seat;
   else if (msg.t === 'lobby') {
@@ -1640,7 +1646,7 @@ function renderMedia() {
 
 // ── 😀 quick reactions and 🔁 play again (online only; shared: pinochle/js/reactions.js, rematch.js) ──
 // Made once the shared module code is here (accountReady). On one device there's no NET.mode, so neither shows.
-let reacts = null, again = null;
+let reacts = null, again = null, backup = null;
 function makeAgain() {
   if (again || !A.Rematch) return;
   reacts = new A.Reactions({
@@ -1676,6 +1682,20 @@ function makeAgain() {
     hangUp: () => NET.net && NET.net.conn && NET.net.conn.close(),
     lost: () => NET.lost,
     busy: () => NET.busy,
+  });
+  // ⭐ If the host leaves in the middle of a game, another player's device takes over (pinochle/js/backup.js). The game
+  // waits, paused, until the new host taps Keep going.
+  backup = new A.BackupHost({
+    net: NET, probe: A.probeRoom, toast: (t) => toast(esc(t)), name: () => myName(),
+    isHost: () => NET.mode === 'host', isPlayer: () => NET.mode === 'client' && !watching(),
+    playing: () => !!(G && G.online && G.phase !== 'over'),
+    state: () => ({ code: NET.code, left: G.phase === 'play' ? Math.max(0, deadline - performance.now()) : G.left, G }),
+    done: () => {},
+    people: () => G.players.map((p, k) => ({ seat: k, name: p.name, here: !p.away && !p.out })).filter((p) => p.seat !== NET.seat),
+    ready: (st, k) => { st.G.players.forEach((p, i) => { p.host = i === k; }); st.G.players[k].out = false; },
+    host: (st, h) => hostRoom(st, null, h),
+    join: (code) => { localStorage.removeItem(KEY_ONLINE); leaveOnline(true); G = null; hideCard(); return joinRoom(code); },
+    changed: () => hostChanged(),
   });
   A.peerRoomCode({ net: NET, createPeer: A.createPeer, hostPeerId: A.hostPeerId, reopen: (code) => again.o.takeOver(code) });   // ✏️ Change code
 }
@@ -1904,7 +1924,7 @@ function startFromURL() {
   if (urlDone || !A.createPeer) return;
   urlDone = true;
   const q = new URLSearchParams(location.search), saved = load(KEY_ONLINE, null), toOpen = A.roomToOpen();   // toOpen: a game night's room, or the waiting room this tab was hosting
-  if (q.get('host') && saved && saved.code === q.get('host') && saved.G && saved.G.phase !== 'over') { setup.mode = 'online'; renderSetup(); hostRoom(saved); }
+  if (q.get('host') && saved && saved.code === q.get('host') && saved.G && saved.G.phase !== 'over') { setup.mode = 'online'; renderSetup(); backup.reopen(saved.code, (h) => hostRoom(saved, null, h)); }
   else if (toOpen) { setup.mode = 'online'; renderSetup(); A.openRoom(toOpen, { net: NET, host: (t) => hostRoom(null, t), join: joinRoom }); }
   else if (q.get('join')) {
     setup.mode = 'online'; onlineForm.code = q.get('join').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); renderSetup();
@@ -1923,7 +1943,8 @@ renderSound(); renderSetup();
 import { account, signIn, signOut, verify, supabaseClient } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 // online play: rooms (net.js), camera and mic, the host's 👥 panel and the waiting room's ❓ help
-import { NetHost, NetClient, createPeer, randomCode, hostPeerId } from './net.js';
+import { NetHost, NetClient, createPeer, randomCode, hostPeerId, probeRoom } from './net.js';
+import { BackupHost } from '../pinochle/js/backup.js';
 import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
@@ -1938,7 +1959,7 @@ import { Reactions } from '../pinochle/js/reactions.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 window.LD_ACCT = { account, signIn, signOut, verify, sb: supabaseClient, avatarHTML, wantAvatars, onAvatars, openAvatarBuilder,
   NetHost, NetClient, createPeer, randomCode, pickCodeButton, changeCodeButton, peerRoomCode, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink, usageGame,
-  timeEstimate, logGameLength, WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML, Reactions, Rematch };
+  probeRoom, BackupHost, timeEstimate, logGameLength, WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML, Reactions, Rematch };
 window.dispatchEvent(new Event('ld-account'));
 </script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->

@@ -24,13 +24,13 @@ So nobody gets stuck, the host picks a **🔍 time to check** the answers (1, 2 
 | `words.js` | The categories and the answers the game knows for each one |
 | `engine.js` | The rules: letters, categories, checking, voting, scoring, computer players and Easy-mode choices (no screen code; also runs in Node) |
 | `game.js` | Screens, controls, online play and stats |
-| `net.js` | PeerJS host and client (a copy of Mind Match's, with its own room prefix) |
+| `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
 | `supabase/letter_lists.sql` | Stats tables, the family's own categories, security rules and functions |
 | `test/engine.test.js` | Rules checks: `node letter-lists/test/engine.test.js` |
 
 It also loads `../pinochle/vendor/peerjs.min.js`, `../pinochle/vendor/supabase.js`, `../pinochle/js/account.js`, `../pinochle/js/avatar.js` and `../pinochle/js/media.js`, so one sign-in works across the games.
 
-To test online play without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
+To test camera and mic without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
 
 **Adding a category:** add a line to `words.js` with an id, a pack, an emoji, a name and the answers. More answers means fewer votes and better computer players. Run the test afterwards; it checks every answer starts with a letter.
 

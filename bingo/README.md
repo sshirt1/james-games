@@ -12,7 +12,7 @@ Online bingo for families, classrooms and work parties. Everyone plays on their 
 - `supabase/bingo.sql`: stats for signed-in players (run once, then `stats/supabase/medals.sql` again).
 
 ## How rooms work (and how big they can be)
-Rooms use **Supabase Realtime broadcast**, not PeerJS like the other games, so they can be big.
+Rooms use **Supabase Realtime broadcast**, sent to everyone at once, so they can be big.
 - `jg-bingo-<CODE>`: everyone listens. The host sends `st` (calls, winners, hints: small, on every change and every 5 s as a heartbeat) and `ro` (the roster, settings and finished rounds: bigger, only when it changes, at most every 1.2 s).
 - `jg-bingo-<CODE>-in`: only the host listens. Players send `hello`, `claim`, `media` and `bye` here over HTTPS, so other players never get them.
 - Cards are never sent: each is built from the round's seed and the player's id (`engine.js makeCard`). That's how the host's 👀 panel can check every card.

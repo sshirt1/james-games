@@ -23,7 +23,7 @@ So nobody gets stuck, the host picks a **⏱️ time to pick** (1, 2 or 3 min, o
 |---|---|
 | `engine.js` | The rules and scoring (no screen code; also runs in Node) |
 | `game.js` | Screens, controls, online play and stats |
-| `net.js` | PeerJS host and client (a copy of Casino's, with its own room prefix) |
+| `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
 | `cards.js` | The picture bank: id (file name in `pics/`), what it shows, photographer, link and license |
 | `pics/` | The photos, cropped to 300×400 |
 | `credits.html` | Photo credits page (linked from the menu) |
@@ -32,7 +32,7 @@ So nobody gets stuck, the host picks a **⏱️ time to pick** (1, 2 or 3 min, o
 
 It also loads `../pinochle/vendor/peerjs.min.js`, `../pinochle/vendor/supabase.js`, `../pinochle/js/account.js`, `../pinochle/js/avatar.js` and `../pinochle/js/media.js`, so one sign-in works across the games.
 
-To test online play without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
+To test camera and mic without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
 
 ## The photos
 

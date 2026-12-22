@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -213,6 +214,30 @@ async function load(keep) {
     return;
   }
   render(data);
+  sb.rpc('jg_messages_summary').then(({ data: m }) => { if (my === loadNo && m) { lastMsgs = m; renderMessages(); } });
+}
+
+// 📡 How much of Supabase's free allowance the online games use (stats/supabase/messages.sql, pinochle/js/meter.js).
+const MSG_MONTH = 2000000, MSG_SECOND = 100;
+let lastMsgs = null;
+const big = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 10000 ? `${Math.round(v / 1000)}k` : n(v).toLocaleString());
+function renderMessages() {
+  const el = $('messages'), m = lastMsgs;
+  if (!el || !m) return;
+  if (!m.since) { el.innerHTML = '<h2>📡 Free plan allowance</h2><p class="note">Nothing counted yet. This fills in once people play online games.</p>'; return; }
+  const month = n(m.month), days = Math.max(1, n(m.days)), pace = Math.round((month / days) * 30), pc = (100 * month) / MSG_MONTH, pp = (100 * pace) / MSG_MONTH;
+  const peak = n(m.peak?.perSecond), when = m.peak ? new Date(m.peak.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const state = pc >= 80 || pp >= 100 || peak >= 80 ? ['🔴', 'Getting close to a limit. Ask Claude to cut it down, or think about a paid plan.'] : pp >= 60 || peak >= 50 ? ['🟡', 'Fine for now, but worth watching.'] : ['🟢', 'Plenty of room.'];
+  const pct = (v) => (v > 0 && v < 1 ? 'under 1%' : `${Math.round(v)}%`);
+  el.innerHTML = `<h2>📡 Free plan allowance</h2><p class="note" style="text-align:left">${state[0]} <b>${state[1]}</b></p>
+    <div class="tiles">
+      ${tile(pct(pc), 'of the month’s messages used', `<div class="vs">${big(month)} of 2M, last 30 days</div>`)}
+      ${tile(days < 3 ? '…' : pct(pp), 'at this pace', `<div class="vs">${days < 3 ? 'needs 3 days of counting' : `about ${big(pace)} in 30 days`}</div>`)}
+      ${tile(m.peak ? peak : '–', 'a second, busiest minute', `<div class="vs">limit ${MSG_SECOND}${when ? ` · ${esc(when)}` : ''}</div>`)}
+      ${tile(big(n(m.today)), 'messages today', `<div class="vs">${big(n(m.week))} in the last 7 days</div>`)}
+    </div>
+    ${(m.games || []).length ? `<div class="tablewrap" style="margin-top:16px"><table><thead><tr><th>Game</th><th>Messages, last 30 days</th><th>Share</th></tr></thead><tbody>${m.games.slice(0, 8).map((g) => `<tr><td><span class="g">${nameOf(g.game)}</span></td><td>${big(n(g.n))}</td><td>${pct((100 * n(g.n)) / Math.max(1, month))}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    <p class="note" style="margin-top:12px">Most online play goes straight between devices and is free. When a network blocks that, it goes through Supabase, which counts it once coming in and once for each device it goes to. The free plan allows 2 million a month and 100 a second. This is the site’s own count since ${esc(dayLabel(m.since))}; Supabase’s own number is in its dashboard, under Usage.</p>`;
 }
 
 // Comparing only makes sense once counting has covered the whole earlier period. Before that, this says when it
@@ -277,6 +302,8 @@ function render(d) {
       ${tile(n(a.total), 'accounts in all', `<div class="chg ${n(a.newWeek) ? 'up' : ''}">${n(a.newWeek) ? '▲' : ''} ${n(a.newWeek)} new this week</div><div class="vs">${n(a.newMonth)} new in 30 days</div>`)}
     </div>
 
+    <div id="messages"></div>
+
     ${seg}
     <h2>🎲 Games</h2>
     <div class="tiles">
@@ -318,6 +345,7 @@ function render(d) {
       <tbody>${(ch.places || []).map((x) => `<tr><td><span class="g">${placeName(x.tz)}</span></td>${cell(x.people)}</tr>`).join('') + (n(ch.placesUnknown) ? `<tr><td><span class="soft">Not known</span></td>${cell(ch.placesUnknown)}</tr>` : '')
         || '<tr><td colspan="2" class="z">Nobody yet.</td></tr>'}</tbody></table></div>
     <p class="note" style="margin-top:12px">From each device’s time zone setting, so it shows the area, not the exact place. No addresses are recorded. This counts every device on the whole site, whichever game types are picked above, so it adds up to the Devices numbers at the top. “Not known” devices were only seen before time zones were added in December 2026.</p>`;
+  renderMessages();
 }
 
 // "Dec 18" for a day, "3 PM" for an hour of today
