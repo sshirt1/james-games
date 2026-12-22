@@ -204,6 +204,7 @@ const GAMES = [
   { key: 'letter_dash', folder: 'letter-dash', name: 'Letter Dash', emoji: '🔤', color: '#ff5c8a', online: true },
   { key: 'letter_lists', folder: 'letter-lists', name: 'Letter Lists', emoji: '📝', color: '#1098ad', online: true },
   { key: 'mind_match', folder: 'mind-match', name: 'Mind Match', emoji: '🧠', color: '#7048e8', online: true },
+  { key: 'echo_cave', folder: 'echo-cave', name: 'Echo Cave', emoji: '🦇', color: '#5b3fa0', online: true },
   { key: 'mind_meter', folder: 'mind-meter', name: 'Mind Meter', emoji: '🎯', color: '#0c8599', online: true },
   { key: 'secret_agents', folder: 'secret-agents', name: 'Secret Agents', emoji: '🕵️', color: '#3b4a86', online: true },
   { key: 'fill_the_blank', folder: 'fill-the-blank', name: 'Fill the Blank', emoji: '🖍️', color: '#087f5b', online: true },
@@ -416,7 +417,7 @@ function showcaseHTML() {
 }
 // medal games use the Leaderboard's keys (stats/index.html GAMES); map them to this page's keys
 const MEDAL_GAME = { chinesepatience: 'chinese_patience', ctf: 'capture_the_flag', familygame: 'family_game', letterlists: 'letter_lists', gemhunt: 'gem_hunt',
-  mindmatch: 'mind_match', drawguess: 'draw_guess', twotruths: 'two_truths', islandbuilders: 'island_builders', mindmeter: 'mind_meter', ifyouwere: 'if_you_were', secretagents: 'secret_agents', filltheblank: 'fill_the_blank', germpatrol: 'germ_patrol',
+  mindmatch: 'mind_match', drawguess: 'draw_guess', twotruths: 'two_truths', islandbuilders: 'island_builders', mindmeter: 'mind_meter', echocave: 'echo_cave', ifyouwere: 'if_you_were', secretagents: 'secret_agents', filltheblank: 'fill_the_blank', germpatrol: 'germ_patrol',
   letterdash: 'letter_dash', doodletelephone: 'doodle_telephone', wordgarden: 'word_garden', wordshake: 'word_shake', dogdokurace: 'dogdoku_race', franchisefrenzy: 'franchise_frenzy', brainwager: 'brain_wager' };
 const GAME_OF_MEDAL = (k) => MEDAL_GAME[k] || k;
 byKey.set('franchise_frenzy', { key: 'franchise_frenzy', folder: 'franchise-frenzy', name: 'Franchise Frenzy', emoji: '🏟️', color: '#f08c00' });
