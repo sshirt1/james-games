@@ -9,6 +9,8 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+// 🎓 Practice round with pretend players and a coach (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
@@ -49,7 +51,7 @@ const isHost = () => NET.mode === 'host';
 
 /* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
 const reacts = new Reactions({
-  active: () => !watching() && online() && !NET.lost,
+  active: () => !watching() && online() && !NET.lost && !practice,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
   nameOf: (k) => (S ? S.players[k]?.name : NET.lobby?.[k]?.name),
@@ -93,7 +95,7 @@ const mySeat = () => (S && S.players[NET.seat] ? NET.seat : null);
 // Not connected, or taken out by the host: the game doesn't wait for them, and they lose no points.
 const awaySeats = () => (S ? S.players.map((p, k) => (p.away || p.out ? k : -1)).filter((k) => k >= 0) : []);
 const nameOf = (g, k) => (k === mySeat() ? 'You' : g.players[k].name);
-const pAvatar = (p) => (p.out ? '🚫' : p.away ? '💤' : avatarHTML(p.userId, '🙂'));
+const pAvatar = (p) => (p.out ? '🚫' : p.away ? '💤' : avatarHTML(p.userId, p.emoji || '🙂'));
 
 /* ───────── clocks ───────── */
 const endsAt = () => (S ? S.endsAt + NET.skew : 0);
@@ -103,7 +105,7 @@ const phaseTime = (g) => (g.phase === 'pick' ? g.cfg.pickTime : g.phase === 'wri
 const fmt = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 /* ───────── saving (the host's game, so a reload can re-open the room) ───────── */
-function save() {
+function save() { if (practice) return;
   try { if (isHost() && S) localStorage.setItem(ONLINE_KEY, JSON.stringify(S)); } catch (e) { /* storage full */ }
 }
 
@@ -136,6 +138,7 @@ setInterval(tick, 250);
 // A request from a player (or the host's own). Returns an error message, or null.
 function handle(seat, msg) {
   if (!S) return 'The game hasn’t started.';
+  if (practice) { const r = practiceHandle(seat, msg); if (r !== undefined) return r; }
   const now = Date.now();
   let err = null;
   switch (msg.t) {
@@ -166,6 +169,88 @@ function handle(seat, msg) {
   if (!err) pump();
   return err;
 }
+/* ───────── 🎓 practice round ─────────
+   One question on this device with pretend players (Leo and Ava), run by the same host code as a real room but with
+   no network: you pick the question, everyone writes an answer, then everyone votes. The coach
+   (pinochle/js/coach.js) says what to do. Nothing is saved, counted or sent. */
+let practice = null;   // { intro, did: {}, timers: [] }
+const coach = new window.JGCoach({ name: '👨‍👩‍👧‍👦 The Family Game', avoid: '#stage .picks, #stage .write, #stage .row, #bar', onExit: () => endPractice() });
+// The three questions on offer, with Leo's and Ava's answers to each.
+const PQ = [
+  ['If gravity turned off for an hour, the first thing I would do is ___.', 'float up and eat cereal on the ceiling 🥣', 'tie the dog to the couch so it doesn’t drift away 🐶'],
+  ['If dogs could text, the first message they would send is ___.', 'WHERE R U. I MISS U. BRING SNACKS 🦴', '“the mailman is back. again.” 📬'],
+  ['If the moon had a gift shop, the best seller would be ___.', 'glow-in-the-dark moon cheese 🧀', 'a postcard that says “Wish you were here (there’s no air)” 🌙'],
+];
+const pqIndex = (t) => Math.max(0, E.BANK.indexOf(t));
+const PINTRO = [
+  { title: '👨‍👩‍👧‍👦 Welcome to the Family Game!', body: '<p>Each round has a funny <b>fill-in-the-blank</b> question. Everyone writes an answer, then everyone votes for the <b>best one</b>.</p><p>Names are hidden while you vote, so nobody knows whose answer is whose!</p>' },
+  { title: '⭐ How to score', body: '<p>🗳️ <b>+1</b> for every vote your answer gets.</p><p>➖ You lose 1 if you don’t answer, and 1 if you don’t vote.</p><p>You’re playing with <b>Leo</b> 🦁 and <b>Ava</b> 🦋, two pretend players. You get to pick the question!</p>' },
+];
+function startPractice() {
+  if (online()) return;
+  endPracticeTimers();
+  practice = { intro: 0, did: {}, timers: [] };
+  Object.assign(NET, { mode: 'host', seat: 0, code: '', net: null, lobby: null, lost: false, skew: 0 });
+  S = E.newGame({ players: [{ name: myName() || 'You' }, { name: 'Leo', emoji: '🦁' }, { name: 'Ava', emoji: '🦋' }], cfg: { pickTime: 0, writeTime: 0, voteTime: 0, laps: 1 } });
+  S.total = 1; S.hostSeat = 0;
+  Object.assign(S, { turn: 0, picker: 0, phase: 'pick', offer: PQ.map((q) => pqIndex(q[0])), q: null, answers: {}, shown: [], votes: {}, last: null, endsAt: 0 });
+  draft = ''; editing = false; form.showOwn = false;
+  ui = null;
+  pump();
+}
+function endPracticeTimers() { for (const t of practice?.timers || []) clearTimeout(t); }
+function endPractice(then = 'menu') {
+  if (!practice) return;
+  endPracticeTimers(); practice = null;
+  coach.close();
+  Object.assign(NET, { mode: 'offline', seat: 0, code: '', net: null, lobby: null, lost: false });
+  S = null; draft = ''; ui = then;
+  render();
+}
+function later(key, ms, f) { if (practice.did[key]) return; practice.did[key] = 1; practice.timers.push(setTimeout(() => { if (practice && S) f(); }, ms)); }
+// Leo and Ava answer and vote a little after it's time.
+function practiceBots() {
+  if (!practice || !S || practice.intro < PINTRO.length) return;
+  if (S.phase === 'write') {
+    const q = PQ.find((x) => x[0] === S.q.text) || [0, 'a really, really big pancake 🥞', 'dance until the cows come home 🐄'];
+    later('a1', 3000, () => handle(1, { t: 'ans', text: q[1] }));
+    later('a2', 5000, () => handle(2, { t: 'ans', text: q[2] }));
+  }
+  if (S.phase === 'vote') {
+    later('v1', 2500, () => handle(1, { t: 'vote', card: S.shown.indexOf(0) }));   // Leo likes your answer
+    later('v2', 4000, () => handle(2, { t: 'vote', card: S.shown.indexOf(1) }));   // Ava likes Leo's
+  }
+}
+function practiceHandle(seat, msg) {
+  if (['skip', 'addTime', 'pause', 'next'].includes(msg.t) && seat === 0) { toast('In practice, follow the 👆.'); return null; }
+  return undefined;
+}
+function practiceTip() {
+  const i = practice.intro;
+  if (i < PINTRO.length) return { ...PINTRO[i], step: `${i + 1}/${PINTRO.length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  const g = G(), L = g.last;
+  if (ui === 'people') return { title: '👥 Players', body: '<p>As the host, you can take out a player who’s stuck. Tap ↩️ to go back.</p>' };
+  if (g.phase === 'pick') return { title: '🤔 Pick a question', point: '#stage .qpick', body: '<p>It’s <b>your turn</b> to choose the question for everyone.</p><p>👆 Tap the one you like best. (In a real game you can also 🔀 see others or ✏️ write your own.)</p>' };
+  if (g.phase === 'write') {
+    if (g.answers[0] == null || editing) {
+      return draft.trim()
+        ? { title: '✅ Send it', point: '[data-a="sendAns"]', body: '<p>Funny! Tap <b>✅ Send</b>. You can still change it until everyone is done.</p>' }
+        : { title: '✍️ Write your answer', point: '#ansBox', body: '<p>Fill in the blank with something <b>funny or clever</b>. There’s no wrong answer!</p><p>👆 Type it in the box.</p>' };
+    }
+    return { title: '⏳ Waiting for Leo and Ava', body: '<p>They’re still writing. When everyone is done, it’s time to vote.</p>' };
+  }
+  if (g.phase === 'vote') {
+    return !(g.myVote >= 0)
+      ? { title: '🗳️ Vote for the best one', point: '#stage button.acard', body: '<p>Here are everyone’s answers, mixed up with no names.</p><p>Tap the one you like best. Your own answer doesn’t count, so you can’t vote for it!</p>' }
+      : { title: '⏳ Waiting for the votes', body: '<p>You can still change your vote until everyone is done.</p>' };
+  }
+  return {
+    title: '🎉 That’s the Family Game!', where: 'bottom',
+    body: `<p>You got <b>${L.got[0]}</b> vote${L.got[0] === 1 ? '' : 's'}, so <b>+${L.pts[0]}</b>! The names show now.</p><p>In a real game everyone takes a turn picking the question, and the most votes at the end wins. The family can also send in their own questions from the waiting room.</p><p>To play for real, tap <b>🌐 Start a room</b> and share the code.</p>`,
+    buttons: [['👍 Got it', () => endPractice('menu')], ['🔁 Practice again', () => startPractice()]],
+  };
+}
+
 /* ───────── ⏸️ finish later (online) ───────── */
 // Anyone can ask to stop and finish later (☰ → ⏸️ Finish later). When everyone here says OK, the host saves the game
 // in Supabase and it shows in ⏸️ Paused games at the top of the home page. If someone says no, the one who asked can
@@ -785,9 +870,9 @@ let toastTimer = 0;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3500); }
 
 function render() {
-  if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
-  if (isHost() && S?.phase === 'over') logGameLength('family-game', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: !!S.wasPaused });
+  if (isHost() && !practice && S?.phase === 'over') logGameLength('family-game', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: !!S.wasPaused });
   syncDraft();
   const g = G();
   renderTop(g);
@@ -796,11 +881,12 @@ function render() {
   renderStage(g);
   renderModal(g);
   renderMedia();
+  if (practice) { coach.show(practiceTip()); practiceBots(); } else coach.close();
 }
 
 const qNum = (g) => `Question ${g.turn + 1} of ${g.total}`;
 function renderTop(g) {
-  $('roomTag').textContent = online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
+  $('roomTag').textContent = practice ? '🎓' : online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
   let t = '';
   if (g) {
     const me = mySeat();
@@ -1060,6 +1146,7 @@ function menuHTML() {
   return `<h2 class="title">👨‍👩‍👧‍👦 The Family Game</h2><p class="soft">Answer funny questions. Vote for the best. Laugh a lot!</p>
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
+    <button class="big learn" data-a="practice">🎓 Learn to play<small>A practice round with pretend players</small></button>
     <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Start a room<small>2 to ${MAX_PLAYERS} players, each on their own device (3 or more is best)</small></button>
     <p style="margin-top:16px">…or join someone's room:</p>
     <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
@@ -1204,6 +1291,7 @@ async function act(a, v) {
       if (ui === 'menu' && (S || NET.lobby)) ui = null;
       render(); return;
     case 'host': rememberName(); hostGame(); return;
+    case 'practice': rememberName(); startPractice(); return;
     case 'join': rememberName(); joinGame(form.code); return;
     case 'watch': rememberName(); joinGame(form.code, true); return;
     case 'reconnect': { retries = 0; clearTimeout(retryTimer); const q = new URLSearchParams(location.search); joinGame(NET.code || q.get('join') || q.get('watch'), NET.watching || (!NET.code && !!q.get('watch'))); return; }
@@ -1261,7 +1349,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('input', (e) => {
   const t = e.target;
-  if (t.id === 'ansBox') { draft = t.value.slice(0, E.MAX_A); return; }
+  if (t.id === 'ansBox') { draft = t.value.slice(0, E.MAX_A); if (practice) coach.show(practiceTip()); return; }
   const f = t.dataset.f;
   if (f) form[f] = f === 'code' ? t.value.toUpperCase() : t.value;
 });
@@ -1279,6 +1367,7 @@ $('peopleBtn').onclick = () => act('people');
 $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
 $('menuBtn').onclick = () => {
+  if (practice) { coach.exit(); return; }
   NET.msg = '';
   if (online()) { ui = 'confirmLeave'; render(); return; }
   ui = 'menu'; render();
@@ -1303,4 +1392,4 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
 verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__fg = { get S() { return S; }, set S(x) { S = x; }, NET, E, act, render, viewFor: (k) => viewFor(k), playerTotals };
+window.__fg = { get S() { return S; }, set S(x) { S = x; }, NET, E, act, render, viewFor: (k) => viewFor(k), playerTotals, get practice() { return practice; } };
