@@ -17,8 +17,8 @@ t('turns go around the table, skipping people who are away', () => {
   E.startTurn(S, 0); assert.strictEqual(S.picker, 0);
   assert.strictEqual(S.offer.length, 5);
   S.phase = 'reveal'; E.next(S, 0, [1]); assert.strictEqual(S.picker, 2);
-  S.phase = 'reveal'; E.next(S, 0); assert.strictEqual(S.picker, 2); // turn 2 -> seat 2
-  S.phase = 'reveal'; E.next(S, 0); assert.strictEqual(S.picker, 0);
+  S.phase = 'reveal'; E.next(S, 0); assert.strictEqual(S.picker, 0); // the seat after the last picker
+  S.phase = 'reveal'; E.next(S, 0); assert.strictEqual(S.picker, 1);
 });
 
 t('only the picker picks; sent-in questions are used once', () => {
@@ -127,6 +127,35 @@ t('no time limit, adding time, and taken-out players can\'t win', () => {
   S.players[2].out = true; S.turn = S.total - 1;
   E.next(S, 0);
   assert.deepStrictEqual(S.winners, [0, 1]);
+});
+
+t('someone can join in the middle and plays from the next question', () => {
+  const S = game(3);
+  E.startTurn(S, 0); E.pick(S, 0, { kind: 'own', text: 'Best pet?' }, 0);
+  E.answer(S, 0, 'dog'); E.answer(S, 1, 'cat'); E.answer(S, 2, 'fish');
+  E.startVote(S, 0); E.vote(S, 0, 1); E.vote(S, 1, 2); E.vote(S, 2, 1); E.finishVote(S);
+  E.next(S, 0);                                   // question 2: seat 1 picks
+  E.pick(S, 1, { kind: 'own', text: 'Best snack?' }, 0);
+  assert.strictEqual(E.addPlayer(S, { name: 'New' }), 3);   // joins while everyone writes
+  assert.strictEqual(S.total, 4);
+  assert.strictEqual(S.scores[3], 0);
+  assert.deepStrictEqual(S.history[0].pts, [0, 2, 1, 0]);
+  assert(E.answer(S, 3, 'chips'), 'sits this one out');
+  E.answer(S, 0, 'a'); E.answer(S, 1, 'b'); E.answer(S, 2, 'c');
+  assert(E.allAnswered(S), 'not waited for');
+  E.startVote(S, 0); assert(!E.canVote(S, 3));
+  E.vote(S, 0, 1); E.vote(S, 1, 2); E.vote(S, 2, 0);
+  assert(E.votesDone(S)); E.finishVote(S);
+  assert.strictEqual(S.last.pts[3], 0, 'no penalty');
+  E.next(S, 0); assert.strictEqual(S.picker, 2);
+  E.pick(S, 2, { kind: 'own', text: 'Best day?' }, 0);
+  assert.strictEqual(E.answer(S, 3, 'yes'), null, 'plays now');
+  S.phase = 'reveal'; E.next(S, 0); assert.strictEqual(S.picker, 3, 'gets a turn to pick');
+  S.phase = 'reveal'; E.next(S, 0); assert.strictEqual(S.phase, 'over');
+  // joining while the question is being picked: plays this one
+  const T = game(2); E.startTurn(T, 0); const k = E.addPlayer(T, { name: 'Z' });
+  E.pick(T, 0, { kind: 'own', text: 'Hi?' }, 0); assert.strictEqual(E.answer(T, k, 'hey'), null);
+  assert.strictEqual(E.addPlayer({ ...T, phase: 'over' }, { name: 'Late' }), -1);
 });
 
 console.log(`\n${n} checks passed`);
