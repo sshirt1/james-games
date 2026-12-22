@@ -246,6 +246,8 @@ function ago(iso) {
 const monthYear = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 
 // ---------------------------------------------------------------- loading
+// 🖼️ Doodle Telephone games whose drawings are still kept (doodle-telephone/supabase/doodle_albums.sql): time → game id
+let albums = new Map();
 // the other players in your recent games: id → { name, friend: 'friends' | 'asked' | 'incoming' | null }
 let others = new Map();
 let hidden = null;   // 🙈 "Hide me" (stats/supabase/hide_me.sql), null if it couldn't be read
@@ -284,6 +286,9 @@ async function load({ quiet = false } = {}) {
     if (P.user.avatar) rememberAvatar(P.user.id, P.user.avatar);
     wantAvatars([P.user.id, ...(P.recent || []).flatMap((r) => r.with || [])]);
     await loadOthers();
+    if (P.user.me && (P.recent || []).some((r) => r.game === 'doodle_telephone')) {
+      albums = await sb.rpc('doodle_albums').then((r) => new Map((r.data || []).map((a) => [Date.parse(a.at), a.id]))).catch(() => new Map());
+    }
     if (P.user.me) hidden = await sb.rpc('jg_my_hidden').then((r) => (r.error ? null : !!r.data)).catch(() => null);
   }
   render();
@@ -457,6 +462,7 @@ function recentHTML() {
     const right = mine ? (r.with?.length ? facesHTML(r.with) : '<span class="ps">🙋 Just me</span>') : r.withMe ? '<span class="tag">🙂 With you</span>' : '';
     return `<div class="prow"><span class="gico" style="--c:${g.color}">${icon(g, 40)}</span>
       <div class="pt"><div class="pn">${esc(g.name)}</div><div class="ps">${esc(ago(r.at))}${mine && r.with?.length ? ` · with ${r.with.length} ${r.with.length === 1 ? 'person' : 'people'}` : ''}</div></div>${right}</div>`
+      + (mine && r.game === 'doodle_telephone' && albums.has(Date.parse(r.at)) ? `<div class="whowith"><a class="sbtn" href="../doodle-telephone/?album=${encodeURIComponent(albums.get(Date.parse(r.at)))}">🖼️ See the drawings</a></div>` : '')
       + (mine && r.with?.length ? `<div class="whowith">${r.with.map(personChip).join('')}</div>` : '');
   }).join('')}</div></div>`;
 }

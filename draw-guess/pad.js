@@ -1,10 +1,11 @@
 // The drawing: a list of strokes in a fixed 800×600 space, so every screen size shows the same picture.
 // A stroke is { c: color, w: width, p: [x0, y0, x1, y1, ...] }; { clear: true } wipes what came before it
-// (so Undo can bring a cleared picture back).
+// (so Undo can bring a cleared picture back). f: 1 on a stroke fills it in (🔺 shapes, pinochle/js/shapes.js).
 //
 // Changes travel as small "ops" (the drawer sends them to the host, the host to the drawer's team):
 //   { k: 's', c, w, p }   start a stroke     { k: 'm', p }   more points for the last stroke
 //   { k: 'u' }            undo               { k: 'x' }      clear
+import { dragShape, paintFill } from '../pinochle/js/shapes.js';
 export const W = 800, H = 600;
 export const COLORS = ['#212529', '#e03131', '#f76707', '#fcc419', '#2f9e44', '#1c7ed6', '#7048e8', '#e64980', '#8d5524', '#ffffff'];
 export const SIZES = [5, 12, 28];
@@ -19,7 +20,7 @@ export function cleanOp(op) {
     const c = COLORS.includes(op.c) ? op.c : COLORS[0];
     const w = Math.max(2, Math.min(60, Number(op.w) || SIZES[0]));
     const p = pts(op.p); if (p.length < 2) return null;
-    return { k: 's', c, w, p: p.slice(0, p.length - (p.length % 2)) };
+    return { k: 's', c, w, ...(op.f ? { f: 1 } : {}), p: p.slice(0, p.length - (p.length % 2)) };
   }
   if (op.k === 'm') { const p = pts(op.p); return p.length >= 2 ? { k: 'm', p: p.slice(0, p.length - (p.length % 2)) } : null; }
   if (op.k === 'u' || op.k === 'x') return { k: op.k };
@@ -28,7 +29,7 @@ export function cleanOp(op) {
 
 // Apply an op to a list of strokes. Returns what changed: 'add' (draw the tail), 'all' (redraw) or null.
 export function applyOp(strokes, op) {
-  if (op.k === 's') { strokes.push({ c: op.c, w: op.w, p: op.p.slice() }); return 'add'; }
+  if (op.k === 's') { strokes.push({ c: op.c, w: op.w, ...(op.f ? { f: 1 } : {}), p: op.p.slice() }); return 'add'; }
   if (op.k === 'm') { const s = strokes[strokes.length - 1]; if (!s || s.clear) return null; s.p.push(...op.p); return 'add'; }
   if (op.k === 'u') { if (!strokes.length) return null; strokes.pop(); return 'all'; }
   if (op.k === 'x') { if (!strokes.length || strokes[strokes.length - 1].clear) return null; strokes.push({ clear: true }); return 'all'; }
@@ -43,7 +44,7 @@ export class Pad {
     this.cv = canvas; this.ctx = canvas.getContext('2d');
     this.strokes = []; this.drawn = [0, 0];   // how far the last stroke has been painted: [stroke index, points]
     this.mine = mine; this.onOp = onOp;
-    this.color = COLORS[0]; this.size = SIZES[1]; this.eraser = false;
+    this.color = COLORS[0]; this.size = SIZES[1]; this.eraser = false; this.shape = null; this.fill = false;
     this.ro = new ResizeObserver(() => this.fit());
     this.ro.observe(canvas);
     this.fit();
@@ -83,6 +84,7 @@ export class Pad {
   }
   paint(s, from) {
     const c = this.ctx, p = s.p;
+    if (from === 0) paintFill(c, s);
     c.strokeStyle = s.c; c.fillStyle = s.c; c.lineWidth = s.w; c.lineCap = 'round'; c.lineJoin = 'round';
     if (p.length === 2 || (from === 0 && p.length <= 4 && p[0] === p[2] && p[1] === p[3])) {
       c.beginPath(); c.arc(p[0], p[1], s.w / 2, 0, Math.PI * 2); c.fill();
@@ -105,7 +107,7 @@ export class Pad {
   }
   emit(op) { this.apply(op); this.onOp?.(op); }
   listen() {
-    let id = null, buf = [], last = null;
+    let id = null, buf = [], last = null, drag = null;   // drag: a 🔺 shape being pulled out
     const flush = () => { if (buf.length) { const p = buf; buf = []; this.onOp?.({ k: 'm', p }); } };
     this.flushTimer = setInterval(flush, 50);
     this.cv.addEventListener('pointerdown', (e) => {
@@ -114,12 +116,14 @@ export class Pad {
       id = e.pointerId;
       try { this.cv.setPointerCapture(id); } catch (x) { /* */ }
       last = this.pos(e);
+      if (this.shape && !this.eraser) { drag = dragShape(this, last); return; }
       const op = { k: 's', c: this.eraser ? '#ffffff' : this.color, w: this.eraser ? ERASER : this.size, p: last.slice() };
       this.emit(op);
     });
     this.cv.addEventListener('pointermove', (e) => {
       if (e.pointerId !== id) return;
       e.preventDefault();
+      if (drag) { drag.move(this.pos(e)); return; }
       const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
       for (const ev of evs.length ? evs : [e]) {
         const q = this.pos(ev);
@@ -130,7 +134,12 @@ export class Pad {
       }
       this.tail();
     });
-    const up = (e) => { if (e.pointerId !== id) return; id = null; flush(); };
+    const up = (e) => {
+      if (e.pointerId !== id) return;
+      id = null;
+      if (drag) { const d = drag; drag = null; if (e.type === 'pointerup') d.up(); else d.stop(); return; }
+      flush();
+    };
     this.cv.addEventListener('pointerup', up);
     this.cv.addEventListener('pointercancel', up);
   }
