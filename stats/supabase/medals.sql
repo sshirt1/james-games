@@ -53,7 +53,7 @@ with games (game, fn, title) as (values
   ('doodletelephone', 'doodle_telephone_leaderboard', 'Doodle Telephone'),
   ('wordgarden', 'word_garden_leaderboard', 'Word Garden'), ('wordshake', 'word_shake_leaderboard', 'Word Shake'),
   ('dogdokurace', 'dogdoku_race_leaderboard', 'Dogdoku Race'), ('brainwager', 'brain_wager_leaderboard', 'Brain Wager'),
-  ('ifyouwere', 'if_you_were_leaderboard', 'If You Were…'),
+  ('ifyouwere', 'if_you_were_leaderboard', 'If You Were…'), ('filltheblank', 'fill_the_blank_leaderboard', 'Fill the Blank'),
   ('spades', 'spades_leaderboard', 'Spades'), ('hearts', 'hearts_leaderboard', 'Hearts')),
 common (field, min, name, ico, need, tier, sort) as (values
   ('wins', 1, 'First Win', '🏆', 'Win a game of %s', 1, 1),
@@ -103,6 +103,10 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('ifyouwere', 'reads', 10, 'Mind Reader', '🔮', 'Pick what someone picked for themselves 10 times', 1, 22),
   ('ifyouwere', 'reads', 75, 'Best Friend Forever', '💞', 'Pick what someone picked for themselves 75 times', 3, 23),
   ('ifyouwere', 'knewSelf', 10, 'Know Yourself', '🪞', 'Pick the most popular answer about yourself 10 times', 2, 24),
+  -- Fill the Blank: matching exactly one player, and matching at all
+  ('filltheblank', 'twins', 10, 'Word Twins', '👯', 'Match exactly one other player 10 times in Fill the Blank', 1, 20),
+  ('filltheblank', 'twins', 75, 'Same Brain', '🧠', 'Match exactly one other player 75 times in Fill the Blank', 3, 21),
+  ('filltheblank', 'matches', 50, 'Great Minds', '💡', 'Match other players’ words 50 times in Fill the Blank', 2, 22),
   ('letterlists', 'answers', 100, 'Word Finder', '📝', 'Write 100 good answers', 1, 20),
   ('letterlists', 'answers', 500, 'Walking Dictionary', '📚', 'Write 500 good answers', 3, 21),
   ('letterlists', 'unique', 25, 'Original Thinker', '✨', 'Write 25 answers nobody else had', 1, 22),
@@ -304,7 +308,7 @@ begin
     ('bingo', 'bingo_game_players'), ('mindmeter', 'mind_meter_game_players'),
     ('germpatrol', 'germ_patrol_game_players'), ('letterdash', 'letter_dash_game_players'), ('letterdash', 'letter_dash_solo'),
     ('doodletelephone', 'doodle_telephone_game_players'), ('wordgarden', 'word_garden_game_players'), ('wordshake', 'word_shake_game_players'),
-    ('dogdokurace', 'dogdoku_race_game_players'), ('brainwager', 'brain_wager_game_players'), ('ifyouwere', 'if_you_were_game_players'),
+    ('dogdokurace', 'dogdoku_race_game_players'), ('brainwager', 'brain_wager_game_players'), ('ifyouwere', 'if_you_were_game_players'), ('filltheblank', 'fill_the_blank_game_players'),
     ('spades', 'spades_game_players'), ('hearts', 'hearts_game_players'),
     ('dogdoku', 'dogdoku_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
   loop
