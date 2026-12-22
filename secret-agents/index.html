@@ -99,6 +99,19 @@ body:has(#jgw-pill:not([hidden])) #stageWrap{padding-bottom:72px}
 /* long words: narrower letters, stretched taller so they stay readable on a phone */
 .card .w.long{letter-spacing:0;font-size:12px;font-size:min(23px,calc((100cqw - 4px)/(var(--n)*.7)))}
 .card .ic{position:absolute;left:5px;top:2px;font-style:normal;font-size:15px;line-height:1.2}
+/* the clue giver's key to the colors */
+.legend{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:0 auto 9px}
+.lg{border-radius:10px;padding:3px 10px;font-size:15px;font-weight:800;color:#fff;white-space:nowrap}
+.lg.k0{background:var(--red)}.lg.k1{background:var(--blue)}.lg.kg{background:var(--green)}.lg.kn{background:#e6dfcf;color:#5d543f}.lg.kx{background:#16161c;box-shadow:inset 0 0 0 2px #e64980}
+/* 📜 clues so far */
+.hist{min-width:60px;height:54px;background:rgba(255,255,255,.15);font-size:22px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:none;padding:0 8px}
+.hist small{font-size:12px;font-weight:800}
+.cl{text-align:left;background:rgba(0,0,0,.22);border-radius:14px;border-left:8px solid;padding:8px 12px;margin:8px 0}
+.cl.t0{border-color:var(--red)}.cl.t1{border-color:var(--blue)}.cl.tg{border-color:var(--green)}
+.cl .ch{font-size:22px;overflow-wrap:anywhere}.cl .ch small{font-size:15px;color:var(--muted);margin-left:8px}
+.cl .cr{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.cl .cr span{background:rgba(255,255,255,.1);border-radius:9px;padding:2px 9px;font-size:15px;font-weight:700}
+.cl .cr .yes{background:#2b8a3e}.cl .cr .bad{background:#a61e4d}.cl .cr .opn{background:var(--gold);color:var(--dark)}
 /* found cards: solid color */
 .card.open{box-shadow:none;color:#fff;border-color:rgba(255,255,255,.35)}
 .card.open.k0{background:var(--red)}.card.open.k1{background:var(--blue)}.card.open.kg{background:var(--green)}
@@ -244,6 +257,11 @@ table.stable td,table.stable th{padding:4px;border-bottom:1px solid rgba(255,255
   .team small{font-size:11px;white-space:nowrap}
   .team .td{display:none}
   #bar .clock{flex:1 1 0}
+  #bar{flex-wrap:nowrap}
+  .hist{min-width:46px;height:44px;font-size:18px;padding:0 4px}
+  .hist small{font-size:10px}
+  .legend{gap:3px;margin-bottom:6px;flex-wrap:nowrap}
+  .lg{font-size:11px;padding:3px 5px;border-radius:7px}
   #stageWrap{padding:2px 6px 16px}
   .act{margin-bottom:6px}
   .ev{font-size:15px;margin:0 0 5px}
@@ -267,6 +285,8 @@ table.stable td,table.stable th{padding:4px;border-bottom:1px solid rgba(255,255
   .lockRow{flex-wrap:nowrap}
   .lockRow .btn{min-height:52px;font-size:16px;padding:0 8px;flex:1 1 auto;white-space:normal;line-height:1.1}
   .near{padding:8px 10px}
+  .again .row{flex-wrap:nowrap}.again .btn{flex:1 1 0;font-size:16px;padding:0 6px;white-space:normal;line-height:1.15}
+  .again .hint{display:none}
   .near .nq{font-size:18px}
   .overTop h2{font-size:26px}
   .sides{grid-template-columns:1fr}

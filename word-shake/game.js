@@ -14,7 +14,7 @@ import { usageGame } from '../pinochle/js/usage.js';
 import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
-import { pickCodeButton } from '../pinochle/js/roomcode.js';
+import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no words of their own, nobody's words until time's up).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
@@ -91,15 +91,16 @@ const again = new Rematch({
     S.players.forEach((p, k) => { if (!keep.includes(k)) p.away = true; }); // backToLobby keeps only these
     backToLobby(); startOnline();
   },
-  takeOver: () => {
+  takeOver: (code = NET.code) => {
     clearTimeout(retryTimer); retries = 99; NET.lost = false;
-    hostGame(null, { code: NET.code, cfg: cfgNow() });
+    return hostGame(null, { code, cfg: cfgNow() });
   },
   quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t); },
   hangUp: () => NET.net?.conn?.close(),
   lost: () => NET.lost,
   busy: () => NET.busy,
 });
+peerRoomCode({ net: NET, createPeer, hostPeerId, reopen: (code) => again.o.takeOver(code) });   // ✏️ Change code
 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const myName = () => (account.user?.name || form.name || '').trim().slice(0, 16);
@@ -1227,7 +1228,7 @@ function lobbyHTML() {
   const L = NET.lobby, host = isHost(), c = NET.cfg;
   wantAvatars(L.map((x) => x.userId));
   const people = L.map((x, i) => `<div class="prow lob"><span class="av" data-vid="${i}" style="font-size:26px">${avatarHTML(x.userId, '🙂')}</span><span class="nm2">${esc(x.name)}${x.host ? ' <span class="you">host</span>' : ''}${i === NET.seat ? ' <span class="you">you</span>' : ''}${mediaTags(x)}</span></div>`).join('');
-  return `${gameNameTag(GAME_LABEL)}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  return `${gameNameTag(GAME_LABEL)}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
     <p>Others open <b>James Games → Word Shake</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${people}</div>

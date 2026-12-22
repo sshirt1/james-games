@@ -1,7 +1,7 @@
 -- James Games: 📅 game nights. Pick a live online game, a day and time, and a 👥 group and/or some friends.
 -- Everyone invited gets a 🔔 notification, an "📅 Game nights" row on the home page and the game night's page
 -- (night/?id=<id>) with "Add to calendar" (the calendar entry holds the join link and the room code).
--- The room code is saved when the game night is planned: when the host opens the room, the game uses that code
+-- The host picks the room code when planning it, before any invite goes out: when the host opens the room, the game uses that code
 -- (randomCode() in each game's net.js), and everyone gets "🎉 The room is open!" with a link straight into it.
 -- About 15 minutes before, everyone gets a ⏰ reminder (supabase/functions/jg-push, action 'nights_due', run every few
 -- minutes by stats/supabase/game_nights_cron.sql and also whenever someone opens the home page).
@@ -85,9 +85,11 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- Plan a game night. p_starts: the start time (with its offset); p_tz: the host's time zone name (e.g. 'America/Chicago').
--- p_group: a group I'm in (or null); p_friends: friends to ask as well. Returns { id, code }.
+-- p_group: a group I'm in (or null); p_friends: friends to ask as well. p_code: the room code the host picked, 5 letters
+-- or numbers (left out: a random one). Returns { id, code }.
+drop function if exists public.jg_night_create(text, text, timestamptz, text, text, uuid, uuid[]);   -- before p_code
 create or replace function public.jg_night_create(p_game text, p_label text, p_starts timestamptz, p_tz text, p_note text,
-  p_group uuid, p_friends uuid[])
+  p_group uuid, p_friends uuid[], p_code text default null)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -106,7 +108,16 @@ begin
   if (select count(*) from jg_game_nights where host = me and created_at > now() - interval '1 day') >= 20 then
     raise exception 'That’s a lot of game nights for one day. Try again tomorrow.';
   end if;
-  c := (select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 1 + floor(random() * 32)::int, 1), '') from generate_series(1, 5));
+  c := upper(btrim(coalesce(p_code, '')));
+  if c <> '' then
+    if c !~ '^[A-Z0-9]{5}$' then raise exception 'The room code needs 5 letters or numbers.'; end if;
+    -- two game nights of the same game at about the same time can't share a room
+    if exists (select 1 from jg_game_nights where game = p_game and code = c and not cancelled
+        and starts_at between p_starts - interval '8 hours' and p_starts + interval '8 hours') then
+      raise exception 'Another game night around then is using the code %. Pick a different one.', c;
+    end if;
+  else c := (select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 1 + floor(random() * 32)::int, 1), '') from generate_series(1, 5));
+  end if;
   insert into jg_game_nights (host, group_id, game, label, starts_at, tz, note, code)
     values (me, p_group, p_game, left(coalesce(p_label, ''), 60), p_starts, left(coalesce(nullif(btrim(p_tz), ''), 'UTC'), 60),
       left(btrim(coalesce(p_note, '')), 200), c)
@@ -296,14 +307,14 @@ $$;
 revoke all on function public.jg_night_invited(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.jg_night_people_ids(uuid) from public, anon, authenticated;
 revoke all on function public.jg_night_json(jg_game_nights, boolean) from public, anon, authenticated;
-revoke all on function public.jg_night_create(text, text, timestamptz, text, text, uuid, uuid[]) from public, anon;
+revoke all on function public.jg_night_create(text, text, timestamptz, text, text, uuid, uuid[], text) from public, anon;
 revoke all on function public.jg_nights_mine() from public, anon;
 revoke all on function public.jg_night_get(uuid) from public;
 revoke all on function public.jg_night_answer(uuid, text) from public, anon;
 revoke all on function public.jg_night_opened(uuid, text) from public, anon;
 revoke all on function public.jg_night_cancel(uuid) from public, anon;
 revoke all on function public.jg_night_move(uuid, timestamptz, text) from public, anon;
-grant execute on function public.jg_night_create(text, text, timestamptz, text, text, uuid, uuid[]) to authenticated;
+grant execute on function public.jg_night_create(text, text, timestamptz, text, text, uuid, uuid[], text) to authenticated;
 grant execute on function public.jg_nights_mine() to authenticated;
 grant execute on function public.jg_night_get(uuid) to anon, authenticated;
 grant execute on function public.jg_night_answer(uuid, text) to authenticated;

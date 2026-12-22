@@ -8,6 +8,7 @@
 // Your own agent: keep guessing. A bystander or the other team's agent: your turn is over. The double agent: you lose.
 // Who has seen the map: players[k].giver. A team can have more than one (the host can add one when the clue giver has
 // gone), and nobody who has seen the map ever guesses again in that game.
+// After each of their agents, the team is asked "Guess again?" (S.ask). One tap from any guesser answers for the team.
 // Clues the game stops: more than one word, and words too close to a word still showing. In teams, before the first card
 // is locked in, the other team's clue giver can object: the clue giver changes the clue, or keeps it and everyone
 // except clue givers votes. It takes more than half to throw a clue out. A ruling is final for that clue.
@@ -126,7 +127,8 @@
       start, team: start, turn: 0,
       phase: 'lobby',                                  // → 'clue' → 'guess' (→ 'object') → … → 'over'
       clue: null,                                      // { w, n, by, final }
-      left: 0, right: 0,                               // guesses left, and cards locked in this turn
+      left: 0, right: 0,                               // guesses left, and their own agents found this turn
+      ask: false,                                      // waiting for the team's yes or no to "Guess again?"
       marks: {},                                       // seat -> the cards they're suggesting
       object: null,                                    // { by, stage: 'ask'|'vote', votes: {}, wait }
       last: null,                                      // what just happened, for the message on screen
@@ -140,12 +142,12 @@
   const guessersOf = (S, t, away) => here(S, away).filter((k) => S.players[k].team === t && !S.players[k].giver);
 
   function startTurn(S, now = Date.now()) {
-    S.phase = 'clue'; S.clue = null; S.left = 0; S.right = 0; S.marks = {}; S.object = null;
+    S.phase = 'clue'; S.clue = null; S.left = 0; S.right = 0; S.ask = false; S.marks = {}; S.object = null;
     S.endsAt = until(now, S.cfg.clueTime);
   }
   const cur = (S) => S.history[S.history.length - 1];
   function win(S, team, why) {
-    S.phase = 'over'; S.endsAt = 0; S.marks = {}; S.object = null; S.endedAt = Date.now();
+    S.phase = 'over'; S.ask = false; S.endsAt = 0; S.marks = {}; S.object = null; S.endedAt = Date.now();
     S.winTeam = team; S.why = why;   // why: 'all' | 'double' | 'turns'; winTeam null = everyone lost (together)
     S.winners = team == null ? [] : S.players.map((_, k) => k).filter((k) => S.players[k].team === team && !S.players[k].out);
   }
@@ -192,6 +194,7 @@
   }
   function lockIn(S, seat, i, now = Date.now()) {
     if (!canGuess(S, seat)) return S.phase === 'guess' ? 'It’s the other players’ turn to guess.' : 'Wait for a clue first.';
+    if (S.ask) return 'First say if your team wants to guess again.';
     if (!Number.isInteger(i) || i < 0 || i >= SIZE || S.open[i]) return 'Pick a card that’s still face up.';
     const kind = S.key[i], team = S.team;
     S.open[i] = { by: seat };
@@ -203,7 +206,15 @@
     if (done != null) { cur(S).end = 'all'; win(S, done, 'all'); return null; }
     if (kind !== team) { S.last.end = 'wrong'; endTurn(S, 'wrong', now); return null; }
     S.left--; S.right++;
-    if (S.left <= 0) { S.last.end = 'used'; endTurn(S, 'used', now); }
+    if (S.left <= 0) { S.last.end = 'used'; endTurn(S, 'used', now); } else S.ask = true;
+    return null;
+  }
+  // "Guess again?": the first answer counts. `right` is how many they had found when it was asked, so a teammate's
+  // late tap can't answer (or undo) anything else.
+  function answerAgain(S, seat, yes, right, now = Date.now()) {
+    if (!canGuess(S, seat) || !S.ask || right !== S.right) return null;
+    if (!yes) return stop(S, seat, now);
+    S.ask = false;
     return null;
   }
   function stop(S, seat, now = Date.now()) {
@@ -308,6 +319,16 @@
     return v;
   }
 
+  // How each clue turned out, oldest first: how many of their own agents, the other team's agents and misses the team
+  // turned over, and how many of the clue's cards were not found in that turn (open).
+  function clueLog(S) {
+    return S.history.filter((t) => t.w).map((t) => {
+      const n = (f) => t.picks.filter((x) => f(x.kind)).length, own = n((k) => k === t.team);
+      return { team: t.team, w: t.w, n: t.n, by: t.by, picks: t.picks, end: t.end, now: t.turn === S.turn && S.phase !== 'over',
+        own, other: n((k) => k === 1 - t.team), miss: n((k) => k === 'n'), double: n((k) => k === 'x'), open: Math.max(0, t.n - own) };
+    });
+  }
+
   // One player's numbers for the stats.
   function totals(S, k) {
     const p = S.players[k];
@@ -323,8 +344,8 @@
   const api = {
     WORDS, SIZE, MAX_PLAYERS, MAX_CLUE, VOTE_SECS, TIMES, TURNS, DEFAULTS, minPlayers, fixCfg, bank, clean, keyOf, tooClose, deal,
     fixGivers, smallerTeam, balance, mix, passJob, teamsProblem, newGame, teamsIn, remaining, giversOf, guessersOf, startTurn, endTurn,
-    clueProblem, giveClue, canGuess, mark, lockIn, stop, skip, canObject, objectTo, answerObject, toVote, voters, castVote, allVoted, endVote,
-    addGiver, patch, moveTeam, missing, addTime, hide, totals,
+    clueProblem, giveClue, canGuess, mark, lockIn, answerAgain, stop, skip, canObject, objectTo, answerObject, toVote, voters, castVote, allVoted, endVote,
+    addGiver, patch, moveTeam, missing, addTime, hide, clueLog, totals,
   };
   root.SecretAgentsEngine = api;
   if (typeof module !== 'undefined') module.exports = api;

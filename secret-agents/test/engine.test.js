@@ -44,7 +44,7 @@ t('clues: one word, not on the board or too close to it', () => {
 t('guessing: the number plus one, then the turn passes', () => {
   const S = game(); assert(E.lockIn(S, 2, 0)); clue(S, 2);
   assert(E.lockIn(S, 3, at(S, 0))); assert(E.lockIn(S, 0, at(S, 0))); assert(E.stop(S, 2));
-  for (let i = 0; i < 2; i++) eq(E.lockIn(S, 2, at(S, 0)), null);
+  for (let i = 0; i < 2; i++) { eq(E.lockIn(S, 2, at(S, 0)), null); eq(S.ask, true); assert(E.lockIn(S, 4, at(S, 0))); E.answerAgain(S, 4, true, i + 1); eq(S.ask, false); }
   eq(S.phase, 'guess'); eq(S.left, 1); eq(E.lockIn(S, 4, at(S, 0)), null);
   eq(S.phase, 'clue'); eq(S.team, 1); eq(E.remaining(S, 0), 6);
 });
@@ -52,6 +52,19 @@ t('a bystander or the other team’s agent ends the turn; stopping works after o
   const S = game(); clue(S); E.lockIn(S, 2, at(S, 'n')); eq(S.team, 1);
   clue(S); E.lockIn(S, 3, at(S, 0)); eq(S.team, 0); eq(E.remaining(S, 0), 8);
   clue(S); E.lockIn(S, 2, at(S, 0)); eq(E.stop(S, 2), null); eq(S.team, 1);
+});
+t('guess again? one teammate answers for the team, and late taps do nothing', () => {
+  const S = game(); clue(S, 3); E.lockIn(S, 2, at(S, 0)); eq(S.ask, true);
+  E.answerAgain(S, 3, false, 1); E.answerAgain(S, 0, false, 1); eq(S.ask, true);   // Blue and the clue giver have no say
+  E.answerAgain(S, 4, true, 1); E.answerAgain(S, 2, false, 1); eq(S.team, 0); eq(S.phase, 'guess');
+  E.lockIn(S, 4, at(S, 0)); E.answerAgain(S, 2, true, 1); eq(S.ask, true); E.answerAgain(S, 2, false, 2); eq(S.team, 1); eq(S.ask, false);
+  E.answerAgain(S, 4, true, 2); eq(S.phase, 'clue');
+});
+t('the clue history: own, other team, misses and cards still open', () => {
+  const S = game(); clue(S, 3); E.lockIn(S, 2, at(S, 0)); E.answerAgain(S, 2, true, 1); E.lockIn(S, 2, at(S, 1));
+  clue(S, 1); E.lockIn(S, 3, at(S, 'n')); E.skip(S); clue(S, 1);
+  const L = E.clueLog(S); eq(L.length, 3);
+  assert.deepStrictEqual(L.map((x) => [x.team, x.own, x.other, x.miss, x.open, x.now]), [[0, 1, 1, 0, 2, false], [1, 0, 0, 1, 1, false], [1, 0, 0, 0, 1, true]]);
 });
 t('winning: all your agents (even when the other team finds the last one), or their double agent', () => {
   let S = game(); while (E.remaining(S, 0) > 1) S.open[at(S, 0)] = { by: 2 };
@@ -64,7 +77,7 @@ t('together: win by finding all 9, lose by running out of clues or the double ag
   let S = game({ mode: 'coop', turns: 4 }, 3); assert.deepStrictEqual(S.players.map((p) => p.giver), [true, false, false]);
   for (let i = 0; i < 4; i++) { eq(S.phase, 'clue'); clue(S, 1, 0); E.lockIn(S, 1, at(S, i % 2 ? 'n' : 0)); if (S.phase === 'guess') E.stop(S, 1); }
   eq(S.phase, 'over'); eq(S.why, 'turns'); assert.deepStrictEqual(S.winners, []);
-  S = game({ mode: 'coop' }, 2); clue(S, 9, 0); for (let i = 0; i < 9; i++) E.lockIn(S, 1, at(S, 0)); assert.deepStrictEqual(S.winners, [0, 1]);
+  S = game({ mode: 'coop' }, 2); clue(S, 9, 0); for (let i = 0; i < 9; i++) { E.lockIn(S, 1, at(S, 0)); E.answerAgain(S, 1, true, i + 1); } assert.deepStrictEqual(S.winners, [0, 1]);
   S = game({ mode: 'coop' }, 2); clue(S, 1, 0); E.lockIn(S, 1, at(S, 'x')); eq(S.winTeam, null);
   S = game({ mode: 'coop' }, 2); clue(S, 1, 0); assert(!E.canObject(S, 1));
 });
@@ -85,7 +98,7 @@ t('the clock and the host can end a turn; adding time', () => {
   E.skip(S, 'skip', 0); eq(S.team, 0); assert(E.addTime(game({ clueTime: 0 }), 1));
 });
 t('the secret map only goes to clue givers until the end', () => {
-  const S = game(); clue(S); E.lockIn(S, 2, at(S, 0));
+  const S = game(); clue(S); E.lockIn(S, 2, at(S, 0)); E.answerAgain(S, 2, true, 1);
   for (const k of [2, 3, 4, 5, -1]) { const v = E.hide(S, k); assert(!v.sees); eq(v.key.filter((x) => x != null).length, 1); }
   for (const k of [0, 1]) assert.deepStrictEqual(E.hide(S, k).key, S.key);
   S.players[0].out = true; assert(!E.hide(S, 0).sees); S.players[0].out = false;
@@ -106,7 +119,7 @@ t('teams in the waiting room: one clue giver each, balance, mix, pass the job on
   assert(E.teamsProblem(L.slice(0, 3), 'teams')); eq(E.teamsProblem(L.slice(0, 2), 'coop'), null);
 });
 t('stats: agents found, clues given, wins', () => {
-  const S = game(); clue(S); E.lockIn(S, 2, at(S, 0)); E.lockIn(S, 4, at(S, 0)); E.stop(S, 2); clue(S); E.lockIn(S, 3, at(S, 'x'));
+  const S = game(); clue(S); E.lockIn(S, 2, at(S, 0)); E.answerAgain(S, 2, true, 1); E.lockIn(S, 4, at(S, 0)); E.answerAgain(S, 2, false, 2); clue(S); E.lockIn(S, 3, at(S, 'x'));
   assert.deepStrictEqual(E.totals(S, 0), { team: 0, giver: true, won: true, found: 0, clues: 1, clueAgents: 2 }); eq(E.totals(S, 2).found, 1); eq(E.totals(S, 3).won, false);
 });
 console.log(`${n} checks passed.`);

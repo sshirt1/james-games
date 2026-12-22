@@ -14,7 +14,7 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
-import { pickCodeButton } from '../pinochle/js/roomcode.js';
+import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, and they never see the secret map until the game is over).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
@@ -75,9 +75,9 @@ const again = new Rematch({
     if (E.teamsProblem(NET.lobby, NET.cfg.mode)) E.balance(NET.lobby);   // someone left: even the teams out
     startOnline();
   },
-  takeOver: () => {
+  takeOver: (code = NET.code) => {
     clearTimeout(retryTimer); retries = 99; NET.lost = false;
-    hostGame(null, { code: NET.code, cfg: { ...NET.cfg, ...(S?.cfg || {}) } });
+    return hostGame(null, { code, cfg: { ...NET.cfg, ...(S?.cfg || {}) } });
   },
   quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t); },
   hangUp: () => NET.net?.conn?.close(),
@@ -85,6 +85,7 @@ const again = new Rematch({
   busy: () => NET.busy,
   min: () => E.minPlayers((S?.cfg || NET.cfg).mode),
 });
+peerRoomCode({ net: NET, createPeer, hostPeerId, reopen: (code) => again.o.takeOver(code) });   // ✏️ Change code
 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const myName = () => (account.user?.name || form.name || '').trim().slice(0, 16);
@@ -142,6 +143,7 @@ function handle(seat, msg) {
     case 'clue': err = E.giveClue(S, seat, String(msg.w ?? '').slice(0, 60), msg.n); break;
     case 'mark': err = E.mark(S, seat, +msg.i, !!msg.on); break;
     case 'lock': err = E.lockIn(S, seat, +msg.i); break;
+    case 'more': err = E.answerAgain(S, seat, !!msg.yes, +msg.right); break;   // "Guess again?"
     case 'stop': err = E.stop(S, seat); break;
     case 'object': err = E.objectTo(S, seat); break;
     case 'answerObject': err = E.answerObject(S, seat, !!msg.change, awaySeats()); break;
@@ -161,7 +163,7 @@ function handle(seat, msg) {
    as a real room but with no network. First you guess from Mia's clue, then you see the map and give a clue yourself.
    The coach (pinochle/js/coach.js) says what to do. Nothing is saved, counted or sent. */
 let practice = null;   // { intro, part: 1|2, did: {}, timers: [] }
-const coach = new window.JGCoach({ name: '🕵️ Secret Agents', avoid: '#stage .clueForm, #stage .lockRow, #stage .clue', onExit: () => endPractice() });
+const coach = new window.JGCoach({ name: '🕵️ Secret Agents', avoid: '#stage .again, #stage .clueForm, #stage .lockRow, #stage .clue', onExit: () => endPractice() });
 const LESSON = {
   red: ['SHARK', 'WHALE', 'COW', 'PIG', 'SHEEP', 'MOON', 'KEY', 'PIANO', 'CAKE'],
   blue: ['SNOW', 'CASTLE', 'BUS', 'LEMON', 'ROBOT', 'DRUM', 'TIGER', 'BOOK'],
@@ -214,7 +216,7 @@ function practiceBots() {
     practice.did[key] = 1;
     practice.timers.push(setTimeout(() => { if (practice && S) handle(seat, msg); }, ms));
   };
-  const guess = (seat, words) => words.forEach((w, n) => { const i = S.words.indexOf(w); once(`m${w}`, 1200 + n * 2600, seat, { t: 'mark', i, on: true }); once(`l${w}`, 2600 + n * 2600, seat, { t: 'lock', i }); });
+  const guess = (seat, words) => words.forEach((w, n) => { const i = S.words.indexOf(w); once(`m${w}`, 1200 + n * 2600, seat, { t: 'mark', i, on: true }); once(`l${w}`, 2600 + n * 2600, seat, { t: 'lock', i }); if (n) once(`a${w}`, 600 + n * 2600, seat, { t: 'more', yes: true, right: n }); });
   if (practice.part === 1) {
     if (S.phase === 'clue' && S.turn === 0) once('c0', 1500, 1, { t: 'clue', w: 'OCEAN', n: 2 });
     if (S.phase === 'clue' && S.turn === 1) once('c1', 2200, 2, { t: 'clue', w: 'WINTER', n: 2 });
@@ -225,8 +227,9 @@ const practiceCard = () => ['SHARK', 'WHALE'].find((w) => !S.open[S.words.indexO
 function practiceHandle(seat, msg) {
   if (seat !== 0) return undefined;
   const no = (t) => { toast(t); return null; }, w = practiceCard();
-  if (msg.t === 'mark' || msg.t === 'lock') return w && S.words[msg.i] === w ? undefined : no(w ? `For practice, tap ${w}.` : 'In practice, tap ✋ Stop here.');
-  if (msg.t === 'stop') return w ? no(`For practice, tap ${w}.`) : undefined;
+  if (msg.t === 'mark' || msg.t === 'lock') return w && S.words[msg.i] === w ? undefined : no(w ? `For practice, tap ${w}.` : 'In practice, tap ✋ No, we’re done.');
+  if (msg.t === 'more') return !!msg.yes === !!w ? undefined : no(w ? 'For practice, tap 👍 Yes.' : 'For practice, tap ✋ No.');
+  if (msg.t === 'stop') return no('In practice, follow the 👆.');
   if (msg.t === 'clue') return E.clean(msg.w) === 'FARM' && +msg.n === 3 ? undefined : no('For practice, type FARM and choose 3.');
   return no('In practice, follow the 👆.');
 }
@@ -235,6 +238,7 @@ function practiceTip() {
   const i = practice.intro;
   if (i < PINTRO.length) return { ...PINTRO[i], step: `${i + 1}/${PINTRO.length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
   if (ui === 'people') return { title: '👥 Players', body: '<p>As the host, you can help out when someone is stuck or has to go. Tap 👍 Done to go back.</p>' };
+  if (ui === 'clues') return { title: '📜 Clues so far', body: '<p>See how every clue turned out. Tap 👍 to go back.</p>' };
   if (S.phase === 'over') return {
     title: '🎉 Red wins!', where: 'bottom',
     body: '<p>You found all 9 agents! Watch out for the 🎭 <b>double agent</b>: whoever picks it <b>loses right away</b>.</p><p>To play for real, tap <b>🌐 Start a room</b> and share the code.</p>',
@@ -249,9 +253,10 @@ function practiceTip() {
   if (S.turn === 0) {
     if (S.phase === 'clue') return { title: '⏳ Mia is thinking…', body: '<p>She’s looking at the map for words that go together.</p>' };
     const w = practiceCard();
-    if (!w) return { title: '✅ You found both!', point: '[data-a="stop"]', body: '<p>You may guess <b>one more</b> than the number, but a wrong card could help Blue.</p><p>👆 Tap <b>✋ Stop here</b>.</p>' };
+    if (!w) return { title: '✅ You found both!', point: '[data-a="again"][data-v="0"]', body: '<p>You may guess <b>one more</b> than the number, but a wrong card could help Blue.</p><p>👆 Tap <b>✋ No, we’re done</b>.</p>' };
+    if (S.ask) return { title: '🎉 Yes! Guess again?', point: '[data-a="again"][data-v="1"]', body: '<p>SHARK was a Red agent! After each one, your team chooses to keep going or stop. One teammate’s tap decides.</p><p>👆 Tap <b>👍 Yes</b>.</p>' };
     return pick === S.words.indexOf(w) ? { title: `🔒 Sure about ${w}?`, point: '[data-a="lock"]', body: '<p>Teammates see what you’re thinking of. Tap <b>🔒 Lock in</b> to turn the card over.</p>' }
-      : { title: w === 'SHARK' ? '🌊 OCEAN 2' : '🎉 Yes! One more', point: cardSel(w), body: w === 'SHARK' ? '<p>So <b>two</b> cards go with OCEAN.</p><p>👆 Tap <b>SHARK</b>.</p>' : '<p>SHARK was a Red agent, so you keep going.</p><p>👆 Tap <b>WHALE</b>.</p>' };
+      : { title: w === 'SHARK' ? '🌊 OCEAN 2' : '🌊 One more', point: cardSel(w), body: w === 'SHARK' ? '<p>So <b>two</b> cards go with OCEAN.</p><p>👆 Tap <b>SHARK</b>.</p>' : '<p>What else goes with OCEAN?</p><p>👆 Tap <b>WHALE</b>.</p>' };
   }
   if (S.team === 1) return { title: '🔵 Blue’s turn', body: '<p>Leo gives a clue, and Max guesses. Let’s see how they do…</p>' };
   return { title: '🚶 Oops, a bystander!', body: '<p>SNOW was right, but SOCK was just a <b>bystander</b>, so Blue’s turn is over. Finding the <b>other</b> team’s agent ends your turn too, and helps them!</p>', next: () => practicePart2() };
@@ -873,7 +878,7 @@ function renderBar(g) {
   if (key !== barKey) {
     barKey = key;
     $('bar').innerHTML = pill(0) + (isCoop(g) ? `<div class="team tc"><b>${left}</b><span><span style="display:block">clue${left === 1 ? '' : 's'}</span><small>left</small></span></div>` : pill(1))
-      + `<div class="clock" id="clock"><div class="t"><span id="tleft"></span><small>${what}</small></div><div class="tbar" ${g.endsAt ? '' : 'hidden'}><i id="tbar"></i></div></div>`;
+      + `<div class="clock" id="clock"><div class="t"><span id="tleft"></span><small>${what}</small></div><div class="tbar" ${g.endsAt ? '' : 'hidden'}><i id="tbar"></i></div></div><button class="hist" data-a="clues" aria-label="Clues so far">📜<small>Clues</small></button>`;
   }
   updateClock();
 }
@@ -909,7 +914,7 @@ let stageKey = '';
 function renderStage(g) {
   const box = $('stage');
   if (!g) { box.innerHTML = ''; stageKey = ''; return; }
-  const h = g.phase === 'over' ? `${overTop(g)}${boardHTML(g)}${overHTML(g)}<!--${ui}|${lastReport}-->` : `<div class="act">${actHTML(g)}</div>${boardHTML(g)}${hostRow(g)}`;
+  const h = g.phase === 'over' ? `${overTop(g)}${boardHTML(g)}${overHTML(g)}<!--${ui}|${lastReport}-->` : `<div class="act">${actHTML(g)}</div>${legendHTML(g)}${boardHTML(g)}${hostRow(g)}`;
   if (h === stageKey) return;
   stageKey = h;
   const had = document.activeElement?.id === 'clueBox' ? document.activeElement.selectionStart : -1;
@@ -935,6 +940,23 @@ function boardHTML(g) {
     const label = `${w}${x != null ? `, ${kindText(g, x)}` : ''}${o ? ', found' : ''}`;
     return `<button class="${cls}" ${tap ? `data-a="card" data-v="${i}"` : `data-v="${i}" tabindex="-1"`} aria-label="${esc(label)}">${x != null ? `<i class="ic">${kindIcon(g, x)}</i>` : ''}<span class="w ${w.length > 8 ? 'long' : ''}" style="--n:${w.length}">${esc(w)}</span>${(by[i] || []).length ? `<span class="mks">${by[i].map((k) => `<i class="${k === me ? 'mine' : ''}">${esc(k === me ? 'You' : g.players[k].name.slice(0, 6))}</i>`).join('')}</span>` : ''}</button>`;
   }).join('')}</div>`;
+}
+
+// The clue giver's key to the colors, with how many of each are still hidden.
+function legendHTML(g) {
+  if (!g.sees || g.phase === 'over') return '';
+  const n = (x) => g.key.filter((k, i) => k === x && !g.open[i]).length, me = mySeat(), mine = me == null ? 0 : g.players[me].team;
+  const item = (x, t) => `<span class="lg ${kindClass(g, x)}">${kindIcon(g, x)} ${t} <b>${n(x)}</b></span>`;
+  return `<div class="legend" aria-label="What the colors mean">${E.teamsIn(g).map((t) => item(t, t === mine ? `${teamName(g, t)} (you)` : teamName(g, t))).join('')}${item('n', 'Neutral')}${item('x', 'Danger!')}</div>`;
+}
+// 📜 Every clue so far and how it turned out, newest first. Built only from cards that are already turned over.
+function cluesHTML(g) {
+  const L = E.clueLog(g).reverse(), coop = isCoop(g);
+  const rows = L.map((c) => `<div class="cl ${coop ? 'tg' : `t${c.team}`}"><div class="ch">${teamDot(g, c.team)} <b>${esc(c.w)} ${c.n}</b><small>${esc(nameOf(g, c.by))}${c.now ? ' · now' : ''}</small></div>
+    <div class="cr"><span class="${c.own ? 'yes' : ''}">✅ ${c.own} of ${c.n}${c.own > c.n ? ' (1 extra)' : ''}</span>${coop ? '' : `<span class="${c.other ? 'bad' : ''}">😬 ${c.other} other team</span>`}<span class="${c.miss ? 'bad' : ''}">🚶 ${c.miss} miss</span>${c.double ? '<span class="bad">🎭 double agent</span>' : ''}${c.open && !c.now ? `<span class="opn">🔎 ${c.open} not found then</span>` : ''}</div>
+    ${c.picks.length ? `<div class="cp">${c.picks.map((x) => `<span class="pk ${kindClass(g, x.kind)}">${kindIcon(g, x.kind)} ${esc(g.words[x.i])}</span>`).join(' ')}</div>` : ''}</div>`).join('');
+  return `<h2>📜 Clues so far</h2>${rows || '<p class="soft">No clues yet.</p>'}${L.some((c) => c.open && !c.now) ? '<p class="soft" style="font-size:15px">🔎 Cards from an older clue may still be hiding. Use your extra guess to go back for one!</p>' : ''}
+    <div class="row sticky"><button class="btn go" data-a="close">👍 Back to the game</button></div>`;
 }
 
 // What just happened, in a few words.
@@ -972,6 +994,12 @@ function actHTML(g) {
   const c = g.clue;
   h += `<div class="clue ${isCoop(g) ? 'tg' : `t${g.team}`}"><span class="cw">${esc(c.w)}</span><span class="cn">${c.n}</span></div>`;
   if (g.phase === 'object') return h + objectHTML(g);
+  if (g.ask) {
+    const open = Math.max(0, g.clue.n - g.right);
+    const why = open ? `${open} more card${open === 1 ? '' : 's'} for <b>${esc(c.w)}</b>, plus 1 extra if you want.` : `That’s all ${c.n} for <b>${esc(c.w)}</b>. You may try <b>1 extra</b>, maybe from an older clue.`;
+    return h + (canGuess(g) ? `<div class="near again"><p class="nq">🤔 Guess again?</p><p>${why}</p><div class="row"><button class="btn go" data-a="again" data-v="1">👍 Yes, guess again</button><button class="btn red" data-a="again" data-v="0">✋ No, we’re done</button></div>${E.guessersOf(g, g.team, away).length > 1 ? '<p class="hint">Talk it over first. One tap decides for the team.</p>' : ''}</div>`
+      : `<p class="lead">🤔 ${T} is deciding whether to guess again…</p>`);
+  }
   if (canGuess(g)) {
     const some = g.right > 0;
     h += `<div class="row lockRow"><button class="btn gold big2" data-a="lock" ${pick < 0 ? 'disabled' : ''}>${pick < 0 ? '👆 Tap a card' : `🔒 Lock in ${esc(g.words[pick])}`}</button><button class="btn gray" data-a="stop" ${some ? '' : 'disabled'}>✋ Stop here</button></div>
@@ -1048,6 +1076,7 @@ function renderModal(g) {
   else if (ui === 'stats') h = statsHTML();
   else if (ui === 'help') h = helpHTML();
   else if (ui === 'report' && g) { h = `${reportHTML(g)}<div class="row sticky"><button class="btn" data-a="pdf">🖨️ Save as PDF</button><button class="btn gray" data-a="close">↩️ Back</button></div>`; wide = true; }
+  else if (ui === 'clues' && g) h = cluesHTML(g);
   else if (ui === 'people' && isHost() && (S || NET.lobby)) h = peopleHTML();
   else if (ui === 'kick' && isHost()) h = kickHTML();
   else if (ui === 'confirmLeave') h = `${GAME_TAG}<h2>Leave the game?</h2><p>${isHost() ? again.hostLeaveNote() || 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${PV() && PV().phase !== 'over' && !watching() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${PV() && PV().phase !== 'over' && !watching() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn red" data-a="leave">🚪 Leave</button></div>`;
@@ -1170,7 +1199,7 @@ function lobbyHTML() {
       ${can && !x.giver ? `<button class="kick lb" data-a="lobGiver" data-v="${i}" aria-label="Let ${esc(who)} give the clues">🕵️</button>` : ''}${can && !coop ? `<button class="kick lb" data-a="lobTeam" data-v="${i}" aria-label="Move ${esc(who)} to the other team">↔️</button>` : ''}${host && !x.host ? `<button class="kick" data-a="askKick" data-v="${i}" aria-label="Take ${esc(x.name)} out">✖</button>` : ''}</div>`;
   };
   const side = (t) => `<div class="side t${t}"><h3>${['🔴 Red', '🔵 Blue'][t]}</h3>${L.map((x, i) => (x.team === t ? row(x, i) : '')).join('') || '<p class="soft">Nobody yet</p>'}</div>`;
-  return `${GAME_TAG}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  return `${GAME_TAG}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
     <p>Others open <b>James Games → Secret Agents</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     ${coop ? `<div style="margin:14px 0">${L.map(row).join('')}</div>` : `<div class="sides">${side(0)}${side(1)}</div>`}
@@ -1190,12 +1219,14 @@ function helpHTML() {
   return `<div class="help"><h2 style="text-align:center">❓ How to play</h2>
   <p>🕵️ Secret agents hide behind 25 words. ${coop ? 'Find all 9 of yours before you run out of clues!' : 'Find all of your team’s agents before the other team finds theirs!'}</p>
   <p>🗺️ The <b>clue giver</b> sees a secret map of who is where. Everyone else sees only the words.</p>
+  <p>${coop ? '▲ green: your agents' : '◆ red and ● blue: each team’s agents'} · 🚶 tan: neutral bystanders · 🎭 black: the double agent.</p>
   <h3>💬 The clue</h3>
   <p>The clue giver says <b>one word</b> and <b>a number</b>. <b>OCEAN 2</b> means “two cards go with ocean”.</p>
   <p>A clue can’t be a word on the board, or too close to one (no SNOWMAN when SNOW is there). Then no more hints!</p>
   <h3>👆 Guessing</h3>
   <p>Tap a card to show your team what you’re thinking, then tap <b>🔒 Lock in</b>. Talk it over first: anyone who guesses can lock in a card.</p>
-  <p>✅ <b>Your agent:</b> keep going. You can guess <b>one more</b> than the number, or tap <b>✋ Stop here</b>.</p>
+  <p>📜 <b>Clues</b> shows every clue so far and how many cards it found.</p>
+  <p>✅ <b>Your agent:</b> the game asks <b>“Guess again?”</b> Any guesser can tap yes or no for the team. You can guess up to <b>one more</b> than the number, which is handy for a card you missed from an older clue.</p>
   <p>🚶 <b>A bystander:</b> your turn is over.</p>
   ${coop ? '' : '<p>😬 <b>The other team’s agent:</b> your turn is over, and you helped them!</p>'}
   <p>🎭 <b>The double agent:</b> you lose right away!</p>
@@ -1212,6 +1243,8 @@ async function act(a, v) {
   switch (a) {
     case 'card': tapCard(n); return;
     case 'lock': if (pick >= 0) { const i = pick; if (!practice) pick = -1; send({ t: 'lock', i }); render(); } return;
+    case 'again': send({ t: 'more', yes: v === '1', right: G().right }); return;
+    case 'clues': uiBack = ui; ui = 'clues'; render(); return;
     case 'stop': case 'object': send({ t: a }); return;
     case 'num': clueNum = Math.max(1, Math.min(9, clueNum + n)); render(); return;
     case 'giveClue': sendClue(); return;
@@ -1238,7 +1271,7 @@ async function act(a, v) {
     case 'cam': return toggleMedia('cam');
     case 'avatar': if (await openAvatarBuilder()) render(); return;
     case 'close':
-      ui = uiBack && !['help', 'report', 'people', 'kick'].includes(uiBack) ? uiBack : null; uiBack = null;
+      ui = uiBack && !['help', 'report', 'people', 'kick', 'clues'].includes(uiBack) ? uiBack : null; uiBack = null;
       if (ui === 'menu' && (S || NET.lobby)) ui = null;
       render(); return;
     case 'host': rememberName(); hostGame(); return;

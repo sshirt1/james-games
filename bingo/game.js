@@ -15,7 +15,7 @@ import { Media } from '../pinochle/js/media.js';
 import { usageGame } from '../pinochle/js/usage.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, joinFromLink } from '../pinochle/js/lobbyhelp.js';
-import { pickCodeButton, isPicked } from '../pinochle/js/roomcode.js';
+import { pickCodeButton, isPicked, changeCodeButton, onChangeCode, taken } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 import { foldPlayers } from '../pinochle/js/playersfold.js';
@@ -329,6 +329,26 @@ async function roomInUse() {
   }
   return false;
 }
+
+// ✏️ Change code: move the waiting room to another code while the host is alone in it.
+onChangeCode({
+  code: () => NET.code,
+  alone: () => isHost() && !NET.busy && S?.phase === 'lobby' && S.players.length === 1,
+  change: async (code) => {
+    const old = NET.code, room = async (c) => { await connect(c); S.code = c; NET.role = 'host'; await NET.room.openInbox(); };
+    NET.busy = true; NET.role = 'off';
+    let why = '';
+    try {
+      R.st = R.ro = null;
+      await connect(code);
+      if (await roomInUse()) why = taken(code); else await room(code);
+    } catch (e) { why = 'Couldn’t change it. Check your internet and try again.'; }
+    if (why) { try { await room(old); } catch (e) { NET.role = 'host'; } }   // back to the code we had
+    NET.busy = false;
+    setLast('host'); setURL(NET.code); changed(true, true); syncMedia();
+    return why;
+  },
+});
 
 async function hostGame(resume, fixed) {   // fixed: open this code (a game night's room), or join it if someone already did
   if (!sb) { NET.msg = 'Online rooms need the James Games server, which didn’t load. Check your internet.'; render(); return; }
@@ -906,7 +926,7 @@ function lobbyHTML() {
   const share = `<div class="row"><button class="btn gray small" data-a="share">📤 Share link</button>${host ? '<button class="btn gray small" data-a="open" data-v="people">👥 Players &amp; cards</button>' : ''}</div>`;
   const names = L.slice(0, 40).map((x) => `<span class="chip">${avatarHTML(x.u, '🙂')} ${esc(x.n)}${x.p === R.st.h ? ' 👑' : ''}${x.p === R.st.b ? ' ⭐' : ''}${x.c !== c.cards ? ` <small>${x.c === 0 ? '👀' : `🎫×${x.c}`}</small>` : ''}</span>`).join('') + (L.length > 40 ? `<span class="chip">+ ${L.length - 40} more</span>` : '');
   const media = NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : '';
-  const head = `<div class="panel center">${GAME_TAG}<h2>🔑 Room code</h2><div class="code">${esc(NET.code)}</div>
+  const head = `<div class="panel center">${GAME_TAG}<h2>🔑 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
     <p class="soft">Everyone opens <b>James Games → Bingo</b> and types this code.</p>${share}
     <p><b>${plural(L.length, 'player')}</b> <span class="soft">(up to ${MAX_PLAYERS})</span></p><div class="chips">${names}</div>${timeEstimate('bingo', bingoGuess())}${media}</div>`;
   if (NET.role === 'screen') return head + `<div class="panel center"><p class="soft">📺 This screen will show the calls when the game starts.</p><p>${th.emoji} ${esc(th.name)} · ${patInfo(c.pattern).emoji} ${esc(patInfo(c.pattern).name)}</p><div class="row"><button class="btn gray small" data-a="leave">🚪 Leave</button></div></div>`;

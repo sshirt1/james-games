@@ -48,7 +48,8 @@ input.in,select.in,textarea.in{width:100%;min-height:58px;padding:0 14px;border:
   -webkit-appearance:none;appearance:none}
 textarea.in{padding:12px 14px;min-height:80px;resize:vertical}
 input.in:focus,select.in:focus,textarea.in:focus{outline:4px solid #ffd43b;border-color:#ffd43b}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.coderow{display:flex;gap:10px;align-items:center}.coderow .in{flex:1;min-width:0;text-transform:uppercase;letter-spacing:4px;font-weight:900}.coderow .in::placeholder{opacity:.35}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-height:56px;min-width:56px;padding:0 14px;border:0;border-radius:16px;background:#eef1f8;color:var(--dark);font:inherit;font-size:18px;font-weight:800;cursor:pointer}
 .chip.on{background:#4c6ef5;color:#fff}

@@ -23,7 +23,7 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
-import { pickCodeButton } from '../pinochle/js/roomcode.js';
+import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no turn, never the secret word).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
@@ -116,7 +116,7 @@ const again = new Rematch({
     NET.cfg.mode = S.mode;
     lastReport = ''; backToLobby(); startOnline();
   },
-  takeOver: () => {
+  takeOver: (code = NET.code) => {
     clearTimeout(retryTimer); retries = 99; NET.lost = false;
     const c = { ...NET.cfg };
     if (V) {
@@ -125,7 +125,7 @@ const again = new Rematch({
       if (V.timers) Object.assign(c, { pick: V.timers.pick ?? c.pick, draw: V.timers.draw ?? c.draw, next: V.timers.next ?? c.next });
       if (V.hints) Object.assign(c, { hintLen: V.hints.length ?? c.hintLen, hintLet: V.hints.letters ?? c.hintLet });
     }
-    hostGame(null, { code: NET.code, cfg: c });
+    return hostGame(null, { code, cfg: c });
   },
   quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t); },
   hangUp: () => NET.net?.conn?.close(),
@@ -133,6 +133,7 @@ const again = new Rematch({
   busy: () => NET.busy,
   min: () => { const G = isHost() ? S : V; return G?.mode === 'teams' && G.teams?.length ? G.teams.length * 2 : 2; }, // every team needs 2
 });
+peerRoomCode({ net: NET, createPeer, hostPeerId, reopen: (code) => again.o.takeOver(code) });   // ✏️ Change code
 const shuffle = (a) => E.shuffle(a, Math.random);
 
 /* ───────── who's who ───────── */
@@ -1580,7 +1581,7 @@ function lobbyHTML() {
   const go = vote
     ? `<div class="row"><button class="btn go" data-a="countVotes" ${L.length >= 2 ? '' : 'disabled'}>🗳️ Count the votes!</button></div>`
     : `<div class="row"><button class="btn go" data-a="startOnline" ${canStart ? '' : 'disabled'}>▶️ Start!</button></div>`;
-  return `${GAME_TAG}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>
+  return `${GAME_TAG}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
     <p>Others open <b>James Games → Draw &amp; Guess</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     ${top}
