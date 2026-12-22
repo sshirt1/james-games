@@ -241,7 +241,14 @@ body.dropping::after{content:"📂 Drop the file to load your board";position:fi
   #roomTag{display:none}
   .code{font-size:42px;letter-spacing:6px}
   .menugrid{grid-template-columns:1fr}
-  .cnum{font-size:56px}.ctext{font-size:26px}
+  .cnum{font-size:44px}.ctext{font-size:24px}
+  /* a slim call box, so your card is on the screen too */
+  .callbox:not(.big){padding:6px 10px;margin:4px auto}
+  .callbox:not(.big) .callnow{min-height:60px;margin:4px 0;padding:4px 8px;border-width:4px;flex-flow:row wrap;gap:2px 10px}
+  .callbox:not(.big) .callnow.wait{font-size:19px}
+  .callbox:not(.big) .cemo{font-size:36px}
+  .callbox:not(.big) .csub{font-size:15px}
+  .callbox:not(.big) .row{margin:4px 0 0}
   .board .bi{font-size:11px}
   .statgrid{grid-template-columns:repeat(2,1fr)}
 }

@@ -27,6 +27,7 @@ import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no turn, never the secret word).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { Reactions } from '../pinochle/js/reactions.js';
+import { foldPlayers } from '../pinochle/js/playersfold.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 const GAME_TAG = gameNameTag('🎨 Draw & Guess'); // shown at the top of what ☰ opens and of the waiting room
 const E = window.DrawGuessEngine;
@@ -96,6 +97,7 @@ const reacts = new Reactions({
   toHost: (m) => NET.net?.send(m),
   toAll: (m) => { NET.net?.broadcast(m); NET.watch?.toWatchers(m); },
 });
+foldPlayers('draw-guess');   // 👥 the players strip folds into one button on small screens
 const again = new Rematch({
   phase: () => { const G = isHost() ? S : V; return watching() ? '' : !online() ? '' : G ? (G.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''; },
   isHost: () => NET.mode === 'host',

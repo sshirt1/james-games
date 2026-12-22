@@ -13,6 +13,8 @@ The telephone game with drawings, for 3–16 players, played online. Each person
 3. **📖 The show.** The chains are shown one at a time, a page at a time; the chain's owner taps **▶** (the host can too). Each guess shows whether it matched the word its drawing was meant to be, and when everyone votes, that vote comes first. Next, on its own screen, the last guess is compared with the start word: did the chain **🏠 come back home**? Then everyone taps their **❤️ favorite drawing** in that chain (not their own), and the chain's points are shown. A **📤 Save this chain** button makes one tall picture of the whole chain to share or save.
 4. **🏆 Results.** Scores (if points are on) and **📚 All the chains**, each one to look at again and save as a picture.
 
+**👥 Players button:** scores and who's still drawing stay folded into one button ("👥 8 · ✅ 3 of 8 · Round 1 of 8 ▾"), so the drawing gets the room. Tap it to see everyone, tap again to fold it back; the device remembers.
+
 **Word count:** start word choices say how many words they are, and a guesser is told how many words the drawing was made from. During the show each ✅/❌ check says what it's worth and who decides, and the ❤️ vote lists who has voted.
 
 ## Drawing tools
@@ -21,7 +23,7 @@ Brushes: ✏️ Pen, 🖍️ Marker (wide, lets black lines show through), 🪨 
 
 ## Host choices (lobby)
 
-- **⚖️ Who checks guesses:** 🤖 **Computer** (capitals, punctuation, spaces, "a/an/the", plurals and one wrong, missing, extra or swapped letter in a word of 4+ letters don't matter; the host or the chain's owner can tap 👍/👎 to change it), 📖 **Chain owner** (taps ✅ or ❌ for each guess in their chain; ▶ waits for it, the host can go on), or 🗳️ **Everyone votes** (most votes wins; a tie or no votes goes by the computer's check).
+- **⚖️ Who checks guesses:** 🤖 **Computer**, which every new room starts with (capitals, punctuation, spaces, "a/an/the", plurals and one wrong, missing, extra or swapped letter in a word of 4+ letters don't matter; the host or the chain's owner can tap 👍/👎 to change it), 📖 **Chain owner** (taps ✅ or ❌ for each guess in their chain; ▶ waits for it, the host can go on), or 🗳️ **Everyone votes** (most votes wins; a tie or no votes goes by the computer's check).
 - **⭐ What scores points** (each on or off):
   - ✅ **Guess matches:** +1 to the guesser and +1 to the artist.
   - 🏠 **Back home:** +3 to the chain's owner when the last guess matches the start word.

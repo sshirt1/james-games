@@ -17,6 +17,7 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { Reactions } from '../pinochle/js/reactions.js';
+import { foldPlayers } from '../pinochle/js/playersfold.js';
 // 🎓 Learn to play: a pretend round with a coach (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
 const GAME_TAG = gameNameTag('🎱 Bingo'); // shown at the top of the ☰ menu (and its leave check) and of the waiting room
@@ -99,6 +100,7 @@ const reacts = new Reactions({
   cap: { gap: 2000, max: 3, per: 10000 },
   chatGap: () => Math.max(300, active().length * 40),   // 💬 a big room gets typed messages in batches
 });
+foldPlayers('bingo');   // 👥 the players strip folds into one button on small screens
 let calmAt = 0;
 // Host: is there room for one more reaction to go to everyone? About 40 deliveries a second at most, whatever the size.
 function calmRoom() {

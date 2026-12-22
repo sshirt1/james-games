@@ -21,6 +21,7 @@ import { gameNameTag } from '../pinochle/js/gamename.js';
 import { notifications } from '../pinochle/js/async.js';
 // 👀 Watch mode: people who join a live room only to watch (no seat, no answers, nobody's answer until time's up).
 import { Reactions } from '../pinochle/js/reactions.js';
+import { foldPlayers } from '../pinochle/js/playersfold.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import E from './engine.js';
@@ -413,6 +414,7 @@ const reacts = new Reactions({
   toHost: (m) => NET.net?.send(m),
   toAll: (m) => { NET.net?.broadcast(m); NET.watch?.toWatchers(m); },
 });
+foldPlayers('brain-wager');   // 👥 the players strip folds into one button on small screens
 const again = new Rematch({
   phase: () => watching() ? '' : (!online() ? '' : S ? (S.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''),
   isHost: () => NET.mode === 'host',

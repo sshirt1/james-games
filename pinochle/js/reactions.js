@@ -138,6 +138,9 @@ export class Reactions {
     if (key !== this.fitKey) { this.fitKey = key; bar.classList.remove(...steps); }
     const full = () => { const edge = Math.min(bar.getBoundingClientRect().right, document.documentElement.clientWidth); return [...bar.children].some((el) => shown(el) && el.getBoundingClientRect().right > edge + 1); };
     for (const c of steps) { if (!full()) break; bar.classList.add(c); }
+    // the status text squeezed to nothing: it matters more than the room code (👥 and the waiting room show that too)
+    const st = bar.querySelector(':scope>#status,:scope>#turnBox');
+    if (st && shown(st) && st.textContent.trim() && st.getBoundingClientRect().width < 70) bar.classList.add(steps[2]);
   }
   // Where things that open from the buttons go: just under them, and always fully on screen.
   below() {

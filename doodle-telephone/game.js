@@ -29,6 +29,7 @@ import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no turn, no chain pages until the show at the end).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { Reactions } from '../pinochle/js/reactions.js';
+import { foldPlayers, small } from '../pinochle/js/playersfold.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 const GAME_TAG = gameNameTag('📞 Doodle Telephone'); // shown at the top of what ☰ opens and of the waiting room
 
@@ -63,6 +64,7 @@ let statsView = null;
 let kickSeat = -1, chainSel = -1;
 const DEFAULTS = { start: 'both', level: 'easy', judge: 'auto', match: true, home: true, fav: true, team: true, draw: 120, guess: 60 };
 const cfg = Object.assign({ ...DEFAULTS }, loadJSON(CFG_KEY) || {});
+cfg.judge = DEFAULTS.judge;   // a new room always starts with the 🤖 computer checking guesses (Play again keeps the room's choice)
 for (const [k, opts] of [['start', STARTS], ['level', LEVELS], ['judge', JUDGES], ['draw', DRAW_TIMES], ['guess', GUESS_TIMES]]) {
   if (!opts.some((o) => o[0] === cfg[k])) cfg[k] = DEFAULTS[k];
 }
@@ -93,6 +95,10 @@ const reacts = new Reactions({
   toHost: (m) => NET.net?.send(m),
   toAll: (m) => { NET.net?.broadcast(m); NET.watch?.toWatchers(m); },
 });
+foldPlayers('doodle-telephone', {
+  always: true,
+  extra: () => (!small() || !V ? '' : V.phase === 'word' ? '🌱 Start word' : E.working(V) ? `Round ${V.round} of ${V.nRounds}` : V.phase === 'reveal' ? `📖 Chain ${V.rev.c + 1} of ${V.rev.n}` : ''),
+});   // 👥 the players strip folds into one button on small screens
 const again = new Rematch({
   phase: () => watching() ? '' : (!online() ? '' : V ? (V.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''),
   isHost: () => NET.mode === 'host',
@@ -1358,8 +1364,10 @@ function hostBar(buttons) {
 function workStatus() {
   const waiting = V.waiting.filter((k) => k !== mySeat());
   let h = '';
-  if (waiting.length) h += `<div class="waitlist">⏳ Waiting for ${waiting.map((k) => `<span class="pl">${av(k)} ${esc(V.players[k].name)}</span>`).join('')}</div>`;
-  else if (V.task?.done) h += '<div class="waitlist">🎉 Everyone’s done! Here comes the next round…</div>';
+  // on a phone the 👥 button already counts who's done, so the names only show once you're done yourself
+  const busy = small() && V.task && !V.task.done;
+  if (waiting.length && !busy) h += `<div class="waitlist">⏳ Waiting for ${waiting.map((k) => `<span class="pl">${av(k)} ${esc(V.players[k].name)}</span>`).join('')}</div>`;
+  else if (!waiting.length && V.task?.done) h += '<div class="waitlist">🎉 Everyone’s done! Here comes the next round…</div>';
   h += hostBar([
     `<button class="btn gold small" data-a="skip">⏭️ Go on now</button>`,
     V.until > 0 ? '<button class="btn gray small" data-a="more">➕ 30 s</button>' : '',

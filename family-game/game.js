@@ -19,6 +19,7 @@ import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no answers until everyone sees them).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { Reactions } from '../pinochle/js/reactions.js';
+import { foldPlayers } from '../pinochle/js/playersfold.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 const GAME_TAG = gameNameTag('👨‍👩‍👧‍👦 The Family Game'); // shown at the top of what ☰ opens and of the waiting room
 const E = window.FamilyGameEngine;
@@ -59,6 +60,7 @@ const reacts = new Reactions({
   toHost: (m) => NET.net?.send(m),
   toAll: (m) => { NET.net?.broadcast(m); NET.watch?.toWatchers(m); },
 });
+foldPlayers('family-game');   // 👥 the players strip folds into one button on small screens
 const again = new Rematch({
   phase: () => watching() ? '' : (!online() ? '' : S ? (S.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''),
   isHost: () => NET.mode === 'host',
@@ -948,25 +950,11 @@ function updateClock() {
   }
 }
 
-const FOLD_KEY = 'familyGame.playersFold';
 function renderPlayers(g) {
   if (!g) { $('players').innerHTML = ''; return; }
   wantAvatars(g.players.map((p) => p.userId));
   const me = mySeat();
-  // 👥 Fold the players into one line so a phone has room for the question. Folded by itself on a small
-  // screen with more than 4 players, until someone taps it (then their choice is kept on this device).
-  const pref = localStorage.getItem(FOLD_KEY);
-  const folded = pref ? pref === '1' : g.players.length > 4 && (innerWidth < 700 || innerHeight < 640);
-  const ids = (x) => (x || []).filter((k) => !g.players[k]?.out);
-  const live = g.players.map((p, k) => k).filter((k) => !g.players[k].out && !E.sitting(g, k));
-  let done = '';
-  if (g.phase === 'pick') done = g.picker === me ? '🎯 Your pick' : `🎯 ${esc(nameOf(g, g.picker))} picks`;
-  else if (g.phase === 'write') done = `✅ ${ids(g.answeredList).length} of ${live.length} sent`;
-  else if (g.phase === 'vote') done = `🗳️ ${ids(g.votedList).length} of ${ids(g.answeredList).length} voted`;
-  const tog = `<button class="pfold" data-a="foldPlayers" aria-expanded="${!folded}">👥 ${g.players.length}${folded ? `${done ? ` · ${done}` : ''}${me >= 0 && g.scores[me] != null ? ` · ⭐ ${g.scores[me]}` : ''} ▾` : ' ▴'}</button>`;
-  $('players').classList.toggle('folded', folded);
-  if (folded) { $('players').innerHTML = tog; return; }
-  $('players').innerHTML = tog + g.players.map((p, k) => {
+  $('players').innerHTML = g.players.map((p, k) => {
     let st = '';
     if (p.out) st = 'out';
     else if (p.away) st = '💤';
@@ -975,7 +963,7 @@ function renderPlayers(g) {
     else if (g.phase === 'write') st = (g.answeredList || []).includes(k) ? '✅' : '✏️';
     else if (g.phase === 'vote') st = !(g.answeredList || []).includes(k) && !(g.votedList || []).includes(k) ? '' : (g.votedList || []).includes(k) ? '✅' : '🗳️';
     else if (g.phase === 'reveal') { const pts = g.last.pts[k]; st = `${pts > 0 ? '+' : ''}${pts}`; }
-    return `<div class="pl ${k === me ? 'me' : ''} ${g.phase === 'pick' && k === g.picker ? 'picker' : ''} ${p.out ? 'out' : ''}"><span class="av" data-vid="${k}">${pAvatar(p)}</span><span class="nm">${esc(nameOf(g, k))}${mediaTags(p)}</span><span class="st">${st}</span><span class="sc">${g.scores[k]}</span></div>`;
+    return `<div class="pl ${k === me ? 'me' : ''} ${g.phase === 'pick' && k === g.picker ? 'picker turn' : ''} ${p.out ? 'out' : ''}"><span class="av" data-vid="${k}">${pAvatar(p)}</span><span class="nm">${esc(nameOf(g, k))}${mediaTags(p)}</span><span class="st">${st}</span><span class="sc">${g.scores[k]}</span></div>`;
   }).join('');
 }
 
@@ -1288,7 +1276,6 @@ async function act(a, v) {
   switch (a) {
     case 'pick': { const [kind, i] = v.split('|'); send({ t: 'pick', c: { kind, i: +i } }); return; }
     case 'more': send({ t: 'more' }); return;
-    case 'foldPlayers': localStorage.setItem(FOLD_KEY, $('players').classList.contains('folded') ? '0' : '1'); render(); return;
     case 'showOwn': form.showOwn = !form.showOwn; render(); setTimeout(() => document.querySelector('[data-f="own"]')?.focus(), 30); return;
     case 'pickOwn': {
       const t = E.clean(form.own, E.MAX_Q);
