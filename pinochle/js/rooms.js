@@ -11,7 +11,7 @@
 // home page's 🔑 Join with a code can find the right game.
 import { pickedCode } from './roomcode.js';
 import { supabaseClient } from './account.js';
-import { RelayPeer } from './relay.js';
+import { RelayPeer, awakeTimeout } from './relay.js';
 import { claimCode, freeCode, keepCode, findCode, thisGame } from './roomlist.js';
 
 const crumb = (t) => { try { window.jgErr?.crumb(t); } catch (e) { /* */ } };
@@ -52,6 +52,22 @@ export const hostSaidBye = () => { sureUntil = Date.now() + 5000; };
 // Rooms this page hosts right now. (Tapping 🔄 Reconnect just as this device becomes the ⭐ backup host looks for its own
 // room: nobody answers, and that's not a problem to report.)
 const mine = new Set();
+
+// Rooms this page has been in, and how many times in a row it couldn't get back in. The room is out of reach for up to
+// about 30 seconds while its host changes (⭐ backup.js), so one failed try at getting back is normal: report the third.
+const been = new Set(), failed = new Map();
+const TRIES = 3;
+function couldntJoin(code, why) {
+  if (document.visibilityState === 'hidden') return;   // a phone that was put away: it tries again when it's back
+  const n = (failed.get(code) || 0) + 1, back = been.has(code);
+  failed.set(code, n);
+  if (back && n < TRIES) return;
+  // a wrong code is nobody's fault, but a room that is open should have let this device in
+  findCode(code).then((g) => {
+    if (mine.has(code) || !failed.has(code) || !g || g !== thisGame()) return;
+    report('room', 'Couldn’t join a room that is open', { why: `${why}, ${back ? `getting back in, ${n} tries` : 'first time in'}` });
+  });
+}
 
 export function makeRooms(prefix) {
   const hostPeerId = (code) => prefix + code;
@@ -190,11 +206,11 @@ export function makeRooms(prefix) {
         if (this.peer.destroyed) throw e;
         try { await this.tryConnect(); } catch (x) {
           crumb(`couldn't join ${this.code} (${x.type})`);
-          // a wrong code is nobody's fault, but a room that is open should have let this device in
-          findCode(this.code).then((g) => { if (!mine.has(this.code) && g && g === thisGame()) report('room', 'Couldn’t join a room that is open', { why: x.type }); });
+          couldntJoin(this.code, x.type);
           throw x;
         }
       }
+      been.add(this.code); failed.delete(this.code);
       crumb(`joined ${this.code}`);
     }
     tryConnect() {
@@ -203,16 +219,16 @@ export function makeRooms(prefix) {
         const conn = this.peer.connect(hostPeerId(this.code), { reliable: true });
         this.conn = conn;
         const again = 'go back to the game screen (and keep it open), wait 10 seconds, then tap Join again.';
-        const t = setTimeout(() => { this.peer.off('error', onErr); this.conn = null; try { conn.close(); } catch (x) { /* */ } fail('timeout', `Room ${this.code} didn't answer. Ask the host to ${again}`); }, 15000);
+        const stop = awakeTimeout(() => { this.peer.off('error', onErr); this.conn = null; try { conn.close(); } catch (x) { /* */ } fail('timeout', `Room ${this.code} didn't answer. Ask the host to ${again}`); }, 15000);
         const onErr = (e) => {
           if (e.type !== 'peer-unavailable') return;
-          clearTimeout(t); this.peer.off('error', onErr);
+          stop(); this.peer.off('error', onErr);
           fail('peer-unavailable', `Can't find room ${this.code} right now. Check the code. If it's right, ask the host to ${again}`);
         };
         this.peer.on('error', onErr);
         conn.on('open', () => {
           if (this.conn !== conn) return;
-          clearTimeout(t); this.peer.off('error', onErr);
+          stop(); this.peer.off('error', onErr);
           conn.send({ t: 'join', name: this.name, token: this.token, userId: this.userId, watch: this.watch });
           resolve();
         });
@@ -230,8 +246,8 @@ export function makeRooms(prefix) {
     let peer;
     try { peer = await createPeer(); } catch (e) { return false; }
     return new Promise((resolve) => {
-      const done = (yes) => { clearTimeout(t); try { peer.destroy(); } catch (e) { /* */ } resolve(yes); };
-      const t = setTimeout(() => done(false), 8000);
+      const done = (yes) => { stop(); try { peer.destroy(); } catch (e) { /* */ } resolve(yes); };
+      const stop = awakeTimeout(() => done(false), 8000);
       peer.on('error', (e) => { if (e.type === 'peer-unavailable') done(false); });
       peer.connect(hostPeerId(code)).on('open', () => done(true));
     });
