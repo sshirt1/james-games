@@ -10,6 +10,8 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+// 🎓 Practice round: a fixed deal with a coach that says what to tap (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
@@ -151,7 +153,7 @@ function turnTimeHTML(host) {
 function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function save() {
   try {
-    if (!S) return;
+    if (!S || practice) return;   // 🎓 a practice round is never saved
     if (NET.mode === 'offline') localStorage.setItem(KEY, JSON.stringify(S));
     else if (NET.mode === 'host') localStorage.setItem(ONLINE_KEY, JSON.stringify(S));
   } catch (e) { /* storage full or private mode */ }
@@ -190,7 +192,7 @@ function pump() {
     if (!online() && ui) { timer = setTimeout(go, 400); return; } // offline: wait while a screen is open
     if (!S.preview) {
       // Show what the computer is about to do, then do it.
-      S.preview = { seat: p, move: E.chooseMove(S, p, S.players[p].ai || 'medium') };
+      S.preview = { seat: p, move: practice ? practiceBotMove(p) : E.chooseMove(S, p, S.players[p].ai || 'medium') };
       pump(); return;
     }
     const mv = S.preview.move; S.preview = null;
@@ -304,6 +306,95 @@ function doMove(mv) {
 function nextHand() {
   if (NET.mode === 'client') { NET.net.send({ t: 'next' }); return; }
   if (S?.phase === 'handover') { E.nextHand(S); sel = { card: null, items: [] }; pump(); }
+}
+
+
+/* ───────── 🎓 practice round ─────────
+   A short hand on a fixed deal: you against Rita. The coach (pinochle/js/coach.js) shows a match (5 takes 5), an
+   add-up (7 takes 4 + 3), a build (6 on the 2 makes 8) and taking the build with your 8. Only the move the coach
+   asks for works, nothing is saved or counted, and a game in progress comes back afterwards. */
+const LESSON = {
+  you: ['5H', '7S', '6C', '8C'], rita: ['2H', 'QH', 'AD', '10S'], table: ['5S', '4D', '3H', 'JC'],
+  // your moves: the hand card, then the table cards (by card id; 'B' = your build)
+  mine: [{ type: 'capture', card: '5H', items: ['5S'] }, { type: 'capture', card: '7S', items: ['4D', '3H'] },
+    { type: 'build', card: '6C', items: ['2H'], value: 8 }, { type: 'capture', card: '8C', items: ['B'] }],
+};
+const INTRO = [
+  { title: '🃏 Welcome to Casino!', body: '<p>Take cards from the table with the cards in your hand. Cards you take score points at the end!</p><p>🅰️ Ace = 1 · 2 to 10 = their number · J Q K have no number.</p>' },
+  { title: 'Your turn: one card', body: '<p>On your turn, play <b>one</b> card from your hand:</p><p>✋ <b>Take</b> table cards that <b>match</b> it or <b>add up</b> to it,<br>🧱 <b>Build</b> a number to take next turn, or<br>⬇️ <b>Drop</b> it on the table.</p><p>Let’s play against <b>Rita</b> 🤖!</p>' },
+];
+let practice = null;   // { saved: the real game to bring back, intro: page }
+const coach = new window.JGCoach({ name: '🃏 Casino', avoid: '#hand, #actions', onExit: () => endPractice() });
+function startPractice() {
+  clearTimeout(timer);
+  practice = { saved: practice ? practice.saved : S, intro: 0 };
+  S = E.newGame({ players: [{ name: setup.name || myName() || 'You' }, { name: 'Rita', ai: 'easy' }], target: 11 });
+  const all = [...S.deck, ...S.hands.flat(), ...S.table.flatMap((t) => (t.kind === 'card' ? [t.card] : t.cards))];
+  const card = (id) => all.find((c) => c.id === id);
+  const used = [...LESSON.you, ...LESSON.rita, ...LESSON.table];
+  S.dealer = 1; S.turn = 0;
+  S.hands = [LESSON.you.map(card), LESSON.rita.map(card)];
+  S.nextId = 1; S.table = LESSON.table.map((id) => ({ kind: 'card', id: 't' + S.nextId++, card: card(id) }));
+  S.deck = all.filter((c) => !used.includes(c.id));
+  S.log = ['Practice hand: you go first.'];
+  ui = null; sel = { card: null, items: [] }; hintMsg = '';
+  pump();
+}
+function endPractice(then = 'menu') {
+  if (!practice) return;
+  clearTimeout(timer);
+  coach.close();
+  S = practice.saved; practice = null;
+  sel = { card: null, items: [] }; hintMsg = ''; ui = then;
+  render();
+}
+const myDone = () => LESSON.you.filter((id) => !S.hands[0].some((c) => c.id === id)).length;
+// The table item for a card id (or 'B': my build).
+const itemFor = (id) => (id === 'B' ? S.table.find((t) => t.kind === 'build' && t.owner === 0) : S.table.find((t) => t.kind === 'card' && t.card.id === id));
+const lessonWant = () => (practice && practice.intro >= INTRO.length && S.phase === 'play' && S.turn === 0 && !S.preview ? LESSON.mine[myDone()] || null : null);
+const cn = (id) => { const c = id && (S.hands.flat().find((x) => x.id === id) || itemFor(id)?.card); return c ? `<b>${E.cardName(c)}</b>` : ''; };
+function practiceTip() {
+  const i = practice.intro;
+  if (i < INTRO.length) return { ...INTRO[i], step: `${i + 1}/${INTRO.length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  const n = myDone();
+  if (n >= LESSON.mine.length) return {
+    title: '🎉 You’ve got it!', where: 'top',
+    body: '<p>When everyone’s cards run out, 4 more are dealt. At the end of the hand you score points for what you took:</p><p>🃏 Most cards 3 · ♠ Most spades 1 · 10♦ Big casino 2 · 2♠ Little casino 1 · each Ace 1</p><p>First to the target score wins!</p>',
+    buttons: [['🤖 Play the computer', () => endPractice('offline')], ['🔁 Practice again', () => startPractice()]],
+  };
+  if (S.phase !== 'play' || S.turn !== 0 || S.preview) return { title: '🤖 Rita’s turn', body: '<p>Rita has nothing to take, so she drops a card on the table.</p>' };
+  const want = LESSON.mine[n];
+  const what = [
+    `<p>Your ${cn('5H')} <b>matches</b> the ${cn('5S')} on the table.</p>`,
+    `<p>${cn('4D')} + ${cn('3H')} = <b>7</b>, and you have the ${cn('7S')}! Cards that <b>add up</b> to your card can be taken together.</p>`,
+    `<p>Here’s a trick: put your ${cn('6C')} on the ${cn('2H')} to <b>build 8</b> (6 + 2). You have the ${cn('8C')} to take it next turn!</p>`,
+    '<p>Rita couldn’t take your build. Now take it with your <b>8</b>!</p>',
+  ][n];
+  if (sel.card !== want.card) return { title: ['✋ Take a match', '➕ Add them up', '🧱 Build 8', '✋ Take your build'][n], point: `#hand [data-v="${want.card}"]`, body: `${what}<p>Tap ${cn(want.card)} in your hand.</p>` };
+  const left = want.items.map(itemFor).filter((t) => t && !sel.items.includes(t.id));
+  if (left.length) return { title: 'Now the table', point: `[data-a="item"][data-v="${left[0].id}"]`, body: `${what}<p>Tap ${want.items[0] === 'B' ? 'your 🧱 build' : left.length > 1 ? 'both table cards' : cn(left[0].card.id) + ' on the table'}.</p>` };
+  return want.type === 'build'
+    ? { title: 'Tap 🧱 Build 8', point: '[data-a="build"][data-v="8"]', body: '<p>Now no one can take the 2 alone, and the 8 is yours to take… unless someone else has an 8!</p>' }
+    : { title: 'Tap ✋ Take', point: '[data-a="take"]', body: '<p>The cards go into your pile.</p>' };
+}
+// Rita drops her cards one by one (then whatever a computer would do).
+function practiceBotMove(k) {
+  const c = S.hands[k][0];
+  return c && LESSON.rita.includes(c.id) ? { type: 'trail', card: c.id, items: [] } : E.chooseMove(S, k, 'easy');
+}
+// In practice, only the move the coach asks for works.
+function practiceAllows(a, v) {
+  if (practice.intro < INTRO.length) { toast('Tap Next ▶️ in the tip box first.'); return false; }
+  const want = lessonWant();
+  if (!want) return false;
+  const ids = want.items.map((x) => itemFor(x)?.id);
+  const ok = a === 'card' ? v === want.card
+    : a === 'item' ? sel.card === want.card && ids.includes(v)
+    : a === 'take' ? want.type === 'capture' && sel.card === want.card && ids.every((x) => sel.items.includes(x))
+    : a === 'build' ? want.type === 'build' && sel.card === want.card && ids.every((x) => sel.items.includes(x)) && +v === want.value
+    : a === 'clear';
+  if (!ok) toast('In practice, tap what the 👆 shows.');
+  return ok;
 }
 
 /* ───────── online: host ───────── */
@@ -620,6 +711,7 @@ function turnDing() {
 /* ───────── stats (accounts in Supabase) ───────── */
 let lastReport = '';
 function maybeReport() {
+  if (practice) return;
   if (!S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
   const me = mySeat(); if (me == null) return;
   if (NET.mode === 'offline' && !S.players[me].userId) { S.players[me].userId = account.user.id; save(); }
@@ -774,7 +866,8 @@ function sizeCards() {
 }
 
 function render() {
-  if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (practice) coach.show(practiceTip()); else coach.close();
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
   if (NET.mode === 'host' && S?.phase === 'over') logGameLength('casino', S.id, lengthGuess(S.target, S.players.length, S.turnTime || 0), S.startedAt, { skip: !!S.resumed });
   sizeCards();
@@ -913,6 +1006,7 @@ function menuHTML() {
   return `<h2 class="title">🃏 Casino</h2><p class="soft">Take cards that match or add up to yours!</p>
     ${accountHTML()}
     ${inProgress() ? `<button class="big go" data-a="continue">▶️ Continue your game<small>vs ${bots} computer${bots > 1 ? 's' : ''} · hand ${S.handNo} · ${S.scores.join(' – ')}</small></button>` : ''}
+    <button class="big learn" data-a="practice">🎓 Learn to play<small>A practice hand that shows you what to do</small></button>
     <div class="menugrid">
       <button class="big" data-a="go" data-v="offline">📴 Play offline<small>You against the computer</small></button>
       <button class="big" data-a="go" data-v="online">🌐 Play online<small>Each person on their own device</small></button>
@@ -1026,7 +1120,9 @@ function helpHTML() {
 /* ───────── input ───────── */
 async function act(a, v) {
   const n = +v;
+  if (practice && ['card', 'item', 'take', 'build', 'drop', 'hint', 'buildWhy'].includes(a) && !practiceAllows(a, v)) return;
   switch (a) {
+    case 'practice': startPractice(); return;
     case 'card':
       if (!canAct()) return;
       sel.card = sel.card === v ? null : v; hintMsg = ''; render(); return;
@@ -1147,7 +1243,7 @@ $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
 onAvatars(() => render());
 $('hintBtn').onclick = () => act('hint');
-$('menuBtn').onclick = () => { ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
+$('menuBtn').onclick = () => { if (practice) { coach.exit(); return; } ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
 addEventListener('resize', render);
 addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */ } });
 
@@ -1171,4 +1267,4 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   pump();
 }
 verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__casino = { get S() { return S; }, set S(v) { S = v; }, pump, NET, E, act };
+window.__casino = { get S() { return S; }, set S(v) { S = v; }, pump, NET, E, act, get practice() { return practice; } };
