@@ -12,6 +12,8 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder, rememberAvatar }
 import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
 import { usageGame, usageStart } from '../pinochle/js/usage.js';
+// 🎓 Learn to play: a coached practice round (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
@@ -99,6 +101,7 @@ const fmt = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return s >= 6
 
 /* ───────── saving ───────── */
 function save() {
+  if (lesson) return;   // 🎓 the coached round is never saved
   try {
     if (isLocal()) localStorage.setItem(LOCAL_KEY, JSON.stringify({ S, draft }));
     else if (isHost() && S) localStorage.setItem(ONLINE_KEY, JSON.stringify(S));
@@ -152,12 +155,13 @@ function closeNow() {
   if (!S || S.phase !== 'q') return;
   if (mySeat() != null && !S.locked[mySeat()] && draft.key === qKey()) E.setDraft(S, mySeat(), draft.a, draft.c);
   E.closeQuestion(S);
-  noteSeen([E.curQ(S).id]);
+  if (!lesson) noteSeen([E.curQ(S).id]);
   S.deadline = S.cfg.next && !S.local ? Date.now() + S.cfg.next * 1000 : 0;
   pump();
 }
 let until = 0;   // this device's clock time when the answer on show runs out (online)
 function tick() {
+  if (lesson) coach.show(lessonTip());   // 🎓 the tip follows the clock
   if (isHost() && holding()) return;   // a resumed ⏸️ game waits for everyone
   updateClock();
   if (!S || !runsGame() || S.paused != null) return;
@@ -309,6 +313,59 @@ function lockIn() {
   if (draft.c == null) { toast('Pick how sure you are: tap a number. 🎯'); return; }
   send({ t: 'lock', a: draft.a, c: draft.c });
   document.activeElement?.blur?.();
+}
+
+
+/* ───────── 🎓 learn to play ─────────
+   Three easy questions on this device, with a coach (pinochle/js/coach.js) explaining the answer box, the
+   "how sure are you?" numbers and the points. (Not the same as 🙂 Practice, which is a whole game alone.)
+   Nothing is saved, counted or remembered as asked. */
+let lesson = null;   // { intro }
+const coach = new window.JGCoach({ name: '💡 Brain Wager', avoid: '#bar, #myAns, .lockrow', onExit: () => endLesson() });
+const LINTRO = [
+  { title: '💡 Welcome to Brain Wager!', body: '<p>Trivia where you <b>bet</b> on how sure you are!</p><p>For each question, type your answer, then pick a <b>number</b>: the bigger the number, the surer you are.</p>' },
+  { title: '⭐ How to score', body: '<p>✅ Right: you score your number. ❌ Wrong: 0.</p><p>Each number can only be used <b>once</b> a round, so save your <b>biggest</b> number for the question you’re surest about!</p><p>This practice has 3 questions, so your numbers are 1, 2 and 3.</p>' },
+];
+function startLesson() {
+  const row = (id) => [...KIDS, ...ADULT].find((r) => r[0] === id);
+  const qs = ['k0010', 'k0072', 'a0292'].map(row).filter(Boolean).map(E.asQ);
+  S = E.newGame({ players: [{ name: myName() || 'You', userId: null }], cfg: { ...DEFAULT_CFG, n: qs.length, secs: 90, rounds: 1, next: 0 }, rounds: [qs] });
+  S.local = true;
+  E.startQuestion(S);
+  S.paused = { left: 90000, go: 1500 };   // the clock waits for the tips
+  lesson = { intro: 0 };
+  draft = { key: '', a: '', c: null }; lastReport = ''; ui = null;
+  pump();
+}
+function endLesson(then = 'menu') {
+  if (!lesson) return;
+  lesson = null; coach.close();
+  S = null; draft = { key: '', a: '', c: null }; ui = then;
+  render();
+}
+function lessonTip() {
+  const i = lesson.intro;
+  if (i < LINTRO.length) return { ...LINTRO[i], step: `${i + 1}/${LINTRO.length}`, next: () => { lesson.intro++; if (lesson.intro >= LINTRO.length) resumeClock(); else render(); }, back: i ? () => { lesson.intro--; render(); } : null };
+  if (ui) return { title: '⏸️ Paused', body: '<p>The clock is stopped. Tap <b>▶️ Back to the game</b> to keep going.</p>' };
+  if (S.phase === 'q') {
+    if (S.paused != null) return { title: '⏸️ Paused', point: '[data-a="resume"]', body: '<p>Tap <b>▶️ Keep playing</b> to start the clock again.</p>' };
+    if (Date.now() < S.goAt) return { title: '🎲 Get ready…', body: '<p>Here comes a question!</p>' };
+    if (S.locked[0]) return { title: '🔒 Locked in!', body: '<p>Let’s see if you’re right…</p>' };
+    const left = E.freeConf(S, 0);
+    if (!E.norm(draft.a)) return { title: '✍️ Type your answer', point: '#myAns', body: `<p>Read the question and type your answer in the box.${S.qi === 0 ? ' Close spellings count!' : ''}</p>` };
+    if (draft.c == null) return { title: '🎯 How sure are you?', point: '.cb:not(.used)', body: `<p>Tap a number. You have <b>${left.join(', ')}</b> left.</p><p>Really sure? Use your <b>biggest</b> one. Just guessing? Use a small one.</p>` };
+    return { title: '🔒 Lock it in', point: '[data-a="lock"]', body: `<p>“${esc(draft.a)}” for <b>${draft.c}</b> point${draft.c === 1 ? '' : 's'}. Tap <b>🔒 Lock it in</b>.</p>` };
+  }
+  if (S.phase === 'reveal') {
+    const x = S.rounds[S.round].res[0][S.qi] || {};
+    return { title: x.ok ? `✅ Right! +${x.c}` : '❌ Not this time', point: '[data-a="next"]',
+      body: `<p>${x.ok ? `You bet <b>${x.c}</b>, so you scored ${x.c}.` : 'A wrong answer scores 0, so the number you used is gone. That’s why you save big numbers for sure things!'}</p><p>Tap <b>${S.qi + 1 < E.nQ(S) ? '▶️ Next question' : '🏆 See the score'}</b>.</p>` };
+  }
+  return {
+    title: '🎉 That’s Brain Wager!', where: 'top',
+    body: '<p>A real game has 10, 15 or 20 questions. Think hard about where your big numbers go!</p><p>Play a 🌐 <b>Live game</b> with a room code, make a 📅 <b>Take your time</b> quiz, or 🙂 <b>Practice</b> alone.</p>',
+    buttons: [['👍 Got it', () => endLesson('menu')], ['🔁 Learn again', () => startLesson()]],
+  };
 }
 
 /* ───────── practice alone on this device ───────── */
@@ -762,7 +819,7 @@ function friendlyError(m) {
   return m;
 }
 function maybeReport() {
-  if (!S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
+  if (lesson || !S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
   const me = mySeat(); if (me == null || S.players[me].userId !== account.user.id) return;
   const done = loadJSON(DONE_KEY) || [];
   if (done.includes(S.id)) { lastReport = lastReport || 'sent'; return; }
@@ -931,11 +988,12 @@ function leftText(t) {
 const asyncQ = () => !!(AQ && !S);
 
 function render() {
-  if (S && !S.local && !watching()) usageGame(S.id, NET.mode === 'client' ? 'join' : 'start');
+  if (lesson) { /* 🎓 not counted */ } else if (S && !S.local && !watching()) usageGame(S.id, NET.mode === 'client' ? 'join' : 'start');
   else if (S) usageGame(S.id, 'start');
   if (isHost() && S?.phase === 'over') logGameLength(GAME.folder, S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: !!S.wasPaused });
   syncDraft();
   renderTop(); renderBar(); renderPlayers(); renderList(); renderModal(); renderMedia(); renderHostTools();
+  if (lesson) coach.show(lessonTip()); else coach.close();
 }
 
 function renderTop() {
@@ -1229,6 +1287,7 @@ function menuHTML() {
     ${saved ? `<button class="big go" data-a="resume">▶️ Keep playing<small>Question ${saved.S.qi + 1} of ${saved.S.cfg.n}</small></button>` : ''}
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
+    ${inGame ? '' : '<button class="big learn" data-a="learn">🎓 Learn to play<small>3 questions with tips</small></button>'}
     <div class="menugrid">
       <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Live game<small>Everyone plays at once, with a room code</small></button>
       <button class="big" data-a="make" data-v="quiz">📅 Take your time<small>A quiz people play when they can</small></button>
@@ -1530,6 +1589,7 @@ async function act(a, v) {
       if (isHost()) pump(); else render();
       return;
     }
+    case 'learn': rememberName(); startLesson(); return;
     case 'practice':
       if ((isLocal() && S.phase !== 'over') || savedLocal()) { ui = 'confirmNew'; render(); return; }
       rememberName(); ui = 'practice'; render(); return;
@@ -1602,6 +1662,7 @@ document.addEventListener('input', (e) => {
     if (asyncQ() ? !AQ.cur : !canAnswer()) return;
     draft.a = t.value.slice(0, 60);
     if (!asyncQ()) draftChanged();
+    if (lesson) coach.show(lessonTip());
     return;
   }
   const f = t.dataset.f;
@@ -1618,6 +1679,7 @@ $('helpBtn').onclick = () => { if (isLocal()) pauseLocal(); act('help'); };
 $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
 $('menuBtn').onclick = () => {
+  if (lesson) { coach.exit(); return; }
   NET.msg = '';
   if (online()) { ui = 'confirmLeave'; render(); return; }
   if (asyncQ()) { if (AQ.cur) { ui = 'confirmQuit'; render(); } else act('backEvent'); return; }
@@ -1649,4 +1711,4 @@ else if (q.get('join')) {
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
 verify().then(() => { render(); flushPending(); loadMine(); }).catch(() => {});
-window.__bw = { get S() { return S; }, NET, E, act, get ui() { return ui; }, get AQ() { return AQ; }, get EV() { return EV; }, get draft() { return draft; } };
+window.__bw = { get S() { return S; }, NET, E, act, get ui() { return ui; }, get AQ() { return AQ; }, get EV() { return EV; }, get draft() { return draft; }, get lesson() { return lesson; } };
