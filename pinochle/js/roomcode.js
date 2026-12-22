@@ -34,6 +34,14 @@ export function pickCodeButton() {
 function refresh() { for (const b of document.querySelectorAll('[data-rc-open]')) b.textContent = label(); }
 
 const CSS = `
+/* The join box on the start screen. On a phone it gets a row to itself, above Join and Watch: beside them, neither the
+   "Room code" hint nor a typed code fits. */
+[data-f="code"]::placeholder,#codeIn::placeholder,#oCode::placeholder,#codeInput::placeholder{font-size:17px!important;letter-spacing:1px!important}
+@media (max-width:560px){
+  :is(.prow,.row,.join-row):has(>[data-f="code"],>#oCode,>#codeInput){flex-wrap:wrap!important}
+  :is(.prow,.row,.join-row)>:is([data-f="code"],#oCode,#codeInput){flex:1 0 100%!important;width:100%!important;max-width:none!important;box-sizing:border-box}
+  :is(.prow,.row,.join-row)>:is([data-f="code"],#oCode,#codeInput)~button{flex:1 1 0!important}
+}
 .rc-row{display:flex;justify-content:center;margin:8px 0 0}
 .rc-btn{font:800 16px/1.2 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;min-height:44px;padding:8px 18px;border-radius:14px;cursor:pointer;
   color:inherit;background:rgba(127,127,127,.22);border:2px solid rgba(127,127,127,.5);-webkit-tap-highlight-color:transparent}
