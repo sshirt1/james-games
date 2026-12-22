@@ -14,7 +14,7 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 import { usageGame } from '../pinochle/js/usage.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, joinFromLink } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 // 🎓 Learn to play: a pretend round with a coach (shared box: pinochle/js/coach.js).
@@ -315,7 +315,7 @@ async function connect(code) {
 // Listen for a moment to see if a room is already running under this code.
 const listenFor = (ms) => new Promise((res) => setTimeout(() => res(R.st), ms));
 
-async function hostGame(resume) {
+async function hostGame(resume, fixed) {   // fixed: open this code (a game night's room), or join it if someone already did
   if (!sb) { NET.msg = 'Online rooms need the James Games server, which didn’t load. Check your internet.'; render(); return; }
   if (!resume && !cleanName(account.user?.name || form.name)) { NET.msg = 'Type your name first.'; render(); return; }
   if (!resume) localStorage.setItem(K.name, cleanName(form.name));
@@ -323,7 +323,7 @@ async function hostGame(resume) {
   try {
     let code = resume ? resume.code : '';
     for (let i = 0; i < 5; i++) {
-      if (!resume) code = randomCode();
+      if (!resume) code = fixed || randomCode();
       R.st = R.ro = null;
       await connect(code);
       const found = await listenFor(resume ? 3000 : 1500);
@@ -333,6 +333,7 @@ async function hostGame(resume) {
         break;
       }
       if (!found) break;
+      if (fixed) { NET.busy = false; await joinGame(fixed); return; }
     }
     S = resume || newHostState(code);
     S.hostPid = PID;
@@ -1765,7 +1766,8 @@ verify().then(() => { render(); flushPending(); });
 if (q.get('demo')) demo();
 else {
   render();
-  const last = loadJSON(K.last);
-  if (form.code && form.code.length === 5 && cleanName(account.user?.name || form.name) && !(loadJSON(K.host)?.S?.code === form.code)) joinGame(form.code);
+  const last = loadJSON(K.last), toOpen = roomToOpen();   // toOpen: a game night's room
+  if (toOpen) { const x = loadJSON(K.host); if (x?.S?.code === toOpen) hostGame(x.S); else hostGame(null, toOpen); }
+  else if (form.code && form.code.length === 5 && cleanName(account.user?.name || form.name) && !(loadJSON(K.host)?.S?.code === form.code)) joinFromLink(form.code, { net: { get mode() { return NET.role === 'player' ? 'client' : NET.role; }, get msg() { return NET.msg; }, set msg(t) { NET.msg = t; } }, join: (c) => joinGame(c), render });
   else if (last?.code && last.role !== 'host' && form.code === last.code) joinGame(last.code, last.role === 'screen');
 }

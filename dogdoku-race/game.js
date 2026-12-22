@@ -12,7 +12,7 @@ import { usageGame } from '../pinochle/js/usage.js';
 // 🎓 Practice race with a pretend player and a coach (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { Reactions } from '../pinochle/js/reactions.js';
@@ -454,7 +454,7 @@ async function hostGame(resume, takeOver) {
   NET.busy = true; NET.msg = fixed ? `Re-opening room ${fixed}…` : 'Making a room…'; render();
   try {
     let peer = null, code = fixed || '';
-    for (let i = 0; i < (takeOver ? 15 : resume ? 8 : 4) && !peer; i++) {
+    for (let i = 0; i < (takeOver ? takeOver.tries || 15 : resume ? 8 : 4) && !peer; i++) {
       if (!fixed) code = randomCode();
       try { peer = await createPeer(hostPeerId(code)); } catch (e) {
         if (e.type !== 'unavailable-id') throw e;
@@ -1423,14 +1423,17 @@ addEventListener('pagehide', () => { try { NET.net?.close(); } catch { /* */ } }
 // Start: re-open a room after the host reloads, open a paused race, join a room from a link, or show the start screen.
 const q = new URLSearchParams(location.search);
 const savedOnline = load(ONLINE_KEY, null);
+const toOpen = roomToOpen();   // a game night's room, or the waiting room this tab was hosting
 if (q.get('host') && savedOnline && savedOnline.code === q.get('host') && savedOnline.phase !== 'over') {
   hostGame(savedOnline);
+} else if (toOpen) {
+  openRoom(toOpen, { net: NET, host: (t) => hostGame(null, t), join: joinGame });
 } else if (q.get('resume')) {
   render();
   resumeFromList(q.get('resume'));
 } else if (q.get('join')) {
   form.code = q.get('join').toUpperCase().slice(0, 5);
-  if (myName()) joinGame(form.code); else { NET.msg = 'Type your name, then tap Join.'; render(); }
+  if (myName()) joinFromLink(form.code, { net: NET, join: joinGame, render }); else { NET.msg = 'Type your name, then tap Join.'; render(); }
 } else if (q.get('watch')) { // 👀 a watch link
   form.code = q.get('watch').toUpperCase().slice(0, 5);
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }

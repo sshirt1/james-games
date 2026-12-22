@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v87';
+const CACHE = PREFIX + 'v88';
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js',
@@ -80,7 +80,8 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     for (const c of list) if (c.url === url && 'focus' in c) return c.focus();
     const any = list.find((c) => 'navigate' in c);
-    if (any) return any.navigate(url).then((c) => c && c.focus());
+    // a page this worker doesn't control (Dominoes has its own) can't be moved: open a new one
+    if (any) return any.navigate(url).then((c) => (c ? c.focus() : null)).catch(() => self.clients.openWindow(url));
     return self.clients.openWindow(url);
   }));
 });

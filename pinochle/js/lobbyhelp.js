@@ -166,6 +166,10 @@ export function lobbyHelpButton(action = 'help', value = '', sub = 'How the game
 // home page that opens this room (pinochle/js/friends.js). Shown only on a device that's signed in to an account.
 export function inviteButton(code) {
   nightRoomShown(code);
+  // remember the waiting room this tab is hosting, so a reload opens it again (roomToOpen above)
+  try {
+    if (code && new URLSearchParams(location.search).get('host') === code) sessionStorage.setItem('jg.lobby', JSON.stringify({ code, path: location.pathname, at: Date.now() }));
+  } catch (e) { /* */ }
   let signedIn = false;
   try { signedIn = !!JSON.parse(localStorage.getItem('pinochle.account') || 'null'); } catch (e) { /* */ }
   if (!code || !signedIn) return '';
@@ -173,25 +177,56 @@ export function inviteButton(code) {
   return `<button type="button" class="lh-help lh-inv" data-jg-invite="${esc(code)}">📨 Invite friends<small>They get a notification</small></button>`;
 }
 
-// 📅 "Open the room" on a game night's page brought this tab here: start the room right away, so the host doesn't
-// have to find "Start a room" themselves. Waits for the game to draw its button. (randomCode() in net.js takes the
-// saved code, which also stops this from happening again on a reload.)
-(function startNightRoomNow() {
-  let n = null;
-  try { n = JSON.parse(sessionStorage.getItem('jg.nightRoom') || 'null'); } catch (e) { return; }
-  if (!n || !(n.until > Date.now()) || !location.pathname.includes(`/${n.game}/`)) return;
-  let tries = 0;
-  const timer = setInterval(() => {
-    if (++tries > 100 || !sessionStorage.getItem('jg.nightRoom')) { clearInterval(timer); return; }
-    const b = document.querySelector('[data-a="host"], [data-o="host"], #hostBtn');
-    if (b) {
-      if (!b.disabled && (b.id !== 'hostBtn' || b.onclick)) { clearInterval(timer); b.click(); }
-      return;
+// ---- getting into rooms from links (each game calls these when its page opens; see the end of yaniv/game.js)
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+const LOBBY_KEEP = 3 * 3600000;
+
+// The room this page should open as its host, or '': the one from "Open the room" on a game night's page
+// (pinochle/js/groups.js), or the waiting room this tab was hosting before the page reloaded (phones often reload a
+// page after a trip to Messages; the address still says ?host=CODE).
+export function roomToOpen() {
+  try {
+    const n = JSON.parse(sessionStorage.getItem('jg.nightRoom') || 'null');
+    if (n && location.pathname.includes(`/${n.game}/`)) {
+      sessionStorage.removeItem('jg.nightRoom');
+      if (n.until > Date.now() && /^[A-Z0-9]{5}$/.test(n.code)) return n.code;
     }
-    // some games keep "Start a room" one screen further in, behind 🌐 Play online
-    document.querySelector('[data-a="go"][data-v="online"], [data-k="vs"][data-v="online"]:not(.on)')?.click();
-  }, 100);
-})();
+    const code = new URLSearchParams(location.search).get('host'), l = JSON.parse(sessionStorage.getItem('jg.lobby') || 'null');
+    if (code && l && l.code === code && l.path === location.pathname && Date.now() - l.at < LOBBY_KEEP) return code;
+  } catch (e) { /* private browsing */ }
+  return '';
+}
+// Open that room, always with the same code, so every link people already have keeps working. If someone else is
+// already hosting it (a friend opened it first, or took over), join them instead of making a second room.
+//   net: the game's NET ({ mode }); host({ code, tries }) and join(code) are the game's own functions.
+export async function openRoom(code, { net, host, join }) {
+  await host({ code, tries: 3 });
+  if (net.mode === 'host') return;
+  await join(code);
+  if (net.mode === 'client') return;
+  await host({ code });   // the old page's link can hold the code for a minute
+}
+// Join from a ?join= link. When the room isn't there yet (the host hasn't opened it, or their phone is asleep), keep
+// trying for a few minutes instead of leaving people at an error. Any tap on a button stops it.
+//   net: the game's NET ({ mode, msg }); join(code) is the game's own function; render() redraws the start screen.
+export async function joinFromLink(code, { net, join, render }) {
+  const until = Date.now() + 5 * 60000;
+  let stop = false;
+  const tapped = (e) => { if (e.target.closest?.('button, a')) stop = true; };
+  document.addEventListener('click', tapped, true);
+  try {
+    for (;;) {
+      await join(code);
+      if (net.mode === 'client' || net.mode === 'host' || stop) return;
+      if (!/find room|answer|reach/i.test(net.msg || '')) return;   // a real problem, like a wrong code
+      if (Date.now() > until) return;
+      const note = net.msg = `⏳ Room ${code} isn’t open yet. Keep this page open: you’ll go in by yourself when it is.`;
+      render();
+      await nap(3000);
+      if (stop) { if (net.msg === note) { net.msg = 'Tap Join to try again.'; render(); } return; }
+    }
+  } finally { document.removeEventListener('click', tapped, true); }
+}
 
 // 📅 This tab came from "Open the room" on a game night's page (pinochle/js/groups.js startNightRoom): the room is
 // made, so save its code on the game night and tell everyone it's open. Once.
@@ -202,7 +237,13 @@ function nightRoomShown(code) {
   if (!(n.until > Date.now())) { try { sessionStorage.removeItem('jg.nightOpen'); } catch (e) { /* */ } return; }
   if (!location.pathname.includes(`/${n.game}/`)) return;
   try { sessionStorage.removeItem('jg.nightOpen'); } catch (e) { /* */ }
-  import('./groups.js').then((m) => m.nightRoomMade(n.id, String(code).toUpperCase())).catch(() => {});
+  // everyone's links depend on this, so a bad moment on the phone network gets a few more tries
+  (async () => {
+    for (let i = 0; i < 4; i++) {
+      try { await (await import('./groups.js')).nightRoomMade(n.id, String(code).toUpperCase()); return; } catch (e) { await nap(3000 * (i + 1)); }
+    }
+    toast('😕 Couldn’t tell everyone the room is open. Share the room code with them.', 8000);
+  })();
 }
 
 // The "👥 Add friends" button for a game's end screen: the other signed-in players in the game, to ask to be friends

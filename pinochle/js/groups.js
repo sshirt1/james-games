@@ -4,8 +4,8 @@
 // supabase/functions/jg-push.
 //
 // A game night's room code is saved when it is planned. "Open the room" on the game night's page calls
-// startNightRoom(): it leaves the code in this tab's sessionStorage (jg.nightRoom), the game's randomCode() (net.js)
-// uses it once for the room it makes, and the waiting room's inviteButton() calls nightRoomMade(), which tells
+// startNightRoom(): it leaves the code in this tab's sessionStorage (jg.nightRoom), the game opens that room as its page
+// loads (roomToOpen() and openRoom() in lobbyhelp.js), and the waiting room's inviteButton() calls nightRoomMade(), which tells
 // everyone "🎉 The room is open!".
 import { account, supabaseClient as sb } from './account.js';
 import { rememberAvatar } from './avatar.js';
@@ -70,7 +70,8 @@ export const myTimeZone = () => { try { return Intl.DateTimeFormat().resolvedOpt
 export async function planNight({ game, label, startsAt, note = '', group = null, friends = [] }) {
   const r = await rpc('jg_night_create', { p_game: game, p_label: label, p_starts: new Date(startsAt).toISOString(), p_tz: myTimeZone(),
     p_note: note, p_group: group || null, p_friends: friends });
-  if (r?.id) push({ action: 'night', id: r.id });
+  // wait for this one: the page moves on right after, and leaving a page cancels what it was still sending
+  if (r?.id) await Promise.race([push({ action: 'night', id: r.id }), new Promise((ok) => setTimeout(ok, 6000))]);
   return r;
 }
 export const myNights = () => rpc('jg_nights_mine');
@@ -130,7 +131,16 @@ export function startNightRoom(n) {
     sessionStorage.setItem('jg.nightRoom', JSON.stringify({ game: n.game, code: n.code, until: Date.now() + 3 * 3600000 }));
     sessionStorage.setItem('jg.nightOpen', JSON.stringify({ id: n.id, game: n.game, until: Date.now() + 3 * 3600000 }));
   } catch (e) { /* private browsing: the room just gets a new code, which the game night still learns below */ }
-  location.href = `${SITE}${n.game}/`;
+  // ?host=CODE: if this device was already hosting this room's game, it carries on with it
+  location.href = `${SITE}${n.game}/?host=${encodeURIComponent(n.code)}`;
+}
+// Go into a game night's open room. name: what a guest without an account called themselves on the game night's page,
+// handed to the game so it doesn't ask again. Most games keep it as <gameName>.name; these are the others.
+const NAME_KEYS = { 'capture-the-flag': 'captureFlag.name', 'doodle-telephone': 'doodleTel.name', 'letter-dash': 'letterDash.v1.name' };
+export function enterRoom(n, name) {
+  const key = NAME_KEYS[n.game] || `${n.game.replace(/-(.)/g, (_, c) => c.toUpperCase())}.name`;
+  try { if (name && !localStorage.getItem(key)) localStorage.setItem(key, n.game === 'pinochle' ? JSON.stringify(name.slice(0, 16)) : name.slice(0, 16)); } catch (e) { /* private browsing: the game asks */ }
+  location.href = roomLink(n.game, n.room || n.code);
 }
 // The waiting room of a game night's room is showing (lobbyhelp.js inviteButton): save the room's code and tell everyone.
 export async function nightRoomMade(id, code) {

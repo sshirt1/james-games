@@ -12,7 +12,7 @@ import { usageGame } from './usage.js';
 import { timeEstimate, logGameLength } from './gametime.js';
 // Host tools: a turn time limit and the 👥 players panel (shared with the other online games).
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from './hosttools.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from './lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from './lobbyhelp.js';
 import './gamename.js'; // styles for the small game-name tag in the ☰ menu and the waiting room
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from './pause.js';
@@ -215,18 +215,19 @@ function renderCoach(v) {
 // ====================================================================== host online
 // takeOver = { code, seat, settings, bots }: the host left the end screen or the waiting room, so this device
 // opens the same room again as the new host (🔁 rematch.js), in its own seat, with the computer players kept.
-async function startHost(takeOver) {
+// open = { code, tries }: open this code from the start (a game night's room, or our own waiting room after a reload).
+async function startHost(takeOver, open) {
   const btn = $('#hostBtn');
   btn.disabled = true;
   $('#homeMsg').textContent = '';
   if (takeOver) app.busy = true;
   try {
-    let peer, code = takeOver?.code;
-    for (let i = 0; i < (takeOver ? 15 : 4) && !peer; i++) {
-      if (!takeOver) code = randomCode();
+    let peer, code = (takeOver || open)?.code;
+    for (let i = 0; i < (open?.tries || (takeOver || open ? 15 : 4)) && !peer; i++) {
+      if (!takeOver && !open) code = randomCode();
       try { peer = await createPeer(hostPeerId(code)); } catch (e) {
         if (e.type !== 'unavailable-id') throw e;
-        if (takeOver) await new Promise((r) => setTimeout(r, 3000)); // the old host's page may still hold the code
+        if (takeOver || open) await new Promise((r) => setTimeout(r, 3000)); // the old host's page may still hold the code
       }
     }
     if (!peer) throw new Error('Could not re-open the room. Try again in a minute.');
@@ -240,6 +241,8 @@ async function startHost(takeOver) {
       $('#overlay').dataset.html = '';
       const url = new URL(location.href); url.searchParams.set('room', code); history.replaceState(null, '', url);
     }
+    // the address says ?host=CODE while this device hosts, so a reload of the waiting room opens it again (roomToOpen)
+    { const url = new URL(location.href); for (const k of ['room', 'join']) url.searchParams.delete(k); url.searchParams.set('host', code); history.replaceState(null, '', url); }
     const seat = takeOver ? takeOver.seat : 0;
     app.mode = 'host'; app.seat = seat; app.peer = peer; app.code = code;
     document.body.classList.add('is-host');
@@ -508,7 +511,7 @@ async function startClient(code, { watch = false } = {}) {
     app.net = net;
     await net.connect();
     setupMedia(peer);
-    const url = new URL(location.href); url.searchParams.set('room', code); history.replaceState(null, '', url);
+    const url = new URL(location.href); url.searchParams.set('room', code); url.searchParams.delete('host'); history.replaceState(null, '', url);
   } catch (e) {
     $('#homeMsg').textContent = e.message || String(e);
     app.mode = null;
@@ -567,7 +570,7 @@ function goHome(t) {
   try { net?.close(); } catch { /* */ }
   document.body.classList.remove('is-host');
   $('#overlay').dataset.html = '';
-  const url = new URL(location.href); url.searchParams.delete('room'); url.searchParams.delete('join'); history.replaceState(null, '', url);
+  const url = new URL(location.href); url.searchParams.delete('host'); url.searchParams.delete('room'); url.searchParams.delete('join'); history.replaceState(null, '', url);
   show('home');
   $('#homeMsg').textContent = t || '';
 }
@@ -1338,7 +1341,7 @@ function leave() {
   try { app.host?.stop(); } catch { /* */ }
   try { app.media?.stopAll(); } catch { /* */ }
   try { app.net?.close(); } catch { /* */ }
-  const url = new URL(location.href); url.searchParams.delete('room'); url.searchParams.delete('join'); url.searchParams.delete('resume'); history.replaceState(null, '', url);
+  const url = new URL(location.href); url.searchParams.delete('host'); url.searchParams.delete('room'); url.searchParams.delete('join'); url.searchParams.delete('resume'); history.replaceState(null, '', url);
   location.reload();
 }
 
@@ -1561,9 +1564,13 @@ initUpdates();
 renderMediaButtons();
 {
   const q = new URLSearchParams(location.search);
+  const toOpen = roomToOpen();   // a game night's room, or the waiting room this tab was hosting
   if (q.get('resume')) resumeFromList(q.get('resume'));
+  else if (toOpen) openRoom(toOpen, { net: app, host: (t) => startHost(null, t), join: startClient });
   // From the home page's ⏸️ Paused games: someone already opened it, so join their room straight away.
-  else if (q.get('join')) verify().catch(() => {}).then(() => { if (!$('#nameInput').value && account.user) $('#nameInput').value = account.user.name.slice(0, 16); startClient(q.get('join').toUpperCase()); });
+  else if (q.get('join')) verify().catch(() => {}).then(() => { if (!$('#nameInput').value && account.user) $('#nameInput').value = account.user.name.slice(0, 16);
+    // joinFromLink keeps its note in msg, which here is the line on the home screen
+    joinFromLink(q.get('join').toUpperCase(), { net: { get mode() { return app.mode; }, get msg() { return $('#homeMsg').textContent; }, set msg(t) { $('#homeMsg').textContent = t; } }, join: startClient, render: () => {} }); });
 }
 // Auto-join if opened with an invite link and a saved name.
 if (new URLSearchParams(location.search).get('room') && store.get('name', '')) {

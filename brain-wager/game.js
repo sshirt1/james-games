@@ -16,7 +16,7 @@ import { usageGame, usageStart } from '../pinochle/js/usage.js';
 import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { notifications } from '../pinochle/js/async.js';
 // 👀 Watch mode: people who join a live room only to watch (no seat, no answers, nobody's answer until time's up).
@@ -449,7 +449,7 @@ async function hostGame(resume, take) {   // take: { code, cfg } when 🔁 Play 
   try {
     let peer = null, code = resume ? resume.online.code : take ? take.code : '';
     const same = !!(resume || take);
-    for (let i = 0; i < (same ? 8 : 4) && !peer; i++) {
+    for (let i = 0; i < (take?.tries || (same ? 8 : 4)) && !peer; i++) {
       if (!same) code = randomCode();
       try { peer = await createPeer(hostPeerId(code)); } catch (e) {
         if (e.type !== 'unavailable-id') throw e;
@@ -471,7 +471,7 @@ async function hostGame(resume, take) {   // take: { code, cfg } when 🔁 Play 
         else Object.assign(p, { away: true, peerId: null });
       });
     } else {
-      NET.cfg = take ? { ...take.cfg } : { ...cfg };
+      NET.cfg = { ...(take?.cfg || cfg) };
       NET.lobby = [lobbySeat({ name: myName(), host: true, token: myToken, userId: account.user?.id || null, peerId: peer.id })];
     }
     ui = null; setURL({ host: code });
@@ -1700,12 +1700,14 @@ document.addEventListener('visibilitychange', () => {
 const q = new URLSearchParams(location.search);
 const savedOnline = loadJSON(ONLINE_KEY);
 const linkCode = (q.get('t') || q.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const toOpen = roomToOpen();   // a game night's room, or the waiting room this tab was hosting
 if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') && savedOnline.phase !== 'over') hostGame(savedOnline);
+else if (toOpen) openRoom(toOpen, { net: NET, host: (t) => hostGame(null, t), join: joinGame });
 else if (q.get('resume')) { ui = 'menu'; render(); resumeFromList(q.get('resume')); }
 else if (linkCode.length === 6) openEvent(linkCode);
 else if (q.get('join')) {
   form.code = linkCode;
-  if (myName()) joinGame(form.code); else { NET.msg = 'Type your name, then tap Join.'; render(); }
+  if (myName()) joinFromLink(form.code, { net: NET, join: joinGame, render }); else { NET.msg = 'Type your name, then tap Join.'; render(); }
 } else if (q.get('watch')) {   // 👀 a watch link
   form.code = q.get('watch').toUpperCase();
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }

@@ -1285,7 +1285,7 @@ async function hostRoom(resume, takeOver) {
   NET.busy = true; NET.msg = fixed ? `Opening room ${fixed} again…` : 'Making a room…'; renderOnline();
   try {
     let peer = null, code = fixed || '';
-    for (let i = 0; i < (takeOver ? 15 : resume ? 8 : 4) && !peer; i++) {
+    for (let i = 0; i < (takeOver ? takeOver.tries || 15 : resume ? 8 : 4) && !peer; i++) {
       if (!fixed) code = A.randomCode();
       try { peer = await A.createPeer(A.hostPeerId(code)); } catch (e) {
         if (e.type !== 'unavailable-id') throw e;
@@ -1298,7 +1298,7 @@ async function hostRoom(resume, takeOver) {
     NET.net = new A.NetHost(peer, code, { onJoin: hostOnJoin, onJoined: hostChanged, onMessage: hostOnMessage, onLeave: hostOnLeave });
     if (A.WatchHost) NET.watch = new A.WatchHost(NET.net, { view: watchView, seatFree: () => !(G && G.online) && !!NET.lobby && NET.lobby.length < MAX_ONLINE, onChange: hostChanged });
     setupMedia(peer);
-    NET.opts = { ...(takeOver ? takeOver.opts : setup.online) };
+    NET.opts = { ...((takeOver && takeOver.opts) || setup.online) };
     setURL({ host: code });
     if (resume) {
       G = resume.G; NET.lobby = null;
@@ -1897,11 +1897,12 @@ let urlDone = false;
 function startFromURL() {
   if (urlDone || !A.createPeer) return;
   urlDone = true;
-  const q = new URLSearchParams(location.search), saved = load(KEY_ONLINE, null);
+  const q = new URLSearchParams(location.search), saved = load(KEY_ONLINE, null), toOpen = A.roomToOpen();   // toOpen: a game night's room, or the waiting room this tab was hosting
   if (q.get('host') && saved && saved.code === q.get('host') && saved.G && saved.G.phase !== 'over') { setup.mode = 'online'; renderSetup(); hostRoom(saved); }
+  else if (toOpen) { setup.mode = 'online'; renderSetup(); A.openRoom(toOpen, { net: NET, host: (t) => hostRoom(null, t), join: joinRoom }); }
   else if (q.get('join')) {
     setup.mode = 'online'; onlineForm.code = q.get('join').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); renderSetup();
-    if (myName()) joinRoom(onlineForm.code); else { NET.msg = 'Type your name, then tap 🔑 Join.'; renderOnline(); }
+    if (myName()) A.joinFromLink(onlineForm.code, { net: NET, join: joinRoom, render: renderOnline }); else { NET.msg = 'Type your name, then tap 🔑 Join.'; renderOnline(); }
   } else if (q.get('watch')) {   // 👀 a watch link
     setup.mode = 'online'; onlineForm.code = q.get('watch').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); renderSetup();
     if (myName()) joinRoom(onlineForm.code, false, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; renderOnline(); }
@@ -1919,7 +1920,7 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId } from './net.js';
 import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
 import { usageGame } from '../pinochle/js/usage.js';
 // 👀 Watch mode: people who join only to watch (no seat, no turn)
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
@@ -1929,7 +1930,7 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 window.LD_ACCT = { account, signIn, signOut, verify, sb: supabaseClient, avatarHTML, wantAvatars, onAvatars, openAvatarBuilder,
-  NetHost, NetClient, createPeer, randomCode, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, inviteButton, friendButton, usageGame,
+  NetHost, NetClient, createPeer, randomCode, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink, usageGame,
   timeEstimate, logGameLength, WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML, Reactions, Rematch };
 window.dispatchEvent(new Event('ld-account'));
 </script>
