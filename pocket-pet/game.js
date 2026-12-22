@@ -8,6 +8,8 @@ import * as P from './pet.js';
 import { petSVG, eggSVG } from './draw.js';
 import { ROOMS } from './rooms.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
+// 🎓 Learn to play: a coached visit with a pretend pet (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 
 const DEMO = new URLSearchParams(location.search).has('demo');
 const TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })();
@@ -62,7 +64,7 @@ const demoApi = {
   },
   async heart(to) { const d = this.load(); const k = to + P.localDay(this.now(d), TZ); const already = !!d.sent[k]; d.sent[k] = 1; this.save(d); return { ok: true, already }; },
 };
-const api = DEMO ? demoApi : realApi;
+let api = DEMO ? demoApi : realApi;   // 🎓 the lesson swaps in lessonApi for a while
 
 // ───────── state ─────────
 const S = {
@@ -289,7 +291,7 @@ function render() {
   const inGame = ['room', 'egg', 'visit'].includes(S.screen);
   $('streak').textContent = inGame && p?.hatched_at && S.screen !== 'visit' ? `🔥 ${p.streak}` : '';
   $('coins').textContent = inGame && p && S.screen !== 'visit' ? `🪙 ${p.coins}` : '';
-  $('famBtn').hidden = !(inGame && (DEMO || account.user));
+  $('famBtn').hidden = !(inGame && (DEMO || account.user)) || !!lesson;
   const shown = S.screen === 'visit' ? S.visit : p;
   set('room', inGame && shown ? roomHTML(shown.room, shown.sleeping || !!shown.paused_at) : '');
   set('extras', inGame && p ? extrasHTML(p) : '');
@@ -298,6 +300,7 @@ function render() {
   set('meters', inGame && shown && shown.hatched_at ? metersHTML(shown) : '');
   set('actions', inGame && shown ? actionsHTML(shown) : '');
   set('page', pageHTML());
+  if (lesson) coach.show(lessonTip());
 }
 const visitSpeech = () => (S.visit.paused_at ? '⏸️ I’m paused while my owner is away. 💤' : S.visit.sick ? 'I don’t feel so good… 🤒' : S.visit.sleeping ? 'Zzz…' : S.visit.sent_today ? 'Thank you for the love! 💖' : `Hi! I’m ${S.visit.name}! 👋`);
 
@@ -319,6 +322,7 @@ function signinHTML() {
     <h2>🐣 Pocket Pet</h2>
     <div class="hero">${hero}</div>
     <p><b>Your very own pet!</b> Hatch it, feed it, play with it and watch it grow. Visit once a day.</p>
+    <button class="btn learn" data-a="learn" style="width:100%;margin-bottom:8px">🎓 Learn to play</button>
     <h3>🔑 Sign in with your James Games account</h3>
     <p class="soft" style="font-size:16px">The same name and PIN as Pinochle. Your pet lives on your account, so it’s there on any iPad.</p>
     <div class="field"><input id="fName" value="${esc(S.form.name)}" maxlength="20" placeholder="Name" autocomplete="username"></div>
@@ -355,8 +359,9 @@ function openSheet(kind, html) {
   sheetOpen = kind;
   $('sheet').innerHTML = html;
   $('overlay').classList.add('show');
+  if (lesson) coach.show(lessonTip());
 }
-function closeSheet() { sheetOpen = null; $('overlay').classList.remove('show'); $('sheet').innerHTML = ''; }
+function closeSheet() { sheetOpen = null; $('overlay').classList.remove('show'); $('sheet').innerHTML = ''; if (lesson) coach.show(lessonTip()); }
 
 function feedSheet() {
   const p = live();
@@ -415,6 +420,7 @@ function menuSheet() {
   const hasPet = !!p;
   openSheet('menu', `${gameNameTag('🐣 Pocket Pet')}<h2>☰ Menu</h2>
     <div class="menu">
+      <button class="btn learn" data-a="learn">🎓 Learn to play</button>
       <a class="btn gray" href="../">🏠 All games</a>
       ${hasPet && p.hatched_at ? '<button class="btn gray" data-a="book">📖 Pet book</button>' : ''}
       ${hasPet ? '<button class="btn gray" data-a="restyle">🎨 Change look</button>' : ''}
@@ -554,6 +560,76 @@ function petPet(e) {
   if (S.screen === 'room' && Date.now() - lastPetCall > 4000) { lastPetCall = Date.now(); act('pet', '', { quiet: true }); }
 }
 
+
+// ───────── 🎓 learn to play ─────────
+// A pretend pet (Sprout) that only lives in memory: the coach (pinochle/js/coach.js) shows how to feed it, give it a
+// bath, cuddle it and put it to bed, then explains the daily visits. Your real pet isn't touched, and comes back after.
+const coach = new window.JGCoach({ name: '🐣 Pocket Pet', avoid: '#actions', onExit: () => endLesson() });
+let lesson = null;   // { saved: your real pet and screen, pet: Sprout, intro, did: {} }
+const lessonApi = {
+  reply(result) { return { pet: lesson.pet, now: new Date().toISOString(), result: result || {}, hearts: [] }; },
+  async get() { lesson.pet = P.settle(lesson.pet, Date.now()); return this.reply(); },
+  async create() { throw new Error('Not in practice.'); },
+  async act(a, arg) { const r = P.act(lesson.pet, a, arg, Date.now(), TZ); lesson.pet = r.pet; return this.reply(r.result); },
+  async family() { return []; },
+  async heart() { return { ok: true, already: true }; },
+};
+const LINTRO = [
+  { title: '🐣 Welcome to Pocket Pet!', body: '<p>You get your very own pet! It hatches from an egg and grows up as you look after it.</p><p>Let’s practice with <b>Sprout</b>, a pretend pet. Your real pet is safe!</p>' },
+  { title: '📊 The bars', body: '<p>The bars show what your pet needs: 🍎 food, 🎾 fun, 🛁 clean and 💤 energy.</p><p>Green is good. Red means it needs you! The bars go down slowly over the day.</p>' },
+];
+function startLesson() {
+  if (lesson) return;
+  const t = Date.now(), day = P.localDay(t, TZ);
+  const pet = { ...P.createPet('lesson', 'Sprout', { shape: 'bunny', color: 6, pattern: 'belly', eyes: 'sparkle' }, t, TZ),
+    hatched_at: new Date(t - 2 * 86400000).toISOString(), care_days: 2, streak: 2, last_care_day: null, gift_day: day,
+    food: 25, fun: 40, clean: 35, energy: 70, coins: 10 };
+  lesson = { saved: { pet: S.pet, screen: S.screen, visit: S.visit, hearts: S.hearts, api }, pet, intro: 0, did: {} };
+  api = lessonApi;
+  S.pet = pet; S.screen = 'room'; S.visit = null; S.hearts = [];
+  render();
+}
+function endLesson(then) {
+  if (!lesson) return;
+  const sv = lesson.saved; lesson = null;
+  coach.close(); closeSheet(); endGame();
+  api = sv.api; S.pet = sv.pet; S.screen = sv.screen; S.visit = sv.visit; S.hearts = sv.hearts;
+  render();
+  if (then === 'again') startLesson();
+}
+const LESSON_ORDER = ['feed', 'clean', 'pet', 'sleep'];
+const lessonNext = () => LESSON_ORDER.find((k) => !lesson.did[k]);
+function lessonAllows(a, v) {
+  if (['close', 'sound', 'help', 'menu'].includes(a)) return true;
+  if (lesson.intro < LINTRO.length) { toast('Tap Next ▶️ in the tip box first.'); return false; }
+  const want = lessonNext();
+  const ok = (want === 'feed' && (a === 'feedMenu' || (a === 'feed' && v === 'meal')))
+    || (want === 'clean' && a === 'clean')
+    || (want === 'pet' && (a === 'playMenu' || a === 'petMe'))
+    || (want === 'sleep' && a === 'sleep');
+  if (ok) {
+    const done = { feed: a === 'feed', clean: a === 'clean', pet: a === 'petMe', sleep: a === 'sleep' }[want];
+    if (done) setTimeout(() => { if (lesson) { lesson.did[want] = true; coach.show(lessonTip()); } }, 900);
+  } else toast('In practice, tap what the 👆 shows.');
+  return ok;
+}
+function lessonTip() {
+  const i = lesson.intro;
+  if (i < LINTRO.length) return { ...LINTRO[i], step: `${i + 1}/${LINTRO.length}`, next: () => { lesson.intro++; coach.show(lessonTip()); }, back: i ? () => { lesson.intro--; coach.show(lessonTip()); } : null };
+  const want = lessonNext();
+  if (!want) return { title: '🎉 Sprout is happy!', where: 'top',
+    body: '<p>Come back <b>once a day</b> to look after your pet. Each day you visit, it grows a little and your 🔥 streak goes up!</p><p>Play games to win 🪙 coins for hats and rooms in the 🛍️ Shop. Going away? Tap ⏸️ <b>Pause</b>.</p>',
+    buttons: [['👍 Got it', () => endLesson()], ['🔁 Practice again', () => endLesson('again')]] };
+  if (want === 'feed') return sheetOpen === 'feed'
+    ? { title: '🍲 Dinner time', point: '[data-a="feed"][data-v="meal"]', body: '<p>Dinner is free and fills the tummy. Treats cost coins. Tap <b>Dinner</b>.</p>' }
+    : { title: '🍎 Sprout is hungry!', point: '#actions [data-a="feedMenu"]', body: '<p>The 🍎 bar is red. Tap <b>Feed</b>.</p>' };
+  if (want === 'clean') return { title: '🛁 Bath time', point: '#actions [data-a="clean"]', body: '<p>Yum! Now Sprout is a bit messy. 💩 Tap <b>Bath</b> to clean up.</p>' };
+  if (want === 'pet') return sheetOpen === 'play'
+    ? { title: '🤗 Cuddle', point: '[data-a="petMe"]', body: '<p>Games like 🫧 Bubble Pop fill the fun bar <b>and</b> win coins. For now, tap <b>Cuddle</b>.</p>' }
+    : { title: '🎾 Play time', point: '#actions [data-a="playMenu"]', body: '<p>Sprout wants to have fun! Tap <b>Play</b>.</p>' };
+  return { title: '💤 Bedtime', point: '#actions [data-a="sleep"]', body: '<p>All fed, clean and happy. Tap <b>Sleep</b>: a sleeping pet stays happy for longer. Wake it with ☀️ next time.</p>' };
+}
+
 // ───────── mini-games ─────────
 let G = null;
 function endGame() { if (G?.timer) clearInterval(G.timer); if (G?.raf) cancelAnimationFrame(G.raf); G = null; $('game').classList.remove('show'); $('game').innerHTML = ''; }
@@ -648,9 +724,11 @@ function guessWhich(dir) {
 // ───────── taps ─────────
 async function onAction(a, v, el) {
   const p = live();
+  if (lesson && !lessonAllows(a, v)) return;
   switch (a) {
+    case 'learn': closeSheet(); startLesson(); return;
     case 'close': closeSheet(); return;
-    case 'menu': menuSheet(); return;
+    case 'menu': if (lesson) { coach.exit(); return; } menuSheet(); return;
     case 'help': helpSheet(); return;
     case 'book': bookSheet(); return;
     case 'family': familySheet(); return;
