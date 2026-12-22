@@ -9,6 +9,8 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+// 🎓 Learn to play: a coached practice game (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
@@ -136,7 +138,7 @@ function toast(msg, ms) {
 }
 function save() {
   try {
-    if (!S) return;
+    if (!S || practice) return;
     if (NET.mode === 'offline') localStorage.setItem(KEY, JSON.stringify(S));
     else if (NET.mode === 'host') localStorage.setItem(ONLINE_KEY, JSON.stringify(S));
   } catch (e) { /* storage full or private mode */ }
@@ -774,7 +776,7 @@ function statsSeat() {
   return k >= 0 ? k : null;
 }
 function maybeReport() {
-  if (!S || S.phase !== 'over' || !S.id || !account.user || !sb || watching()) return;   // 👀 watchers don't count
+  if (practice || !S || S.phase !== 'over' || !S.id || !account.user || !sb || watching()) return;   // 👀 watchers don't count
   if (statsSeat() == null) return;
   const done = loadJSON(DONE_KEY) || [];
   if (done.includes(S.id)) { lastReport = lastReport || 'sent'; return; }
@@ -983,6 +985,7 @@ $('board').addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-hex],[data-edge],[data-vert],[data-ok]');
   if (!el) { if (pick) { pick = null; render(); } return; }
   if (el.dataset.ok) return confirmPick();
+  if (practice && el.dataset.vert != null && S.phase === 'setupHouse' && Number(el.dataset.vert) !== pBestSpot()) { toast('In practice, tap the corner with the 👆'); return; }
   if (el.dataset.hex != null) return doAction({ type: 'robber', hex: Number(el.dataset.hex) });
   const kind = el.dataset.edge != null ? 'edge' : 'vert', id = Number(el.dataset.edge != null ? el.dataset.edge : el.dataset.vert);
   if (pick && pick.kind === kind && pick.id === id) return confirmPick();
@@ -999,6 +1002,104 @@ function confirmPick() {
   if (m === 'road') return doAction({ type: 'road', e: id });
   if (m === 'house') return doAction({ type: 'house', v: id });
   if (m === 'castle') return doAction({ type: 'castle', v: id });
+}
+
+
+/* ════════════ 🎓 learn to play ════════════ */
+// A practice game on this device: you and Sunny 🤖 on a fixed island. The coach (pinochle/js/coach.js) shows the
+// first two houses and roads, a roll, building a road and ending the turn. Only the coached move can be made, and the
+// practice game is never saved, counted or reported (a saved game on this device is kept and comes back after).
+let practice = null;   // { intro, saved: your saved game }
+const coach = new window.JGCoach({ name: GAME_LABEL, avoid: '#board', onExit: () => endPractice() });
+const P_INTRO = [
+  { title: '🏝️ Welcome to Island Builders!', body: '<p>Each land tile makes something: 🌲 wood, 🧱 brick, 🌾 wheat, 🐑 wool or 🪨 stone.</p><p>Build houses next to tiles, and when the dice roll a tile’s number, its houses get that card!</p>' },
+  { title: '⭐ Points', body: '<p>A 🏠 house is 1 ⭐ and a 🏰 castle is 2 ⭐. In a real game the first to 10 ⭐ wins.</p><p>Let’s practice against <b>Sunny</b> 🤖. First everyone places 2 houses, each with a road.</p>' },
+];
+function startPractice() {
+  if (online()) return;
+  clearTimeout(botTimer);
+  practice = { intro: 0, saved: !online() && S && S.phase !== 'over' ? S : null };
+  const players = [{ name: 'You', kind: 'human', level: 'smart', userId: null, color: IB.COLORS[0] }, { name: 'Sunny', kind: 'bot', level: 'easy', userId: null, color: IB.COLORS[1] }];
+  S = IB.newGame({ players, target: 10, friendly: true, map: 'classic', wild: false, seed: 20241 });
+  Object.assign(S, { id: 'practice', startedAt: Date.now(), seq: 0, ev: null, offer: null });
+  seenSeq = 0; resetLocal(); ui = null; overSeen = null;
+  pump();
+}
+function endPractice(then) {
+  if (!practice) return;
+  clearTimeout(botTimer);
+  const sv = practice.saved; practice = null;
+  coach.close();
+  S = sv; resetLocal(); ui = then === 'play' ? 'setup' : 'menu';
+  render();
+  if (then === 'again') startPractice();
+}
+// The best free spot for a house: the most dots under the numbers, and (for the 2nd house) wood and brick.
+function pBestSpot() {
+  const G = IB.geo(S), second = S.setup.i >= S.players.length;
+  let best = null, bs = -1;
+  for (const v of IB.houseSpots(S, 0)) {
+    const ts = G.verts[v].hexes.map((h) => S.tiles[h]);
+    let sc = ts.reduce((a, t) => a + (t.num ? IB.pips(t.num) : 0), 0) + ts.length * 0.1;
+    if (second && ts.some((t) => t.res === 'wood') && ts.some((t) => t.res === 'brick')) sc += 6;
+    if (sc > bs) { bs = sc; best = v; }
+  }
+  return best;
+}
+// The dice for your roll: a number on one of your houses' tiles (never 7).
+function pDice() {
+  const G = IB.geo(S), nums = new Set();
+  for (const [v, b] of Object.entries(S.houses)) if (b.p === 0) for (const h of G.verts[v].hexes) if (S.tiles[h].num && h !== S.robber) nums.add(S.tiles[h].num);
+  const n = [6, 8, 5, 9, 4, 10, 3, 11, 2, 12].find((x) => nums.has(x)) || 6;
+  const a = Math.max(1, n - 6); return [a, n - a];
+}
+function pStep() {
+  if (practice.intro < P_INTRO.length) return 'intro';
+  if (S.phase === 'over' || (S.round >= 2 && S.turn === 0)) return 'done';
+  if (S.turn !== 0) return 'wait';
+  if (S.phase === 'setupHouse') return 'house';
+  if (S.phase === 'setupRoad') return 'road1';
+  if (S.phase === 'roll') return 'roll';
+  if (S.phase === 'main') return S.players[0].left.road === IB.PIECES.road - 2 ? 'build' : 'end';
+  return 'other';
+}
+function practiceAllows(a, v) {
+  if (['help', 'close', 'unpick'].includes(a)) return true;
+  const st = pStep();
+  const ok = (a === 'ok' && ['house', 'road1', 'build'].includes(st)) || (st === 'roll' && a === 'roll')
+    || (st === 'build' && a === 'mode' && v === 'road') || (st === 'end' && a === 'end');
+  if (!ok) toast(st === 'intro' ? 'Tap Next ▶️ in the tip box first.' : st === 'wait' ? 'Wait for Sunny 🤖…' : 'In practice, tap what the 👆 shows.');
+  return ok;
+}
+function practiceTip() {
+  const i = practice.intro;
+  if (i < P_INTRO.length) return { ...P_INTRO[i], step: `${i + 1}/${P_INTRO.length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  const ok = pick ? (window.matchMedia('(max-width: 700px)').matches ? '[data-a="ok"]' : '#board [data-ok]') : null;
+  switch (pStep()) {
+    case 'house': {
+      const second = S.setup.i >= S.players.length, v = pBestSpot();
+      if (pick) return { title: '✅ Build it', point: ok, body: '<p>Tap the ✓ to build your house here.</p>' };
+      return { title: second ? '🏠 Your 2nd house' : '🏠 Your first house', point: `#board [data-vert="${v}"]`,
+        body: second ? '<p>This spot touches 🌲 wood and 🧱 brick, which you need for roads. Tap it!</p><p>Your 2nd house also gives you one card from each tile it touches.</p>'
+          : '<p>Houses go on the corners where tiles meet. Big numbers with more dots (like 6 and 8) are rolled more often.</p><p>Tap the glowing corner.</p>' };
+    }
+    case 'road1': {
+      if (pick) return { title: '✅ Build it', point: ok, body: '<p>Tap the ✓ to build the road.</p>' };
+      const e = IB.roadSpots(S, 0)[0];
+      return { title: '🛤️ A road', point: `#board [data-edge="${e}"]`, body: '<p>Every house starts with a road. Roads lead to new spots for more houses. Tap a circle next to your house.</p>' };
+    }
+    case 'wait': return { title: '🤖 Sunny’s turn', body: '<p>Sunny is building…</p>' };
+    case 'roll': return { title: '🎲 Roll!', point: '[data-a="roll"]', body: '<p>Every turn starts with a roll. Every house next to a tile with that number gets its card, for everyone!</p>' };
+    case 'build':
+      if (pick) return { title: '✅ Build it', point: ok, body: '<p>Tap the ✓ to build.</p>' };
+      if (mode === 'road') { const e = IB.roadSpots(S, 0)[0]; return { title: '🛤️ Pick a spot', point: `#board [data-edge="${e}"]`, body: '<p>Tap a circle to put your new road there.</p>' }; }
+      return { title: '🛠️ Build a road', point: '[data-a="mode"][data-v="road"]', body: '<p>A road costs 🌲 + 🧱, and you have them! Tap <b>Road</b>.</p><p>A 🏠 house costs 🌲🧱🌾🐑, and a 🏰 castle 🌾🌾🪨🪨🪨 (it replaces a house).</p>' };
+    case 'end': return { title: '✅ Done', point: '[data-a="end"]', body: '<p>Nothing else to build now. Tap <b>Done</b> to end your turn. You can also 🔄 <b>Trade</b> cards with others first.</p>' };
+    case 'done': return { title: '🎉 That’s how it works!', where: 'top',
+      body: '<p>Roll, collect, build, and grow your island! A 7 wakes the 🦝 raccoon, who blocks a tile and takes a card.</p><p>The longest road and the most 🛡️ rangers earn 2 ⭐ extra.</p>',
+      buttons: [['▶️ Play for real', () => endPractice('play')], ['🔁 Practice again', () => endPractice('again')]] };
+    default: return { title: '…', body: '' };
+  }
 }
 
 /* ════════════ the side panel ════════════ */
@@ -1127,6 +1228,7 @@ function modalHTML(k) {
       const saved = !online() && S && S.phase !== 'over' ? S : savedGame();
       let h = `<div style="font-size:64px">🏝️</div><h2 class="title">Island Builders</h2><p class="soft">Build roads, houses and castles. Trade and grow your island!</p>${accountHTML()}`;
       if (saved) h += `<button class="big green" data-a="continue" style="margin-top:10px">▶️ Keep playing<small>Round ${saved.round || 1} · ${saved.players.map((p) => esc(p.name)).join(', ')}</small></button>`;
+      h += `<button class="big learn" data-a="learn" style="margin-top:10px">🎓 Learn to play<small>A practice game with a coach</small></button>`;
       h += `<div class="menugrid"><button class="big go" data-a="newgame">🤖 Play here<small>Computers, or pass the iPad</small></button>
         <button class="big" data-a="go" data-v="online">🌐 Play online<small>Everyone on their own device</small></button>
         <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
@@ -1368,10 +1470,18 @@ function helpHTML() {
 
 /* ════════════ input ════════════ */
 async function act(a, v) {
+  if (a === 'learn') { startPractice(); return; }
+  if (practice && !practiceAllows(a, v)) return;
   const n = +v;
   switch (a) {
     // the game
-    case 'roll': doAction({ type: 'roll' }); return;
+    case 'roll':
+      if (practice) {   // 🎓 a roll that pays you, and enough for a road
+        const h = S.players[0].hand;
+        for (const r of ['wood', 'brick']) if (!h[r]) { h[r]++; S.bank[r]--; }
+        doAction({ type: 'roll', dice: pDice() }); return;
+      }
+      doAction({ type: 'roll' }); return;
     case 'skipRoads': doAction({ type: 'skipRoads' }); return;
     case 'ok': confirmPick(); return;
     case 'unpick': pick = null; render(); return;
@@ -1518,7 +1628,9 @@ document.addEventListener('input', (e) => {
 $('helpBtn').onclick = () => act('help');
 $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
-$('menuBtn').onclick = () => { ui = online() ? 'confirmLeave' : S ? (ui === 'gameMenu' ? null : 'gameMenu') : 'menu'; NET.msg = ''; render(); };
+$('menuBtn').onclick = () => {
+  if (practice) { coach.exit(); return; }
+  ui = online() ? 'confirmLeave' : S ? (ui === 'gameMenu' ? null : 'gameMenu') : 'menu'; NET.msg = ''; render(); };
 onAvatars(() => render());
 
 /* ════════════ drawing everything ════════════ */
@@ -1528,7 +1640,8 @@ function layout() {
   $('main').classList.toggle('port', port);
 }
 function render() {
-  if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (practice) coach.show(practiceTip()); else coach.close();
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
   // (players who left and were taken over by the computer still count as people: they started the game)
   if (NET.mode === 'host' && S?.phase === 'over') logGameLength('island-builders', S.id, lengthGuess(S.target, S.players.length, S.players.filter((p) => p.kind === 'human' || p.sub).length, S.turnTime || 0), S.startedAt, { skip: !!S.resumed });

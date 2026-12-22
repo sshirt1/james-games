@@ -8,6 +8,8 @@ import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinoc
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { Media } from '../pinochle/js/media.js';
 import { usageGame } from '../pinochle/js/usage.js';
+// 🎓 Practice round with pretend players and a coach (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
@@ -47,7 +49,7 @@ const isHost = () => NET.mode === 'host';
 
 /* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
 const reacts = new Reactions({
-  active: () => !watching() && online() && !NET.lost,
+  active: () => !watching() && online() && !NET.lost && !practice,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
   nameOf: (k) => (S ? S.players[k]?.name : NET.lobby?.[k]?.name),
@@ -88,7 +90,7 @@ const G = () => (isHost() && S ? viewFor(NET.seat) : S); // what this device sho
 const mySeat = () => (S && S.players[NET.seat] ? NET.seat : null);
 const awaySeats = () => (S ? S.players.map((p, k) => (p.away || p.out ? k : -1)).filter((k) => k >= 0) : []);
 const nameOf = (g, k) => (k === mySeat() ? 'You' : g.players[k].name);
-const pAvatar = (p) => (p.out ? '🚫' : p.away ? '💤' : avatarHTML(p.userId, '🙂'));
+const pAvatar = (p) => (p.out ? '🚫' : p.away ? '💤' : avatarHTML(p.userId, p.emoji || '🙂'));
 // The person a round is about: a player's avatar, or ⭐ for an extra name.
 const subjAvatar = (g, seat) => (seat != null ? pAvatar(g.players[seat]) : '⭐');
 const emojiOf = (o) => { const m = /^(\S+)\s+(.*)$/.exec(o); return m ? [m[1], m[2]] : ['', o]; };
@@ -99,7 +101,7 @@ const timeLeft = () => endsAt() - Date.now();
 const timed = () => !!(S && S.phase === 'vote' && S.endsAt > 0);
 const fmt = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
-function save() { try { if (isHost() && S) localStorage.setItem(ONLINE_KEY, JSON.stringify(S)); } catch (e) { /* storage full */ } }
+function save() { try { if (isHost() && S && !practice) localStorage.setItem(ONLINE_KEY, JSON.stringify(S)); } catch (e) { /* storage full */ } }
 
 /* ───────── the game loop (on the host) ───────── */
 function pump() {
@@ -124,6 +126,7 @@ setInterval(tick, 250);
 // A request from a player (or the host's own). Returns an error message, or null.
 function handle(seat, msg) {
   if (!S) return 'The game hasn’t started.';
+  if (practice) { const r = practiceHandle(seat, msg); if (r !== undefined) return r; }
   const now = Date.now();
   let err = null;
   switch (msg.t) {
@@ -138,6 +141,88 @@ function handle(seat, msg) {
   if (!err) pump();
   return err;
 }
+
+/* ───────── 🎓 practice round ─────────
+   Two rounds on this device with pretend players (Leo and Ava), run by the same host code as a real room but with
+   no network: first a question about Leo, then one about you. The coach (pinochle/js/coach.js) says what to do.
+   Nothing is saved, counted or sent. */
+let practice = null;   // { intro, did: {}, timers: [] }
+const coach = new window.JGCoach({ name: '💭 If You Were…', avoid: '#stage .choices, #stage .row, #bar', onExit: () => endPractice() });
+const qIndex = (what) => Math.max(0, (window.IYW_QUESTIONS || []).findIndex((q) => q[0] === what));
+const LESSON = [
+  { subject: 1, what: 'a dessert', votes: { 1: 1, 2: 1 } },   // Leo picks 🍦 for themselves, and so does Ava
+  { subject: 0, what: 'an animal', votes: { 1: 4, 2: 1 } },   // about you: Leo says 🐬, Ava says 🐒
+];
+const PINTRO = [
+  { title: '💭 Welcome to If You Were…!', body: '<p>Each round is about <b>one person</b>, with a question like <b>“If Leo were a dessert, which would they be?”</b></p><p>Everyone picks the answer that fits that person best, <b>even the person it’s about</b>. The picks stay secret until everyone has picked.</p>' },
+  { title: '⭐ How to score', body: '<p>👥 <b>+1</b> if you picked the most popular answer.</p><p>🔮 <b>+1 more</b> if you picked what the person chose for themselves.</p><p>You’re playing with <b>Leo</b> 🦁 and <b>Ava</b> 🦋, two pretend players. Let’s go!</p>' },
+];
+function startPractice() {
+  if (online()) return;
+  endPracticeTimers();
+  practice = { intro: 0, did: {}, timers: [] };
+  Object.assign(NET, { mode: 'host', seat: 0, code: '', net: null, lobby: null, lost: false, skew: 0 });
+  S = E.newGame({ players: [{ name: myName() || 'You' }, { name: 'Leo', emoji: '🦁' }, { name: 'Ava', emoji: '🦋' }], cfg: { voteTime: 0, laps: 1, who: 'players' } });
+  S.total = LESSON.length; S.hostSeat = 0;
+  ui = null;
+  practiceRound(0);
+}
+function practiceRound(i) {
+  const L = LESSON[i], qi = qIndex(L.what), Q = window.IYW_QUESTIONS[qi];
+  Object.assign(S, { turn: i, subject: L.subject, phase: 'vote', q: { i: qi, what: Q[0], opts: Q[1].slice(0, 6) }, votes: {}, last: null, endsAt: 0 });
+  pump();
+}
+function endPracticeTimers() { for (const t of practice?.timers || []) clearTimeout(t); }
+function endPractice(then = 'menu') {
+  if (!practice) return;
+  endPracticeTimers(); practice = null;
+  coach.close();
+  Object.assign(NET, { mode: 'offline', seat: 0, code: '', net: null, lobby: null, lost: false });
+  S = null; ui = then;
+  render();
+}
+// The pretend players pick, each once, a little after the question shows.
+function practiceBots() {
+  if (!practice || !S || practice.intro < PINTRO.length || S.phase !== 'vote') return;
+  let ms = 2500;
+  for (const [k, v] of Object.entries(LESSON[S.turn].votes)) {
+    const key = `${S.turn}.${k}`;
+    if (!practice.did[key]) { practice.did[key] = 1; practice.timers.push(setTimeout(() => { if (practice && S?.phase === 'vote') handle(+k, { t: 'vote', c: v }); }, ms)); }
+    ms += 1800;
+  }
+}
+function practiceHandle(seat, msg) {
+  if (msg.t === 'next') { if (S.phase !== 'reveal') return 'Not yet.'; if (S.turn + 1 < LESSON.length) practiceRound(S.turn + 1); return null; }
+  if (['skip', 'addTime', 'pause', 'newQ'].includes(msg.t) && seat === 0) { toast('In practice, follow the 👆.'); return null; }
+  return undefined;
+}
+function practiceTip() {
+  const i = practice.intro;
+  if (i < PINTRO.length) return { ...PINTRO[i], step: `${i + 1}/${PINTRO.length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  const g = G(), L = g.last;
+  if (ui === 'people') return { title: '👥 Players', body: '<p>As the host, you can take out a player who’s stuck. Tap ↩️ to go back.</p>' };
+  if (g.phase === 'vote') {
+    const mine = g.votes?.[0];
+    if (g.turn === 0) {
+      return mine == null
+        ? { title: '🍰 Pick for Leo', point: '#stage .choices', body: '<p>This one is about <b>Leo</b>. Which dessert is the <b>most like Leo</b>? Sweet and cool like ice cream? Round and fun like a donut?</p><p>👆 Tap the one you think fits Leo.</p>' }
+        : { title: '⏳ Waiting for everyone', body: '<p>Nice pick! You can still change it by tapping another one.</p><p>When everyone has picked, the answers show.</p>' };
+    }
+    return mine == null
+      ? { title: '🐾 This one is about YOU!', point: '#stage .choices', body: '<p>Now the question is about <b>you</b>. Pick the animal that’s the most like you.</p><p>Leo and Ava are guessing what you’ll pick. If they match you, they get 🔮 a point!</p>' }
+      : { title: '⏳ Waiting for Leo and Ava', body: '<p>Let’s see if they know you!</p>' };
+  }
+  if (g.phase === 'reveal' && g.turn === 0) {
+    return { title: '👀 Here are the picks!', point: '[data-a="next"]',
+      body: `<p>You got <b>+${L.pts[0]}</b>. ${L.match[0] ? '👥 You picked the most popular answer!' : 'The most popular answer was a different one.'} ${L.read[0] ? '🔮 And you matched what Leo picked for themselves!' : 'Leo picked 🍦 Ice cream for themselves.'}</p><p>Tap <b>▶️ Next round</b>.</p>` };
+  }
+  return {
+    title: '🎉 That’s If You Were…!', where: 'bottom',
+    body: `<p>Did they know you? Every round is about someone different, and the most points at the end wins.</p><p>The host can also add other people to talk about (a pet, Grandma, a teacher) with <b>➕ Players and more</b>.</p><p>To play for real, tap <b>🌐 Start a room</b> and share the code.</p>`,
+    buttons: [['👍 Got it', () => endPractice('menu')], ['🔁 Practice again', () => startPractice()]],
+  };
+}
+
 /* ───────── ⏸️ finish later (online) ───────── */
 // Anyone can ask to stop and finish later (☰ → ⏸️ Finish later). When everyone here says OK, the host saves the game
 // in Supabase and it shows in ⏸️ Paused games at the top of the home page. If someone says no, the one who asked can
@@ -680,9 +765,9 @@ let toastTimer = 0;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3500); }
 
 function render() {
-  if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
-  if (isHost() && S?.phase === 'over') logGameLength('if-you-were', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: !!S.resumed });
+  if (isHost() && !practice && S?.phase === 'over') logGameLength('if-you-were', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: !!S.resumed });
   const g = G();
   renderTop(g);
   renderBar(g);
@@ -690,12 +775,13 @@ function render() {
   renderStage(g);
   renderModal(g);
   renderMedia();
+  if (practice) { coach.show(practiceTip()); practiceBots(); } else coach.close();
 }
 
 const rNum = (g) => `Round ${g.turn + 1} of ${g.total}`;
 const aboutMe = (g) => g.subject != null && E.subjectSeat(g) === mySeat();
 function renderTop(g) {
-  $('roomTag').textContent = online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
+  $('roomTag').textContent = practice ? '🎓' : online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
   let t = '';
   if (g) {
     const me = mySeat();
@@ -911,6 +997,7 @@ function menuHTML() {
   return `<h2 class="title">💭 If You Were…</h2><p class="soft">If Grandma were a dessert, which would she be? Pick what everyone else will pick!</p>
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
+    <button class="big learn" data-a="practice">🎓 Learn to play<small>A practice round with pretend players</small></button>
     <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Start a room<small>2 to ${MAX_PLAYERS} players, each on their own device (3 or more is best)</small></button>
     <p style="margin-top:16px">…or join someone's room:</p>
     <div class="prow joinrow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
@@ -1040,6 +1127,7 @@ async function act(a, v) {
       if (ui === 'menu' && (S || NET.lobby)) ui = null;
       render(); return;
     case 'host': rememberName(); hostGame(); return;
+    case 'practice': rememberName(); startPractice(); return;
     case 'join': rememberName(); joinGame(form.code); return;
     case 'watch': rememberName(); joinGame(form.code, true); return;
     case 'reconnect': { retries = 0; clearTimeout(retryTimer); const q = new URLSearchParams(location.search); joinGame(NET.code || q.get('join') || q.get('watch'), NET.watching || (!NET.code && !!q.get('watch'))); return; }
@@ -1118,6 +1206,7 @@ $('peopleBtn').onclick = () => act('people');
 $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
 $('menuBtn').onclick = () => {
+  if (practice) { coach.exit(); return; }
   NET.msg = '';
   if (online()) { ui = 'confirmLeave'; render(); return; }
   ui = 'menu'; render();
@@ -1142,4 +1231,4 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
 verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__iyw = { get S() { return S; }, set S(x) { S = x; }, NET, E, act, render, viewFor: (k) => viewFor(k) };
+window.__iyw = { get S() { return S; }, set S(x) { S = x; }, NET, E, act, render, viewFor: (k) => viewFor(k), get practice() { return practice; } };

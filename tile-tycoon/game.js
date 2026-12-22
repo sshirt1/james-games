@@ -10,6 +10,8 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+// 🎓 Learn to play: a coached practice game (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
@@ -169,7 +171,7 @@ function turnTimeHTML(host) {
 function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function save() {
   try {
-    if (!S) return;
+    if (!S || practice) return;
     if (NET.mode === 'offline') localStorage.setItem(KEY, JSON.stringify(S));
     else if (NET.mode === 'host') localStorage.setItem(ONLINE_KEY, JSON.stringify(S));
   } catch (e) { /* storage full or private mode */ }
@@ -199,6 +201,79 @@ function bonusAcker() {
 }
 // Can this device see exactly how many shares player k has?
 const seesCounts = (k) => !!(S.opts?.show || k === mySeat() || S.phase === 'over');
+
+
+/* ───────── 🎓 learn to play ─────────
+   A practice game on this device against Robo 🤖, with a fixed board: the coach (pinochle/js/coach.js) shows playing a
+   tile, starting a company and buying shares. Only the coached move can be made. The practice game is never saved,
+   counted or reported, and a saved game on this device comes back after. */
+let practice = null;   // { intro, saved: your saved game, bought: shares bought }
+const coach = new window.JGCoach({ name: '🏢 Tile Tycoon', avoid: '#board', onExit: () => endPractice() });
+const P_TILE = 15;   // 4B, next to the loose tile 3B
+const P_INTRO = [
+  { title: '🏢 Welcome to Tile Tycoon!', body: '<p>Everyone starts with 💵 $6,000 and 6 tiles. Each tile has a spot on the board, like <b>4B</b>.</p><p>Tiles that touch make <b>companies</b>. Buy their shares, and get rich when companies grow and merge!</p>' },
+  { title: '🔄 A turn', body: '<p>1️⃣ Put down one tile.</p><p>2️⃣ Buy up to <b>3 shares</b> of companies on the board.</p><p>Let’s play a turn against <b>Robo</b> 🤖!</p>' },
+];
+function startPractice() {
+  if (online()) return;
+  clearTimeout(timer);
+  practice = { intro: 0, saved: inProgress() ? S : null, bought: 0 };
+  S = TT.newGame([{ name: 'You', ai: false }, { name: 'Robo', ai: true }]);
+  S.opts = { show: true }; S.id = 'practice';
+  S.board.fill(TT.EMPTY);
+  for (const t of [14, 64, 89]) S.board[t] = TT.LOOSE;
+  const mine = [P_TILE, 30, 54, 79, 95, 105], robo = [3, 44, 70, 86, 100, 107];
+  S.players[0].tiles = mine; S.players[1].tiles = robo;
+  S.pool = S.pool.filter((t) => S.board[t] === TT.EMPTY && !mine.includes(t) && !robo.includes(t));
+  S.cur = 0; S.phase = 'play'; S.turn = 1;
+  S.log = ['🎓 Practice game'];
+  ui = null; selTile = null; cart = []; disp = null; peek = null;
+  pump();
+}
+function endPractice(then) {
+  if (!practice) return;
+  clearTimeout(timer);
+  const sv = practice.saved; practice = null;
+  coach.close();
+  S = sv; selTile = null; cart = []; disp = null; peek = null;
+  ui = then === 'play' ? 'offline' : 'menu';
+  render();
+  if (then === 'again') startPractice();
+}
+function pStep() {
+  if (practice.intro < P_INTRO.length) return 'intro';
+  if (S.cur !== 0 || S.phase === 'over') return S.turn >= 3 || S.phase === 'over' ? 'done' : 'wait';
+  if (S.turn >= 3) return 'done';
+  if (S.phase === 'play') return selTile === P_TILE ? 'place' : 'tile';
+  if (S.phase === 'found') return 'found';
+  if (S.phase === 'buy') return cart.length < 2 ? 'buy' : 'done1';
+  return 'other';
+}
+function practiceAllows(a, v) {
+  if (['help', 'close', 'peek', 'unpeek', 'unbuy'].includes(a)) return true;
+  const st = pStep(), ch = TT.activeChains(S)[0];
+  const ok = (st === 'tile' && (a === 'tile' || a === 'cell') && +v === P_TILE) || (st === 'place' && (a === 'place' || (a === 'cell' && +v === P_TILE)))
+    || (st === 'found' && a === 'found') || (st === 'buy' && a === 'buy' && +v === ch) || (st === 'done1' && a === 'done');
+  if (!ok) toast(st === 'intro' ? 'Tap Next ▶️ in the tip box first.' : st === 'wait' ? 'Wait for Robo 🤖…' : 'In practice, tap what the 👆 shows.');
+  return ok;
+}
+function practiceTip() {
+  const i = practice.intro;
+  if (i < P_INTRO.length) return { ...P_INTRO[i], step: `${i + 1}/${P_INTRO.length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  const ch = TT.activeChains(S)[0], c = ch != null ? CHAINS[ch] : null;
+  switch (pStep()) {
+    case 'tile': return { title: '🧩 Pick a tile', point: `[data-a="tile"][data-v="${P_TILE}"]`, body: `<p>These are your tiles. Tile <b>${label(P_TILE)}</b> goes right next to the gray tile <b>${label(14)}</b> on the board. Tap it!</p>` };
+    case 'place': return { title: '✅ Put it down', point: '[data-a="place"]', body: '<p>When two tiles touch, they start a new company! Tap <b>Place</b>.</p>' };
+    case 'found': return { title: '🎉 A new company!', point: '[data-a="found"]', body: '<p>You started a company, so you pick which one, and you get <b>1 free share</b>!</p><p>$$$ companies cost more, but are worth more.</p>' };
+    case 'buy': return { title: '🛒 Buy shares', point: `[data-a="buy"][data-v="${ch}"]`, body: `<p>Buy 2 shares of ${c.emoji} <b>${esc(c.name)}</b>: tap it ${cart.length ? 'once more' : 'twice'}.</p><p>A share’s price goes up as its company gets bigger.</p>` };
+    case 'done1': return { title: '💵 Pay', point: '[data-a="done"]', body: '<p>Tap the green button to buy them. Then you get a new tile, and it’s Robo’s turn.</p>' };
+    case 'wait': return { title: '🤖 Robo’s turn', body: '<p>Robo is thinking…</p>' };
+    case 'done': return { title: '🎉 That’s how it works!', where: 'top',
+      body: `<p>When a tile joins two companies, the bigger one <b>buys</b> the smaller one. Its two biggest shareholders get a 💰 <b>bonus</b>, and everyone can sell their shares.</p><p>At the end, all shares are sold and the richest player wins!</p>`,
+      buttons: [['▶️ Play for real', () => endPractice('play')], ['🔁 Practice again', () => endPractice('again')]] };
+    default: return { title: '…', body: '' };
+  }
+}
 
 /* ───────── game loop (on this device, or on the host) ───────── */
 function pump() {
@@ -719,7 +794,7 @@ function turnDing() {
 // (offline, or stats not set up yet), it keeps it and tries again later.
 let lastReport = '';
 function maybeReport() {
-  if (!S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
+  if (practice || !S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
   const me = mySeat(); if (me == null) return;
   if (NET.mode === 'offline' && !S.players[me].userId) { S.players[me].userId = account.user.id; save(); }
   if (S.players[me].userId !== account.user.id) return;
@@ -862,7 +937,9 @@ function sharesHTML(p, k) {
 
 function render() {
   if (NET.mode === 'client') updateMediaTargets(); // 👀 new watchers join the camera/mic list
-  renderMain(); renderCams(); renderHostTools(); if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // the usageGame call counts this game once for the 📈 Usage page
+  renderMain(); renderCams(); renderHostTools();
+  if (practice) coach.show(practiceTip()); else coach.close();
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // the usageGame call counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
   if (NET.mode === 'host' && S?.phase === 'over') logGameLength('tile-tycoon', S.id, lengthGuess(S.players.length, S.players.filter((p) => !p.ai).length, S.opts?.turnTime || 0), S.startedAt, { skip: !!S.resumed });
 }
@@ -1060,6 +1137,7 @@ function menuHTML() {
   return `<div class="setup menu"><h2 class="title">🏢 Tile Tycoon</h2><p class="soft">Build companies, buy shares, get rich in mergers!</p>
     ${accountHTML()}
     ${inProgress() ? `<button class="big go" data-a="continue">▶️ Continue your game<small>vs ${S.players.filter((p) => p.ai).length} computer${S.players.filter((p) => p.ai).length > 1 ? 's' : ''} · turn ${S.turn}</small></button>` : ''}
+    <button class="big learn" data-a="learn">🎓 Learn to play<small>A practice turn with a coach</small></button>
     <div class="menugrid">
       <button class="big" data-a="go" data-v="offline">📴 Play offline<small>You against the computer</small></button>
       <button class="big" data-a="go" data-v="online">🌐 Play online<small>Each person on their own device</small></button>
@@ -1163,6 +1241,8 @@ function helpHTML() {
 
 /* ───────── input ───────── */
 async function act(a, v) {
+  if (a === 'learn') { startPractice(); return; }
+  if (practice && !practiceAllows(a, v)) return;
   const n = +v;
   // 👀 watchers can't play (or share their screen)
   if (watching() && ['cell', 'tile', 'place', 'buy', 'unbuy', 'done', 'askEnd', 'endNow', 'found', 'surv', 'ackBonus', 'dsp', 'dspDone', 'screen'].includes(a)) return;
@@ -1271,7 +1351,9 @@ document.addEventListener('input', (e) => {
   else if (f) form[f] = f === 'code' ? e.target.value.toUpperCase() : e.target.value;
 });
 $('helpBtn').onclick = () => act('help');
-$('newBtn').onclick = () => { ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
+$('newBtn').onclick = () => {
+  if (practice) { coach.exit(); return; }
+  ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
 $('speedBtn').onclick = () => { fast = !fast; localStorage.setItem(FAST_KEY, fast ? '1' : '0'); render(); };
 $('micBtn').onclick = () => toggleMic();
 $('camBtn').onclick = () => toggleCam();

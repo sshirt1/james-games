@@ -27,6 +27,7 @@ button:disabled{opacity:.35;cursor:default}
 .bar h1 b{color:var(--sun)}
 .icon{display:inline-flex;align-items:center;justify-content:center;font-size:24px;text-decoration:none;color:inherit;min-width:52px;min-height:52px;border-radius:16px;background:rgba(255,255,255,.14)}
 .big{background:var(--sun);color:#3b1f7a;font-size:26px;padding:12px 34px;border-radius:22px;box-shadow:0 6px 0 #c8902a}
+.big.learn{background:#7048e8;color:#fff;box-shadow:0 6px 0 #4c2fb0;display:block;width:100%;max-width:520px;margin:0 auto 16px}
 .big:active{transform:translateY(4px);box-shadow:0 2px 0 #c8902a}
 .alt{background:var(--sky);color:#0b2a4a;box-shadow:0 6px 0 #2a7fc0}
 .alt:active{box-shadow:0 2px 0 #2a7fc0}
@@ -228,6 +229,7 @@ video.cam.mirror{transform:scaleX(-1)}
       <p>Say a word, tap its letter, pass it on — fast! ⚡</p>
     </div>
 
+    <button class="big learn" id="learn">🎓 Learn to play</button>
     <div class="modes" id="modes">
       <button class="mode" data-mode="online"><span class="mi">🌐</span><b>Play online</b><small>Everyone on their own device, talking with 🎤 mic and 📷 camera</small></button>
       <button class="mode" data-mode="local"><span class="mi">📱</span><b>Play here</b><small>Everyone in the same room, passing this device around</small></button>
@@ -336,6 +338,7 @@ video.cam.mirror{transform:scaleX(-1)}
 
 <script src="../pinochle/vendor/supabase.js"></script>
 <script src="../pinochle/vendor/peerjs.min.js"></script>
+<script src="../pinochle/js/coach.js"></script>
 <script>
 'use strict';
 // ── topics: emoji | name | e (easy) or t (tricky) ──
@@ -645,6 +648,7 @@ function newRound() {
 }
 
 function persist() {
+  if (G && G.lesson) return;   // 🎓 practice is never saved
   if (G && G.online) { if (NET.mode === 'host') { saveOnline(); broadcast(); } return; }
   if (!G || G.phase === 'over') { localStorage.removeItem(KEY_GAME); return; }
   const left = G.phase === 'play' ? Math.max(0, deadline - performance.now()) : G.left;
@@ -682,6 +686,7 @@ function drawTimer(left) {
 // seat: who tapped (online: the host passes the seat a tap came from; a tap on this device is NET.seat)
 function tapLetter(L, seat) {
   if (!G || G.phase !== 'play' || G.used.includes(L) || !G.letters.includes(L)) return;
+  if (G.lesson && seat !== 'bot' && !lessonTapOK(L)) return;
   if (G.online) {
     if (seat == null && watching()) return;   // 👀 watchers can't tap
     if (seat == null) seat = NET.seat;
@@ -775,6 +780,7 @@ function decide(ok) {
 $('chal').onclick = () => challenge();
 
 function timeUp() {
+  if (G.lesson && G.turn === 0) { toast('⏰ No rush in practice! Try again.'); return startTurn(); }
   clearTimeout(awayT);
   sBuzz();
   G.phase = 'out';
@@ -798,7 +804,7 @@ function roundWon(w) {
   const won = p.stars >= G.opts.target;
   G.phase = won ? 'over' : 'roundEnd'; G.winner = w;
   persist(); render(); confetti();
-  if (won) queueReport(gameReport(), 12000);
+  if (won && !G.lesson) queueReport(gameReport(), 12000);
   speak(p.name + (won ? ' wins the game!' : ' wins the round!'));
   phaseCard();
 }
@@ -818,6 +824,66 @@ function soloOver() {
   showCard(`<div class="em">${isBest && score > 0 ? '🏆' : '⏰'}</div><h2>${score} letter${score === 1 ? '' : 's'}!</h2>
     <p>${isBest && score > 0 ? 'A new best! 🎉' : 'Your best: ' + best}</p>${score > 0 ? statNote() : ''}
     <div class="btns"><button class="big" data-act="again">🔁 Try again</button><button class="soft" data-act="menu">☰ Menu</button></div>`);
+}
+
+
+// ── 🎓 learn to play: a short coached game with a pretend player (Leo 🦁) on this device ──
+// The topic is Animals. You say "Dog!" and tap D, Leo says "Cat!" and taps C, you pick any lit letter, then Leo
+// can't think of one and runs out of time, so you win. The coach (pinochle/js/coach.js) says what to do.
+// Nothing is saved, counted or reported; in practice your own clock never runs out.
+const coach = new JGCoach({ name: '🔤 Letter Dash', avoid: '#wheel', onExit: () => endLesson() });
+const LESSON_INTRO = [
+  { title: '🔤 Welcome to Letter Dash!', body: '<p>A <b>topic</b> pops up, like <b>Animals</b>. Players take turns, fast!</p><p>On your turn: <b>say</b> something in the topic out loud, then <b>tap</b> the letter it starts with.</p>' },
+  { title: '⏰ Beat the clock', body: '<p>Each letter can only be used <b>once</b>, so it gets harder and harder!</p><p>If the clock runs out on your turn, you’re out. The last player left wins a ⭐.</p><p>Let’s play with <b>Leo</b> 🦁, a pretend player.</p>' },
+];
+let lesson = null;   // { intro, timers: [], tick }
+function startLesson() {
+  endLesson(true);
+  let u = null; try { u = signedIn(); } catch (e) { /* accounts not loaded yet */ }
+  G = { id: newId(), startedAt: Date.now(), lesson: true,
+    players: [{ name: u ? u.name : 'You', e: '🦊', stars: 0, letters: 0, userId: null }, { name: 'Leo', e: '🦁', stars: 0, letters: 0, userId: null }],
+    opts: { time: 20, target: 1, letters: 'easy', cats: 'e' }, round: 0, recent: [], first: -1, phase: 'ready' };
+  lesson = { intro: 0, timers: [], tick: setInterval(() => { if (lesson && G) { coach.show(lessonTip()); lessonBot(); } }, 300) };
+  newRound();
+  G.topic = TOPICS.find((t) => t.n === 'Animals') || G.topic;
+  render(); phaseCard();
+  coach.show(lessonTip());
+}
+function endLesson(quiet) {
+  if (!lesson) return;
+  clearInterval(lesson.tick); lesson.timers.forEach(clearTimeout);
+  lesson = null; coach.close();
+  if (quiet === true) return;
+  G = null; showStart();
+}
+function lessonTapOK(L) {
+  if (G.turn !== 0) { toast('It’s Leo’s turn!'); return false; }
+  if (G.players[0].letters === 0 && L !== 'D') { toast('In practice, tap the <b>D</b> for “Dog”!'); return false; }
+  return true;
+}
+function lessonBot() {
+  if (G.phase !== 'play' || G.turn !== 1 || lesson.botTurn === G.history.length) return;
+  lesson.botTurn = G.history.length;
+  if (G.players[1].letters === 0) {
+    lesson.timers.push(setTimeout(() => { if (lesson && G.phase === 'play' && G.turn === 1) { toast('🦁 Leo: “Cat!”'); tapLetter('C', 'bot'); } }, 2500));
+  } else {
+    deadline = Math.min(deadline, performance.now() + 5000);   // Leo can't think of one…
+  }
+}
+function lessonTip() {
+  const i = lesson.intro;
+  if (i < LESSON_INTRO.length) return { ...LESSON_INTRO[i], step: `${i + 1}/${LESSON_INTRO.length}`, where: 'top', next: () => { lesson.intro++; coach.show(lessonTip()); }, back: i ? () => { lesson.intro--; coach.show(lessonTip()); } : null };
+  if (G.phase === 'ready') return { title: '🐾 The topic is Animals', point: '[data-act="go"]', body: '<p>You go first. Tap <b>▶ Go!</b> and the clock starts.</p>' };
+  if (G.phase === 'paused') return { title: '⏸ Paused', point: '[data-act="resume"], [data-act="stay"]', body: '<p>Tap <b>▶ Keep going</b>.</p>' };
+  if (G.phase === 'over') return { title: '🎉 That’s Letter Dash!', where: 'top',
+    body: '<p>Leo ran out of time, so you win the round! ⭐</p><p>In a real game you play to 1, 3 or 5 stars, and when every letter is used the clock gets <b>faster</b>. ⚡</p><p>Play 🌐 online with a room code, or 📱 here, passing the device around.</p>',
+    buttons: [['👍 Got it', () => endLesson()], ['🔁 Practice again', () => startLesson()]] };
+  if (G.phase !== 'play') return { title: '…', body: '' };
+  if (G.turn === 1) return G.players[1].letters === 0
+    ? { title: '🦁 Leo’s turn', point: '#hub', body: '<p>Now Leo says an animal and taps its letter…</p>' }
+    : { title: '😬 Uh oh, Leo is stuck!', point: '#hub', body: '<p>Leo can’t think of an animal. Watch the clock run out!</p>' };
+  if (G.players[0].letters === 0) return { title: '🐶 Say “Dog!”', point: '.key[data-l="D"]', body: '<p>Say an animal out loud: <b>“Dog!”</b></p><p>Then tap the <b>D</b> to pass the turn to Leo.</p>' };
+  return { title: '🗣️ Your turn again!', point: '#wheel', body: '<p>D and C are used up (they’re dark). Say another animal, then tap the letter it starts with.</p><p>Like <b>“Horse!”</b> → tap <b>H</b>.</p>' };
 }
 
 // ── drawing ──
@@ -957,6 +1023,7 @@ function phaseCard() {
   } else if ((G.phase === 'roundEnd' || G.phase === 'over') && G.winner != null) {
     const p = P[G.winner], last = G.lastOut != null ? P[G.lastOut] : null;
     const oops = last ? `<button class="soft" data-act="notout">🙋 Oops, ${esc(last.name)} said one in time</button>` : '';
+    if (G.phase === 'over' && G.lesson) { showCard(`<div class="em">🏆</div><h2>You win!</h2><p>${p.e} got the ⭐.</p>`, 'phase'); return; }
     if (G.phase === 'over') {
       showCard(`<div class="em">🏆</div><h2>${nm(G.winner)} ${G.online && G.winner === NET.seat ? 'win' : 'wins'}!</h2><p>${p.e} got ${G.opts.target} ⭐ first.</p><p style="font-size:17px">${table()}</p>${watching() ? '' : statNote()}
         ${A?.friendButton && !watching() ? A.friendButton(G.players) : ''}
@@ -1024,6 +1091,7 @@ $('pause').onclick = pause;
 $('undo').onclick = undo;
 $('say').onclick = () => { const s = setup.speak; setup.speak = true; speak(G.topic.n); setup.speak = s; };
 $('menu').onclick = () => {
+  if (G && G.lesson) return coach.exit();
   if (G && G.online) return askLeave();
   if (!G) return showStart();
   if (G.phase === 'over') { G = null; localStorage.removeItem(KEY_GAME); return showStart(); }
@@ -1033,6 +1101,7 @@ $('menu').onclick = () => {
     <button class="soft" data-act="leaveKeep">💾 Save and go to menu</button>
     <button class="soft" data-act="leave" style="color:#c2255c">🗑️ End this game</button></div>`);
 };
+$('learn').onclick = () => startLesson();
 $('play').onclick = () => {
   if (load(KEY_GAME, null) && !confirm('Start a new game? The saved game will be lost.')) return;
   newGame();

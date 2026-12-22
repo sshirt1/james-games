@@ -10,6 +10,8 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+// 🎓 Practice round with pretend players and a coach (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
@@ -57,7 +59,7 @@ const NET = { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: 
 const online = () => NET.mode !== 'offline';
 
 function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
-function save() {
+function save() { if (practice) return;
   try { if (NET.mode === 'host' && S) localStorage.setItem(ONLINE_KEY, JSON.stringify(S)); } catch (e) { /* storage full */ }
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -66,7 +68,7 @@ const isHost = () => NET.mode === 'host';
 
 /* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
 const reacts = new Reactions({
-  active: () => !watching() && online() && !NET.lost,
+  active: () => !watching() && online() && !NET.lost && !practice,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
   nameOf: (k) => (S ? S.players[k]?.name : NET.lobby?.[k]?.name),
@@ -112,7 +114,7 @@ function sideName(i) {
   return `${TEAM_NAMES[i]} team`;
 }
 const sideMembers = (i) => S.sides[i].map(nameOf).join(' & ');
-const pAvatar = (p) => (p.out ? '🚫' : p.away ? '💤' : avatarHTML(p.userId, '🙂'));
+const pAvatar = (p) => (p.out ? '🚫' : p.away ? '💤' : avatarHTML(p.userId, p.emoji || '🙂'));
 
 /* ───────── Duo: your best score as a pair ───────── */
 // Kept on each device, for each pair of players and each set of rules (picks, bonus, rounds),
@@ -195,6 +197,7 @@ function pump() {
 // A request from a player (or the host themselves). Returns an error message, or null.
 function handle(seat, msg) {
   if (!S) return 'The game hasn’t started.';
+  if (practice) { const r = practiceHandle(seat, msg); if (r !== undefined) return r; }
   switch (msg.t) {
     case 'pause': return pauseAction(seat, !!msg.ok, !!msg.leave);
     case 'lock': return E.lockIn(S, seat, Array.isArray(msg.ids) ? msg.ids.slice(0, 5).map(String) : []) || (pump(), null);
@@ -227,6 +230,76 @@ function handle(seat, msg) {
   }
   return 'Unknown move.';
 }
+/* ───────── 🎓 practice round ─────────
+   One round on this device with pretend players (Leo and Ava), run by the same host code as a real room but with
+   no network: the word is Beach, you pick 3 pictures, and the picks are compared. The coach (pinochle/js/coach.js)
+   says what to do. Nothing is saved, counted or sent. */
+let practice = null;   // { intro, did: {}, timers: [], beach: [ids] }
+const coach = new window.JGCoach({ name: '🧠 Mind Match', avoid: '#tray, #topicBar', onExit: () => endPractice() });
+const PINTRO = [
+  { title: '🧠 Welcome to Mind Match!', body: '<p>Everyone sees the <b>same pictures</b> and the <b>same word</b>.</p><p>Each player secretly picks the 3 pictures that fit the word best. Then the picks are shown. Can you think alike?</p>' },
+  { title: '⭐ How to score', body: '<p>You get <b>+1</b> for every picture you share with each other player.</p><p>You’re playing with <b>Leo</b> 🦁 and <b>Ava</b> 🦋, two pretend players. The word is <b>Beach</b> 🏖️!</p>' },
+];
+function startPractice() {
+  if (online()) return;
+  endPracticeTimers();
+  const tags = Object.fromEntries(CARDS.map((x) => [x.id, (x.t || '').split(' ')]));
+  const fits = (id) => tags[id].some((t) => ['beach', 'water', 'summer'].includes(t));
+  const BEACH = ['tropical-beach', 'surfer', 'kids-in-the-sea', 'starfish', 'palm-island', 'beach-hut', 'sunglasses', 'lighthouse'];
+  const beach = BEACH.filter((id) => tags[id]), others = CARDS.map((x) => x.id).filter((id) => !fits(id)).slice(0, 46);
+  // a fixed deck: the beach pictures spread out among the others
+  const deck = others.slice();
+  beach.forEach((id, i) => deck.splice(3 + i * 6, 0, id));
+  practice = { intro: 0, did: {}, timers: [], beach };
+  Object.assign(NET, { mode: 'host', seat: 0, code: '', net: null, lobby: null, lost: false });
+  S = E.newGame({ players: [{ name: myName() || 'You' }, { name: 'Leo', emoji: '🦁' }, { name: 'Ava', emoji: '🦋' }], mode: 'everyone', picks: 3, orderBonus: false,
+    end: { type: 'rounds', value: 1 }, bank: CARDS.map((x) => x.id), seed: 7, tags });
+  Object.assign(S, { deck, topic: 'Beach', hostSeat: 0, timers: { pick: 0, next: 0 }, slow: false });
+  mine = []; ui = null;
+  pump();
+}
+function endPracticeTimers() { for (const t of practice?.timers || []) clearTimeout(t); }
+function endPractice(then = 'menu') {
+  if (!practice) return;
+  endPracticeTimers(); practice = null;
+  coach.close();
+  Object.assign(NET, { mode: 'offline', seat: 0, code: '', net: null, lobby: null, lost: false });
+  S = null; mine = []; ui = then;
+  render();
+}
+function later(key, ms, f) { if (practice.did[key]) return; practice.did[key] = 1; practice.timers.push(setTimeout(() => { if (practice && S) f(); }, ms)); }
+// Leo and Ava lock in their beach pictures.
+function practiceBots() {
+  if (!practice || !S || practice.intro < PINTRO.length || S.phase !== 'pick') return;
+  const b = practice.beach;
+  later('l1', 3000, () => handle(1, { t: 'lock', ids: [b[0], b[1], b[2]] }));
+  later('l2', 5000, () => handle(2, { t: 'lock', ids: [b[1], b[3], b[0]] }));
+}
+function practiceHandle(seat, msg) {
+  if (seat === 0 && ['topic', 'next', 'more', 'hold', 'reveal', 'pause'].includes(msg.t)) { toast('In practice, follow the 👆.'); return null; }
+  return undefined;
+}
+function practiceTip() {
+  const i = practice.intro;
+  if (i < PINTRO.length) return { ...PINTRO[i], step: `${i + 1}/${PINTRO.length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  if (ui === 'people') return { title: '👥 Players', body: '<p>As the host, you can take out a player who’s stuck. Tap ↩️ to go back.</p>' };
+  if (S.phase === 'pick') {
+    if (S.locked[0]) return { title: '⏳ Waiting for Leo and Ava', body: '<p>When everyone has locked in, all the picks are shown.</p>' };
+    if (mine.length < 3) {
+      const tip = practice.beach.find((id) => !mine.includes(id) && document.querySelector(`#grid [data-z="${id}"]`));
+      return { title: mine.length ? `👍 ${3 - mine.length} more to pick` : '🏖️ Pick 3 for “Beach”', point: tip ? `#grid [data-z="${tip}"]` : '#grid',
+        body: mine.length ? '<p>Keep going! Your picks show in order at the bottom. Tap one there to take it back.</p>' : '<p>Tap the picture that fits <b>Beach</b> the most first, then the next best, then one more.</p><p>👆 This one looks beachy! Or pick your own. (Press and hold a picture to see it big.)</p>' };
+    }
+    return { title: '✅ Lock it in', point: '[data-a="lock"]', body: '<p>Happy with your 3? Tap <b>✅ Lock in</b>.</p>' };
+  }
+  const pts = S.last.playerPts[0];
+  return {
+    title: '🎉 That’s Mind Match!', where: 'top',
+    body: `<p>⭐ Gold pictures were picked by someone else too. You got <b>+${pts}</b>!</p><p>A real game has more rounds, and the host picks <b>👥 Teams</b> (score with a partner) or <b>🙋 Everyone</b>.</p><p>To play for real, tap <b>🏠 Start a room</b> and share the code.</p>`,
+    buttons: [['👍 Got it', () => endPractice('menu')], ['🔁 Practice again', () => startPractice()]],
+  };
+}
+
 /* ───────── ⏸️ finish later (online) ───────── */
 // Anyone can ask to stop and finish later (☰ → ⏸️ Finish later). When everyone here says OK, the host saves the game
 // in Supabase and it shows in ⏸️ Paused games at the top of the home page. If someone says no, the one who asked can
@@ -860,19 +933,20 @@ function sizeCards() {
 }
 
 function render() {
-  if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
-  if (isHost() && S?.phase === 'over') logGameLength('mind-match', S.id, lengthGuess(gameCfg(), S.players.length), S.startedAt, { skip: !!S.wasPaused });
+  if (isHost() && !practice && S?.phase === 'over') logGameLength('mind-match', S.id, lengthGuess(gameCfg(), S.players.length), S.startedAt, { skip: !!S.wasPaused });
   sizeCards();
   renderTop();
   renderBoard();
   renderModal();
   renderMedia();
   renderHostTools();
+  if (practice) { coach.show(practiceTip()); practiceBots(); } else coach.close();
 }
 
 function renderTop() {
-  $('roomTag').textContent = online() ? `🌐 ${NET.code}${NET.lost || roomUnlinked() ? ' ⚠️' : ''}` : '';
+  $('roomTag').textContent = practice ? '🎓' : online() ? `🌐 ${NET.code}${NET.lost || roomUnlinked() ? ' ⚠️' : ''}` : '';
   let t = '';
   if (S) {
     const me = mySeat();
@@ -1070,7 +1144,7 @@ function revealHTML() {
   const rank = S.sides.map((_, i) => i).sort((a, b) => S.scores[b] - S.scores[a]);
   if (S.mode === 'duo') h += duoSummaryHTML(final);
   else h += `<h3>${final ? '🏆 Final scores' : '⭐ Scores'}</h3>` + rank.map((i) => `<div class="rank ${final && pl[i] === 1 ? 'win' : ''}"><span>${placeTxt(pl[i])} ${S.mode === 'teams' ? `${TEAM_NAMES[i]} team <small>(${esc(sideMembers(i))})</small>` : esc(sideName(i))}</span><b>${S.scores[i]}</b></div>`).join('');
-  if (final) {
+  if (final && practice) { /* 🎓 the coach offers what's next */ } else if (final) {
     if (S.mode !== 'duo') h += reportNote();
     if (!watching()) h += friendButton(S.players);   // 👥 ask the other players to be friends
     h += again.html(esc) + (isHost() ? '<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn gray" data-a="lobbyAgain">⚙️ Change settings</button></div>'
@@ -1093,6 +1167,7 @@ function menuHTML() {
   return `<h2 class="title">🧠 Mind Match</h2><p class="soft">Pick the pictures that fit the word. Do you think alike?</p>
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
+    <button class="big learn" data-a="practice">🎓 Learn to play<small>A practice round with pretend players</small></button>
     <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room<small>Then share the code. 2 to 8 players, each on their own device</small></button>
     <p style="margin-top:16px">…or join someone's room:</p>
     <div class="prow joinrow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
@@ -1267,6 +1342,7 @@ async function act(a, v) {
     case 'stats': openStats(account.user?.id || null); return;
     case 'statsOf': openStats(v); return;
     case 'host': rememberName(); hostGame(); return;
+    case 'practice': rememberName(); startPractice(); return;
     case 'join': rememberName(); joinGame(form.code); return;
     case 'watch': rememberName(); joinGame(form.code, true); return;
     case 'reconnect': { retries = 0; clearTimeout(retryTimer); const q = new URLSearchParams(location.search); joinGame(NET.code || q.get('join') || q.get('watch'), NET.watching || (!NET.code && !!q.get('watch'))); return; }
@@ -1361,7 +1437,8 @@ document.addEventListener('keydown', (e) => {
 $('helpBtn').onclick = () => act('help');
 $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
-$('menuBtn').onclick = () => { ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
+$('menuBtn').onclick = () => {
+  if (practice) { coach.exit(); return; } ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
 onAvatars(() => render());
 addEventListener('resize', render);
 addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */ } });
@@ -1382,4 +1459,4 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
 verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__mm = { get S() { return S; }, NET, E, act, get mine() { return mine; } };
+window.__mm = { get S() { return S; }, NET, E, act, get mine() { return mine; }, get practice() { return practice; } };

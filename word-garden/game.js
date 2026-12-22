@@ -7,6 +7,8 @@ import { friendButton } from '../pinochle/js/lobbyhelp.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { listGames, getGame, createGame, makeMove, friendPeople, hideGame, watchGames, notifications, setBadge } from '../pinochle/js/async.js';
 import { usageStart } from '../pinochle/js/usage.js';
+// 🎓 Learn to play: a coached practice game (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 
 const W = window.WordGarden;
 const GAME = 'word-garden', LABEL = '🌻 Word Garden';
@@ -128,7 +130,8 @@ function header() {
 function render() {
   header();
   const v = $('#view');
-  if (screen === 'play') { v.innerHTML = playHTML(); sizeBoard(); return; }
+  if (screen === 'play') { v.innerHTML = playHTML(); sizeBoard(); if (G?.lesson) coach.show(lessonTip()); return; }
+  coach.close();
   v.innerHTML = `<div class="page">${screen === 'solo' ? soloHTML() : screen === 'new' ? newOnlineHTML() : menuHTML()}</div>`;
 }
 
@@ -137,6 +140,7 @@ function menuHTML() {
   const resume = saved && !saved.over ? `<button class="btn big green" data-a="resume">▶️ Keep playing <small style="font-weight:700">(${saved.players.slice(1).map((p) => p.name).join(', ')})</small></button>
     <div style="height:10px"></div>` : '';
   return `<div class="hero"><div class="big">🌻</div><p>Grow words in the garden! Make words with your letter tiles.</p></div>
+    <button class="btn big learn" data-a="learn">🎓 Learn to play</button><div style="height:14px"></div>
     <div class="card"><h2>🤖 Play the computer</h2>${resume}
       <button class="btn big" data-a="soloSetup">🌱 New game</button></div>
     <div class="card"><h2>👥 Play friends online</h2>${onlineHTML()}</div>
@@ -373,7 +377,7 @@ function moveText(m) {
 async function commit(next, summary) {
   // next: the new state after my move (or a computer's, in solo games)
   if (G.mode === 'solo') {
-    G.state = next; store(SOLO_KEY, next);
+    G.state = next; if (!G.lesson) store(SOLO_KEY, next);   // 🎓 practice is never saved
     return true;
   }
   busy = true; render();
@@ -442,6 +446,77 @@ function afterMove() {
   if (G.mode === 'solo') runBots();
 }
 
+
+// ───────── 🎓 learn to play
+// A short coached game against Sunny with tiles picked ahead of time: you play CAT on the ⭐ square, Sunny adds
+// ANT down from your A, then you make CATS. The coach (pinochle/js/coach.js) rings each tile and square; only
+// that move is allowed. Nothing is saved or reported.
+const coach = new window.JGCoach({ name: LABEL, avoid: '#rack, .actions', onExit: () => endLesson() });
+const LESSON_BOT = [{ i: 71, ch: 'N' }, { i: 82, ch: 'T' }];   // Sunny: ANT, down from your A
+const LESSON_MOVES = [[['C', 59], ['A', 60], ['T', 61]], [['S', 62]]];
+let lessonIntro = 0;
+const LINTRO = [
+  { title: '🌻 Welcome to Word Garden!', body: '<p>Take turns making words on the board with your letter tiles, like a crossword.</p><p>Every new word must <b>join</b> the words already there. The first word goes on the ⭐ square in the middle.</p>' },
+  { title: '⭐ Points', body: '<p>Each tile shows its points in the corner. Hard letters are worth more!</p><p>Colorful squares give bonus points: <b>2L</b>/<b>3L</b> double or triple a letter, <b>2W</b>/<b>3W</b> double or triple the whole word.</p><p>Let’s play a little game with <b>Sunny</b> 🌞.</p>' },
+];
+async function startLesson() {
+  stopWatching();
+  const state = W.newGame({ layout: 'small', words: 'everyday', players: [{ id: null, name: account.user?.name || 'You' }, { id: 'bot1', name: 'Sunny', bot: 'easy' }] });
+  // Tiles picked for the lesson: your rack makes CAT, then CATS; Sunny’s makes ANT.
+  const take = (letters) => { let bag = state.bag; for (const ch of letters) bag = bag.replace(ch, ''); state.bag = bag; };
+  state.bag += state.racks.join('');
+  state.racks = ['CATSERO', 'NTDIELA'];
+  take(state.racks.join(''));
+  lessonIntro = 0;
+  G = { mode: 'solo', state, me: 0, lesson: true };
+  rack = []; placed = []; sel = null; hintTiles.clear();
+  syncRack(true);
+  rack.sort((a, b) => 'CATSERO'.indexOf(a.ch) - 'CATSERO'.indexOf(b.ch));
+  lastTiles = new Set();
+  screen = 'play'; zoom = false;
+  render();
+  try { await wordList(state.words); } catch (e) { toast('😕 ' + e.message); }
+  render();
+}
+function endLesson(then) {
+  if (!G?.lesson) return;
+  coach.close();
+  G = null;
+  if (then === 'again') { startLesson(); return; }
+  toMenu();
+  if (then === 'solo') { screen = 'solo'; render(); }
+}
+// The move the lesson wants now: my moves so far (0 or 1), then the tiles still to place.
+function lessonWant() {
+  const mine = G.state.moves.filter((m) => m.p === 0).length;
+  const plan = LESSON_MOVES[mine];
+  if (!plan) return null;
+  return { mine, todo: plan.filter(([ch, i]) => !placed.some((p) => p.i === i && p.base === ch)) };
+}
+function lessonOK(ch, i) {
+  const w = lessonWant();
+  return !!w && w.todo.some(([c, j]) => c === ch && j === i);
+}
+function lessonTip() {
+  const s = G.state;
+  if (lessonIntro < LINTRO.length) return { ...LINTRO[lessonIntro], step: `${lessonIntro + 1}/${LINTRO.length}`, next: () => { lessonIntro++; render(); }, back: lessonIntro ? () => { lessonIntro--; render(); } : null };
+  const end = { title: '🎉 That’s Word Garden!', where: 'top',
+    body: '<p>Keep taking turns until the tiles run out. Use all 7 tiles in one go for a 🌈 <b>Full Bloom</b>: +35!</p><p>Stuck? Tap 💡 for a hint, or ⋯ to swap tiles. Most points wins!</p>',
+    buttons: [['▶️ Play for real', () => endLesson('solo')], ['🔁 Practice again', () => endLesson('again')]] };
+  if (s.over) return end;
+  if (!myTurn()) return { title: '🌞 Sunny’s turn', body: '<p>Sunny is making a word that joins yours…</p>' };
+  const w = lessonWant();
+  if (!w) return end;
+  if (!dict()) return { title: '⏳ Loading words…', body: '' };
+  if (!w.todo.length) return { title: '▶️ Play it!', point: '[data-a="play"]', body: `<p>The green line shows your word and its points. Tap <b>▶️ Play</b>.</p>` };
+  const [ch, i] = w.todo[0];
+  const word = w.mine === 0 ? 'CAT' : 'CATS';
+  const intro = w.mine === 0 ? `<p>Let’s spell <b>CAT</b> across the ⭐ square.</p>` : '<p>Sunny played <b>ANT</b> down from your A. Now add one tile to make <b>CATS</b>!</p>';
+  const t = rack.find((r) => r.ch === ch);
+  if (sel === null || rack.find((r) => r.id === sel)?.ch !== ch) return { title: `👆 Tap the ${ch}`, point: t ? `.rack [data-rid="${t.id}"]` : '#rack', body: `${intro}<p>Tap the <b>${ch}</b> tile in your rack.</p>` };
+  return { title: `🌱 Put the ${ch} here`, point: `.sq[data-i="${i}"]`, body: `<p>Now tap the ringed square to put your <b>${ch}</b> there${word === 'CAT' && ch === 'A' ? ' (the ⭐)' : ''}.</p><p>✋ You can also drag tiles.</p>` };
+}
+
 // The computer players take their turns, one after another.
 async function runBots() {
   if (G?.mode !== 'solo' || runBots.on) return;
@@ -453,7 +528,7 @@ async function runBots() {
       await wordList(G.state.words);
       if (G?.mode !== 'solo') return;
       const s = G.state, p = s.turn, T = trieFor(s.words);
-      const mv = W.botMove(s, p, T, s.players[p].bot);
+      const mv = G.lesson && s.moves.length === 1 ? { kind: 'play', placed: LESSON_BOT } : W.botMove(s, p, T, s.players[p].bot);
       let next;
       if (mv.kind === 'play') next = W.play(s, p, mv.placed, dict());
       else if (mv.kind === 'swap') next = W.swap(s, p, mv.letters);
@@ -501,6 +576,7 @@ async function doHint() {
 
 function placeTile(id, i) {
   const t = rack.find((r) => r.id === id);
+  if (G?.lesson && t && !lessonOK(t.ch, i)) { toast('In practice, follow the 👆', 1500); return; }
   if (!t || G.state.board[i] !== '.' || placed.some((p) => p.i === i)) return;
   const put = (ch) => {
     rack = rack.filter((r) => r !== t);
@@ -511,6 +587,7 @@ function placeTile(id, i) {
 }
 function moveTile(id, i) {
   const p = placed.find((x) => x.id === id);
+  if (G?.lesson && p && !lessonOK(p.base, i)) { toast('In practice, follow the 👆', 1500); render(); return; }
   if (!p || G.state.board[i] !== '.' || placed.some((x) => x.i === i)) return;
   p.i = i; hintTiles.delete(id); render();
 }
@@ -694,12 +771,14 @@ async function toNew() {
 async function act(a, v, el) {
   switch (a) {
     case 'menu':
+      if (G?.lesson) { coach.exit(); return; }
       if (screen === 'play' && G?.mode === 'solo' && !G.state.over) toast('💾 Saved! Tap Keep playing to come back.');
       toMenu(); return;
     case 'help': showHelp(); return;
     case 'moves': showMoves(); return;
     case 'wordsInfo': showWordsInfo(); return;
     case 'soloSetup': screen = 'solo'; render(); return;
+    case 'learn': startLesson(); return;
     case 'resume': { const s = load(SOLO_KEY, null); if (s) openSolo(s); return; }
     case 'startSolo': startSolo(); return;
     case 'newOnline': toNew(); return;

@@ -6,6 +6,8 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { BREEDS, BREED_BY_ID, dogSVG } from './dogs.js';
 import { usageStart } from '../pinochle/js/usage.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
+// 🎓 Learn to play: a coached puzzle (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 
 const D = window.Dogdoku;
 const KEY = 'dogdoku.v1';
@@ -143,7 +145,7 @@ function stillFits(g) {
     return g.breeds?.length === p.n && g.found.every((i) => p.dogs.includes(i)) && g.bad.every((i) => i < p.n * p.n && !p.dogs.includes(i));
   } catch { return false; }
 }
-function puzzleFor(g) { return g.mode === 'practice' ? D.practicePuzzle(g.diff, g.seed) : D.levelPuzzle(g.level); }
+function puzzleFor(g) { return g.mode === 'practice' || g.mode === 'lesson' ? D.practicePuzzle(g.diff, g.seed) : D.levelPuzzle(g.level); }
 function newGame(mode, opt = {}) {
   usageStart(); // a new puzzle, for the 📈 Usage page
   const g = { mode, level: opt.level || 0, diff: opt.diff || '', seed: opt.seed || 0, found: [], marks: [], bad: [], lives: LIVES, hints: HINTS, hintCell: -1, secs: 0 };
@@ -156,7 +158,7 @@ function newGame(mode, opt = {}) {
 }
 let t0 = Date.now();
 function saveGame() {
-  if (!G) return;
+  if (!G || G.mode === 'lesson') return;   // 🎓 the lesson is never saved
   G.secs += (Date.now() - t0) / 1000; t0 = Date.now();
   if (G.mode !== 'replay' && !G.over) store(playKey(G.mode), G);
 }
@@ -207,7 +209,7 @@ function topBar() {
   const home = '<a class="icon" href="../" aria-label="All games">🏠</a>';
   const snd = `<button class="icon" data-a="sound" aria-label="Sound">${settings.sound ? '🔊' : '🔇'}</button>`;
   if (screen === 'play' && G) {
-    const title = G.mode === 'practice' ? `${D.PRACTICE[G.diff].label} <small>${P.n}×${P.n}</small>` : `Level ${G.level} <small>${P.n}×${P.n}${G.mode === 'replay' ? ' · replay' : ''}</small>`;
+    const title = G.mode === 'lesson' ? '🎓 Practice' : G.mode === 'practice' ? `${D.PRACTICE[G.diff].label} <small>${P.n}×${P.n}</small>` : `Level ${G.level} <small>${P.n}×${P.n}${G.mode === 'replay' ? ' · replay' : ''}</small>`;
     return `${home}<button class="icon" data-a="menu" aria-label="Menu">☰</button><h1>${title}</h1>${snd}<button class="icon" data-a="settings" aria-label="Settings">⚙️</button>`;
   }
   return `${home}<h1>🐶 Dogdoku</h1>${snd}<button class="icon" data-a="settings" aria-label="Settings">⚙️</button>`;
@@ -216,7 +218,8 @@ function topBar() {
 function render() {
   $('top').innerHTML = topBar();
   const v = $('view');
-  if (screen === 'play' && G) { v.innerHTML = playHTML(); drawBoard(); return; }
+  if (screen === 'play' && G) { v.innerHTML = playHTML(); drawBoard(); if (G.mode === 'lesson') coach.show(lessonTip()); return; }
+  coach.close();
   if (screen === 'menu' && account.user && !levelInfo.has(progress.level)) {
     const L = progress.level;
     fetchLevelInfo(L).then((i) => { if (i && screen === 'menu' && progress.level === L) render(); });
@@ -302,6 +305,7 @@ function drawLineup() {
 function findTap(i) {
   if (!G || G.over) return;
   if (G.found.includes(i) || G.bad.includes(i)) return;
+  if (G.mode === 'lesson' && i !== lessonTarget()?.i) { toast('In practice, tap the spot with the 👆'); return; }
   const el = cellEl(i);
   if (autoSet().has(i)) {
     el.classList.remove('wiggle'); void el.offsetWidth; el.classList.add('wiggle'); blip();
@@ -331,7 +335,8 @@ function foundDog(i) {
   const slot = document.querySelector(`.slot[data-v="${pen}"]`);
   slot?.classList.add('got'); slot?.querySelector('.dog')?.classList.add('happy');
   saveGame();
-  if (G.found.length === P.n) { G.over = true; setTimeout(winLevel, 1100); }
+  if (G.mode === 'lesson') { coach.show(lessonTip()); if (G.found.length === P.n) G.over = true; }
+  else if (G.found.length === P.n) { G.over = true; setTimeout(winLevel, 1100); }
   else if ((G.mode === 'path' && G.level <= 3) || G.diff === 'easy') { const t = document.querySelector('.tip'); if (t) t.textContent = '🐾 Paw prints show where dogs can’t be. Keep going!'; }
 }
 function wrongSpot(i) {
@@ -402,6 +407,56 @@ document.addEventListener('pointerup', (e) => {
   if (!d.moved && !d.long) findTap(d.start);
 });
 document.addEventListener('pointercancel', () => { if (drag) clearTimeout(drag.timer); drag = null; });
+
+
+/* ───────── 🎓 learn to play ─────────
+   A small 5×5 puzzle with a coach (pinochle/js/coach.js) that explains the rules and, for each dog, why it has to
+   be in the spot it rings. Only that spot can be tapped, so no hearts are lost. Nothing is saved or counted. */
+const coach = new window.JGCoach({ name: '🐶 Dogdoku', avoid: '#board', onExit: () => endLesson() });
+const LESSON_SEED = 3;
+let lessonIntro = 0;
+const LINTRO = [
+  { title: '🐶 Welcome to Dogdoku!', body: '<p>Dogs are hiding in the yard. Find them all!</p><p>Each <b>row</b>, each <b>column</b> and each colored <b>pen</b> has exactly <b>one</b> dog.</p>' },
+  { title: '🐾 One more rule', body: '<p>Dogs don’t like to be squished: two dogs never <b>touch</b>, not even corner to corner.</p><p>A wrong tap finds a 🐱 cat and costs a ❤️. So think first, then tap!</p>' },
+];
+function startLesson() {
+  closePanel();
+  const g = { mode: 'lesson', level: 0, diff: 'easy', seed: LESSON_SEED, found: [], marks: [], bad: [], lives: LIVES, hints: 0, hintCell: -1, secs: 0, introShown: true };
+  const p = puzzleFor(g);
+  g.breeds = D.levelBreeds(LESSON_SEED, p.n, Math.min(9, BREEDS.length)).map((i) => BREEDS[i].id);
+  G = g; P = p; tool = 'find'; lessonIntro = 0;
+  screen = 'play'; render();
+}
+function endLesson(then) {
+  if (G?.mode !== 'lesson') return;
+  coach.close(); $('fx').innerHTML = '';
+  G = null; screen = 'menu'; render(); $('view').scrollTop = 0;
+  if (then === 'again') startLesson();
+}
+// The next dog to find, and why it has to be there: the only free spot left in a pen, a row or a column.
+function lessonTarget() {
+  const n = P.n, taken = new Set(G.found);
+  const blocked = new Set(); for (const i of G.found) for (const j of blockedBy(i)) blocked.add(j);
+  const free = [...Array(n * n).keys()].filter((j) => !taken.has(j) && !blocked.has(j));
+  const doneP = new Set(G.found.map((i) => P.reg[i])), doneR = new Set(G.found.map((i) => rc(i)[0])), doneC = new Set(G.found.map((i) => rc(i)[1]));
+  for (const g of new Set(P.reg)) { const f = free.filter((j) => P.reg[j] === g); if (!doneP.has(g) && f.length === 1) return { i: f[0], why: 'pen', size: P.reg.filter((x) => x === g).length }; }
+  for (let r = 0; r < n; r++) { const f = free.filter((j) => rc(j)[0] === r); if (!doneR.has(r) && f.length === 1) return { i: f[0], why: 'row' }; }
+  for (let c = 0; c < n; c++) { const f = free.filter((j) => rc(j)[1] === c); if (!doneC.has(c) && f.length === 1) return { i: f[0], why: 'col' }; }
+  const left = P.dogs.find((i) => !taken.has(i));
+  return left == null ? null : { i: left, why: 'only' };
+}
+function lessonTip() {
+  if (lessonIntro < LINTRO.length) return { ...LINTRO[lessonIntro], step: `${lessonIntro + 1}/${LINTRO.length}`, next: () => { lessonIntro++; coach.show(lessonTip()); }, back: lessonIntro ? () => { lessonIntro--; coach.show(lessonTip()); } : null };
+  if (G.found.length >= P.n) return { title: '🎉 You found them all!', where: 'top',
+    body: '<p>That’s Dogdoku! Bigger yards need more thinking.</p><p>Stuck? <b>👃 Sniff</b> shows a spot. Not sure? Switch to <b>✖️ Mark</b> to cross out spots where a dog can’t be.</p>',
+    buttons: [['▶️ Play for real', () => endLesson()], ['🔁 Practice again', () => endLesson('again')]] };
+  const t = lessonTarget();
+  const point = `#board .cell[data-i="${t.i}"]`;
+  if (!G.found.length) return { title: '👆 Start small', point, body: `<p>Look at the tiny pen${t.size === 1 ? ': it has only <b>one</b> square' : ''}. Its dog can only be in one spot!</p><p>Tap it.</p>` };
+  if (G.found.length === 1) return { title: '🐾 Paw prints', point, body: '<p>See the 🐾 paw prints? No dog can be there: they’re in the same row, column or pen as your dog, or touching it.</p><p>Now this pen has only one spot <b>without</b> a paw print. Tap it!</p>' };
+  const why = { pen: 'This pen has only <b>one</b> spot left without a paw print.', row: 'This <b>row</b> needs a dog, and it has only <b>one</b> spot left.', col: 'This <b>column</b> needs a dog, and it has only <b>one</b> spot left.', only: 'Everywhere else is ruled out. The dog must be here!' }[t.why];
+  return { title: `🔎 Dog ${G.found.length + 1} of ${P.n}`, point, body: `<p>${why}</p><p>Tap it.</p>` };
+}
 
 /* ───────── end of a level ───────── */
 function finishedDogs() { return G.found.map((i) => G.breeds[P.reg[i]]); }
@@ -531,7 +586,7 @@ function menuHTML() {
     ${pp && !pp.over && pp.diff in D.PRACTICE && (pp.found?.length || pp.bad?.length) ? `<button class="btn huge blue" data-a="resumePractice" style="margin-bottom:10px">▶ Keep going (${esc(D.PRACTICE[pp.diff].label)})</button>` : ''}
     <div class="diffs">${Object.entries(D.PRACTICE).map(([k, d]) => `<button data-a="practice" data-v="${k}" style="background:${DIFF_COLORS[k]}">${k === 'easy' ? '🐶' : k === 'medium' ? '🐕' : '🦮'} ${d.label}<small>${d.n}×${d.n}</small></button>`).join('')}</div>
     ${account.user ? '' : '<p class="note">🔑 Sign in to play the <b>Dog Path</b>: new levels every time, win streaks, ⭐ perfect streaks, badges and new dogs to meet!</p>'}</div>`;
-  return `${hero}${account.user ? pathCard() : ''}${practice}
+  return `${hero}<button class="btn huge learn" data-a="learn">🎓 Learn to play</button>${account.user ? pathCard() : ''}${practice}
     <div class="card">${accountHTML()}</div>
     <div class="menugrid">
       <a class="btn green" href="../dogdoku-race/">🏁 Race friends online</a>
@@ -616,7 +671,9 @@ async function act(a, v) {
     case 'settings': showSettings(); return;
     case 'set': settings[v] = !settings[v]; saveSettings(); showSettings(); if (screen === 'play') refreshMarks(false); $('top').innerHTML = topBar(); return;
     case 'help': showHelp(); return;
-    case 'menu': case 'home': saveGame(); closePanel(); $('fx').innerHTML = ''; screen = 'menu'; G = null; render(); $('view').scrollTop = 0; return;
+    case 'learn': startLesson(); return;
+    case 'menu': if (G?.mode === 'lesson') { coach.exit(); return; } // falls through
+    case 'home': saveGame(); closePanel(); $('fx').innerHTML = ''; screen = 'menu'; G = null; render(); $('view').scrollTop = 0; return;
     case 'book': screen = 'book'; render(); $('view').scrollTop = 0; return;
     case 'badges': screen = 'badges'; render(); $('view').scrollTop = 0; return;
     case 'dog': showDog(v); return;

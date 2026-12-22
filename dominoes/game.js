@@ -1,6 +1,8 @@
 // Domino Rally: build domino runs on an iPad, then knock them down.
 // No build step: this module imports a vendored three.js bundle.
 import * as THREE from './vendor/three.bundle.min.js';
+// 🎓 Learn to play: a coached first build (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 
 // ---------------------------------------------------------------- constants
 const H = 1, W = 0.5, T = 0.16;     // domino height, width, thickness (1 unit is about 5 cm)
@@ -673,6 +675,7 @@ function load(json) {
 let saveTimer = 0;
 function scheduleSave() {
   clearTimeout(saveTimer);
+  if (practice) return;   // 🎓 the practice build is never saved
   saveTimer = setTimeout(() => { try { localStorage.setItem(SAVE_KEY, serialize()); } catch (e) { /* storage full */ } }, 600);
 }
 
@@ -1448,11 +1451,12 @@ $('#finReplay').addEventListener('click', () => replay());
 $('#finBuild').addEventListener('click', () => setMode('build'));
 
 $('#soundBtn').addEventListener('click', (e) => { sfx.unlock(); sfx.setMuted(!sfx.muted); e.currentTarget.textContent = sfx.muted ? '🔇' : '🔊'; });
-$('#menuBtn').addEventListener('click', () => openSheet('#menuSheet'));
+$('#menuBtn').addEventListener('click', () => { if (practice) { coach.exit(); return; } openSheet('#menuSheet'); });
 $('#helpBtn').addEventListener('click', () => { closeSheets(); openSheet('#helpSheet'); });
 // 🆕 New build (☰ menu and the 🎉 finish screen): asks first, can save to 💾 My builds, then clears the
 // dominoes and removes the autosave, so Domino Rally no longer shows under "Keep playing" on the home page.
 function askNewBuild() {
+  if (practice) return;
   hideFinish(); closeSheets();
   if (!pieces.size) { setMode('build'); showHint('Tap the ground to put down a domino! ☝️', 3000); return; }
   $('#newText').textContent = `This clears all ${pieces.size} dominoes so you can start fresh.`;
@@ -1608,7 +1612,7 @@ function showFinish() {
   finishShown = true;
   const n = updateCount();
   $('#finishSub').textContent = `${Math.min(fallen, n)} dominoes fell down!`;
-  $('#finish').classList.add('open');
+  if (!practice) $('#finish').classList.add('open');   // 🎓 in practice the coach has the buttons
   sfx.cheer();
   for (let i = 0; i < 4; i++) confettiBurst(cam.tx + (Math.random() - 0.5) * 6, 2, cam.tz + (Math.random() - 0.5) * 6, 110, { up: 10 });
 }
@@ -1959,6 +1963,67 @@ function updateMarkers(now) {
   }
 }
 
+
+// ---------------------------------------------------------------- 🎓 learn to play
+// A coached first build on an empty floor: put down a few dominoes one at a time, add 5 at once, switch to Play
+// and knock them down. Your own build is put away first and comes back afterwards (nothing is saved meanwhile).
+let practice = null;   // { saved: your build (serialized), undo: your undo steps, intro, timer }
+const coach = new window.JGCoach({ name: '🁫 Domino Rally', avoid: '#buildBar, #playBar, #modeSwitch', onExit: () => endPractice() });
+const lspot = document.createElement('div');
+lspot.id = 'lspot'; lspot.style.cssText = 'position:fixed;pointer-events:none;width:120px;height:120px;left:-999px;top:-999px';
+document.body.appendChild(lspot);
+function spotAt(x, y, z, size = 120) {
+  vA.set(x, y, z).project(camera);
+  const r = canvas.getBoundingClientRect();
+  Object.assign(lspot.style, { width: size + 'px', height: size + 'px', left: `${r.left + (vA.x + 1) / 2 * r.width - size / 2}px`, top: `${r.top + (1 - vA.y) / 2 * r.height - size / 2}px` });
+}
+function startPractice() {
+  closeSheets(); hideFinish();
+  if (!practice) practice = { saved: serialize(), undo: undoStack.splice(0) };
+  practice.intro = 0;
+  clearTimeout(saveTimer);
+  setMode('build');
+  pieces.clear(); endId = null; nextId = 1; resetSimState(); rebuildInstances(); updateCount();
+  setTool('one');
+  cam.tx = 0; cam.tz = 0; cam.dist = 14; camFly = null;
+  clearInterval(practice.timer);
+  practice.timer = setInterval(() => { if (practice) coach.show(practiceTip()); }, 250);
+  coach.show(practiceTip());
+}
+function endPractice() {
+  if (!practice) return;
+  const p = practice; practice = null;
+  clearInterval(p.timer); coach.close();
+  hideFinish(); setMode('build');
+  load(p.saved); undoStack.splice(0, undoStack.length, ...p.undo); updateCount();
+  let n = 0, sx = 0, sz = 0;
+  for (const q of pieces.values()) { sx += q.x; sz += q.z; n++; }
+  if (n) { cam.tx = sx / n; cam.tz = sz / n; }
+  showHint(n ? 'Your build is back! 🔨' : 'Tap the ground to put down a domino! ☝️', 3000);
+}
+const dominoCount = () => [...pieces.values()].filter((q) => q.type === 'domino').length;
+function practiceTip() {
+  const n = dominoCount();
+  if (practice.intro === 0) return { title: '🁫 Welcome to Domino Rally!', step: '1/1', body: '<p>Build a long line of dominoes, then knock them down and watch them fall! 🎉</p><p>Don’t worry: here, your dominoes <b>always</b> fall the right way.</p>', next: () => { practice.intro = 1; coach.show(practiceTip()); } };
+  if (finishShown && mode === 'play') return { title: '🎉 They all fell!', where: 'top',
+    body: '<p>That’s it! Build, then knock them down. Tap 🔁 <b>Replay</b> to watch it again.</p><p>Try ✏️ <b>Draw</b> to draw a line of dominoes with your finger, and ⭐ <b>Tricks</b> for stairs, bridges, spirals and more!</p>',
+    buttons: [['🔨 Build my own', () => endPractice()], ['🔁 Practice again', () => startPractice()]] };
+  if (mode === 'play') {
+    if ([...pieces.values()].some((q) => q._st)) return { title: '👀 Watch them fall!', body: '<p>Each domino knocks over the next one…</p>' };
+    const first = [...pieces.values()].find((q) => q.type === 'domino');
+    if (first) spotAt(first.x, first.y + H / 2, first.z, 90);
+    return { title: '👉 Knock it down!', point: '#lspot', body: '<p>The domino with the bouncing arrow is the <b>first</b> one. Tap it!</p>' };
+  }
+  if (n === 0) { spotAt(0, 0, 0); return { title: '☝️ Put down a domino', point: '#lspot', body: '<p>Tap the floor to put down your first domino.</p>' }; }
+  const end = getEnd();
+  const ahead = (k) => { if (end) { const sp = nextSpot(end); const [fx, fz] = fwdOf(sp.yaw); spotAt(sp.x + fx * k, 0, sp.z + fz * k); } };
+  if (n < 4) { ahead(1.5); return { title: '☝️ Keep going!', point: '#lspot', body: `<p>The glowing <b>arrow</b> shows where the next one goes. Tap in front of it to add more.</p><p>${n} so far. Make it <b>4</b>!</p>` }; }
+  if (tool !== 'five' && n < 9) return { title: '✋ Add 5 at once', point: '[data-tool="five"]', body: '<p>Tap the <b>✋ 5</b> tool to add 5 dominoes with one tap.</p>' };
+  if (n < 9) { ahead(3); return { title: '✋ Now tap the floor', point: '#lspot', body: '<p>Tap where you want the line to go. Tap to the side to make it <b>curve</b>!</p>' }; }
+  return { title: '▶️ Ready to play!', point: '[data-mode="play"]', body: `<p>Great line: <b>${n}</b> dominoes! Switch to <b>▶️ Play</b> to knock them down.</p>` };
+}
+$('#learnBtn').addEventListener('click', () => { sfx.unlock(); sfx.blip(); startPractice(); });
+
 // ---------------------------------------------------------------- boot
 const saved = (() => { try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; } })();
 if (saved) {
@@ -1975,7 +2040,7 @@ updateCount();
 requestAnimationFrame(frame);
 
 // handy for testing in a browser console
-window.__domino = { refreshRoom() { occDirty = true; }, pieces, buildExample, setMode, placeRow, placeStunt, launchStarter, setReal, saveBuild, takePhoto, get simTime() { return simTime; }, get fallen() { return fallen; }, cam, director, perf, findSpot, get camFly() { return camFly; }, get endId() { return endId; }, endMarker };
+window.__domino = { get practice() { return practice; }, refreshRoom() { occDirty = true; }, pieces, buildExample, setMode, placeRow, placeStunt, launchStarter, setReal, saveBuild, takePhoto, get simTime() { return simTime; }, get fallen() { return fallen; }, cam, director, perf, findSpot, get camFly() { return camFly; }, get endId() { return endId; }, endMarker };
 
 // works offline and from the Home Screen when served as a website
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

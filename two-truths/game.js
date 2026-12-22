@@ -10,6 +10,8 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+// 🎓 Practice round with pretend players and a coach (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
@@ -60,10 +62,10 @@ const NET = { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: 
 const online = () => NET.mode !== 'offline';
 
 function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
-function save() {
+function save() { if (practice) return;
   try { if (NET.mode === 'host' && S) localStorage.setItem(ONLINE_KEY, JSON.stringify(S)); } catch (e) { /* storage full */ }
 }
-function saveDraft() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch (e) { /* */ } }
+function saveDraft() { if (practice) return; try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch (e) { /* */ } }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const myName = () => (account.user?.name || form.name || '').trim().slice(0, 16);
 const isHost = () => NET.mode === 'host';
@@ -71,7 +73,7 @@ const isHost = () => NET.mode === 'host';
 /* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
 // The host's whole game is S; every device (the host too) draws from its view V.
 const reacts = new Reactions({
-  active: () => !watching() && online() && !NET.lost,
+  active: () => !watching() && online() && !NET.lost && !practice,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
   nameOf: (k) => ((isHost() ? S : V) ? (isHost() ? S : V).players[k]?.name : NET.lobby?.[k]?.name),
@@ -109,7 +111,7 @@ const again = new Rematch({
 const mySeat = () => (V && V.players[NET.seat] ? NET.seat : null);
 const awaySeats = () => (S ? S.players.map((p, k) => (p.away ? k : -1)).filter((k) => k >= 0) : []);
 const nameOf = (k) => (k === mySeat() ? 'You' : V.players[k]?.name || '?');
-const pAvatar = (p) => (p.away ? '💤' : avatarHTML(p.userId, '🙂'));
+const pAvatar = (p) => (p.away ? '💤' : avatarHTML(p.userId, p.emoji || '🙂'));
 const inGame = (k) => V.players[k] && !V.players[k].out;
 
 /* ───────── the game loop on the host ───────── */
@@ -138,7 +140,7 @@ function armTimer() {
 function advance() {
   if (!S) return 'The game hasn’t started.';
   let err = null;
-  if (S.phase === 'write') err = E.startPlay(S);
+  if (S.phase === 'write') { err = E.startPlay(S); if (practice && !err) practiceRounds(); }
   else if (S.phase === 'guess') err = E.reveal(S);
   else if (S.phase === 'reveal') err = E.nextRound(S);
   if (!err) pump();
@@ -157,6 +159,7 @@ function timeUp() {
 // A request from a player (or the host themselves). Returns an error message, or null.
 function handle(seat, msg) {
   if (!S) return 'The game hasn’t started.';
+  if (practice) { const r = practiceHandle(seat, msg); if (r !== undefined) return r; }
   const host = seat === HS();
   switch (msg.t) {
     case 'pause': return pauseAction(seat, !!msg.ok, !!msg.leave);
@@ -177,6 +180,95 @@ function handle(seat, msg) {
   }
   return 'Unknown move.';
 }
+/* ───────── 🎓 practice round ─────────
+   A short game on this device with pretend players (Leo and Ava), run by the same host code as a real room but
+   with no network: you write your sentences, guess Leo's lie, then see if they spot yours. The coach
+   (pinochle/js/coach.js) says what to do. Nothing is saved, counted or sent (and your real draft is kept). */
+let practice = null;   // { intro, did: {}, timers: [], draftWas }
+const coach = new window.JGCoach({ name: '🤥 Two Truths & a Lie', avoid: '#stage .row, #stage .stmts, #bar', onExit: () => endPractice() });
+const PSETS = {
+  1: { items: ['I can whistle with my fingers 😗', 'I have a pet snake named Noodle 🐍', 'I once ate 5 pancakes for breakfast 🥞'], lie: 1 },
+  2: { items: ['I have been on a boat 🚤', 'I can do a cartwheel 🤸', 'I have never seen snow ❄️'], lie: 2 },
+};
+const PINTRO = [
+  { title: '🤥 Welcome to Two Truths & a Lie!', body: '<p>Everyone secretly writes <b>2 true things</b> and <b>1 lie</b> about themselves.</p><p>Then each person’s 3 sentences are shown, and everyone else tries to spot the <b>lie</b>.</p>' },
+  { title: '⭐ How to score', body: '<p>🕵️ <b>+1</b> when you find someone’s lie.</p><p>😎 <b>+1</b> for each person who <b>can’t</b> find yours.</p><p>You’re playing with <b>Leo</b> 🦁 and <b>Ava</b> 🦋, two pretend players. First, write yours!</p>' },
+];
+function startPractice() {
+  if (online()) return;
+  endPracticeTimers();
+  practice = { intro: 0, did: {}, timers: [], draftWas: practice?.draftWas || draft };
+  Object.assign(NET, { mode: 'host', seat: 0, code: '', net: null, lobby: null, lost: false });
+  S = E.newGame({ players: [{ name: myName() || 'You' }, { name: 'Leo', emoji: '🦁' }, { name: 'Ava', emoji: '🦋' }], mode: 'classic', sets: 1, timers: { write: 0, guess: 0, next: 0 } });
+  S.hostSeat = 0;
+  for (const k of [1, 2]) E.submitSet(S, k, PSETS[k].items, PSETS[k].lie, 0);
+  draft = { gid: S.id, sets: [blankSet()], cur: 0 };
+  ui = null;
+  pump();
+}
+// Leo's round first, then yours (Ava's sentences sit this practice out).
+function practiceRounds() {
+  const by = (k) => S.rounds.find((R) => R.owner === k);
+  S.rounds = [by(1), by(0)].filter(Boolean);
+  S.laps = 1; S.round = 0;
+}
+function endPracticeTimers() { for (const t of practice?.timers || []) clearTimeout(t); }
+function endPractice(then = 'menu') {
+  if (!practice) return;
+  endPracticeTimers();
+  draft = practice.draftWas; practice = null;
+  coach.close();
+  Object.assign(NET, { mode: 'offline', seat: 0, code: '', net: null, lobby: null, lost: false });
+  S = null; V = null; ui = then;
+  render();
+}
+function later(key, ms, f) { if (practice.did[key]) return; practice.did[key] = 1; practice.timers.push(setTimeout(() => { if (practice && S) f(); }, ms)); }
+// Leo and Ava guess a little after each round shows: Ava falls for Leo's; for yours, Leo finds it and Ava doesn't.
+function practiceBots() {
+  if (!practice || !S || practice.intro < PINTRO.length || S.phase !== 'guess') return;
+  const R = E.current(S), lie = R.items.findIndex((x) => x.lie), wrong = (lie + 1) % 3;
+  if (R.owner === 1) later(`g${S.round}.2`, 2500, () => handle(2, { t: 'guess', i: wrong }));
+  if (R.owner === 0) { later(`g${S.round}.1`, 2500, () => handle(1, { t: 'guess', i: lie })); later(`g${S.round}.2`, 4500, () => handle(2, { t: 'guess', i: wrong })); }
+}
+function practiceHandle(seat, msg) {
+  if (seat !== 0) return undefined;
+  if (msg.t === 'skip' && S.phase === 'reveal') return undefined;
+  if (['skip', 'more', 'hold', 'pause'].includes(msg.t)) { toast('In practice, follow the 👆.'); return null; }
+  return undefined;
+}
+function practiceTip() {
+  const i = practice.intro;
+  if (i < PINTRO.length) return { ...PINTRO[i], step: `${i + 1}/${PINTRO.length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  if (!V) return { title: '…', body: '' };
+  const L = V.last;
+  if (ui === 'people') return { title: '👥 Players', body: '<p>As the host, you can take out a player who’s stuck. Tap ↩️ to go back.</p>' };
+  if (V.phase === 'write') {
+    if (V.players[0].hasSet) return { title: '⏳ Get ready…', body: '<p>Leo and Ava are done too. Let’s guess!</p>' };
+    const d = D(), empty = [0, 1, 2].find((k) => !(d.items[k] || '').trim());
+    if (empty != null) return { title: `✏️ Sentence ${empty + 1} of 3`, point: `[data-f="s${empty}"]`, avoid: '.ideas',
+      body: `<p>Write 3 short things about <b>you</b>: 2 that are <b>true</b> and 1 that is <b>made up</b>.</p><p>${empty === 0 ? 'Like “I have a cat” or “I can touch my nose with my tongue”. 💡 Or tap an idea below.' : 'Keep going! Make the lie sound like it <i>could</i> be true. 😉'}</p>` };
+    if (!(d.lie >= 0)) return { title: '🤥 Which one is the lie?', point: '.liebtn', body: '<p>Tap <b>🤥</b> next to the sentence that is <b>made up</b>. Only you can see this!</p>' };
+    return { title: '✅ All set!', point: '[data-a="submit"]', body: '<p>Tap <b>✅ Done</b>.</p>' };
+  }
+  if (V.phase === 'guess') {
+    const mineRound = V.cur.owner === 0;
+    if (mineRound) return { title: '😐 Keep a straight face!', body: '<p>These are <b>your</b> sentences. Leo and Ava are trying to find your lie. Don’t give it away!</p>' };
+    return V.guesses[0] == null
+      ? { title: '🕵️ Find Leo’s lie', point: '#stage .stmts', body: '<p>Leo wrote these. Two are true and <b>one is a lie</b>.</p><p>👆 Tap the one you think is the <b>lie</b>. (🔊 reads it out loud.)</p>' }
+      : { title: '⏳ Waiting for Ava', body: '<p>Good guess? Let’s see! You can still change your mind.</p>' };
+  }
+  if (V.phase === 'reveal') {
+    const got = L.gains[0] || 0;
+    return { title: got ? '🎉 You found it!' : '😮 Leo fooled you!', point: '[data-a="skip"]',
+      body: `<p>${got ? 'You got <b>+1</b> for finding the lie.' : 'The lie was the snake! Leo gets <b>+1</b> for each person fooled.'}</p><p>Now it’s <b>your</b> sentences’ turn. Tap <b>▶️ Next round</b>.</p>` };
+  }
+  return {
+    title: '🎉 That’s Two Truths & a Lie!', where: 'bottom',
+    body: `<p>Leo found your lie, but Ava didn’t, so you got <b>+${L?.gains[0] || 0}</b>!</p><p>In a real game, everyone gets a turn, and the most points wins. The host can also pick 🔀 <b>Mixed Up</b>, where truths and lies from different people get mixed together.</p><p>To play for real, tap <b>🏠 Start a room</b> and share the code.</p>`,
+    buttons: [['👍 Got it', () => endPractice('menu')], ['🔁 Practice again', () => startPractice()]],
+  };
+}
+
 /* ───────── ⏸️ finish later (online) ───────── */
 // Anyone can ask to stop and finish later (☰ → ⏸️ Finish later). When everyone here says OK, the host saves the game
 // in Supabase and it shows in ⏸️ Paused games at the top of the home page. If someone says no, the one who asked can
@@ -629,7 +721,7 @@ function insertIdea(text) {
   let i = D().items.findIndex((x) => !x.trim());
   if (i < 0) i = lastFocus;
   const el = boxes[i];
-  el.value = text; D().items[i] = text; saveDraft();
+  el.value = text; D().items[i] = text; saveDraft(); if (practice) coach.show(practiceTip());
   el.focus();
   try { el.setSelectionRange(text.length, text.length); } catch (e) { /* */ }
 }
@@ -768,9 +860,9 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 function paint(el, html, key = html) { if (el._key === key) return; el._key = key; el.innerHTML = html; }
 
 function render() {
-  if (!watching()) usageGame(V?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (!watching() && !practice) usageGame(V?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
-  if (isHost() && S?.phase === 'over') logGameLength('two-truths', S.id, lengthGuess({ sets: S.sets, ...S.timers }, S.players.filter((p) => !p.out).length), S.startedAt, { skip: !!S.wasPaused });
+  if (isHost() && !practice && S?.phase === 'over') logGameLength('two-truths', S.id, lengthGuess({ sets: S.sets, ...S.timers }, S.players.filter((p) => !p.out).length), S.startedAt, { skip: !!S.wasPaused });
   if (V) wantAvatars(V.players.map((p) => p.userId));
   renderTop();
   renderPlayers();
@@ -778,10 +870,11 @@ function render() {
   renderModal();
   renderMedia();
   tick();
+  if (practice) { coach.show(practiceTip()); practiceBots(); } else coach.close();
 }
 
 function renderTop() {
-  $('roomTag').textContent = online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
+  $('roomTag').textContent = practice ? '🎓' : online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
   $('peopleBtn').style.display = isHost() && S ? '' : 'none';
   let t = '';
   if (V) {
@@ -1038,6 +1131,7 @@ function menuHTML() {
   return `<h2 class="title">🤥 Two Truths &amp; a Lie</h2><p class="soft">Write 2 true things and 1 fib. Can they find your lie?</p>
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
+    <button class="big learn" data-a="practice">🎓 Learn to play<small>A practice round with pretend players</small></button>
     <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room<small>Then share the code. 2 to ${MAX_PLAYERS} players, each on their own device</small></button>
     <p style="margin-top:16px">…or join someone's room:</p>
     <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
@@ -1131,6 +1225,7 @@ async function act(a, v) {
     case 'lie':
       readDraft(); D().lie = D().lie === n ? -1 : n; saveDraft();
       document.querySelectorAll('.wrow').forEach((r) => r.classList.toggle('islie', +r.dataset.row === D().lie));
+      if (practice) coach.show(practiceTip());
       return;
     case 'idea': insertIdea(v); return;
     case 'submit': {
@@ -1167,6 +1262,7 @@ async function act(a, v) {
     case 'stats': openStats(account.user?.id || null); return;
     case 'statsOf': openStats(v); return;
     case 'host': rememberName(); hostGame(); return;
+    case 'practice': rememberName(); startPractice(); return;
     case 'join': rememberName(); joinGame(form.code); return;
     case 'watch': rememberName(); joinGame(form.code, true); return;
     case 'reconnect': { retries = 0; clearTimeout(retryTimer); const q = new URLSearchParams(location.search); joinGame(NET.code || q.get('join') || q.get('watch'), NET.watching || (!NET.code && !!q.get('watch'))); return; }
@@ -1216,7 +1312,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => {
   const f = e.target.dataset.f;
   if (!f) return;
-  if (/^s[012]$/.test(f)) { D().items[+f.slice(1)] = e.target.value; saveDraft(); return; }
+  if (/^s[012]$/.test(f)) { D().items[+f.slice(1)] = e.target.value; saveDraft(); if (practice) coach.show(practiceTip()); return; }
   form[f] = f === 'code' ? e.target.value.toUpperCase() : e.target.value;
 });
 document.addEventListener('focusin', (e) => {
@@ -1236,7 +1332,8 @@ $('helpBtn').onclick = () => act('help');
 $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
 $('peopleBtn').onclick = () => act('people');
-$('menuBtn').onclick = () => { ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
+$('menuBtn').onclick = () => {
+  if (practice) { coach.exit(); return; } ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
 onAvatars(() => render());
 addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */ } });
 
@@ -1256,4 +1353,4 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
 verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__tt = { get S() { return S; }, get V() { return V; }, NET, E, act };
+window.__tt = { get S() { return S; }, get V() { return V; }, NET, E, act, get practice() { return practice; } };
