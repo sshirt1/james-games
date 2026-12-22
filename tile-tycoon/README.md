@@ -16,7 +16,7 @@ So nobody gets stuck, the host picks a **⏱️ time for each turn** in the lobb
 |---|---|
 | `engine.js` | The rules and the computer players (no screen code; also runs in Node) |
 | `game.js` | Screens, controls, online play and stats |
-| `net.js` | PeerJS host and client (a copy of Pinochle's, with its own room prefix) |
+| `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
 | `media.js` | Voice chat and screen sharing |
 | `supabase/tiletycoon.sql` | Stats tables, security rules and stats functions |
 

@@ -52,8 +52,8 @@ It uses relative paths only, so it works from any folder. (It used to live in it
 ## How online play works
 
 GitHub Pages can only serve static files, so the game runs **in the host's browser**.
-Other players connect straight to the host over WebRTC, using [PeerJS](https://peerjs.com).
-PeerJS's free public broker is only used to introduce the browsers to each other.
+Other players talk to the host through Supabase Realtime (`js/rooms.js`, `js/relay.js`).
+[PeerJS](https://peerjs.com) is only used for camera and mic.
 Video and audio also go directly between players.
 
 - The host must **keep their tab open**. If the host leaves, the game ends.
@@ -110,7 +110,7 @@ Until `js/config.js` is filled in, the game works as before, just without accoun
 | `js/advisor.js` | Hand evaluation and bid suggestions using the conventions |
 | `js/bot.js` | Computer player |
 | `js/game.js` | Game state machine (runs on the host) |
-| `js/net.js` | PeerJS host and client |
+| `js/net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
 | `js/media.js` | Camera and mic mesh |
 | `js/hosttools.js` | Host tools shared by the online turn games: the 👥 players panel, the countdown pill and the turn clock |
 | `js/account.js` | Sign-in, game reporting, stats screen |

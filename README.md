@@ -72,6 +72,12 @@ In every live online game except Bingo (**Yaniv, Casino, Chinese Patience, Pinoc
 ## Host tools in online games
 So nobody gets stuck waiting, every online game gives the host time limits in the lobby (including no limit) and a 👥 players panel to take someone out. Turn-taking games (Pinochle, Yaniv, Casino, Chinese Patience, Tile Tycoon, Capture the Flag, Island Builders) share [`pinochle/js/hosttools.js`](pinochle/js/hosttools.js): when a turn runs out the computer makes that move, and a player who is taken out (or drops off) is played by the computer until they rejoin with the code. Germ Patrol has no computer players, so a timed-out, taken-out or dropped player's turn is skipped instead (cards are still drawn and germs still spread). Games where everyone answers at once (Two Truths, Draw & Guess, Mind Match, Letter Lists, Gem Hunt, Brain Wager, the Family Game) also let the host go on without waiting and add time.
 
+**🔑 Join with a code, 🎯 What should we play?** Both are under the search box on the home page (`homeplay.js`). Codes are shared by all the games; run [`stats/supabase/rooms.sql`](stats/supabase/rooms.sql) once to switch that on.
+
+**⚠️ Problems the site notices by itself** (a crash, a room that wouldn't open) show in the 📬 Inbox with a 📋 Copy button. Run [`stats/supabase/errors.sql`](stats/supabase/errors.sql) once to switch it on.
+
+**⭐ If the host leaves** in the middle of an online game, another player's device takes over and the game goes on.
+
 **Forgot a PIN?** A grown-up can set a new one. Run [`pinochle/supabase/admin_reset_pin.sql`](pinochle/supabase/admin_reset_pin.sql) once in the Supabase SQL Editor; after that, `select pinochle_admin_reset_pin('Danny', '5678');` in the SQL Editor gives Danny the PIN 5678 and signs them out on every device. Only people signed in to the Supabase dashboard can run it; the website can't.
 
 ## Accounts on the home page

@@ -6,6 +6,7 @@
 // device can take over as host if the host's device drops: the backup host does it on its own.
 // Sign-in, avatars and camera/mic use Pinochle's shared code, so one account works in every game.
 import { Room, randomCode } from './net.js';
+import { claimCode, keepCode, freeCode } from '../pinochle/js/roomlist.js';
 import * as E from './engine.js';
 import { THEMES } from './themes.js';
 import { readSheets, templateXlsx } from './sheets.js';
@@ -30,9 +31,10 @@ const MAX_PLAYERS = Math.max(2, Math.min(5000, Number(q.get('max')) || 190));
 const MEDIA_MAX = 12;        // mic and camera only in rooms this small (everyone sends to everyone)
 const MAX_CARDS = 6;
 const PEN_CALLS = 3;         // a wrong "BINGO!" sits out this many calls
-const HOST_QUIET = 20000;    // no word from the host for this long: show a warning
-const TAKEOVER = 45000;      // …and the backup host takes over during a round
-const ANYONE = 75000;        // …and anyone may take over
+const HOST_QUIET = 12000;    // no word from the host for this long: show a warning
+const TAKEOVER = 20000;      // …and the backup host takes over
+const NEXT = 8000;           // …and if it's gone too, the next player, and so on
+const ANYONE = 45000;        // …and anyone may take over
 
 const K = { pid: 'bingo.pid', name: 'bingo.name', cfg: 'bingo.setup', host: 'bingo.host.v1', last: 'bingo.last', reports: 'bingo.reports.v1',
   custom: 'bingo.custom.v1', sound: 'bingo.sound', marks: 'bingo.marks', auto: 'bingo.automark', done: 'bingo.reported', pend: 'bingo.pendingReports', look: 'bingo.look' };
@@ -123,6 +125,7 @@ let stTimer = 0, roTimer = 0, lastSent = 0;
 // Something changed on the host: save it, tell everyone, and draw it.
 function changed(rosterToo = false, now_ = false) {
   if (!isHost() || !S) return;
+  pickBackup();
   S.v++;
   saveJSON(K.host, { S, at: now() });
   R.st = buildSt(); R.ro = buildRo();
@@ -131,6 +134,11 @@ function changed(rosterToo = false, now_ = false) {
   clearTimeout(stTimer); stTimer = setTimeout(sendSt, now_ ? 0 : 120);
   R.stAt = now();
   afterState();
+}
+// ⭐ There's always a backup host: the first player who's here (usually whoever joined first), unless the host picks one in 👥.
+function pickBackup() {
+  const ok = (x) => x && !x.o && !x.away && x.p !== S.hostPid;
+  if (!ok(S.players.find((x) => x.p === S.backupPid))) S.backupPid = S.players.find(ok)?.p || null;
 }
 function sendSt() { if (!isHost()) return; lastSent = now(); NET.room?.send('st', buildSt()); }
 function sendRo() { if (!isHost()) return; NET.room?.send('ro', buildRo()); }
@@ -144,7 +152,7 @@ function buildSt() {
 }
 function buildRo() {
   return { e: S.epoch, v: S.v, h: S.hostPid, b: S.backupPid, code: S.code, cfg: S.cfg, theme: S.custom || null, gid: S.gid, started: S.started, hist: S.hist,
-    players: S.players.map(({ p, n, u, c, o, cam, mic, peer }) => ({ p, n, u, c, o, cam, mic, peer })) };
+    players: S.players.map(({ p, n, u, c, o, cam, mic, peer, away }) => ({ p, n, u, c, o, cam, mic, peer, away })) };
 }
 
 function startRound() {
@@ -284,7 +292,7 @@ function onInbox(ev, m) {
   if (ev === 'hello') {
     if (m.screen) { clearTimeout(roTimer); roTimer = setTimeout(sendRo, 400); return; }
     const n = cleanName(m.n) || 'Player';
-    if (x) { x.n = n; x.u = m.u || null; changed(true); return; }
+    if (x) { x.n = n; x.u = m.u || null; x.away = false; changed(true); return; }
     if (S.players.length >= MAX_PLAYERS) { S.rej[m.p] = 1; changed(); return; }
     S.players.push({ p: m.p, n, u: m.u || null, c: S.cfg.cards, o: false, cam: false, mic: false, peer: null });
     if (S.players.length <= 20) toast(`👋 ${n} joined!`);
@@ -292,11 +300,14 @@ function onInbox(ev, m) {
   } else if (ev === 'claim') claim(m.p);
   else if (ev === 'media' && x) { x.peer = typeof m.peer === 'string' ? m.peer.slice(0, 64) : null; x.cam = !!m.cam; x.mic = !!m.mic; changed(true); }
   else if (ev === 'bye' && x && S.phase === 'lobby' && x.p !== S.hostPid) { S.players = S.players.filter((y) => y !== x); changed(true); }
+  else if (ev === 'bye' && x) { x.away = true; changed(true); }   // keeps their cards; they can't be the ⭐ backup host
 }
 
 // The host's clock: automatic calls, the end of a round, and a heartbeat so everyone knows the host is there.
 let hostLoop = 0;
+let stopKeep = null;
 function startHostLoop() {
+  stopKeep?.(); stopKeep = keepCode(NET.code);
   clearInterval(hostLoop);
   hostLoop = setInterval(() => {
     if (!isHost() || !S) return;
@@ -341,7 +352,7 @@ onChangeCode({
     try {
       R.st = R.ro = null;
       await connect(code);
-      if (await roomInUse()) why = taken(code); else await room(code);
+      if (await roomInUse() || !await claimCode(code)) why = taken(code); else await room(code);
     } catch (e) { why = 'Couldn’t change it. Check your internet and try again.'; }
     if (why) { try { await room(old); } catch (e) { NET.role = 'host'; } }   // back to the code we had
     NET.busy = false;
@@ -361,7 +372,8 @@ async function hostGame(resume, fixed) {   // fixed: open this code (a game nigh
       if (!resume) code = fixed || randomCode();
       R.st = R.ro = null;
       await connect(code);
-      const found = !resume && isPicked(code) ? await roomInUse() : await listenFor(resume ? 3000 : 1500);
+      let found = !resume && isPicked(code) ? await roomInUse() : await listenFor(resume ? 3000 : 1500);
+      if (!found && !await claimCode(code) && !resume && !fixed) found = true;   // another game is using this code
       if (resume) {
         // Someone took over while this device was away: join as a player instead.
         if (found && beats(found, { e: resume.epoch, h: resume.hostPid, v: resume.v })) { NET.role = 'player'; NET.busy = false; setLast('player'); toast(`${nameOf(found.h)} is the host now.`); sayHello(); render(); return; }
@@ -469,13 +481,14 @@ function demote(why) {
   NET.room?.closeInbox();
   S = null;
   try { localStorage.removeItem(K.host); } catch (e) { /* */ }
+  stopKeep?.();
   setLast('player');
   toast(why);
   sayHello();
 }
-function handOver(p) {
+function handOver(p, leaving = false) {
   if (!isHost() || p === PID) return;
-  S.backupPid = PID; // the old host becomes the backup
+  S.backupPid = leaving ? null : PID; // the old host becomes the backup, if it stays
   S.hostPid = p; S.epoch++;
   S.v++;
   NET.room.send('ro', buildRo());
@@ -486,8 +499,9 @@ function handOver(p) {
   NET.room.closeInbox();
   S = null;
   try { localStorage.removeItem(K.host); } catch (e) { /* */ }
+  stopKeep?.();
   setLast('player');
-  toast(`👑 ${nameOf(p)} is the host now. You’re the backup.`);
+  if (!leaving) toast(`👑 ${nameOf(p)} is the host now. You’re the backup.`);
   ui = null; render();
 }
 
@@ -496,7 +510,12 @@ setInterval(() => {
   if (!inRoom() || isHost() || NET.role === 'demo' || !R.st) return;
   const quiet = now() - R.stAt;
   if (quiet > HOST_QUIET) renderBanner();
-  if (R.st.b === PID && NET.role === 'player' && quiet > TAKEOVER && NET.status === 'ok' && R.st.ph === 'play') takeOver(true);
+  // The backup takes over (rank 0); if that device has gone too, the next player does, and so on.
+  if (NET.role === 'player' && quiet > TAKEOVER && NET.status === 'ok' && R.ro && !['closed', 'over'].includes(R.st.ph)) {
+    const line = R.ro.players.filter((x) => !x.o && !x.away && x.p !== R.st.h && x.p !== R.st.b), at = line.findIndex((x) => x.p === PID);
+    const rank = R.st.b === PID ? 0 : at < 0 ? -1 : at + 1;
+    if (rank >= 0 && quiet > TAKEOVER + rank * NEXT) takeOver(true);
+  }
   // A player who isn't in the roster yet asks again.
   if (NET.role === 'player' && R.ro && !meP() && now() - lastHello > 6000 && !(R.st.rej || []).includes(PID)) sayHello();
   if (NET.role === 'player' && !R.ro && now() - lastHello > 6000) sayHello();
@@ -504,13 +523,20 @@ setInterval(() => {
 
 async function leave() {
   if (NET.role === 'player' || NET.role === 'screen') await NET.room?.tell('bye', { p: PID });
-  if (isHost()) {
-    // Tell everyone the room is closed (so the backup host doesn't take over).
+  if (isHost() && S.phase !== 'over' && S.backupPid) {   // ⭐ someone else goes on as host
+    saveReport();
+    const me = S.players.find((x) => x.p === PID); if (me) me.away = true;
+    handOver(S.backupPid, true);
+    await new Promise((r) => setTimeout(r, 500));
+  } else if (isHost()) {
+    // Nobody to hand over to, or the game is finished: tell everyone the room is closed.
     saveReport();
     S.phase = 'closed'; S.v++;
     await NET.room?.send('st', buildSt());
     try { localStorage.removeItem(K.host); } catch (e) { /* */ }
+    freeCode(NET.code);
   }
+  stopKeep?.();
   clearInterval(hostLoop);
   stopMedia();
   NET.room?.close(); NET.room = null;
@@ -781,7 +807,7 @@ function renderBanner() {
   const imBackup = R.st.b === PID, canTake = NET.role === 'player' && (imBackup || quiet > ANYONE);
   const secs = Math.max(0, Math.ceil((TAKEOVER - quiet) / 1000));
   el.innerHTML = `<div class="banner">😴 We can’t hear the host (${esc(nameOf(R.st.h))}) right now.
-    ${imBackup ? (R.st.ph === 'play' ? ` You’re the backup host: you’ll take over in ${secs} s.` : ' You’re the backup host.') : ' Hang on…'}
+    ${imBackup ? ` You’re the backup host: you’ll take over in ${secs} s.` : ' Hang on…'}
     ${canTake ? '<button class="btn small go" data-a="takeOver">👑 Take over as host</button>' : ''}</div>`;
 }
 
@@ -1128,7 +1154,7 @@ function renderModal() {
   box.classList.remove('hidden');
   const html = { menu: menuModal, people: peopleModal, check: checkModal, calls: callsModal, help: helpModal, report: reportModal, reports: reportsModal,
     custom: customModal, imported: importedModal, preview: previewModal, stats: () => '<h2>📊 Stats</h2><div id="statsBox"><p class="soft">Loading…</p></div><div class="row"><button class="btn" data-a="close">👍 OK</button></div>',
-    leave: () => GAME_TAG + confirmHTML(isHost() ? 'Close the room? Everyone’s game will stop (the report is saved on this device).' : 'Leave this game?', 'leave', isHost() ? '🚪 Close it' : '🚪 Leave'),
+    leave: () => GAME_TAG + confirmHTML(!isHost() ? 'Leave this game?' : S.backupPid && S.phase !== 'over' ? `${esc(nameOf(S.backupPid))} will become the host, and the game goes on without you.` : 'Close the room? Everyone’s game will stop (the report is saved on this device).', 'leave', isHost() && !(S.backupPid && S.phase !== 'over') ? '🚪 Close it' : '🚪 Leave'),
     endRound: () => confirmHTML('End this round now?', 'endRound', '🏁 End round'),
     finish: () => confirmHTML('Finish the game? You’ll see the final winners and the report.', 'finish', '🏁 Finish'),
   }[ui];
@@ -1164,7 +1190,7 @@ function peopleModal() {
     return `<div class="prow2"><span class="av">${avatarHTML(x.u, '🙂')}</span><span class="nm">${esc(x.n)}${win ? ' ' + medal(win.pl) : ''}${tags}${mediaTags(x)}</span>${ctl}</div>`;
   };
   return `<h2>👥 Players (${L.length})</h2>
-    ${host ? `<p class="soft small">🎫 cards each · ⭐ backup host (takes over if your device drops) · 👑 hand over hosting · ✖ take out of the game</p>
+    ${host ? `<p class="soft small">🎫 cards each · ⭐ backup host (takes over if you leave) · 👑 hand over hosting · ✖ take out of the game</p>
       <div class="step"><span>🎫 Everyone</span><span class="stepper"><button class="btn small gray" data-a="allCards" data-v="-1">−</button><b>${c.cards}</b><button class="btn small gray" data-a="allCards" data-v="1">+</button></span></div>
       ${!st.b ? '<p class="note">⭐ Tip: pick a backup host, so the game keeps going if your device drops.</p>' : ''}` : ''}
     ${L.length > 8 ? `<input data-f="search" value="${esc(form.search)}" placeholder="🔎 Find a name" class="search">` : ''}
@@ -1208,7 +1234,7 @@ function helpModal() {
     <h3>👑 For hosts</h3>
     <p>• Pick a theme (or ✏️ make your own with 5 categories), a pattern, and how many winners each round.</p>
     <p>• 👥 Players: give people more cards (0 = just watching), take someone out, pick a ⭐ <b>backup host</b>, or 👑 hand over hosting.</p>
-    <p>• ⭐ The backup host has a copy of everything. If your device drops during a round, it takes over after about ${TAKEOVER / 1000} seconds and the game keeps going.</p>
+    <p>• ⭐ The backup host has a copy of everything. If you leave, it takes over at once. If your device drops, it takes over after about ${TAKEOVER / 1000} seconds and the game keeps going.</p>
     <p>• 👀 shows who has bingo but hasn’t noticed. Give them a 👋 hint or 🏆 award it.</p>
     <p>• 📺 Big screen: open Bingo on a TV or shared screen and tap 📺 Big screen with the room code, or tap 📺 in the top bar.</p>
     <p>• 📄 The winners report (CSV for Excel, or print/PDF) is saved on your device after every round.</p>
@@ -1621,7 +1647,7 @@ async function act(a, v, el) {
       changed(true); return;
     }
     case 'cards': if (x) { x.c = Math.max(0, Math.min(MAX_CARDS, x.c + +d)); changed(true); } return;
-    case 'backup': S.backupPid = S.backupPid === p ? null : p; changed(true, true); if (S.backupPid) toast(`⭐ ${x?.n} is the backup host.`); return;
+    case 'backup': S.backupPid = p; changed(true, true); if (S.backupPid) toast(`⭐ ${x?.n} is the backup host.`); return;
     case 'handOver': return handOver(p);
     case 'kick': if (x) { x.o = true; changed(true); toast(`${x.n} is out of the game.`); } return;
     case 'letIn': if (x) { x.o = false; changed(true); } return;

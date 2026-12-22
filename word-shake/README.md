@@ -25,7 +25,7 @@ Online the host also picks how long the scores stay up before the next round (ho
 |---|---|
 | `engine.js` | The rules: grids, finding words (solver), checking, scoring, computer players (no screen code; also runs in Node) |
 | `game.js` | Screens, swiping and tapping, online play and stats |
-| `net.js` | PeerJS host and client (a copy of Letter Lists’, with its own room prefix) |
+| `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
 | `supabase/word_shake.sql` | Stats tables, security rules and functions |
 | `test/engine.test.js` | Rules checks: `node word-shake/test/engine.test.js` |
 

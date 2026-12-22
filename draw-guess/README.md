@@ -32,7 +32,7 @@ A drawing and guessing party game for 2–16 players, played online. Each person
 | `words.js` | The word lists |
 | `pad.js` | The drawing canvas: strokes in a fixed 800×600 space, the brush tools, and the small "ops" that send a drawing as it's made |
 | `game.js` | Screens, controls, timers, host tools, online play (including passing drawings on), camera/mic and stats |
-| `net.js` | PeerJS host and client (a copy of Two Truths' with its own room prefix) |
+| `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
 | `supabase/draw_guess.sql` | Stats tables, security rules and stats functions |
 | `test/engine.test.js` | Rules checks: `node draw-guess/test/engine.test.js` |
 
@@ -44,7 +44,7 @@ It also loads `../pinochle/vendor/peerjs.min.js`, `../pinochle/vendor/supabase.j
 
 **Player limit:** 16. Camera and mic are sent from each person to every other person, so with many cameras on at once, older iPads may slow down.
 
-To test online play without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
+To test camera and mic without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
 
 ## Stats setup (one time)
 

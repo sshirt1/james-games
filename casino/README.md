@@ -32,13 +32,13 @@ So nobody gets stuck, the host picks a **⏱️ time for each turn** in the lobb
 |---|---|
 | `engine.js` | The rules and the computer players (no screen code; also runs in Node) |
 | `game.js` | Screens, controls, online play and stats |
-| `net.js` | PeerJS host and client (a copy of Tile Tycoon's, with its own room prefix) |
+| `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
 | `supabase/casino.sql` | Stats tables, security rules and stats functions |
 | `test/engine.test.js` | Rules checks and computer-vs-computer games: `node casino/test/engine.test.js` |
 
 It also loads `../pinochle/vendor/peerjs.min.js`, `../pinochle/vendor/supabase.js` and `../pinochle/js/account.js`, so one sign-in works across the games.
 
-To test online play without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
+To test camera and mic without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
 
 ## Stats setup (one time)
 

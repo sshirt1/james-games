@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="pinochle/js/errlog.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -657,6 +658,8 @@ async function refreshHome() {
   }
 }
 </script>
+<!-- 🔑 Join with a code and 🎯 What should we play?, under the search box -->
+<script src="homeplay.js"></script>
 <!-- 🔔 Your move: for signed-in family players, the take-your-time games (like Word Garden) waiting on them,
      right at the top, and ⏸️ paused live games to finish later. Reads Supabase through pinochle/js/async.js
      (stats/supabase/async_games.sql) and pinochle/js/pause.js (stats/supabase/paused_games.sql). -->

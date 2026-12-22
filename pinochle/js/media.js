@@ -14,6 +14,7 @@ export class Media {
 
   attach(peer) {
     this.peer = peer;
+    peer.on('media', () => { if (this.peer === peer) this.callAll(); });   // camera and mic are ready (relay.js)
     peer.on('call', (call) => {
       call.answer();
       call.on('stream', (stream) => { this.remote.set(call.peer, stream); this.onUpdate(); });

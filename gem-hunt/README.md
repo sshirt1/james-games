@@ -36,13 +36,13 @@ So nobody gets stuck, the host picks a **🗳️ time to vote** (30 s, 1 or 2 mi
 | `prompts.js` | The questions and the answers the game knows for each, in 4 levels |
 | `engine.js` | The rules: looking up answers, voting, copycats, scoring, computer players and Easy-mode choices (no screen code; also runs in Node) |
 | `game.js` | Screens, controls, online play and stats |
-| `net.js` | PeerJS host and client (a copy of Letter Lists', with its own room prefix) |
+| `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
 | `supabase/gem_hunt.sql` | Stats tables, security rules and functions |
 | `test/engine.test.js` | Rules checks: `node gem-hunt/test/engine.test.js` |
 
 It also loads `../pinochle/vendor/peerjs.min.js`, `../pinochle/vendor/supabase.js`, `../pinochle/js/account.js`, `../pinochle/js/avatar.js`, `../pinochle/js/media.js` and `../pinochle/js/hosttools.js`, so one sign-in works across the games.
 
-To test online play without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
+To test camera and mic without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
 
 **Adding a question:** add a line to `prompts.js` with an id, a pack, an emoji, the question and the answers: 4 levels separated by `|`, answers by `,`, other spellings after `/`. Run the test afterwards; it checks every question has 4 levels and points out answers listed twice.
 

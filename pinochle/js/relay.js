@@ -6,14 +6,17 @@
 //   jg-rt-in-<id>    only the host of a room listens: `knock` (someone wants in), `who` / `here` (is this code taken?)
 //   jg-rt-<random>   one per player, just that player and the host: `ok`, `m` (the game's messages), `ping`, `bye`
 // Messages are numbered. If one goes missing the connection closes, and the game's usual reconnecting gets a fresh copy.
-// Messages are bundled (at most one send every FLUSH ms per connection) to stay inside the free plan's rate limit,
-// and big ones (drawings) are cut into pieces.
+// Supabase counts every message it takes in and hands out (free plan: 100 a second and 2 million a month, for the whole
+// site), so there are as few as possible: messages are bundled (one send every FLUSH ms per connection, less often in
+// a fuller room), a `ping` only goes out when nothing else has for a while, and big ones (drawings) are cut into pieces.
+// A page that closes says `bye` for all its connections, so the other side knows at once; a device that just vanishes
+// (flat battery, no signal) is noticed after SILENT ms.
 //
 // Camera and mic still need PeerJS (media.js). It's set up on the side, with the same id, and nothing waits for it:
 // if PeerJS is unreachable the game still works, just without picture and sound.
 /* global Peer */
 
-const FLUSH = 200, PIECE = 60000, PING = 4000, SILENT = 20000, KNOCK = 1500, NO_ANSWER = 7000, CLAIM = 1500;
+const FLUSH = 200, FLUSH_EACH = 45, FLUSH_MAX = 600, PIECE = 60000, PING = 8000, SILENT = 22000, KNOCK = 1500, NO_ANSWER = 7000, CLAIM = 1500;
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 const inboxTopic = (id) => `jg-rt-in-${id}`;
 const opts = { config: { broadcast: { self: false, ack: false } } };
@@ -22,9 +25,15 @@ const opts = { config: { broadcast: { self: false, ack: false } } };
 // goodbyes sent from then on go out together as one web request that is allowed to outlive the page.
 let leaving = false, lastWords = [];
 if (typeof addEventListener === 'function') {
-  addEventListener('pagehide', () => { leaving = true; });
-  addEventListener('pageshow', () => { leaving = false; });
+  addEventListener('pagehide', () => {
+    leaving = true;
+    // after the page's own pagehide code has sent what it wants to say
+    queueMicrotask(() => { for (const p of peers) for (const c of p.conns.values()) if (c.open) { c.flush(); c.post('bye', {}); } });
+  });
+  // The browser kept the page and brought it back (the Back button): its connections said goodbye, so start fresh.
+  addEventListener('pageshow', (e) => { leaving = false; if (e.persisted) for (const p of peers) for (const c of [...p.conns.values()]) c.end(); });
 }
+const peers = new Set();
 function lastWord(sb, topic, event, payload) {
   lastWords.push({ topic, event, payload });
   if (lastWords.length > 1) return;
@@ -68,24 +77,27 @@ class RelayConn extends Emitter {
   }
   start() {
     if (this.open || this.closed) return;
-    this.open = true; this.heard = this.ticked = Date.now();
+    this.open = true; this.heard = this.ticked = this.posted = Date.now();
     this.pinger = setInterval(() => {
       const now = Date.now();
-      if (now - this.ticked > PING + 6000) this.heard = now;   // this device was asleep: give the other side a chance
+      if (now - this.ticked > PING / 2 + 6000) this.heard = now;   // this device was asleep: give the other side a chance
       this.ticked = now;
       if (now - this.heard > SILENT) { this.close(); return; }
-      this.post('ping', { n: this.sent });
-    }, PING);
+      if (now - this.posted > PING - 1000) this.post('ping', { n: this.sent });
+    }, PING / 2);
     this.emit('open');
   }
   post(event, payload) {
+    this.posted = Date.now();
     if (leaving) { lastWord(this.owner.sb, `jg-rt-${this.cid}`, event, { s: this.side, ...payload }); return undefined; }
     return this.ch.send({ type: 'broadcast', event, payload: { s: this.side, ...payload } }).catch?.(() => {});
   }
   send(msg) {
     if (!this.open) return;
     this.queue.push(JSON.stringify(msg));
-    if (!this.timer) this.timer = setTimeout(() => this.flush(), Math.max(0, FLUSH - (Date.now() - (this.last || 0))));
+    if (leaving) { this.flush(); return; }
+    const gap = Math.min(FLUSH_MAX, Math.max(FLUSH, FLUSH_EACH * this.owner.conns.size));
+    if (!this.timer) this.timer = setTimeout(() => this.flush(), Math.max(0, gap - (Date.now() - (this.last || 0))));
   }
   flush() {
     clearTimeout(this.timer); this.timer = null;
@@ -121,9 +133,11 @@ class RelayConn extends Emitter {
 
 export class RelayPeer extends Emitter {
   // id: the room's public name, for a host. Leave it out to join rooms. media: PeerJS options, for camera and mic.
-  constructor(sb, id, media) {
+  // sure: the last host said it was leaving, so don't stop to ask whether someone still has the room.
+  constructor(sb, id, media, sure = false) {
     super();
-    Object.assign(this, { sb, id: id || `jg-${rid()}`, hosting: !!id, mediaOpts: media, conns: new Map(), open: false, destroyed: false, disconnected: false, silent: false });
+    peers.add(this);
+    Object.assign(this, { sb, sure, id: id || `jg-${rid()}`, hosting: !!id, mediaOpts: media, conns: new Map(), open: false, destroyed: false, disconnected: false, silent: false });
     setTimeout(() => (this.hosting ? this.claim() : this.ready()), 0);
   }
   ready() { if (this.destroyed) return; this.open = true; this.disconnected = false; this.emit('open', this.id); }
@@ -140,18 +154,32 @@ export class RelayPeer extends Emitter {
     const ch = this.sb.channel(inboxTopic(this.id), opts);
     this.inbox = ch;
     ch.on('broadcast', { event: 'knock' }, (m) => this.knocked(m.payload || {}));
-    ch.on('broadcast', { event: 'who' }, (m) => { if (this.open && !this.silent && m.payload?.n !== this.nonce) this.tell(this.id, 'here', { to: m.payload?.n }); });
+    ch.on('broadcast', { event: 'who' }, (m) => {
+      const n = m.payload?.n;
+      if (!n || n === this.nonce || this.silent) return;
+      // Two devices opening the same room at the same moment: the smaller number wins, so there is never more than one host.
+      if (this.asking) { if (this.nonce < n) this.tell(this.id, 'here', { to: n }); else this.taken = true; return; }
+      if (this.open) this.tell(this.id, 'here', { to: n });
+    });
     ch.on('broadcast', { event: 'here' }, (m) => { if (m.payload?.to === this.nonce) this.taken = true; });
     return new Promise((resolve, reject) => {
       const t = setTimeout(() => reject(new Error('no server')), 12000);
-      ch.subscribe((s) => { if (s === 'SUBSCRIBED') { clearTimeout(t); resolve(); } });
+      let first = true;
+      ch.subscribe((s) => {
+        if (s !== 'SUBSCRIBED') return;
+        if (first) { first = false; clearTimeout(t); resolve(); return; }
+        // this device lost the internet and got it back: someone may have taken the room over meanwhile
+        if (this.wasOpen && !this.busy && !this.destroyed) this.claim();
+      });
     });
   }
   // Is anyone else already hosting under this id?
   async someoneElse() {
-    this.nonce = rid(); this.taken = false;
-    await this.tell(this.id, 'who', { n: this.nonce });
-    await new Promise((r) => setTimeout(r, CLAIM));
+    this.nonce = rid(); this.taken = false; this.asking = true;
+    try {
+      await this.tell(this.id, 'who', { n: this.nonce });
+      await new Promise((r) => setTimeout(r, CLAIM));
+    } finally { this.asking = false; }
     return this.taken;
   }
   async claim() {
@@ -162,8 +190,9 @@ export class RelayPeer extends Emitter {
         if (this.inbox) { await this.sb.removeChannel(this.inbox); this.inbox = null; }
         await this.listenInbox();
       }
-      const again = this.wasOpen;
-      if (await this.someoneElse()) {
+      const again = this.wasOpen, skip = this.sure && !again;
+      if (this.destroyed) return;
+      if (!skip && await this.someoneElse()) {
         if (again) { this.silent = true; setTimeout(() => { this.silent = false; }, 20000); this.ready(); }
         this.fail('unavailable-id');
       } else { if (!again) this.dropOld(); this.wasOpen = true; this.ready(); }
@@ -210,7 +239,7 @@ export class RelayPeer extends Emitter {
   destroy() {
     if (this.destroyed) return;
     for (const c of [...this.conns.values()]) c.close();
-    this.destroyed = true; this.open = false;
+    this.destroyed = true; this.open = false; peers.delete(this);
     if (this.inbox) { this.sb.removeChannel(this.inbox); this.inbox = null; }
     try { this.av?.destroy(); } catch (e) { /* */ }
   }
@@ -218,15 +247,24 @@ export class RelayPeer extends Emitter {
   media() {
     if (this.av || this.destroyed || !window.Peer) return this.av;
     try {
-      this.av = new Peer(this.id, this.mediaOpts);
-      this.av.on('error', () => {});
-      this.av.on('disconnected', () => setTimeout(() => { if (!this.destroyed && this.av.disconnected && !this.av.destroyed) this.av.reconnect(); }, 5000));
+      const av = this.av = new Peer(this.id, this.mediaOpts);
+      for (const f of this.onCall || []) av.on('call', f);
+      av.on('open', () => this.emit('media'));   // media.js: make the calls that had to wait
+      // PeerJS can hold on to the last host's link for a moment after a change of host (⭐ backup.js): ask again
+      av.on('error', (e) => {
+        if (e?.type !== 'unavailable-id' || this.av !== av || this.destroyed) return;
+        this.av = null;
+        try { av.destroy(); } catch (x) { /* */ }
+        this.avTries = (this.avTries || 0) + 1;
+        if (this.avTries < 12) setTimeout(() => this.media(), 5000);
+      });
+      av.on('disconnected', () => setTimeout(() => { if (!this.destroyed && this.av === av && av.disconnected && !av.destroyed) av.reconnect(); }, 5000));
     } catch (e) { this.av = null; }
     return this.av;
   }
   on(e, f) {
-    if (e === 'call') { this.media()?.on('call', f); return this; }
+    if (e === 'call') { (this.onCall = this.onCall || []).push(f); if (this.av) this.av.on('call', f); else this.media(); return this; }
     return super.on(e, f);
   }
-  call(id, stream) { return this.av?.open ? this.av.call(id, stream) : undefined; }
+  call(id, stream, options) { return this.av?.open ? this.av.call(id, stream, options) : undefined; }
 }

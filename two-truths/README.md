@@ -28,7 +28,7 @@ In the lobby the host picks **🔁 Rounds: 1, 2, 3 or 4**. With 3 rounds, everyo
 |---|---|
 | `engine.js` | The rules: writing, building Classic and Mixed Up rounds, guessing, scoring, taking players out (no screen code; also runs in Node) |
 | `game.js` | Screens, controls, timers, host tools, online play and stats |
-| `net.js` | PeerJS host and client (a copy of Mind Match's with its own room prefix, plus `kick()`) |
+| `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
 | `supabase/two_truths.sql` | Stats tables, security rules and stats functions |
 | `test/engine.test.js` | Rules checks: `node two-truths/test/engine.test.js` |
 
@@ -38,7 +38,7 @@ It also loads `../pinochle/vendor/peerjs.min.js`, `../pinochle/vendor/supabase.j
 
 **Player limit:** 16. Camera and mic are sent from each person to every other person, so with many cameras on at once, older iPads may slow down. Mic only, or a few cameras, works best for big groups.
 
-To test online play without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
+To test camera and mic without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
 
 ## Stats setup (one time)
 

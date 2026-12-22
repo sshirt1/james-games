@@ -58,7 +58,7 @@ function pauseBox(P, me, nameOf, esc, opts) {
   if (P.failed) return `<h2>😕 Couldn’t pause</h2><p>${esc(P.failed)}</p><div class="row"><button class="btn go" data-a="pauseNo">▶️ Keep playing</button></div>`;
   if (P.no != null) {
     if (P.by === me) {
-      const then = opts.host ? 'Because you’re the host, the game ends for everyone.'
+      const then = opts.host ? 'Another player becomes the host, and the game goes on without you.'
         : opts.leave === 'end' ? 'The game can’t go on without you, so it ends for everyone.'
           : opts.leave === 'continue' ? 'The others keep playing without you.' : 'A computer plays for you, and you can come back with the room code.';
       return `<h2>▶️ Keep playing?</h2><p>${esc(nameOf(P.no))} wants to keep playing. You can stay, or leave now. ${then}</p>
@@ -78,8 +78,14 @@ function pauseBox(P, me, nameOf, esc, opts) {
 
 // After ▶️ Resume the game waits until everyone is back (no computer moves, no turn timer), unless the host taps
 // ▶️ Play now. people: [{ name, back }] for the people in the game. Button: data-a="goNow" (host only).
+let moved = 0;
+export const hostMoved = () => { moved = Date.now(); };   // ⭐ the host left and the backup host is taking over (backup.js)
 export function waitHTML(people, code, isHost, esc = (s) => s) {
   const left = people.filter((p) => !p.back);
+  if (Date.now() - moved < 30000) {
+    return `${pageGameTag()}<h2>👑 Changing hosts</h2><p>The host left, so ${isHost ? 'you’re the host now' : 'someone else is the host now'}. The game goes on in a few seconds.</p>
+      <p style="font-size:20px;line-height:1.6">${people.map((p) => `${p.back ? '✅' : '⏳'} ${esc(p.name)}`).join('<br>')}</p>`;
+  }
   return `${pageGameTag()}<h2>⏳ Waiting for everyone</h2><p>This paused game is open again. It starts as soon as everyone is back.</p>
     <p style="font-size:20px;line-height:1.6">${people.map((p) => `${p.back ? '✅' : '⏳'} ${esc(p.name)}`).join('<br>')}</p>
     <p>${left.length === 1 ? `${esc(left[0].name)} can` : 'They can'} tap ▶️ Join at the top of the home page, or use room code <b>${esc(code)}</b>.</p>

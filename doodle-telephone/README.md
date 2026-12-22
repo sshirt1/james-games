@@ -47,7 +47,7 @@ Brushes: ✏️ Pen, 🖍️ Marker (wide, lets black lines show through), 🪨 
 | `words.js` | The word library |
 | `pad.js` | The drawing canvas (a copy of Draw & Guess's, plus a locked mode for a handed-in drawing and `drawStrokes()` for the 📤 picture) |
 | `game.js` | Screens, controls, timers, host tools, online play, the 📤 chain picture, camera/mic and stats |
-| `net.js` | PeerJS host and client (a copy of Draw & Guess's with its own room prefix, plus `probeRoom()` for the backup host) |
+| `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
 | `supabase/doodle_telephone.sql` | Stats tables, security rules and stats functions |
 | `test/engine.test.js` | Rules checks: `node doodle-telephone/test/engine.test.js` |
 
@@ -57,7 +57,7 @@ It also loads `../pinochle/vendor/peerjs.min.js`, `../pinochle/vendor/supabase.j
 
 **Privacy inside the game:** the host's device runs the game. Other devices never get the word list, anyone else's choices, or any page of a chain until it's shown, except the one page each player needs for their own turn.
 
-To test online play without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
+To test camera and mic without the public PeerJS server, run a local one and add `?peerHost=127.0.0.1&peerPort=9000&peerPath=/` to the page address.
 
 ## Stats setup (one time)
 

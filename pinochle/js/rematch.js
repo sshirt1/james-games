@@ -7,7 +7,7 @@
 // the first player who tapped "I'm in" (in the waiting room: the first player who joined) opens the room again
 // with the same code and settings, and the others who are in join it by themselves. When the host taps Leave we
 // know at once; if the host's device just goes away, the new host waits ~20 seconds first, in case it comes back.
-// A game in the middle of play can't be handed over (only the host's device has the whole game).
+// A game in the middle of play is handed over by backup.js (⭐ backup host).
 //
 // Each game makes one (see yaniv/game.js):
 //   const again = new Rematch({
@@ -30,6 +30,8 @@
 //   end screen: again.html(esc) in place of the old Play again / "waiting for the host" buttons;
 //   lost-connection pop-up: again.lostHTML(esc) || the usual text;
 //   the Leave button: again.leave(() => leaveOnline());  "you are the host" warning: again.hostLeaveNote()
+
+import { hostSaidBye } from './rooms.js';
 
 const CSS = `
 .rm-box{margin:12px auto 4px;padding:12px 14px;border-radius:18px;background:rgba(127,127,127,.16);max-width:560px;text-align:center}
@@ -61,7 +63,7 @@ function style() {
 }
 const plain = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TAKE_OVER_WAIT = 15000; // the host's device went away from the end screen without saying bye: wait this long before taking over
-const LOBBY_WAIT = 25000;     // the host's page closed in the waiting room: longer, so a reload has time to open it again
+const LOBBY_WAIT = 12000;     // the host's page closed in the waiting room: longer, so a reload has time to open it again
 const HOST_SILENT = 20000;    // ...which we notice when the end screen hears nothing from the host for this long
 
 export class Rematch {
@@ -234,6 +236,7 @@ export class Rematch {
   takeOver() {
     this.taking = true;
     this.gone = 0;
+    if (this.bye) hostSaidBye();
     this.o.takeOver();
     setTimeout(() => { this.taking = false; }, 60000);
   }
@@ -257,7 +260,8 @@ export class Rematch {
     const ph = this.phase();
     const next = this.o.isHost() ? this.handOffTo(ph) : null;
     if (next == null) return '';
-    return ph === 'over' ? `${this.nameOf(next)} will become the host for the next game.` : `${this.nameOf(next)} will become the host, so the others can keep the room.`;
+    const who = this.nameOf(next).replace(/[<>&"']/g, '');   // games put this on the page as HTML
+    return ph === 'over' ? `${who} will become the host for the next game.` : `${who} will become the host, so the others can keep the room.`;
   }
   // Player: the pop-up while the next host opens the room ('' if that isn't what's happening).
   lostHTML(esc = plain) {
