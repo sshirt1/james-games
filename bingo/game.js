@@ -31,8 +31,8 @@ const MAX_PLAYERS = Math.max(2, Math.min(5000, Number(q.get('max')) || 190));
 const MEDIA_MAX = 12;        // mic and camera only in rooms this small (everyone sends to everyone)
 const MAX_CARDS = 6;
 const PEN_CALLS = 3;         // a wrong "BINGO!" sits out this many calls
-const HOST_QUIET = 12000;    // no word from the host for this long: show a warning
-const TAKEOVER = 20000;      // …and the backup host takes over
+const HOST_QUIET = 18000;    // no word from the host for this long: show a warning
+const TAKEOVER = 26000;      // …and the backup host takes over
 const NEXT = 8000;           // …and if it's gone too, the next player, and so on
 const ANYONE = 45000;        // …and anyone may take over
 
@@ -316,7 +316,7 @@ function startHostLoop() {
       if (r.closingAt && now() >= r.closingAt) { endRound(); return; }
       if (S.cfg.auto && !r.paused && !r.closingAt && r.nextAt && now() >= r.nextAt) { nextCall(); return; }
     }
-    if (now() - lastSent > 5000) sendSt();
+    if (now() - lastSent > 8000) sendSt();
   }, 250);
 }
 
@@ -325,7 +325,7 @@ function setLast(role) { saveJSON(K.last, { code: NET.code, role, at: now() }); 
 async function connect(code) {
   NET.room?.close();
   NET.code = code;
-  NET.room = new Room(sb, code, { onMain, onInbox, onStatus: (s) => { NET.status = s; if (s === 'ok') onReconnect(); renderTop(); } });
+  NET.room = new Room(sb, code, { onMain, onInbox, people: () => (S ? S.players.filter((x) => !x.away && x.p !== PID).length : 0), onStatus: (s) => { NET.status = s; if (s === 'ok') onReconnect(); renderTop(); } });
   await NET.room.open();
 }
 // Listen for a moment to see if a room is already running under this code.

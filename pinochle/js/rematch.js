@@ -64,7 +64,7 @@ function style() {
 const plain = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TAKE_OVER_WAIT = 15000; // the host's device went away from the end screen without saying bye: wait this long before taking over
 const LOBBY_WAIT = 12000;     // the host's page closed in the waiting room: longer, so a reload has time to open it again
-const HOST_SILENT = 20000;    // ...which we notice when the end screen hears nothing from the host for this long
+const HOST_SILENT = 30000;    // ...which we notice when the end screen hears nothing from the host for this long
 
 export class Rematch {
   constructor(o) {
@@ -128,10 +128,10 @@ export class Rematch {
       let dropped = false;
       for (const s of Object.keys(this.votes).map(Number)) if (!here.has(s)) { delete this.votes[s]; dropped = true; }
       this.order = this.order.filter((s) => this.votes[s] === 'in');
-      if (dropped || Date.now() - this.lastSend > 4000) this.share(dropped);
+      if (dropped || Date.now() - this.lastSend > 10000) this.share(dropped);
       return;
     }
-    // On the end screen the host says the votes every 4 seconds. Silence for 20 seconds means its device has gone
+    // On the end screen the host says the votes every 10 seconds. Silence for 30 seconds means its device has gone
     // (closing a page doesn't always close the link right away): hang up, so the usual reconnecting starts.
     if (ph === 'over' && !this.o.lost() && Date.now() - this.heard > HOST_SILENT) { this.heard = Date.now(); try { this.o.hangUp(); } catch (e) { /* */ } }
     // The host's device went quiet on the end screen: after a while, the next host takes over.

@@ -303,7 +303,7 @@ function syncDraft() {
   }
 }
 let draftTimer = 0;
-function draftChanged() { clearTimeout(draftTimer); draftTimer = setTimeout(sendDraft, 350); }
+function draftChanged() { clearTimeout(draftTimer); draftTimer = setTimeout(sendDraft, 1000); }
 function sendDraft() {
   clearTimeout(draftTimer);
   if (!S || S.phase !== 'q' || iLocked() || draft.key !== qKey()) return;

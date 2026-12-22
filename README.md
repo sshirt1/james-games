@@ -76,6 +76,8 @@ So nobody gets stuck waiting, every online game gives the host time limits in th
 
 **⚠️ Problems the site notices by itself** (a crash, a room that wouldn't open) show in the 📬 Inbox with a 📋 Copy button. Run [`stats/supabase/errors.sql`](stats/supabase/errors.sql) once to switch it on.
 
+**📡 Free plan allowance:** the 📈 Usage page shows how much of Supabase's free message allowance the online games use. Run [`stats/supabase/messages.sql`](stats/supabase/messages.sql) once to switch it on.
+
 **⭐ If the host leaves** in the middle of an online game, another player's device takes over and the game goes on.
 
 **Forgot a PIN?** A grown-up can set a new one. Run [`pinochle/supabase/admin_reset_pin.sql`](pinochle/supabase/admin_reset_pin.sql) once in the Supabase SQL Editor; after that, `select pinochle_admin_reset_pin('Danny', '5678');` in the SQL Editor gives Danny the PIN 5678 and signs them out on every device. Only people signed in to the Supabase dashboard can run it; the website can't.

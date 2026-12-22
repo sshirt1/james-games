@@ -7,16 +7,25 @@
 //   jg-rt-<random>   one per player, just that player and the host: `ok`, `m` (the game's messages), `ping`, `bye`
 // Messages are numbered. If one goes missing the connection closes, and the game's usual reconnecting gets a fresh copy.
 // Supabase counts every message it takes in and hands out (free plan: 100 a second and 2 million a month, for the whole
-// site), so there are as few as possible: messages are bundled (one send every FLUSH ms per connection, less often in
-// a fuller room), a `ping` only goes out when nothing else has for a while, and big ones (drawings) are cut into pieces.
+// site), so there are as few as possible:
+//   - Messages are bundled. The first goes out at once; the next waits (gapFor), longer in a fuller room, so a host never
+//     sends more than about 8 bundles a second however many people play.
+//   - Only the newest copy of the game is sent: one still waiting is dropped when a newer one comes.
+//   - A `ping` only goes out when nothing else has for a while. Big ones (drawings) are cut into pieces.
+// meter.js counts them for the owner's 📈 Usage page, and doubles the waits when the month's allowance runs low.
 // A page that closes says `bye` for all its connections, so the other side knows at once; a device that just vanishes
 // (flat battery, no signal) is noticed after SILENT ms.
 //
 // Camera and mic still need PeerJS (media.js). It's set up on the side, with the same id, and nothing waits for it:
 // if PeerJS is unreachable the game still works, just without picture and sound.
 /* global Peer */
+import { countMessages, slower } from './meter.js';
 
-const FLUSH = 200, FLUSH_EACH = 45, FLUSH_MAX = 600, PIECE = 60000, PING = 8000, SILENT = 22000, KNOCK = 1500, NO_ANSWER = 7000, CLAIM = 1500;
+const PIECE = 60000, PING = 10000, PING_BACK = 20000, SILENT = 26000, SILENT_PLAYER = 50000, KNOCK = 1500, NO_ANSWER = 7000, CLAIM = 1500;
+// How long (ms) after the last bundle the next may go: the game itself (and the ⭐ backup host's copy), things sent all the
+// time while someone draws or drags, and everything else.
+const GAME = new Set(['state', 'lobby', 'bk']), STREAM = new Set(['op', 'move', 'draft']);
+const gapFor = (t, people) => slower() * (GAME.has(t) ? Math.min(1000, Math.max(250, 130 * people)) : STREAM.has(t) ? 700 : Math.min(600, Math.max(250, 60 * people)));
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 const inboxTopic = (id) => `jg-rt-in-${id}`;
 const opts = { config: { broadcast: { self: false, ack: false } } };
@@ -28,7 +37,7 @@ if (typeof addEventListener === 'function') {
   addEventListener('pagehide', () => {
     leaving = true;
     // after the page's own pagehide code has sent what it wants to say
-    queueMicrotask(() => { for (const p of peers) for (const c of p.conns.values()) if (c.open) { c.flush(); c.post('bye', {}); } });
+    queueMicrotask(() => { for (const p of peers) for (const c of p.conns.values()) if (c.open) { c.flush(); c.post('bye', {}); } countMessages(0, true); });
   });
   // The browser kept the page and brought it back (the Back button): its connections said goodbye, so start fresh.
   addEventListener('pageshow', (e) => { leaving = false; if (e.persisted) for (const p of peers) for (const c of [...p.conns.values()]) c.end(); });
@@ -80,29 +89,35 @@ class RelayConn extends Emitter {
     this.open = true; this.heard = this.ticked = this.posted = Date.now();
     this.pinger = setInterval(() => {
       const now = Date.now();
-      if (now - this.ticked > PING / 2 + 6000) this.heard = now;   // this device was asleep: give the other side a chance
+      if (now - this.ticked > 11000) this.heard = now;   // this device was asleep: give the other side a chance
       this.ticked = now;
-      if (now - this.heard > SILENT) { this.close(); return; }
-      if (now - this.posted > PING - 1000) this.post('ping', { n: this.sent });
-    }, PING / 2);
+      if (now - this.heard > (this.side === 'h' ? SILENT_PLAYER : SILENT)) { this.close(); return; }
+      if (now - this.posted > (this.side === 'h' ? PING : PING_BACK) - 1000) this.post('ping', { n: this.sent });
+    }, 5000);
     this.emit('open');
   }
   post(event, payload) {
     this.posted = Date.now();
+    countMessages(2);   // in, and out to the other side
     if (leaving) { lastWord(this.owner.sb, `jg-rt-${this.cid}`, event, { s: this.side, ...payload }); return undefined; }
     return this.ch.send({ type: 'broadcast', event, payload: { s: this.side, ...payload } }).catch?.(() => {});
   }
   send(msg) {
     if (!this.open) return;
-    this.queue.push(JSON.stringify(msg));
+    const { t } = msg, clock = typeof msg.now === 'number';   // now: the host's time, put in when it really goes out
+    if (t === 'state' || t === 'lobby') this.queue = this.queue.filter((q) => q.t !== t);
+    this.queue.push({ t, clock, j: JSON.stringify(clock ? { ...msg, now: undefined } : msg) });
     if (leaving) { this.flush(); return; }
-    const gap = Math.min(FLUSH_MAX, Math.max(FLUSH, FLUSH_EACH * this.owner.conns.size));
-    if (!this.timer) this.timer = setTimeout(() => this.flush(), Math.max(0, gap - (Date.now() - (this.last || 0))));
+    const due = Math.max(Date.now(), (this.last || 0) + gapFor(t, this.owner.conns.size));
+    if (this.timer && this.due <= due) return;
+    clearTimeout(this.timer);
+    this.due = due;
+    this.timer = setTimeout(() => this.flush(), due - Date.now());
   }
   flush() {
     clearTimeout(this.timer); this.timer = null;
     if (!this.queue.length) return;
-    const text = `[${this.queue.join(',')}]`;
+    const text = `[${this.queue.map((q) => (q.clock ? `${q.j.slice(0, -1)},"now":${Date.now()}}` : q.j)).join(',')}]`;
     this.queue = []; this.last = Date.now();
     for (let i = 0; i < text.length; i += PIECE) this.post('m', { n: ++this.sent, d: text.slice(i, i + PIECE), more: i + PIECE < text.length });
   }
@@ -146,6 +161,7 @@ export class RelayPeer extends Emitter {
   // could pull it out from under a device that is just starting to listen there (a backup host taking over).
   async tell(id, event, payload) {
     const topic = inboxTopic(id), ch = this.sb.channel(topic, opts);
+    countMessages(2);
     try {
       if (ch.httpSend) await ch.httpSend(event, payload); else await ch.send({ type: 'broadcast', event, payload });
     } catch (e) { /* tried again, or timed out, by the caller */ }

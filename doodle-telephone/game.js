@@ -15,7 +15,7 @@
 // their device goes away, that device opens the same room again and carries on, and everyone rejoins by themselves.
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId, probeRoom } from './net.js';
 import { BackupHost } from '../pinochle/js/backup.js';
-import { Pad, COLORS, SIZES, BRUSHES, cleanOp, cleanStrokes, applyOp, isBlank, drawStrokes, W as PW, H as PH } from './pad.js';
+import { Pad, COLORS, SIZES, BRUSHES, cleanStrokes, isBlank, drawStrokes, W as PW, H as PH } from './pad.js';
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { Media } from '../pinochle/js/media.js';
@@ -182,7 +182,8 @@ function armTimer() {
 // Time's up (checked twice a second on the host).
 function hostTick() {
   if (isHost() && holding()) return;   // a resumed ⏸️ game waits for everyone
-  if (!S || !S.deadline || Date.now() < S.deadline || !E.working(S)) return;
+  // (a second's grace: everyone hands in what they have just before their own clock ends)
+  if (!S || !S.deadline || Date.now() < S.deadline + (NET.net?.conns.size ? 1000 : 0) || !E.working(S)) return;
   S.deadline = 0;
   E.endRound(S);
   pump();
@@ -200,16 +201,10 @@ function handle(seat, msg) {
     case 'write': return done(E.writeWord(S, seat, String(msg.text || '').slice(0, 80)));
     case 'reroll': return done(E.reroll(S, seat));
     case 'draft': E.setDraft(S, seat, String(msg.text || '').slice(0, 80)); saveSoon(); mirrorSoon(); return null;
-    case 'ink':   // someone who reconnected sends their unfinished drawing again (a new host may not have all of it)
+    case 'ink':   // an unfinished drawing, handed in as it is
       if (S.phase !== 'draw' || msg.r !== S.round || !S.work[seat]) return null;
       S.cur[seat] = cleanStrokes(msg.strokes); saveSoon(); mirrorSoon();
       return null;
-    case 'op': {
-      if (S.phase !== 'draw' || msg.r !== S.round || !S.work[seat] || S.work[seat].done || !S.cur[seat]) return null;
-      const op = cleanOp(msg.op);
-      if (op) { applyOp(S.cur[seat], op); saveSoon(); mirrorSoon(); }
-      return null;
-    }
     case 'drawn': if (msg.r !== S.round) return null; return done(E.drawDone(S, seat, cleanStrokes(msg.strokes)));
     case 'guess': return done(E.guessDone(S, seat, String(msg.text || '').slice(0, 80)));
     case 'undo': return done(E.undoDone(S, seat));
@@ -222,7 +217,11 @@ function handle(seat, msg) {
     case 'fav': return done(E.fav(S, seat, msg.page));
     case 'skip':
       if (!host) return 'Only the host can do that.';
-      return done(E.skip(S));
+      // ask for everyone's unfinished drawings and words first, then go on
+      NET.net?.broadcast({ t: 'handin' });
+      if (isHost() && !practice) sendUnfinished();
+      { const at = `${S.id}:${S.round}`; if (practice || !NET.net?.conns.size) return done(E.skip(S)); setTimeout(() => { if (S && isHost() && at === `${S.id}:${S.round}` && E.working(S)) { E.skip(S); pump(); } }, 1500); }
+      return null;
     case 'more':
       if (!host) return 'Only the host can do that.';
       if (S.deadline) { S.deadline += 30 * 1000; pump(); }
@@ -498,7 +497,7 @@ function afterView() {
   if (PICS.gid !== V.id) PICS = { gid: V.id, map: {} };
   if (V.task?.kind === 'draw') {
     const key = `${V.id}:${V.round}`;
-    if (MINE.key !== key) MINE = { key, strokes: [], asked: false };
+    if (MINE.key !== key) MINE = { key, strokes: savedMine(key), asked: false };
     if (V.task.ink > 0 && !MINE.strokes.length && !MINE.asked) { MINE.asked = true; send({ t: 'mine' }); }  // I reloaded
   }
 }
@@ -526,7 +525,7 @@ function mountPads() {
     const id = cv.dataset.pic, mine = id === 'mine';
     let pad = pads.get(cv);
     if (!pad) {
-      pad = new Pad(cv, { mine, onOp: mine ? (op) => send({ t: 'op', r: V?.round, op }) : null });
+      pad = new Pad(cv, { mine, onOp: mine ? () => keepMine() : null });
       if (mine) {
         Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser, brush: tool.brush });
         cv.addEventListener('pointerdown', () => { const el = cv.parentElement?.querySelector('.nopic'); if (el && !pad.locked) el.hidden = true; });
@@ -810,7 +809,21 @@ const backup = new BackupHost({
 function mirrorSoon() {
   if (!mirrorTimer) mirrorTimer = setTimeout(() => { mirrorTimer = 0; backup.send(); }, 2000);
 }
-// Back in the room after losing it: send what I haven't handed in yet.
+/* A drawing stays on the device that's making it until it's handed in: with ✅ Done, just before the clock runs out, when
+   the host goes on without waiting ('handin'), or when the page closes. Sending every stroke would use up the site's
+   message allowance (relay.js), and nobody sees a drawing before the round is over. A copy in this tab survives a reload. */
+const MINE_KEY = 'doodleTel.mine';
+let keepTimer = 0;
+function keepMine() {
+  if (practice) { send({ t: 'ink', r: V?.round, strokes: MINE.strokes }); return; }
+  if (!keepTimer) keepTimer = setTimeout(() => { keepTimer = 0; try { sessionStorage.setItem(MINE_KEY, JSON.stringify({ key: MINE.key, strokes: MINE.strokes })); } catch (e) { /* too big, or private mode */ } }, 1000);
+}
+function savedMine(key) {
+  try { const m = JSON.parse(sessionStorage.getItem(MINE_KEY) || 'null'); return m && m.key === key && Array.isArray(m.strokes) ? cleanStrokes(m.strokes) : []; } catch (e) { return []; }
+}
+addEventListener('pagehide', () => { if (NET.mode === 'client' && !practice) sendUnfinished(); });
+let handedIn = '';   // the round whose clock ran out here
+// Hand in what I haven't finished: also after losing the room and getting back in.
 function sendUnfinished() {
   if (!V?.task || V.task.done) return;
   if (V.task.kind === 'draw') { if (MINE.key === `${V.id}:${V.round}` && MINE.strokes.length) send({ t: 'ink', r: V.round, strokes: MINE.strokes }); }
@@ -860,6 +873,7 @@ function clientOnMessage(msg) {
   if (backup.fromHost(msg)) return;
   if (reacts.fromHost(msg) || again.fromHost(msg)) return;
   switch (msg.t) {
+    case 'handin': sendUnfinished(); break;   // the host is going on without waiting
     case 'welcome': NET.seat = msg.seat; break;
     case 'state':
       NET.seat = msg.seat; NET.code = msg.code; NET.lobby = null;
@@ -1233,6 +1247,7 @@ function tick() {
   const txt = left == null ? '' : `⏱️ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   if (el.textContent !== txt) el.textContent = txt;
   el.classList.toggle('low', left != null && left <= 10);
+  if (left != null && left <= 2 && !practice && handedIn !== `${V.id}:${V.round}`) { handedIn = `${V.id}:${V.round}`; sendUnfinished(); }
 }
 setInterval(() => { tick(); if (isHost()) hostTick(); }, 500);
 
@@ -1722,7 +1737,7 @@ function setTool(change) {
 let draftTimer = 0;
 function sendDraft(text) {
   clearTimeout(draftTimer);
-  draftTimer = setTimeout(() => send({ t: 'draft', text }), 400);
+  draftTimer = setTimeout(() => send({ t: 'draft', text }), practice ? 400 : 2500);   // also handed in just before the clock ends
 }
 
 async function act(a, v) {
