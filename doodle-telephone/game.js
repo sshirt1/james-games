@@ -15,6 +15,7 @@
 // their device goes away, that device opens the same room again and carries on, and everyone rejoins by themselves.
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId, probeRoom } from './net.js';
 import { BackupHost } from '../pinochle/js/backup.js';
+import { partsOf, makePDF } from './pdf.js';
 import { Pad, COLORS, SIZES, BRUSHES, cleanStrokes, isBlank, drawStrokes, W as PW, H as PH } from './pad.js';
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
@@ -59,7 +60,7 @@ const GUESS_TIMES = [[30, '30 s'], [60, '1 min'], [120, '2 min'], [180, '3 min']
 
 let S = null;            // the whole game (host only)
 let V = null;            // what this device may see: the host's view for my seat
-let ui = 'menu';         // screen on top: 'menu' | 'stats' | 'help' | 'people' | 'kick' | 'confirmLeave' | 'chain' | null
+let ui = 'menu';         // screen on top: 'menu' | 'stats' | 'help' | 'people' | 'kick' | 'confirmLeave' | 'chain' | 'pdf' | null
 let uiBack = 'menu';
 let statsView = null;
 let kickSeat = -1, chainSel = -1;
@@ -1087,6 +1088,56 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
+/* ───────── 📄 the whole game, or just my drawings, as a PDF (pdf.js) ───────── */
+// Making it can take a while, and phones only open the share screen right after a tap: so it's made first, and then
+// a box asks where to put it.
+let PDF = null;   // { game, step: 'busy' | 'ready' | 'fail', mine, done, all, file }
+async function startPDF(mine) {
+  if (V?.phase !== 'over' || PDF?.step === 'busy' && PDF.game === V.id) return;
+  const me = mySeat(), players = V.players, name = (k) => players[k]?.name || '?';
+  const parts = partsOf(E, V.chains, name, mine ? me : null);
+  if (!parts.length) return;
+  const job = PDF = { game: V.id, step: 'busy', mine, done: 0, all: 0, file: null };
+  uiBack = null; ui = 'pdf'; render();
+  const show = () => { if (PDF === job && ui === 'pdf') renderModal(); };
+  try {
+    const ids = parts.flatMap((p) => p.items.map((d) => d.pic)), map = PICS.map;
+    for (let i = 0; i < ids.length; i += 12) {   // a few at a time: the host only answers so many at once
+      const some = ids.slice(i, i + 12);
+      if (!(await fetchPics(some)) && !(await fetchPics(some))) throw new Error('drawings missing');
+      if (PDF !== job || PICS.map !== map) return;   // a new game has started
+    }
+    const now = new Date(), day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const blob = await makePDF({ parts, pics: map, name, date: now.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }),
+      title: mine ? `Doodle Telephone: ${name(me)}’s drawings` : 'Doodle Telephone',
+      onPage: (done, all) => { Object.assign(job, { done, all }); show(); } });
+    const who = mine ? `-${name(me).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'my'}-drawings` : '';
+    job.file = new File([blob], `doodle-telephone${who}-${day}.pdf`, { type: 'application/pdf' });
+    job.step = 'ready';
+  } catch (e) { job.step = 'fail'; }
+  show();
+}
+const canShareFile = (file) => { try { return !!navigator.share && !!navigator.canShare?.({ files: [file] }); } catch (e) { return false; } };
+async function sharePDF() {
+  try { await navigator.share({ files: [PDF.file], title: 'Doodle Telephone' }); } catch (e) { if (e?.name !== 'AbortError') downloadPDF(); }
+}
+function downloadPDF() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(PDF.file); a.download = PDF.file.name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  toast('📄 PDF saved! Look in your downloads.');
+}
+function pdfHTML() {
+  const P = PDF, what = P.mine ? '🎨 My drawings' : '📚 The whole game';
+  const back = '<button class="btn gray" data-a="close">↩️ Back</button>';
+  if (P.step === 'busy') return `<h2>📄 Making the PDF…</h2><p>${what}</p><p class="soft">${P.all ? `Page ${P.done + 1} of ${P.all}` : 'Getting the drawings'}</p><div class="row">${back}</div>`;
+  if (P.step === 'fail') return `<h2>😕 That didn’t work</h2><p>Some drawings didn’t arrive. The host has to still be here.</p><div class="row"><button class="btn go" data-a="${P.mine ? 'pdfMine' : 'pdfAll'}">🔄 Try again</button>${back}</div>`;
+  const share = canShareFile(P.file);
+  return `<h2>📄 Your PDF is ready!</h2><p>${what} · ${P.all} page${P.all === 1 ? '' : 's'}</p>
+    <div class="row">${share ? '<button class="btn go" data-a="pdfShare">📤 Save or share</button>' : ''}<button class="btn ${share ? 'gray' : 'go'}" data-a="pdfSave">⬇️ Download</button></div><div class="row">${back}</div>`;
+}
+
 /* ───────── stats (accounts in Supabase) ───────── */
 let lastReport = '';
 function maybeReport() {
@@ -1521,6 +1572,10 @@ function overStage() {
   // 🔁 Play again (above the chains, so nobody has to scroll past them all to find it)
   h += again.html(esc) + (isHost() ? '<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn gray" data-a="lobbyAgain">⚙️ Change settings</button></div>'
     : '<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>');
+  const drew = (k) => k != null && V.chains.some((ch) => ch.pages.some((pg) => pg.kind === 'draw' && !pg.skip && pg.seat === k));
+  if (V.chains.some((ch) => ch.pages.some((pg) => pg.kind === 'draw' && !pg.skip))) {
+    h += `<h3 style="text-align:center;margin-top:18px">📄 Keep the drawings (PDF)</h3><div class="row pdfrow"><button class="btn" data-a="pdfAll">📚 Whole game</button>${drew(mySeat()) ? '<button class="btn" data-a="pdfMine">🎨 My drawings</button>' : ''}</div>`;
+  }
   h += `<h3 style="text-align:center;margin-top:18px">📚 All the chains</h3><div class="gallery">${V.chains.map((ch, c) => {
     const lastG = [...ch.pages].reverse().find((pg) => pg.kind === 'guess' && !pg.skip);
     const badge = ch.res?.perfect ? ' 🌈' : ch.res?.home ? ' 🏠' : '';
@@ -1543,11 +1598,12 @@ function renderModal() {
   else if (ui === 'people' && isHost() && S) h = peopleHTML();
   else if (ui === 'kick' && isHost()) h = kickHTML();
   else if (ui === 'chain' && V?.chains?.[chainSel]) h = chainHTML(chainSel);
+  else if (ui === 'pdf' && V?.phase === 'over' && PDF?.game === V.id) h = pdfHTML();
   else if (ui === 'confirmLeave') h = `${GAME_TAG}<h2>Leave the game?</h2><p>${isHost() ? again.hostLeaveNote() || backup.note() || 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${PV() && PV().phase !== 'over' && !watching() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${PV() && PV().phase !== 'over' && !watching() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'menu' || (!V && !NET.lobby)) h = menuHTML();
   else if (NET.lost) h = again.lostHTML(esc) || backup.lostHTML() || `<h2>⚠️ Lost the connection</h2><p>Trying to get back in…</p><div class="row"><button class="btn" data-a="reconnect">🔄 Reconnect</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
   else if (!V && NET.lobby) h = lobbyHTML();
-  if (ui === 'chain' && !h) ui = null;
+  if ((ui === 'chain' || ui === 'pdf') && !h) ui = null;
   paint($('modal'), h);
   $('overlay').classList.toggle('show', !!h);
 }
@@ -1607,6 +1663,7 @@ function helpHTML() {
   <h3>📖 5. The show!</h3>
   <p>At the end, each chain is shown one page at a time. The chain’s owner taps <b>▶</b>. After the last page everyone taps their <b>❤️ favorite drawing</b> in it (not your own).</p>
   <p>When ❤️ favorites count for points, the show waits until everyone has picked one.</p>
+  <p>After the game, <b>📄 Keep the drawings</b> makes a PDF to save or print: the 📚 whole game, or just 🎨 your own drawings with what each was meant to be and what people guessed.</p>
   <h3>⭐ Points (the host picks which count)</h3>
   <p>✅ <b>Guess matches</b> the drawing’s word: +${E.PTS.match} to the guesser and +${E.PTS.match} to the artist.<br>
   ❤️ <b>Favorite drawing:</b> +${E.PTS.fav} for each vote.<br>
@@ -1764,6 +1821,10 @@ async function act(a, v) {
     case 'skip': send({ t: 'skip' }); return;
     case 'more': send({ t: 'more' }); return;
     case 'people': ui = 'people'; render(); return;
+    case 'pdfAll': startPDF(false); return;
+    case 'pdfMine': startPDF(true); return;
+    case 'pdfShare': if (PDF?.file) sharePDF(); return;
+    case 'pdfSave': if (PDF?.file) downloadPDF(); return;
     case 'askKick': kickSeat = n; uiBack = ui; ui = 'kick'; render(); return;
     case 'kickNo': ui = uiBack === 'people' ? 'people' : null; render(); return;
     case 'kick': kick(kickSeat); ui = S ? 'people' : null; render(); return;

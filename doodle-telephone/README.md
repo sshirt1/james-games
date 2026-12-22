@@ -47,9 +47,11 @@ Brushes: ✏️ Pen, 🖍️ Marker (wide, lets black lines show through), 🪨 
 | `words.js` | The word library |
 | `pad.js` | The drawing canvas (a copy of Draw & Guess's, plus a locked mode for a handed-in drawing and `drawStrokes()` for the 📤 picture) |
 | `game.js` | Screens, controls, timers, host tools, online play, the 📤 chain picture, camera/mic and stats |
+| `pdf.js` | The 📄 PDFs on the end screen: 📚 the whole game or 🎨 my drawings (US Letter pages painted as pictures, with a small PDF writer; no library) |
 | `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
 | `supabase/doodle_telephone.sql` | Stats tables, security rules and stats functions |
 | `test/engine.test.js` | Rules checks: `node doodle-telephone/test/engine.test.js` |
+| `test/pdf.test.mjs` | PDF checks (what goes in, page layout, the file itself): `node doodle-telephone/test/pdf.test.mjs` |
 
 It also loads `../pinochle/vendor/peerjs.min.js`, `../pinochle/vendor/supabase.js`, `../pinochle/js/account.js`, `../pinochle/js/avatar.js`, `../pinochle/js/media.js` and `../pinochle/js/usage.js`.
 
