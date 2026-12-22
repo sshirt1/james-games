@@ -227,12 +227,15 @@ table.stable td,table.stable th{padding:4px;border-bottom:1px solid rgba(255,255
 /* 👀 the watch pill: on wide screens the drawing reaches the bottom left, so put it up by the top bar there */
 @media (min-width:900px){:root{--jgw-top:70px;--jgw-bottom:auto}}
 /* 🔺 shapes (pinochle/js/shapes.js) */
-.shapes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%}
+.shapes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%}
 .shapes .tool{min-width:0;padding:0 4px}
-.tool.fill{flex-direction:column;gap:1px;line-height:1.1;padding:2px 6px}
-.tool.fill small{font-size:12px}
+.sw.plus{background:rgba(255,255,255,.18);border-color:transparent;font-size:19px;padding:0;display:grid;place-items:center}
 .tool svg{display:block}
 @media (max-width:900px){.shapes{display:flex}.shapes .tool{flex:1 1 0}}
+/* phones and iPads: the extra colors take the first ones' place (➕ / ➖); on phones every tool fits in one row */
+@media (max-width:500px),(max-height:900px){.swatches.open{display:none}}
+@media (max-width:500px){.tools>.tool,.tools>.sw.plus{flex:1 1 0;min-width:0;width:auto;height:44px;padding:0 2px;border-radius:12px;border:0}.tools{gap:4px}}
+@media (max-width:500px){.swatches:not(.open){display:flex;flex-wrap:nowrap;gap:3px}.swatches .sw{flex:1 1 0;min-width:0;width:auto;height:auto;aspect-ratio:1;border-width:3px}.shapes{gap:3px}.tools{padding:5px;gap:3px}}
 </style>
 </head>
 <body>

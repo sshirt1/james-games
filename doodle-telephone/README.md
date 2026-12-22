@@ -19,7 +19,7 @@ The telephone game with drawings, for 3–16 players, played online. Each person
 
 ## Drawing tools
 
-Brushes: ✏️ Pen, 🖍️ Marker (wide, lets black lines show through), 🪨 Chalk, 💨 Spray, 🌈 Rainbow and 🔺 Shapes (line, circle, box, triangle, star, heart; empty or filled), plus 10 colors, 3 sizes, 🧽 eraser, ↩️ undo and 🗑️ clear. A bar above the game shows the round and how many are left.
+Brushes: ✏️ Pen, 🖍️ Marker (wide, lets black lines show through), 🪨 Chalk, 💨 Spray, 🌈 Rainbow and 🔺 Shapes (line, circle, box, triangle, star, heart) and a 🪣 paint bucket, plus 10 colors (➕ 10 more), 3 sizes, 🧽 eraser, ↩️ undo and 🗑️ clear. A bar above the game shows the round and how many are left.
 
 ## Host choices (lobby)
 

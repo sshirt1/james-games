@@ -1,15 +1,15 @@
 // The drawing: a list of strokes in a fixed 800×600 space, so every screen size shows the same picture.
 // A stroke is { c: color, w: width, b?: brush, p: [x0, y0, x1, y1, ...] } (no b = the plain pen); { clear: true } wipes what came before it
-// (so Undo can bring a cleared picture back). f: 1 on a stroke fills it in (🔺 shapes, pinochle/js/shapes.js).
+// (so Undo can bring a cleared picture back); { fill, c } is a tap with the 🪣 paint bucket (pinochle/js/shapes.js).
 //
 // (A copy of Draw & Guess's pad.js, plus `locked` for a finished drawing and drawStrokes() for the 📤 picture.)
 //
 // Changes travel as small "ops" (the drawer's device sends them to the host as they're drawn):
 //   { k: 's', c, w, b, p }   start a stroke     { k: 'm', p }   more points for the last stroke
-//   { k: 'u' }            undo               { k: 'x' }      clear
-import { dragShape, paintFill } from '../pinochle/js/shapes.js';
+//   { k: 'u' }            undo               { k: 'x' }      clear     { k: 'f', i, c }  🪣 fill
+import { dragShape, paintFill, paintAll, bucketAt, canFill, MORE } from '../pinochle/js/shapes.js';
 export const W = 800, H = 600;
-export const COLORS = ['#212529', '#e03131', '#f76707', '#fcc419', '#2f9e44', '#1c7ed6', '#7048e8', '#e64980', '#8d5524', '#ffffff'];
+export const COLORS = ['#212529', '#e03131', '#f76707', '#fcc419', '#2f9e44', '#1c7ed6', '#7048e8', '#e64980', '#8d5524', '#ffffff', ...MORE];
 export const SIZES = [5, 12, 28];
 export const ERASER = 40;
 // The brushes. Each one paints a stroke segment by segment and comes out the same on every device (the "random"
@@ -30,6 +30,7 @@ export function cleanOp(op) {
     return { k: 's', c, w, ...(okBrush(op.b) ? { b: op.b } : {}), ...(op.f ? { f: 1 } : {}), p: p.slice(0, p.length - (p.length % 2)) };
   }
   if (op.k === 'm') { const p = pts(op.p); return p.length >= 2 ? { k: 'm', p: p.slice(0, p.length - (p.length % 2)) } : null; }
+  if (op.k === 'f') { const i = Number(op.i); return Number.isInteger(i) && i >= -1 && i < 4000 && COLORS.includes(op.c) ? { k: 'f', i, c: op.c } : null; }
   if (op.k === 'u' || op.k === 'x') return { k: op.k };
   return null;
 }
@@ -37,7 +38,8 @@ export function cleanOp(op) {
 // Apply an op to a list of strokes. Returns what changed: 'add' (draw the tail), 'all' (redraw) or null.
 export function applyOp(strokes, op) {
   if (op.k === 's') { strokes.push({ c: op.c, w: op.w, ...(op.b ? { b: op.b } : {}), ...(op.f ? { f: 1 } : {}), p: op.p.slice() }); return 'add'; }
-  if (op.k === 'm') { const s = strokes[strokes.length - 1]; if (!s || s.clear) return null; s.p.push(...op.p); return 'add'; }
+  if (op.k === 'm') { const s = strokes[strokes.length - 1]; if (!s?.p) return null; s.p.push(...op.p); return 'add'; }
+  if (op.k === 'f') { if (!canFill(strokes, op.i)) return null; strokes.push({ fill: op.i, c: op.c }); return 'all'; }
   if (op.k === 'u') { if (!strokes.length) return null; strokes.pop(); return 'all'; }
   if (op.k === 'x') { if (!strokes.length || strokes[strokes.length - 1].clear) return null; strokes.push({ clear: true }); return 'all'; }
   return null;
@@ -47,10 +49,11 @@ export const isBlank = (strokes) => !strokes.length || strokes[strokes.length - 
 // Check a whole drawing from the network: a list of strokes (and clears).
 export function cleanStrokes(list) {
   if (!Array.isArray(list)) return [];
-  const out = [];
+  const out = [], now = [];   // now: where each stroke went (one that's no good is left out)
   let pts = 0;
-  for (const s of list.slice(0, 3000)) {
+  for (const [n, s] of list.slice(0, 3000).entries()) {
     if (s && s.clear) { out.push({ clear: true }); continue; }
+    if (s && s.fill != null) { const i = s.fill === -1 ? -1 : now[s.fill]; if (COLORS.includes(s.c) && canFill(out, i)) out.push({ fill: i, c: s.c }); continue; }
     const op = cleanOp({ k: 's', c: s?.c, w: s?.w, b: s?.b, f: s?.f, p: Array.isArray(s?.p) ? s.p.slice(0, 2) : [] });
     if (!op) continue;
     const p = (Array.isArray(s.p) ? s.p.slice(0, 8000) : []).map((n) => Math.round(Number(n))).filter(okNum);
@@ -58,6 +61,7 @@ export function cleanStrokes(list) {
     op.p = p.slice(0, p.length - (p.length % 2));
     pts += op.p.length;
     if (pts > 60000) break;   // far more than any real drawing
+    now[n] = out.length;
     out.push({ c: op.c, w: op.w, ...(op.b ? { b: op.b } : {}), ...(op.f ? { f: 1 } : {}), p: op.p });
   }
   return out;
@@ -70,9 +74,7 @@ export function drawStrokes(ctx, strokes, x, y, w) {
   ctx.fillStyle = '#fff'; ctx.fillRect(x, y, w, H * k);
   ctx.beginPath(); ctx.rect(x, y, w, H * k); ctx.clip();
   ctx.translate(x, y); ctx.scale(k, k);
-  let from = 0;
-  for (let i = strokes.length - 1; i >= 0; i--) if (strokes[i].clear) { from = i + 1; break; }
-  for (let i = from; i < strokes.length; i++) paintStroke(ctx, strokes[i], 0);
+  paintAll(ctx, strokes, (s) => paintStroke(ctx, s, 0));
   ctx.restore();
 }
 // A number from 0 to 1 that's always the same for the same inputs.
@@ -153,7 +155,7 @@ export class Pad {
     this.cv = canvas; this.ctx = canvas.getContext('2d');
     this.strokes = []; this.drawn = [0, 0];   // how far the last stroke has been painted: [stroke index, points]
     this.mine = mine; this.onOp = onOp; this.locked = false;
-    this.color = COLORS[0]; this.size = SIZES[1]; this.eraser = false; this.shape = null; this.fill = false; this.brush = 'pen';
+    this.color = COLORS[0]; this.size = SIZES[1]; this.eraser = false; this.shape = null; this.bucket = false; this.brush = 'pen';
     this.ro = new ResizeObserver(() => this.fit());
     this.ro.observe(canvas);
     this.fit();
@@ -172,9 +174,7 @@ export class Pad {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = '#fff'; c.fillRect(0, 0, this.cv.width, this.cv.height);
     c.setTransform(k, 0, 0, k, 0, 0);
-    let from = 0;
-    for (let i = this.strokes.length - 1; i >= 0; i--) if (this.strokes[i].clear) { from = i + 1; break; }
-    for (let i = from; i < this.strokes.length; i++) this.paint(this.strokes[i], 0);
+    paintAll(c, this.strokes, (s) => this.paint(s, 0));
     const last = this.strokes[this.strokes.length - 1];
     this.drawn = [this.strokes.length - 1, last?.p ? last.p.length : 0];
   }
@@ -185,7 +185,7 @@ export class Pad {
     let [i, n] = this.drawn;
     for (let j = Math.max(0, i); j < this.strokes.length; j++) {
       const s = this.strokes[j];
-      if (s.clear) continue;
+      if (!s.p) continue;
       this.paint(s, j === i ? Math.max(0, n - 2) : 0);
     }
     const last = this.strokes[this.strokes.length - 1];
@@ -210,6 +210,7 @@ export class Pad {
     this.cv.addEventListener('pointerdown', (e) => {
       if (id != null || this.locked) return;
       e.preventDefault();
+      if (this.bucket && !this.eraser) { this.emit({ k: 'f', i: bucketAt(this.strokes, this.pos(e)), c: this.color }); return; }
       id = e.pointerId;
       try { this.cv.setPointerCapture(id); } catch (x) { /* */ }
       last = this.pos(e);

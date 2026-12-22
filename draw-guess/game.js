@@ -13,7 +13,7 @@
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId, probeRoom } from './net.js';
 import { BackupHost } from '../pinochle/js/backup.js';
 import { Pad, COLORS, SIZES, cleanOp, applyOp, isBlank } from './pad.js';
-import { shapeRow, fillBtn, shapesIcon } from '../pinochle/js/shapes.js';
+import { shapeRow, bucketBtn, swatches, shapesIcon } from '../pinochle/js/shapes.js';
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { Media } from '../pinochle/js/media.js';
@@ -73,7 +73,7 @@ const myToken = localStorage.getItem(TOKEN_KEY);
 const tool = Object.assign({ color: COLORS[0], size: SIZES[1], eraser: false }, loadJSON(TOOL_KEY) || {});
 if (!COLORS.includes(tool.color)) tool.color = COLORS[0];
 if (!SIZES.includes(tool.size)) tool.size = SIZES[1];
-tool.shape = null;   // always start with the plain pen
+tool.shape = null; tool.bucket = false; tool.more = COLORS.indexOf(tool.color) >= 10;   // always start with the plain pen
 
 // mode: 'offline' (not in a room), 'host' or 'client'.
 // step: 'setup' (choosing), or 'teams' (the players voted for Team Race and now pick their teams).
@@ -580,7 +580,7 @@ function mountPads() {
     if (!pad) {
       if (mine && !PIC.seats[d]) PIC.seats[d] = { strokes: [], n: 0 };
       pad = new Pad(cv, { mine, onOp: mine ? myOp(d) : null });
-      Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser, shape: tool.shape, fill: !!tool.fill });
+      Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser, shape: tool.shape, bucket: !!tool.bucket });
       pads.set(d, pad);
     }
     const have = PIC.seats[d];
@@ -1315,9 +1315,8 @@ function drawStage() {
 }
 
 function toolsHTML() {
-  const sw = COLORS.map((c) => `<button class="sw ${!tool.eraser && tool.color === c ? 'on' : ''}" style="--c:${c}" data-a="color" data-v="${c}" aria-label="Color"></button>`).join('');
-  const sz = SIZES.map((s, i) => `<button class="tool ${!tool.eraser && tool.size === s ? 'on' : ''}" data-a="size" data-v="${s}" aria-label="Brush size"><span class="dot" style="width:${[8, 16, 26][i]}px;height:${[8, 16, 26][i]}px"></span></button>`).join('');
-  return `<div class="swatches">${sw}</div>${shapeRow(tool, fillBtn(tool))}${sz}<button class="tool ${tool.shape && !tool.eraser ? 'on' : ''}" data-a="shapes" aria-label="Shapes">${shapesIcon}</button><button class="tool ${tool.eraser ? 'on' : ''}" data-a="eraser" aria-label="Eraser">🧽</button><button class="tool" data-a="undo" aria-label="Undo">↩️</button><button class="tool" data-a="clear" aria-label="Clear">🗑️</button>`;
+  const sz = SIZES.map((s, i) => `<button class="tool ${!tool.eraser && !tool.bucket && tool.size === s ? 'on' : ''}" data-a="size" data-v="${s}" aria-label="Brush size"><span class="dot" style="width:${[8, 16, 26][i]}px;height:${[8, 16, 26][i]}px"></span></button>`).join('');
+  return `${shapeRow(tool)}${swatches(COLORS, tool)}${sz}<button class="tool ${tool.shape && !tool.eraser && !tool.bucket ? 'on' : ''}" data-a="shapes" aria-label="Shapes">${shapesIcon}</button>${bucketBtn(tool)}<button class="tool ${tool.eraser ? 'on' : ''}" data-a="eraser" aria-label="Eraser">🧽</button><button class="tool" data-a="undo" aria-label="Undo">↩️</button><button class="tool" data-a="clear" aria-label="Clear">🗑️</button>`;
 }
 
 function feedHTML() {
@@ -1630,7 +1629,7 @@ function setTool(change) {
   Object.assign(tool, change);
   try { localStorage.setItem(TOOL_KEY, JSON.stringify(tool)); } catch (e) { /* */ }
   const pad = pads.get(mySeat());
-  if (pad) Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser, shape: tool.shape, fill: !!tool.fill });
+  if (pad) Object.assign(pad, { color: tool.color, size: tool.size, eraser: tool.eraser, shape: tool.shape, bucket: !!tool.bucket });
   render();
 }
 function myPad() { const pad = pads.get(mySeat()); return pad && pad.mine ? pad : null; }
@@ -1640,10 +1639,11 @@ async function act(a, v) {
   switch (a) {
     case 'pick': send({ t: 'pick', i: n }); return;
     case 'color': setTool({ color: v, eraser: false }); return;
-    case 'size': setTool({ size: n, eraser: false }); return;
-    case 'shapes': setTool({ shape: tool.shape && !tool.eraser ? null : tool.shape || 'oval', eraser: false }); return;
-    case 'shape': setTool({ shape: v, eraser: false }); return;
-    case 'fill': setTool({ fill: !tool.fill }); return;
+    case 'size': setTool({ size: n, eraser: false, bucket: false }); return;
+    case 'shapes': setTool({ shape: tool.shape && !tool.eraser && !tool.bucket ? null : tool.shape || 'oval', eraser: false, bucket: false }); return;
+    case 'shape': setTool({ shape: v, eraser: false, bucket: false }); return;
+    case 'bucket': setTool({ bucket: !tool.bucket || tool.eraser, eraser: false }); return;
+    case 'more': setTool({ more: !tool.more }); return;
     case 'eraser': setTool({ eraser: !tool.eraser }); return;
     case 'undo': myPad()?.emit({ k: 'u' }); return;
     case 'clear': myPad()?.emit({ k: 'x' }); return;
