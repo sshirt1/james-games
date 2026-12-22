@@ -15,6 +15,7 @@ import { gameNameTag } from '../pinochle/js/gamename.js';
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 import { Rematch } from '../pinochle/js/rematch.js';
+import '../pinochle/js/coach.js';
 
 const E = window.TK;
 const G = window.TRICK;
@@ -800,6 +801,7 @@ function fitTrick() {
 }
 function render() {
   renderMain(); renderMedia(); renderHostTools(); fitTrick();
+  if (ui === 'lesson' || S?.tutorial) coach.show(lessonTip()); else coach.close();
   if (!watching() && !S?.tutorial) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start');
   if (NET.mode === 'host' && S?.phase === 'over') logGameLength(G, S.id, lengthGuess(S.opts, S.players.filter((p) => !isBot(p)).length, S.turnTime), S.startedAt, { skip: !!S.resumed });
 }
@@ -859,8 +861,7 @@ function renderMain() {
   else if (cur) msg = `⏳ ${esc(cur.name)} is ${cur.ai ? 'thinking' : S.phase === 'bid' ? 'bidding' : 'playing'}…`;
   $('msg').innerHTML = msg;
   // the practice hand's coach
-  const coach = S.tutorial && mine && !holdNow ? coachText(sug) : '';
-  $('coach').innerHTML = coach; $('coach').hidden = !coach;
+  $('coach').hidden = true;   // (the practice hand's tips are in the coach box: lessonTip)
   // buttons
   let btns = '';
   if (!W && mine && S.phase === 'bid') {
@@ -964,7 +965,7 @@ function resultHTML() {
   if (S.tutorial) {
     return `<div class="banner">🎓 You did it!</div>${roundTable()}
       <p>That was one round. A real game keeps going until ${SPADES ? `a team reaches <b>${S.opts.end}</b>` : `someone reaches <b>${S.opts.end}</b>, and the <b>fewest</b> points wins`}.</p>
-      <div class="row"><button class="btn gray" data-a="endLesson">☰ Menu</button><button class="btn go" data-a="endLesson" data-v="offline">▶️ Play a real game</button></div>`;
+`;
   }
   let btns;
   if (S.phase === 'over') {
@@ -989,10 +990,10 @@ function menuHTML() {
   return `<div class="setup menu"><h2 class="title">${EMOJI} ${TITLE}</h2><p class="soft">${SPADES ? 'Team up, bid your tricks, and take exactly what you said.' : 'Dodge the hearts and that sneaky Queen of Spades.'}</p>
     ${accountHTML()}
     ${inProgress() ? '<button class="big go" data-a="continue">▶️ Continue your game</button>' : ''}
+    <button class="big learn" data-a="lesson">🎓 Learn to play<small>Play a practice hand with a coach</small></button>
     <div class="menugrid">
       <button class="big" data-a="go" data-v="offline">🤖 Play the computer<small>${SPADES ? 'You and a robot partner' : '3 computer players'}</small></button>
       <button class="big" data-a="go" data-v="online">🌐 Play online<small>2 to 4 people, with mic and camera</small></button>
-      <button class="big" data-a="lesson">🎓 Tutorial<small>Play a practice hand with a coach</small></button>
       <button class="big" data-a="help">❓ How to play<small>With pictures</small></button>
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Yours and your friends’' : 'Sign in to keep yours'}</small></button>
     </div>
@@ -1148,16 +1149,47 @@ function lessonPages() {
     ['Passing', '<p>First you give away 3 cards to the player on your left.</p><p>Your coach will glow the cards to try. Ready?</p>'],
   ];
 }
-function lessonHTML() {
-  const pages = lessonPages(), [title, body] = pages[lessonPage];
-  return `<h2>🎓 ${title}</h2>${body}<p class="soft">${lessonPage + 1} of ${pages.length}</p>
-    <div class="row"><button class="btn gray" data-a="endLesson">✖️ Stop</button><button class="btn go" data-a="lessonNext">${lessonPage < pages.length - 1 ? 'Next ➡️' : '▶️ Deal the cards'}</button></div>`;
+function lessonHTML() { return ''; }   // the intro pages are in the coach box (lessonTip)
+// 🎓 The practice hand's tips go in the shared coach box (pinochle/js/coach.js), with a 👆 ring on the card or bid to try.
+const coach = new window.JGCoach({ name: LABEL, avoid: '#hand', onExit: () => act('endLesson') });
+let lessonDone = false;   // "I've got it": skip the rest of the hand
+const lessonFinal = () => ({ title: '🎉 You can play ' + TITLE + '!', where: 'top',
+  body: SPADES ? '<p>A real game keeps going, round after round, until a team reaches the target score.</p><p>Make your bid: every trick short costs your team!</p>'
+    : '<p>A real game keeps going until someone reaches the end score, and the <b>fewest</b> points wins.</p><p>Watch out for ♥️ hearts and the <b>Q♠</b>!</p>',
+  buttons: [['▶️ Play for real', () => act('endLesson', 'offline')], ['🔁 Practice again', () => act('lesson')]] });
+function lessonTip() {
+  if (ui === 'lesson') {
+    const pages = lessonPages(), [title, body] = pages[lessonPage];
+    return { title: '🎓 ' + title, body, step: `${lessonPage + 1}/${pages.length}`, next: () => act('lessonNext'), back: lessonPage ? () => { lessonPage--; render(); } : null };
+  }
+  if (lessonDone || S.phase === 'roundEnd' || S.phase === 'over') return lessonFinal();
+  const holdNow = isHolding(), me = mySeat();
+  const gotIt = S.trickNo >= 3 ? [['🏁 I’ve got it', () => { lessonDone = true; clearTimeout(timer); render(); }]] : null;
+  if (holdNow && S.lastTrick) {
+    const w = S.lastTrick.winner;
+    return { title: `🏆 ${w === me ? 'You take' : esc(S.players[w].name) + ' takes'} the trick`,
+      body: SPADES ? `<p>${E.team(w) === E.team(me) ? 'That trick counts for your team! 🤝' : 'That one goes to the other team.'}</p>` : `<p>${w === me ? 'Any ♥️ or Q♠ in it count against you.' : 'Whoever takes ♥️ hearts or the Q♠ gets their points.'}</p>`, buttons: gotIt };
+  }
+  if (!myTurn()) {
+    const cur = S.players[S.cur];
+    return { title: '👀 Watch', body: S.phase === 'pass' ? '<p>Everyone is passing cards…</p>' : `<p>${esc(cur?.name || '')} is ${S.phase === 'bid' ? 'bidding' : 'playing'}…</p>`, buttons: gotIt };
+  }
+  const sug = suggestion(); if (!sug) return { title: '…', body: '' };
+  const card = (c) => `#hand [data-a="card"][data-v="${c}"]`;
+  if (sug.t === 'bid') return { title: '🤔 Your bid', point: `[data-a="bid"][data-v="${sug.n}"]`, body: `<p>${coachText(sug)}</p>` };
+  if (sug.t === 'pass') {
+    const left = sug.cards.find((c) => !sel.includes(c));
+    return { title: '🔁 Pass 3 cards', point: left != null ? card(left) : '[data-a="doPass"]', body: `<p>${left != null ? coachText(sug) : 'Now tap the green <b>Pass</b> button.'}</p>` };
+  }
+  const picked = sel[0] === sug.card;
+  return { title: S.trick.length ? '🃏 Your turn' : '🃏 You start', point: picked ? '[data-a="doPlay"]' : card(sug.card), body: `<p>${picked ? 'Tap ▶️ <b>Play</b> (or tap the card again).' : coachText(sug)}</p>`, buttons: gotIt };
 }
+
 function startLesson() {
   S = E.newGame(G, [{ name: myName() || 'You' }, ...BOTS.map((b) => ({ name: b.name, ai: true, level: 'medium' }))], E.DEFAULTS[G], { rand: seeded(LESSON.seed), dealer: LESSON.dealer });
   S.tutorial = true;
   S.players.forEach((p, k) => { p.av = k ? BOTS[k - 1].av : '🙂'; });
-  sel = []; hintMove = null; ui = null; seen(); pump();
+  sel = []; hintMove = null; ui = null; lessonDone = false; seen(); pump();
 }
 const nm = (c) => `<span class="${E.red(c) ? 'red' : ''}">${E.name(c)}</span>`;
 function coachText(sug) {
@@ -1345,7 +1377,7 @@ $('speedBtn').onclick = () => {
   render();
 };
 $('menuBtn').onclick = () => {
-  if (S?.tutorial) { act('endLesson'); return; }
+  if (S?.tutorial || ui === 'lesson') { coach.exit(); return; }
   ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render();
 };
 onAvatars(() => render());
