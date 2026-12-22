@@ -19,6 +19,7 @@
     'dominoes': { solo: 1, min: 10, age: 4 },
     'doodle-telephone': { on: [3, 16], min: 20, age: 7 },
     'draw-guess': { on: [2, 16], min: 15, age: 6 },
+    'echo-cave': { on: [3, 10], min: 15, age: 7 },
     'family-game': { on: [2, 10], min: 20, age: 6 },
     'fill-the-blank': { on: [3, 12], min: 12, age: 6 },
     'franchise-frenzy': { solo: 1, min: 5, age: 6 },

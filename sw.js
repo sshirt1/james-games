@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v109';
+const CACHE = PREFIX + 'v110';
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js',
@@ -22,6 +22,7 @@ const FILES = ['./', './index.html', './homeplay.js', './manifest.json', './icon
   './secret-agents/', './secret-agents/index.html', './secret-agents/engine.js', './secret-agents/words.js', './secret-agents/game.js', './secret-agents/net.js', './secret-agents/thumb.jpg',
   './fill-the-blank/', './fill-the-blank/index.html', './fill-the-blank/engine.js', './fill-the-blank/cues.js', './fill-the-blank/game.js', './fill-the-blank/net.js', './fill-the-blank/thumb.jpg',
   './if-you-were/', './if-you-were/index.html', './if-you-were/engine.js', './if-you-were/game.js', './if-you-were/net.js', './if-you-were/questions.js', './if-you-were/thumb.jpg',
+  './echo-cave/', './echo-cave/index.html', './echo-cave/engine.js', './echo-cave/game.js', './echo-cave/net.js', './echo-cave/words.js', './echo-cave/thumb.jpg',
   './mind-meter/', './mind-meter/index.html', './mind-meter/engine.js', './mind-meter/game.js', './mind-meter/net.js', './mind-meter/cards.js', './mind-meter/thumb.jpg',
   './family-game/', './family-game/index.html', './family-game/engine.js', './family-game/game.js', './family-game/net.js', './family-game/questions.js', './family-game/thumb.jpg',
   './letter-lists/', './letter-lists/index.html', './letter-lists/engine.js', './letter-lists/game.js', './letter-lists/net.js', './letter-lists/words.js', './letter-lists/thumb.jpg',
