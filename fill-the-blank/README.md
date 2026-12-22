@@ -4,7 +4,7 @@ A party word game for 3–12 players. Online only: each person plays on their ow
 
 - **Each round:** everyone sees the same clue, like “SNOW ____” or “____ BALL”, and secretly writes **one word** to finish it. You can change it until everyone is done or time is up. Nobody's device gets anyone else's word until its slate turns over.
 - **Points (the host picks):** 👯 **Classic**: match exactly one other player for 3 each, two or more for 1 each. 🎉 **Bigger is better**: 1 point for each other player who wrote the same word.
-- **Clues:** 🧸 Easy (ages 6–10), 🎓 Regular (whole family) or 🌈 a mix. About 450, all in `cues.js`.
+- **Clues:** 🧸 Easy (ages 6–10), 🎓 Regular (whole family) or 🌈 a mix. About 750, all in `cues.js`.
 - **The slates turn over one at a time**, lone words first and the biggest match last (or all at once, if the host picks that).
 - **Same word or not?** Capitals, accents, hyphens and simple plurals match by themselves. Words that look nearly the same (BALL / BAL) are pointed out, and the host says ✅ same, ✖ different or 🗳️ **ask the players**. The host can also tap any two words to join them, or a match to pull it apart. Points can change until the next round starts.
   - **Nobody decides about their own word.** If the host wrote one of the words, it has to go to a vote. Only players who wrote none of the words can vote (30 seconds).
