@@ -135,8 +135,9 @@ revoke all on function public.jg_usage_period(timestamptz, text[]) from public, 
 --   series: one bar per hour (p_hourly, for "today") or per day, with people (devices) and plays (starts + joins);
 --   seriesGames: plays per bar and game, so the page can split them into card, board and kids games;
 --   hours / weekdays: plays by hour of the day and by day of the week (1 = Monday);
---   places: people by device time zone. UTC / Etc zones are left out: no real iPad or phone is set to those
---   (they come from test browsers on servers), and devices from before time zones were recorded aren't listed.
+--   places: devices by time zone, each device once (its latest zone). Always the whole site: p_games is ignored
+--   here, so places + placesUnknown adds up to the Devices tiles. placesUnknown = devices with no real zone
+--   (seen only before time zones were recorded, or set to UTC / Etc, which only test browsers on servers use).
 drop function if exists public.jg_usage_charts(timestamptz, text, boolean);   -- older version without p_games
 create or replace function public.jg_usage_charts(p_from timestamptz, p_tz text, p_hourly boolean, p_games text[] default null)
 returns jsonb
@@ -147,6 +148,9 @@ declare
   fmt text := case when p_hourly then 'YYYY-MM-DD"T"HH24' else 'YYYY-MM-DD' end;
   res jsonb;
 begin
+  with dz as (   -- each device once, in the last time zone it sent (null when it never sent a real one)
+    select device, (array_agg(tz order by at desc) filter (where tz is not null and tz !~* '^(utc|gmt|etc/|universal|zulu)'))[1] as z
+    from jg_usage where at >= first_at group by device)
   select jsonb_build_object(
     'hourly', p_hourly,
     'series', (select jsonb_agg(jsonb_build_object(
@@ -166,10 +170,9 @@ begin
     'weekdays', (select jsonb_agg(coalesce(c, 0) order by d) from generate_series(1, 7) d
               left join (select extract(isodow from at at time zone p_tz)::int as dw, count(*) as c from jg_usage
                          where (p_games is null or game = any(p_games)) and kind in ('start', 'join') and at >= first_at group by 1) x on x.dw = d),
-    'places', coalesce((select jsonb_agg(jsonb_build_object('tz', z, 'people', n) order by n desc, z) from (
-        select u.tz as z, count(distinct u.device) as n from jg_usage u
-        where (p_games is null or u.game = any(p_games)) and u.at >= first_at and u.tz is not null and u.tz !~* '^(utc|gmt|etc/|universal|zulu)'
-        group by u.tz order by 2 desc limit 25) x), '[]'::jsonb)
+    'places', coalesce((select jsonb_agg(jsonb_build_object('tz', z, 'people', c) order by c desc, z) from (
+        select z, count(*) as c from dz where z is not null group by z) x), '[]'::jsonb),
+    'placesUnknown', (select count(*) from dz where z is null)
   ) into res;
   return res;
 end $$;
@@ -178,7 +181,7 @@ revoke all on function public.jg_usage_charts(timestamptz, text, boolean, text[]
 -- Everything the Usage page shows, for owners only. p_tz is the viewer's time zone, so "today" is their today.
 -- The % changes compare with the same point in the period before (today so far with yesterday up to this time).
 -- p_games: only these game folders in the Games section and everything below it (the page's game type filter);
--- null = every game. The People tiles at the top always count the whole site.
+-- null = every game. The Devices tiles and the places list always count the whole site.
 drop function if exists public.jg_usage_summary(text);   -- older version without p_games
 create or replace function public.jg_usage_summary(p_tz text default 'UTC', p_games text[] default null)
 returns jsonb
