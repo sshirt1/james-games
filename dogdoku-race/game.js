@@ -9,6 +9,8 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
 import { usageGame } from '../pinochle/js/usage.js';
+// 🎓 Practice race with a pretend player and a coach (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
@@ -147,7 +149,7 @@ const placeIcon = (n) => ['🥇', '🥈', '🥉'][n - 1] || `#${n}`;
 
 /* ───────── 😀 quick reactions and 🔁 race again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
 const reacts = new Reactions({
-  active: () => !watching() && online() && !NET.lost,
+  active: () => !watching() && online() && !NET.lost && !practice,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
   nameOf: (k) => (S ? S.players[k]?.name : NET.lobby?.[k]?.name),
@@ -155,7 +157,7 @@ const reacts = new Reactions({
   toAll: (m) => { NET.net?.broadcast(m); NET.watch?.toWatchers(m); },
 });
 const again = new Rematch({
-  phase: () => watching() ? '' : (!online() ? '' : S ? (S.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''),
+  phase: () => watching() || practice ? '' : (!online() ? '' : S ? (S.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''),
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
   people: () => (S ? S.players.map((p, k) => ({ seat: k, name: p.name, host: k === HS(), bot: false, gone: !!(p.away || p.out) }))
@@ -239,7 +241,7 @@ function pump() {
   checkAllBack();
   saveHost(); broadcast(); syncLocal(); render(); sounds(); maybeReport();
 }
-function saveHost() { if (isHost() && S) store(ONLINE_KEY, S); }
+function saveHost() { if (isHost() && S && !practice) store(ONLINE_KEY, S); }
 function hostTick() {
   if (!isHost() || !S || S.phase !== 'play' || holding()) return;
   if (R.shouldEnd(S, now(), playing())) endRound();
@@ -280,6 +282,88 @@ function send(msg) {
   if (!isHost()) return;
   const err = handle(mySeat() ?? 0, msg);
   if (err) toast(err);
+}
+
+/* ───────── 🎓 practice race ─────────
+   A one-puzzle race on this device against Leo 🦁, a pretend player, with no network (the same host code as a real
+   room). The coach (pinochle/js/coach.js) explains the race and rings each dog's spot with why it must be there; only
+   that spot can be tapped. Leo finds a dog every few seconds and finishes just after you. Nothing is saved or counted. */
+let practice = null;   // { intro, timers: [], leo: dogs Leo has found }
+const coach = new window.JGCoach({ name: '🏁 Dogdoku Race', avoid: '#board', onExit: () => endPractice() });
+const PSEED = 3;
+const PINTRO = [
+  { title: '🏁 Welcome to Dogdoku Race!', body: '<p>Everyone gets the <b>same</b> puzzle at the same time. Who can find all the hidden dogs first?</p><p>🥇 First to finish gets 3 🦴, second 2, everyone else who finishes 1.</p>' },
+  { title: '🐶 The rules', body: '<p>Each <b>row</b>, <b>column</b> and colored <b>pen</b> has exactly <b>one</b> dog, and dogs never <b>touch</b> (not even at the corners).</p><p>A wrong tap finds a 🐱 and costs a ❤️.</p><p>Let’s race <b>Leo</b> 🦁, a pretend player!</p>' },
+];
+function startPractice() {
+  if (online()) return;
+  endPracticeTimers();
+  practice = { intro: 0, timers: [], leo: [] };
+  Object.assign(NET, { mode: 'host', seat: 0, code: '', lobby: null, lost: false, skew: 0,
+    net: { send() {}, broadcast() {}, kick() {}, conns: new Map(), close() {} } });
+  S = R.newGame({ players: [{ name: myName() || 'You', userId: null }, { name: 'Leo', userId: null, emoji: '🦁' }], cfg: { diff: 'easy', rounds: 1, sniffs: 1, wrong: 'hearts', time: 0 } });
+  S.hostSeat = 0;
+  R.startRound(S, now());
+  S.puz.seed = PSEED;
+  S.goAt = now() + 3600 * 1000;   // the countdown starts after the tips
+  L = null; ui = null;
+  pump();
+}
+function endPracticeTimers() { for (const t of practice?.timers || []) clearTimeout(t); }
+function endPractice(then = 'menu') {
+  if (!practice) return;
+  endPracticeTimers(); practice = null;
+  coach.close();
+  Object.assign(NET, { mode: 'offline', seat: 0, code: '', net: null, lobby: null, lost: false });
+  S = null; L = null; ui = then === 'again' ? null : then;
+  render();
+  if (then === 'again') startPractice();
+}
+// Leo finds a dog every 7 seconds, but saves the last one until you're done.
+function practiceBots() {
+  if (!practice || !S || S.phase !== 'play' || now() < S.goAt || practice.ticking) return;
+  practice.ticking = true;
+  practice.timers.push(setTimeout(() => {
+    if (!practice || !S || S.phase !== 'play') return;
+    practice.ticking = false;
+    const p = puzzle(), you = L ? L.found.length : 0;
+    if (practice.leo.length < p.n - 1 || you >= p.n) {
+      const next = p.dogs.find((i) => !practice.leo.includes(i));
+      if (next != null) { practice.leo.push(next); handle(1, { t: 'prog', found: practice.leo.slice(), bad: [], hints: 0 }); }
+    }
+    render();
+  }, L && L.found.length >= puzzle().n ? 1500 : 7000));
+}
+// The next dog to find and why it has to be there (the only free spot in a pen, a row or a column).
+function lessonTarget() {
+  const P = puzzle(); if (!P || !L) return null;
+  const n = P.n, rc = (i) => [(i / n) | 0, i % n], taken = new Set(L.found);
+  const blocked = new Set(); for (const i of L.found) for (const j of blockedBy(i)) blocked.add(j);
+  const free = [...Array(n * n).keys()].filter((j) => !taken.has(j) && !blocked.has(j));
+  const doneP = new Set(L.found.map((i) => P.reg[i])), doneR = new Set(L.found.map((i) => rc(i)[0])), doneC = new Set(L.found.map((i) => rc(i)[1]));
+  for (const g of new Set(P.reg)) { const f = free.filter((j) => P.reg[j] === g); if (!doneP.has(g) && f.length === 1) return { i: f[0], why: 'pen', size: P.reg.filter((x) => x === g).length }; }
+  for (let r = 0; r < n; r++) { const f = free.filter((j) => rc(j)[0] === r); if (!doneR.has(r) && f.length === 1) return { i: f[0], why: 'row' }; }
+  for (let c = 0; c < n; c++) { const f = free.filter((j) => rc(j)[1] === c); if (!doneC.has(c) && f.length === 1) return { i: f[0], why: 'col' }; }
+  const left = P.dogs.find((i) => !taken.has(i));
+  return left == null ? null : { i: left, why: 'only' };
+}
+function practiceTip() {
+  const i = practice.intro;
+  if (i < PINTRO.length) return { ...PINTRO[i], step: `${i + 1}/${PINTRO.length}`, next: () => { practice.intro++; if (practice.intro >= PINTRO.length) { S.goAt = now() + R.COUNTDOWN_MS; } pump(); }, back: i ? () => { practice.intro--; render(); } : null };
+  if (!S) return { title: '…', body: '' };
+  if (S.phase === 'over') return { title: '🏆 You won the race!', where: 'top',
+    body: '<p>You finished first, so you get 3 🦴. Leo was second: 2 🦴.</p><p>A real race can have 1, 3 or 5 puzzles, and the most bones wins! Tap <b>🌐 Start a room</b> and share the code with friends.</p>',
+    buttons: [['👍 Got it', () => endPractice('menu')], ['🔁 Practice again', () => endPractice('again')]] };
+  if (now() < S.goAt) return { title: '3… 2… 1…', body: '<p>Get ready to race!</p>' };
+  if (!L) return { title: '…', body: '' };
+  if (L.found.length >= puzzle().n) return { title: '🎉 All found!', body: '<p>Waiting for Leo to finish…</p>' };
+  const t = lessonTarget(); if (!t) return { title: '…', body: '' };
+  const point = `#board .cell[data-i="${t.i}"]`;
+  const leo = practice.leo.length ? `<p>🦁 Leo has found ${practice.leo.length}. Hurry!</p>` : '';
+  if (!L.found.length) return { title: '👆 Go! Start small', point, body: `<p>The tiny pen${t.size === 1 ? ' has only <b>one</b> square, so its' : '’s'} dog can only be in one spot. Tap it!</p>` };
+  if (L.found.length === 1) return { title: '🐾 Paw prints', point, body: `<p>🐾 Paw prints show where no dog can be. This pen has only <b>one</b> spot left without one. Tap it!</p>${leo}` };
+  const why = { pen: 'This pen has only <b>one</b> free spot left.', row: 'This <b>row</b> has only <b>one</b> free spot left.', col: 'This <b>column</b> has only <b>one</b> free spot left.', only: 'Everywhere else is ruled out!' }[t.why];
+  return { title: `🔎 Dog ${L.found.length + 1} of ${puzzle().n}`, point, body: `<p>${why} Tap it.</p>${leo}` };
 }
 
 /* ───────── ⏸️ finish later (copied from Gem Hunt's everyone-plays-at-once version) ───────── */
@@ -463,7 +547,7 @@ function toolRows() {
   return S.players.map((p, k) => [p, k]).filter(([, k]) => k !== HS()).map(([p, k]) => {
     const pr = S.prog[k];
     return {
-      seat: k, name: p.name, avatar: p.out ? '🚫' : p.away ? '💤' : avatarHTML(p.userId, '🙂'), canKick: !p.out,
+      seat: k, name: p.name, avatar: p.out ? '🚫' : p.away ? '💤' : avatarHTML(p.userId, p.emoji || '🙂'), canKick: !p.out,
       status: p.out ? '🚫 taken out: they can join again with the code' : p.away ? '💤 away'
         : S.phase !== 'play' ? '🙂 here' : pr?.doneMs != null ? '✅ finished' : pr?.outMs != null ? '🙀 out of this puzzle' : `🐶 ${pr?.found.length || 0} of ${n} dogs`,
     };
@@ -484,7 +568,7 @@ function kick(k) {
   toast(`${p.name} is out of the race.`);
   pump();
 }
-function renderHostTools() { tools.show(isHost() && !!(S || NET.lobby)); tools.refresh(); }
+function renderHostTools() { tools.show(isHost() && !practice && !!(S || NET.lobby)); tools.refresh(); }
 
 function startOnline() {
   const Lb = NET.lobby, c = R.cleanCfg(NET.cfg);
@@ -705,7 +789,7 @@ function sounds() {
 /* ───────── stats (accounts in Supabase: supabase/dogdoku_race.sql) ───────── */
 let lastReport = '';
 function maybeReport() {
-  if (!S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
+  if (practice || !S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
   const me = mySeat(); if (me == null || S.players[me].userId !== account.user.id) return;
   const done = load(DONE_KEY, []);
   if (done.includes(S.id)) { lastReport = lastReport || 'sent'; return; }
@@ -752,14 +836,15 @@ function reportNote() {
 
 /* ───────── drawing ───────── */
 function render() {
-  if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts each race once for the 📈 Usage page (not for 👀 watchers)
+  if (practice) { coach.show(practiceTip()); practiceBots(); } else coach.close();
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts each race once for the 📈 Usage page (not for 👀 watchers)
   renderTop();
   renderView();
   renderModal();
   renderMedia();
   renderHostTools();
   // ⏱ the host sends how long the online race took, so the waiting room's time guess learns (not for a resumed ⏸️ race)
-  if (isHost() && S?.phase === 'over') logGameLength('dogdoku-race', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: S.id === resumedId });
+  if (isHost() && !practice && S?.phase === 'over') logGameLength('dogdoku-race', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: S.id === resumedId });
 }
 function renderTop() {
   let t = '🏁 Dogdoku Race';
@@ -891,7 +976,7 @@ function updatePlay() {
     else if (p.away) st = '💤';
     else st = `🐶 ${nf}/${P.n}`;
     const hearts = S.cfg.wrong === 'any' || p.out ? '' : `${'❤️'.repeat(R.livesLeft(S.cfg, pr.bad.length))}`;
-    return `<div class="racer${k === me ? ' me' : ''}${p.away || p.out ? ' gone' : ''}"><span class="rav" data-vid="${k}">${avatarHTML(p.userId, '🙂')}</span>
+    return `<div class="racer${k === me ? ' me' : ''}${p.away || p.out ? ' gone' : ''}"><span class="rav" data-vid="${k}">${avatarHTML(p.userId, p.emoji || '🙂')}</span>
       <div class="rinfo"><div class="rname">${esc(k === me ? 'You' : p.name)}${mediaTags(p)}</div><div class="rbar"><i style="width:${pct}%"></i></div></div>
       <div class="rstat">${st}<small>🦴 ${p.bones}${hearts ? ' · ' + hearts : ''}</small></div></div>`;
   }).join('');
@@ -955,11 +1040,12 @@ function updateClock() {
   }
   const hint = $('hintBtn'); if (hint) hint.disabled = S.cfg.sniffs - (L?.hints || 0) <= 0 || !canTap();
 }
-setInterval(() => { hostTick(); if (S && L && viewKey.startsWith('play:')) updateClock(); }, 250);
+setInterval(() => { hostTick(); if (S && L && viewKey.startsWith('play:')) updateClock(); if (practice) { coach.show(practiceTip()); practiceBots(); } }, 250);
 
 /* ───────── playing ───────── */
 function findTap(i) {
   if (!canTap() || L.found.includes(i) || L.bad.includes(i)) return;
+  if (practice && i !== lessonTarget()?.i) { toast('In practice, tap the spot with the 👆'); return; }
   const el = cellEl(i);
   if (autoSet().has(i)) {
     el.classList.remove('wiggle'); void el.offsetWidth; el.classList.add('wiggle'); blip();
@@ -1086,6 +1172,7 @@ function modalContent() {
     return `${NAME_TAG}<h2>📡 Connection lost</h2><p>Trying to get back into room <b>${esc(NET.code)}</b>…</p>
       <div class="row"><button class="btn green" data-a="reconnect">🔄 Try now</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`;
   }
+  if (practice) return '';   // 🎓 the coach shows how the practice race ended
   if (S && (S.phase === 'results' || S.phase === 'over') && ui !== 'peek') return S.phase === 'over' ? overHTML() : resultsHTML();
   return '';
 }
@@ -1095,14 +1182,14 @@ function resultRows(results, n) {
     const what = r.ms != null ? `🏁 ${fmtTime(r.ms)}` : r.out ? `🙀 out · ${r.found} of ${n} dogs` : `🐶 ${r.found} of ${n} dogs`;
     const extra = [r.hints ? `👃 ${r.hints}` : '', r.bad && S.cfg.wrong !== 'out' ? `🐱 ${r.bad}` : ''].filter(Boolean).join(' · ');
     const place = r.ms != null ? placeIcon(results.filter((x) => x.ms != null && x.ms < r.ms).length + 1) : '🐾';
-    return `<div class="res${r.first ? ' win' : ''}"><span class="pl">${place}</span><span class="av" data-vid="m${r.seat}">${avatarHTML(p.userId, '🙂')}</span>
+    return `<div class="res${r.first ? ' win' : ''}"><span class="pl">${place}</span><span class="av" data-vid="m${r.seat}">${avatarHTML(p.userId, p.emoji || '🙂')}</span>
       <span class="nm">${esc(nameOf(r.seat))}<small>${what}${extra ? ' · ' + extra : ''}</small></span><span class="bn">${r.bones ? `+${r.bones} 🦴` : "0 🦴"}</span></div>`;
   }).join('');
 }
 function standingsRows() {
   return R.standings(S).map((x) => {
     const p = S.players[x.seat];
-    return `<div class="res${x.place === 1 ? ' win' : ''}"><span class="pl">${placeIcon(x.place)}</span><span class="av">${avatarHTML(p.userId, '🙂')}</span>
+    return `<div class="res${x.place === 1 ? ' win' : ''}"><span class="pl">${placeIcon(x.place)}</span><span class="av">${avatarHTML(p.userId, p.emoji || '🙂')}</span>
       <span class="nm">${esc(nameOf(x.seat))}<small>${p.firsts ? `🥇 first ${p.firsts}×` : ''}${p.firsts && p.solved ? ' · ' : ''}${p.solved ? `🏁 finished ${p.solved}` : ''}</small></span><span class="bn">${p.bones} 🦴</span></div>`;
   }).join('');
 }
@@ -1174,6 +1261,7 @@ function menuHTML() {
       <p style="margin:6px 0 0;font-weight:800;font-size:19px">Race your friends to find the hidden dogs! 🏁</p></div>
     <div class="card">${accountHTML()}
       ${account.user ? '' : `<div class="prow"><span style="font-weight:800">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
+      <button class="big learn" data-a="practice" style="margin-top:10px">🎓 Learn to play<small>A practice race against a pretend player</small></button>
       <div style="margin-top:10px"><button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Start a room<small>2 to 8 players, each on their own device</small></button></div>
       <p style="margin:14px 0 4px;font-weight:800">…or join someone’s room:</p>
       <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
@@ -1262,6 +1350,7 @@ async function act(a, v) {
     case 'avatar': if (await openAvatarBuilder()) render(); return;
     case 'toMenu': ui = 'menu'; render(); return;
     case 'host': rememberName(); hostGame(); return;
+    case 'practice': rememberName(); startPractice(); return;
     case 'join': rememberName(); joinGame(form.code); return;
     case 'watch': rememberName(); joinGame(form.code, true); return;
     case 'reconnect': { const q0 = new URLSearchParams(location.search); retries = 0; clearTimeout(retryTimer); joinGame(NET.code || q0.get('join') || q0.get('watch'), NET.watching || (!NET.code && !!q0.get('watch'))); return; }
@@ -1323,6 +1412,7 @@ $('helpBtn').onclick = () => act('help');
 $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
 $('menuBtn').onclick = () => {
+  if (practice) { coach.exit(); return; }
   NET.msg = '';
   if (online()) { uiBack = null; ui = 'gameMenu'; render(); return; }
   ui = 'menu'; render();
@@ -1346,4 +1436,4 @@ if (q.get('host') && savedOnline && savedOnline.code === q.get('host') && savedO
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
 verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__dr = { get S() { return S; }, get L() { return L; }, NET, act, puzzle, get ui() { return ui; }, watching };
+window.__dr = { get practice() { return practice; }, get S() { return S; }, get L() { return L; }, NET, act, puzzle, get ui() { return ui; }, watching };
