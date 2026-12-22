@@ -10,6 +10,8 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 import { usageGame } from '../pinochle/js/usage.js';
+// 🎓 Learn to play: a coached practice game with a pretend teammate (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton } from '../pinochle/js/lobbyhelp.js';
@@ -60,7 +62,7 @@ const landCol = (c) => LANDS[c].color;
 
 /* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
 const reacts = new Reactions({
-  active: () => !watching() && online() && !NET.lost,
+  active: () => !watching() && online() && !NET.lost && !practice,
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
   nameOf: (k) => (S ? S.players[k]?.name : NET.lobby?.[k]?.name),
@@ -68,7 +70,7 @@ const reacts = new Reactions({
   toAll: (m) => { NET.net?.broadcast(m); NET.watch?.toWatchers(m); },
 });
 const again = new Rematch({
-  phase: () => watching() ? '' : (!online() ? '' : S ? (over() ? 'over' : '') : NET.lobby ? 'lobby' : ''),
+  phase: () => watching() || practice ? '' : (!online() ? '' : S ? (over() ? 'over' : '') : NET.lobby ? 'lobby' : ''),
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
   // no computer players here; someone who left or was taken out has gone
@@ -163,7 +165,7 @@ function kick(k) {
   pump();
 }
 function renderHostTools() {
-  tools.show(NET.mode === 'host' && !!(S || NET.lobby));
+  tools.show(NET.mode === 'host' && !practice && !!(S || NET.lobby));
   tools.refresh();
   const k = waitingFor();
   const on = online() && S && k != null && turnUntil && !over();
@@ -201,7 +203,7 @@ function pump() {
   maybeReport();
 }
 function save() {
-  try { if (NET.mode === 'host' && S) localStorage.setItem(ONLINE_KEY, JSON.stringify(S)); } catch (e) { /* storage full or private mode */ }
+  try { if (NET.mode === 'host' && S && !practice) localStorage.setItem(ONLINE_KEY, JSON.stringify(S)); } catch (e) { /* storage full or private mode */ }
 }
 function applyAction(seat, a) {
   if (!S) return 'No game.';
@@ -701,10 +703,108 @@ function noticeChanges() {
   noticeChanges.cures = cures;
 }
 
+
+/* ───────── 🎓 learn to play ─────────
+   A practice game on this device with a pretend teammate, Leo (no network: the host code runs with a fake connection).
+   You're the 🧠 Brainiac at the HQ lab with 4 Candy Mountains cards. The coach (pinochle/js/coach.js) walks you through
+   one turn (walk, clean, walk back, find a cure), then Leo takes a turn. Only the coached move can be made, and
+   nothing is saved, counted or reported. */
+let practice = null;   // { intro, timers: [], leo: steps Leo has done }
+const coach = new window.JGCoach({ name: GAME_LABEL, avoid: '#bar', onExit: () => endPractice() });
+const P_INTRO = [
+  { title: '🦠 Welcome to Germ Patrol!', body: '<p>This is a <b>team</b> game: everyone works together against the germs.</p><p>The team wins by finding all <b>4 cures</b>. The germs win if they spread too far.</p>' },
+  { title: '🗺️ The map', body: '<p>There are 4 lands, each with its own color of germs. 🏥 is a lab.</p><p>Your turn: <b>4 actions</b> ⚡. Move, clean germs, build a lab, swap a card, or find a cure.</p>' },
+  { title: '🧠 You’re the Brainiac', body: '<p>Every player has a special power. You need only <b>4</b> cards of one color to find its cure (others need 5).</p><p>You have 4 <b style="color:#cc5de8">Candy Mountains</b> cards! Your teammate is <b>Leo</b> 🧽.</p>' },
+];
+function startPractice() {
+  if (online()) return;
+  practice = { intro: 0, timers: [], leo: 0 };
+  Object.assign(NET, { mode: 'host', seat: 0, code: '', lobby: null, lost: false, chat: [],
+    net: { send() {}, broadcast() {}, kick() {}, conns: new Map(), close() {} } });
+  S = GP.newGame([{ name: myName() || 'You' }, { name: 'Leo' }], { level: 'easy', seed: 7, roles: ['brainiac', 'scrubber'] });
+  S.players.forEach((p, k) => Object.assign(p, { away: false, out: false, host: k === 0 }));
+  S.online = { code: '', hostSeat: 0 };
+  // a fixed board: a few germs, the right cards, and safe draws
+  S.germs = S.germs.map(() => [0, 0, 0, 0]);
+  for (const [pl, col, n] of [[21, 3, 1], [16, 3, 2], [2, 0, 3], [5, 0, 1], [30, 1, 2], [33, 1, 1], [40, 2, 2], [44, 2, 1]]) S.germs[pl][col] = n;
+  S.supply = [0, 1, 2, 3].map((c) => GP.GERMS_EACH - S.germs.reduce((a, g) => a + g[c], 0));
+  S.hot = [];
+  S.players[0].hand = [12, 13, 14, 15, 0];
+  S.players[0].at = 21;   // you start next door to the lab
+  S.players[1].hand = [26, 40];
+  const used = new Set([...S.players[0].hand, ...S.players[1].hand]);
+  const deck = S.deck.filter((c) => !used.has(c) && !GP.isBurst(c)), bursts = S.deck.filter(GP.isBurst);
+  S.deck = [...bursts, ...deck];
+  const safe = [9, 46, 3, 38];   // where the germs spread: places with no germs yet
+  S.germDeck = [...S.germDeck.filter((c) => !safe.includes(c)), ...safe];
+  S.germDiscard = [];
+  S.log = ['🎓 Practice game'];
+  ui = null; pop = null; pick = null; newsShown = S.newsId;
+  pump();
+}
+function endPractice(then) {
+  if (!practice) return;
+  for (const t of practice.timers) clearTimeout(t);
+  practice = null; coach.close();
+  Object.assign(NET, { mode: 'none', seat: 0, code: '', net: null, lobby: null, lost: false, chat: [] });
+  S = null; pop = null; pick = null; ui = 'menu';
+  render();
+  if (then === 'again') startPractice();
+}
+// Leo's turn: walk next door to Taffy Town and clean it (the Scrubber cleans every germ of a color at once).
+function practiceLeo() {
+  if (!practice || !S || S.cur !== 1 || S.phase !== 'act' || practice.leoBusy) return;
+  practice.leoBusy = true;
+  practice.timers.push(setTimeout(() => {
+    if (!practice || !S) return;
+    practice.leoBusy = false;
+    const steps = [{ t: 'move', to: 16, how: 'walk' }, { t: 'clean', col: 3 }, { t: 'end' }];
+    const a = steps[practice.leo++] || { t: 'end' };
+    if (GP.apply(S, 1, a)) GP.apply(S, 1, { t: 'end' });
+    pump();
+  }, 2600));
+}
+function practiceStep() {
+  if (practice.intro < P_INTRO.length) return 'intro';
+  if (over()) return 'done';
+  if (S.turn >= 3) return 'done';
+  if (S.cur === 1) return 'leo';
+  const P = S.players[0];
+  if (P.at === 21 && S.germs[21][3] > 0) return 'clean';
+  if (P.at === 21) return 'back';
+  if (!S.cured[3]) return pop?.kind === 'cure' ? 'cureNow' : 'cure';
+  return ui === 'confirmEnd' ? 'endNow' : 'end';
+}
+function practiceAllows(a, v) {
+  if (['help', 'closePop', 'hideNews', 'close'].includes(a)) return true;
+  const st = practiceStep();
+  const ok = (st === 'end' && a === 'end') || (st === 'endNow' && a === 'endNow') || (st === 'clean' && (a === 'clean' || a === 'cleanCol'))
+    || (st === 'back' && a === 'place' && +v === GP.HQ) || (st === 'cure' && a === 'cure') || (st === 'cureNow' && a === 'cureNow');
+  if (!ok) toast(st === 'intro' ? 'Tap Next ▶️ in the tip box first.' : st === 'leo' ? 'It’s Leo’s turn. Watch!' : 'In practice, tap what the 👆 shows.');
+  return ok;
+}
+function practiceTip() {
+  const i = practice.intro;
+  if (i < P_INTRO.length) return { ...P_INTRO[i], step: `${i + 1}/${P_INTRO.length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  const place = (k) => `#map [data-a="place"][data-v="${k}"]`;
+  switch (practiceStep()) {
+    case 'clean': return { title: '🧽 Clean', point: '#bar [data-a="clean"]', body: '<p>You’re in <b>Cookie Crag</b>, and there’s a purple germ here! Tap <b>Clean</b> (1 ⚡).</p><p>If a place gets a 4th germ, it <b>pops</b> and spreads next door. Keep things clean!</p>' };
+    case 'back': return { title: '🚶 Walk to the lab', point: place(GP.HQ), body: '<p>Cures can only be found at a 🏥 <b>lab</b>. Tap <b>Licorice Lake</b> next door to walk there (1 ⚡).</p>' };
+    case 'cure': return { title: '💊 Find a cure!', point: '#bar [data-a="cure"]', body: '<p>You’re at a lab with 4 Candy Mountains cards. Tap <b>Cure</b> (1 ⚡)!</p>' };
+    case 'cureNow': return { title: '💊 Use the cards', point: '[data-a="cureNow"]', body: '<p>Your 4 purple cards are picked. Tap <b>Find the cure!</b></p>' };
+    case 'end': return { title: '🎉 Cure found!', point: '#bar [data-a="end"]', body: '<p>1 cure down, 3 to go! You have 1 ⚡ left, but nothing else to do here. Tap <b>End turn</b>.</p>' };
+    case 'endNow': return { title: '⏭️ End your turn', point: '[data-a="endNow"]', body: '<p>Yes, end it now.</p>' };
+    case 'leo': return { title: '🧽 Leo’s turn', where: 'top', body: `<p>At the end of your turn you drew 2 cards and the germs spread a little (see the news box).</p><p>Now Leo plays. You can help plan in 💬 chat!${S.players[1].at === 16 ? ' Leo is the 🧽 Scrubber: one Clean gets rid of <b>all</b> germs of one color.' : ''}</p>` };
+    default: return { title: '🎉 That’s how it works!', where: 'top',
+      body: '<p>Take turns, keep the germs down, collect 5 cards of a color (4 for the 🧠 Brainiac) and bring them to a lab.</p><p>💥 <b>Germ Burst</b> cards make germs spread faster. Find all 4 cures before that happens!</p>',
+      buttons: [['🌐 Play for real', () => { endPractice(); ui = 'online'; render(); }], ['🔁 Practice again', () => endPractice('again')]] };
+  }
+}
+
 /* ───────── stats (only for signed-in players; guests just play) ───────── */
 let lastReport = '';
 function maybeReport() {
-  if (!over() || !S.id || !account.user || !sb || watching()) return;   // 👀 watchers don't count
+  if (practice || !over() || !S.id || !account.user || !sb || watching()) return;   // 👀 watchers don't count
   const me = mySeat(); if (me == null) return;
   if (S.players[me].userId !== account.user.id) return;
   const done = loadJSON(DONE_KEY) || [];
@@ -1160,6 +1260,7 @@ function menuHTML() {
   return `<div class="menu"><h2 class="title">🦠 Germ Patrol</h2><p class="soft">A team game: stop the germs and find 4 cures, together!</p>
     ${accountHTML()}
     <div class="menugrid">
+      <button class="big learn" data-a="learn">🎓 Learn to play<small>A practice game with a coach</small></button>
       <button class="big go" data-a="go" data-v="online">🌐 Play online<small>2–4 people, each on their own device</small></button>
       <button class="big" data-a="help">❓ How to play<small>With pictures</small></button>
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your games and everyone’s' : 'Everyone’s games'}</small></button>
@@ -1234,14 +1335,17 @@ function render() {
   renderMedia(); renderHostTools();
   document.body.classList.toggle('jgw-pad', !!S && (watching() || watcherCount() > 0));   // 👀 make room for the watch pill
   document.body.classList.toggle('jgw-me', !!S && watching());
-  if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (practice) { coach.show(practiceTip()); practiceLeo(); $('roomTag').textContent = '🎓 Practice'; } else coach.close();
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not for a resumed ⏸️ game)
-  if (NET.mode === 'host' && over()) logGameLength('germ-patrol', S.id, lengthGuess(S.level, S.players.length, S.turnTime), S.startedAt, { skip: S.id === resumedId });
+  if (NET.mode === 'host' && !practice && over()) logGameLength('germ-patrol', S.id, lengthGuess(S.level, S.players.length, S.turnTime), S.startedAt, { skip: S.id === resumedId });
 }
 
 /* ───────── input ───────── */
 async function act(a, v, el) {
   const n = +v, me = mySeat();
+  if (a === 'learn') { startPractice(); return; }
+  if (practice && !practiceAllows(a, v)) return;
   switch (a) {
     case 'place': {
       if (!S) return;
@@ -1377,7 +1481,9 @@ $('sendForm').addEventListener('submit', (e) => { e.preventDefault(); const i = 
 $('helpBtn').onclick = () => act('help');
 $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
-$('menuBtn').onclick = () => { pop = null; pick = null; ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
+$('menuBtn').onclick = () => {
+  if (practice) { coach.exit(); return; }
+  pop = null; pick = null; ui = online() ? 'confirmLeave' : 'menu'; NET.msg = ''; render(); };
 onAvatars(() => render());
 addEventListener('resize', () => render());
 addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */ } });
@@ -1401,4 +1507,4 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   render();
 }
 verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__gp = { get S() { return S; }, set S(v) { S = v; }, pump, NET, act, GP };
+window.__gp = { get practice() { return practice; }, get S() { return S; }, set S(v) { S = v; }, pump, NET, act, GP };
