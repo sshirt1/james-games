@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1b2a4a">
 <title>Leaderboard · James Games</title>
-<meta name="claude:search" content="Leaderboard is the James Games scoreboard across all the card and board games (Chinese Patience, Casino, Yaniv, Clabyosh Pinochle, Tile Tycoon, Mind Match, Capture the Flag, Letter Lists, Gem Hunt, Brain Wager, Two Truths and a Lie, Draw and Guess, Mind Meter, Dogdoku, Letter Dash, and the Franchise Frenzy sports tycoon ranked by level reached). It combines each game's lifetime stats for signed-in accounts: trophy cards for the most games played, most wins, best win rate and each game's champion, fun records (most Yanivs called, most Assafs, best Pinochle bid made, Pinochle money won, richest Tile Tycoon finish, most mergers, most Casino spades and builds, most Chinese Patience cards loaded onto others, most flags captured and knock-outs in Capture the Flag, most good Letter Lists answers, most Gem Hunt treasures, best artist and best guesser in Draw and Guess, longest Dogdoku win and perfect streaks), and a leaderboard that can be filtered by game and sorted by wins, games played or win percentage. A toggle at the top switches between 🏆 Everyone, 🙂 Just me and 🏅 Medals (a medal case of every game's medals with the dates earned, where a medal can be shared as a picture with its name, date and the site name): your own totals across every game (games, wins, win %, your rank), the trophies you hold, and a card for each game with your wins, rank and fun numbers. Only games played while signed in count; computer players are not listed. Signed-in players see their cartoon avatar and can change it from the 🎨 button at the top; every player's avatar shows next to their name.">
+<meta name="claude:search" content="Leaderboard is the James Games scoreboard across all the card and board games (Chinese Patience, Casino, Spades, Hearts, Yaniv, Clabyosh Pinochle, Tile Tycoon, Mind Match, Capture the Flag, Letter Lists, Gem Hunt, Brain Wager, Two Truths and a Lie, Draw and Guess, Mind Meter, Dogdoku, Letter Dash, and the Franchise Frenzy sports tycoon ranked by level reached). It combines each game's lifetime stats for signed-in accounts: trophy cards for the most games played, most wins, best win rate and each game's champion, fun records (most Yanivs called, most Assafs, best Pinochle bid made, Pinochle money won, richest Tile Tycoon finish, most mergers, most Casino spades and builds, most Chinese Patience cards loaded onto others, most flags captured and knock-outs in Capture the Flag, most good Letter Lists answers, most Gem Hunt treasures, best artist and best guesser in Draw and Guess, longest Dogdoku win and perfect streaks), and a leaderboard that can be filtered by game and sorted by wins, games played or win percentage. A toggle at the top switches between 🏆 Everyone, 🙂 Just me and 🏅 Medals (a medal case of every game's medals with the dates earned, where a medal can be shared as a picture with its name, date and the site name): your own totals across every game (games, wins, win %, your rank), the trophies you hold, and a card for each game with your wins, rank and fun numbers. Only games played while signed in count; computer players are not listed. Signed-in players see their cartoon avatar and can change it from the 🎨 button at the top; every player's avatar shows next to their name.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -138,6 +138,10 @@ const GAMES = [
     extras: [['loaded', '📦 Cards loaded on others']] },
   { key: 'pinochle',   fn: 'pinochle_leaderboard',   name: 'Pinochle',    emoji: '🂭', color: '#1f7a4d',
     extras: [['bestBid', '🔨 Biggest bid made'], ['money', '💵 Money won', (v) => cents(v)]] },
+  { key: 'spades',     fn: 'spades_leaderboard',     name: 'Spades',      emoji: '♠️', color: '#2a3f85',
+    extras: [['bestScore', '🌟 Best game score'], ['made', '🤝 Bids made'], ['nils', '0️⃣ Nils made']] },
+  { key: 'hearts',     fn: 'hearts_leaderboard',     name: 'Hearts',      emoji: '♥️', color: '#8a2344',
+    extras: [['lowScore', '🌟 Best game (fewest points)'], ['moons', '🌙 Moons shot'], ['clean', '✨ Rounds with no points']] },
   { key: 'yaniv',      fn: 'yaniv_leaderboard',      name: 'Yaniv',       emoji: '🃏', color: '#e8590c',
     extras: [['yanivs', '📣 Yanivs called'], ['assafs', '🫵 Times caught (Assaf)']] },
   { key: 'ctf',        fn: 'capture_the_flag_leaderboard', name: 'Capture the Flag', emoji: '🚩', color: '#2f9e44',
@@ -177,7 +181,7 @@ const GAMES = [
   { key: 'germpatrol', fn: 'germ_patrol_leaderboard', name: 'Germ Patrol', emoji: '🦠', color: '#0ca678',
     extras: [['cures', '💊 Cures found'], ['cleaned', '🧽 Germs cleaned'], ['hardWins', '🔴 Wins on Hard']] },
   { key: 'wordshake', fn: 'word_shake_leaderboard', name: 'Word Shake', emoji: '🔠', color: '#7048e8',
-    extras: [['unique', '✨ Words nobody else found'], ['words', '📝 Words found'], ['longest', '📏 Longest word (letters)']] },
+    extras: [['bestScore', '🏅 Best game score'], ['unique', '✨ Words nobody else found'], ['words', '📝 Words found'], ['longest', '📏 Longest word (letters)']] },
   { key: 'wordgarden', fn: 'word_garden_leaderboard', name: 'Word Garden', emoji: '🌻', color: '#2f9e44',
     extras: [['bestWord', '🌻 Best word (points)'], ['bestScore', '🏅 Best game score'], ['bingos', '🌈 Full Blooms']] },
   { key: 'twotruths',  fn: 'two_truths_leaderboard',  name: 'Two Truths',  emoji: '🤥', color: '#e8590c',

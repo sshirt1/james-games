@@ -146,6 +146,7 @@
   //  'double' = everyone who found it scores it, and words only one player found score double.
   const SAME = ['cross', 'both', 'double'];
   const DEFAULT_CFG = { size: 4, time: 120, rounds: 3, minLen: 3, words: 'everyday', same: 'cross' };
+  const MIN_LENS = [3, 4, 5, 6]; // the shortest word that counts
   // Older saves and rooms only have `cancel` (true = crossed out).
   const sameOf = (c) => (SAME.includes(c?.same) ? c.same : c?.cancel === false ? 'both' : 'cross');
   function cleanCfg(c) {
@@ -155,7 +156,7 @@
       size: [4, 5, 6].includes(+c.size) ? +c.size : 4,
       time: [60, 90, 120, 180].includes(+c.time) ? +c.time : 120,
       rounds: [1, 3, 5].includes(+c.rounds) ? +c.rounds : 3,
-      minLen: [3, 4].includes(+c.minLen) ? +c.minLen : 3,
+      minLen: MIN_LENS.includes(+c.minLen) ? +c.minLen : 3,
       words: WORD_LISTS[c.words] ? c.words : 'everyday',
       same, cancel: same === 'cross',
       checkTime: c.checkTime, nextTime: c.nextTime,
@@ -219,7 +220,8 @@
     S.players.forEach((p, k) => {
       if (p.kind !== 'bot') return;
       const b = BOT[p.level] || BOT.medium;
-      const pool = all.filter((w) => w.length <= b.len);
+      // With a long shortest word, even easy computers need to reach a bit past it.
+      const pool = all.filter((w) => w.length <= Math.max(b.len, S.cfg.minLen + (p.level === 'easy' ? 0 : 1)));
       // Shorter words come first in the bag (people find those first too).
       const bag = pool.map((w) => ({ w, r: Math.random() * (1 + (w.length - 3) * (p.level === 'hard' ? 0.3 : 0.9)) })).sort((a, c) => a.r - c.r).map((x) => x.w);
       const n = Math.min(b.max, Math.max(1, Math.round(pool.length * b.share * (0.8 + Math.random() * 0.4))));

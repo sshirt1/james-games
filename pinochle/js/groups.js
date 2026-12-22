@@ -17,6 +17,7 @@ export const NIGHT_GAMES = [
   ['family-game', '👨‍👩‍👧‍👦 The Family Game'], ['gem-hunt', '💎 Gem Hunt'], ['germ-patrol', '🦠 Germ Patrol'],
   ['island-builders', '🏝️ Island Builders'], ['letter-dash', '🔤 Letter Dash'], ['letter-lists', '📝 Letter Lists'],
   ['mind-match', '🧠 Mind Match'], ['mind-meter', '🎯 Mind Meter'], ['if-you-were', '💭 If You Were…'], ['pinochle', '♠️ Pinochle'], ['tile-tycoon', '🏢 Tile Tycoon'],
+  ['spades', '♠️ Spades'], ['hearts', '♥️ Hearts'],
   ['two-truths', '🤥 Two Truths & a Lie'], ['word-shake', '🔠 Word Shake'], ['yaniv', '🃏 Yaniv'],
 ];
 export const GROUP_EMOJIS = ['👥', '🏢', '👨‍👩‍👧‍👦', '🏠', '🎓', '⚽', '🎲', '🃏', '🌟', '🎉', '☕', '🚀'];
