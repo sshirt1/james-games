@@ -12,6 +12,8 @@ import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
 
 import { usageGame } from '../pinochle/js/usage.js';
+// 🎓 Practice round with a coach (shared box: pinochle/js/coach.js).
+import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
@@ -126,6 +128,7 @@ const fmt = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Mat
 
 /* ───────── saving ───────── */
 function save() {
+  if (practice) return;   // 🎓 a practice round is never saved
   try {
     if (isLocal()) localStorage.setItem(LOCAL_KEY, JSON.stringify({ S, mine, mineKey }));
     else if (isHost() && S) localStorage.setItem(ONLINE_KEY, JSON.stringify(S));
@@ -170,6 +173,7 @@ function hostTimeUp() {
   else if (S.phase === 'reveal') { if (!E.next(S)) pump(); }
 }
 function tick() {
+  if (practice) coach.show(practiceTip());   // 🎓 the tip follows the clock
   if (isHost() && holding()) return;   // a resumed ⏸️ game waits for everyone
   updateClock();
   hostTimeUp();
@@ -349,6 +353,65 @@ function sendAnswers() {
 const iAmDone = () => !!(S && mySeat() != null && S.done[mySeat()]);
 
 /* ───────── on this device: against computers ───────── */
+
+/* ───────── 🎓 practice round ─────────
+   One round on this device against Bolt, with a coach (pinochle/js/coach.js) saying what to do: the letter B and
+   3 easy categories, with plenty of time. Nothing is saved or counted. */
+let practice = null;   // { intro }
+const coach = new window.JGCoach({ name: '📝 Letter Lists', avoid: '#bar, [data-ans]', onExit: () => endPractice() });
+const PINTRO = [
+  { title: '📝 Welcome to Letter Lists!', body: '<p>Each round rolls a <b>letter</b> and shows a list of <b>categories</b>, like Animals or Foods.</p><p>Before time runs out, write an answer for each one that <b>starts with the letter</b>.</p>' },
+  { title: '⭐ How to score', body: '<p><b>+1</b> for every good answer.</p><p>👯 If two players write the <b>same</b> answer, it doesn’t count for either of them, so try to be different!</p><p>You’re playing against <b>Bolt</b> 🤖. The clock starts when you tap Next.</p>' },
+];
+function startPractice() {
+  const people = [{ name: myName() || 'You', kind: 'human' }, { name: 'Bolt', kind: 'bot', level: 'easy' }];
+  S = E.newGame({ players: people, cfg: { ...DEFAULT_CFG, mode: 'classic', count: 6, time: 120, packs: ['easy'], cancel: true, bonus: false, endType: 'rounds', endValue: 1 } });
+  S.local = true;
+  E.startRound(S);
+  const want = ['animals', 'foods', 'toys'], all = E.pool(['easy'], []);
+  S.letter = 'B';
+  S.cats = want.map((id) => all.find((c) => c.id === id)).filter(Boolean);
+  S.cfg.count = S.cats.length;
+  S.answers = S.players.map(() => S.cats.map(() => ''));
+  S.plan = [[], [{ i: 0, text: 'Bear', at: 8000 }, { i: 1, text: 'Banana', at: 16000 }]];   // Bolt fills 2 of 3
+  S.paused = { left: 120000, go: 1500 };   // the clock waits for the tips
+  practice = { intro: 0 };
+  mine = ['', '', '']; mineKey = ''; ui = null;
+  pump();
+}
+function endPractice(then = 'menu') {
+  if (!practice) return;
+  practice = null; coach.close();
+  S = null; mine = []; mineKey = ''; ui = then;
+  render();
+}
+function practiceTip() {
+  const i = practice.intro;
+  if (i < PINTRO.length) return { ...PINTRO[i], step: `${i + 1}/${PINTRO.length}`, next: () => { practice.intro++; if (practice.intro >= PINTRO.length) resumeClock(); else render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  if (ui) return { title: '⏸️ Paused', body: '<p>The clock is stopped. Tap <b>▶️ Back to the game</b> to keep practicing.</p>' };
+  if (S.phase === 'write') {
+    if (S.paused != null) return { title: '⏸️ Paused', point: '[data-a="resume"]', body: '<p>Tap <b>▶️ Keep playing</b> to start the clock again.</p>' };
+    if (rolling()) return { title: '🎲 Rolling the letter…', body: '<p>Here it comes!</p>' };
+    if (S.done[0]) return { title: '⏳ Waiting for Bolt', body: '<p>When everyone is done, or the time runs out, it’s time to check the answers.</p>' };
+    const empty = S.cats.findIndex((_, k) => !E.norm(mine[k] || ''));
+    if (empty >= 0) {
+      const ex = { animals: 'Bear? Bee? Buffalo?', foods: 'Bread? Burger?', toys: 'Ball? Blocks?' }[S.cats[empty].id] || '';
+      return { title: `🅱️ ${S.cats[empty].emoji || ''} ${S.cats[empty].name}`, point: `[data-ans="${empty}"]`,
+        body: `<p>The letter is <b>B</b>! Type an answer for <b>${esc(S.cats[empty].name)}</b> that starts with <b>B</b>. ${empty === 0 ? `Like ${ex}` : ''}</p>${empty === 0 ? '<p>💡 Bolt might pick the same one, and then it won’t count. Try something different!</p>' : ''}` };
+    }
+    return { title: '✅ All filled in!', point: '[data-a="done"]', body: '<p>Tap <b>✅ Done</b> so nobody has to wait for the clock.</p>' };
+  }
+  if (S.phase === 'vote') {
+    return { title: '🔍 Check the answers', point: '[data-a="checked"]', body: '<p>Everyone looks over the answers. If the game doesn’t know a word, tap 👍 or 👎 to vote on it. Tap an answer to see it closely.</p><p>When it all looks right, tap <b>✅ Done checking</b>.</p>' };
+  }
+  const me = S.scores[0];
+  return {
+    title: '🎉 That’s Letter Lists!', where: 'top',
+    body: `<p>You got <b>${me}</b> point${me === 1 ? '' : 's'}! Any answer you and Bolt both wrote gets crossed out.</p><p>A real game has 6 to 12 categories and more rounds. In 👯 <b>Match</b> mode it’s the other way around: you score for writing the <b>same</b> answers!</p>`,
+    buttons: [['🤖 Play for real', () => endPractice('setup')], ['🔁 Practice again', () => startPractice()]],
+  };
+}
+
 function startLocal() {
   const people = [{ name: myName() || 'You', kind: 'human' }, ...bots.map((b, i) => ({ name: BOT_NAMES[i], kind: 'bot', level: b.level }))];
   const c = { ...cfg };
@@ -782,7 +845,7 @@ function sounds() {
 /* ───────── stats (accounts in Supabase) ───────── */
 let lastReport = '';
 function maybeReport() {
-  if (!S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
+  if (practice || !S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
   const me = mySeat(); if (me == null || S.players[me].userId !== account.user.id) return;
   const done = loadJSON(DONE_KEY) || [];
   if (done.includes(S.id)) { lastReport = lastReport || 'sent'; return; }
@@ -890,7 +953,7 @@ let toastTimer = 0;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3500); }
 
 function render() {
-  if (!watching()) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
   if (isHost() && S?.phase === 'over') logGameLength('letter-lists', S.id, lengthGuess({ ...S.cfg, time: S.timers?.write || S.cfg.time, checkTime: S.timers?.check || 0, nextTime: S.timers?.next || 0 }, S.players.length), S.startedAt, { skip: !!S.wasPaused });
   renderTop();
@@ -901,6 +964,7 @@ function render() {
   renderSheet();
   renderMedia();
   renderHostTools();
+  if (practice) coach.show(practiceTip()); else coach.close();
 }
 
 function renderTop() {
@@ -1230,6 +1294,7 @@ function menuHTML() {
     ${saved ? `<button class="big go" data-a="resume">▶️ Keep playing<small>Round ${saved.S.round} · letter ${esc(saved.S.letter)}</small></button>` : ''}
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
+    ${inGame ? '' : '<button class="big learn" data-a="practice">🎓 Learn to play<small>A practice round with tips</small></button>'}
     <div class="menugrid">
       <button class="big ${inGame || saved ? '' : 'go'}" data-a="setup">🤖 Play vs computers<small>On this device</small></button>
       <button class="big" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Start a room<small>2 to 8 players, each on their own device</small></button>
@@ -1463,6 +1528,7 @@ async function act(a, v) {
     case 'custom': uiBack = ui; ui = 'custom'; render(); loadCustom().then(() => { if (ui === 'custom') render(); }); return;
     case 'addCat': addCustom(); return;
     case 'delCat': removeCustom(v); return;
+    case 'practice': rememberName(); startPractice(); return;
     case 'setup':
       if (isLocal() && S.phase !== 'over' || savedLocal()) { ui = 'confirmNew'; render(); return; }
       rememberName(); modePicked = false; ui = 'setup'; render(); return;
@@ -1551,6 +1617,7 @@ document.addEventListener('input', (e) => {
     mine[i] = t.value.slice(0, 40);
     document.querySelectorAll(`[data-a="choose"][data-v^="${i}|"]`).forEach((b) => b.classList.toggle('on', E.norm(b.dataset.v.slice(b.dataset.v.indexOf('|') + 1)) === E.norm(mine[i])));
     answersChanged(); renderPlayers();
+    if (practice) coach.show(practiceTip());
     return;
   }
   const f = t.dataset.f;
@@ -1574,6 +1641,7 @@ $('helpBtn').onclick = () => { if (isLocal()) pauseLocal(); act('help'); };
 $('micBtn').onclick = () => act('mic');
 $('camBtn').onclick = () => act('cam');
 $('menuBtn').onclick = () => {
+  if (practice) { coach.exit(); return; }
   NET.msg = '';
   if (online()) { ui = 'confirmLeave'; render(); return; }
   if (isLocal()) pauseLocal();
@@ -1600,4 +1668,4 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
 verify().then(() => { render(); flushPending(); loadCustom().then(render); }).catch(() => {});
-window.__ll = { get S() { return S; }, NET, E, act, get mine() { return mine; }, get ui() { return ui; } };
+window.__ll = { get S() { return S; }, NET, E, act, get mine() { return mine; }, get ui() { return ui; }, get practice() { return practice; } };
