@@ -109,6 +109,7 @@ function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } 
 /* ───────── who's who ───────── */
 const G = () => (isHost() && S ? viewFor(NET.seat) : S); // what this device shows
 const mySeat = () => (S && S.players[NET.seat] ? NET.seat : null);
+const checkSeat = () => E.checker(S, HS(), awaySeats()); // who checks for echoes this round (host's device)
 const awaySeats = () => (S ? S.players.map((p, k) => (p.away || p.out ? k : -1)).filter((k) => k >= 0) : []);
 const nameOf = (g, k) => (k === mySeat() ? 'You' : g.players[k].name);
 const pAvatar = (p) => (p.out ? '🚫' : p.away ? '💤' : avatarHTML(p.userId, p.emoji || '🙂'));
@@ -143,7 +144,7 @@ function tick() {
     else if (E.allClued(S, away) && !endTimer) endSoon(() => E.allClued(S, awaySeats()), () => E.toCheck(S, Date.now(), awaySeats()));
   } else if (S.phase === 'check') {
     if (late) { E.toGuess(S, now); pump(); }
-    else if (E.allReady(S, away) && !endTimer) endSoon(() => E.allReady(S, awaySeats()), () => E.toGuess(S, Date.now()));
+    else if (E.allReady(S, checkSeat()) && !endTimer) endSoon(() => E.allReady(S, checkSeat()), () => E.toGuess(S, Date.now()));
   }   // guess: when the clock runs out nothing is shown; the explorer still makes their guess
 }
 function endSoon(still, go) {
@@ -163,12 +164,14 @@ function handle(seat, msg) {
     case 'newWord': err = E.newWord(S, seat, now); break;
     case 'clue': if (S.phase !== 'clue') return null; err = E.giveClues(S, seat, Array.isArray(msg.list) ? msg.list.map(String) : []); break;
     case 'takeBack': err = E.takeBack(S, seat); break;
-    case 'link': err = E.link(S, seat, +msg.a, +msg.b); break;
-    case 'unlink': err = E.unlink(S, seat, +msg.a); break;
-    case 'agree': if (S.phase !== 'check') return null; err = E.agree(S, seat, !!msg.on); break;
+    case 'link': case 'unlink': case 'agree':
+      if (S.phase !== 'check') return null;
+      if (seat !== checkSeat()) return `Only ${S.players[checkSeat()]?.name || 'the host'} can check for echoes.`;
+      err = msg.t === 'link' ? E.link(S, seat, +msg.a, +msg.b) : msg.t === 'unlink' ? E.unlink(S, seat, +msg.a) : E.agree(S, seat, !!msg.on);
+      break;
     case 'torch': err = E.torch(S, seat); break;
     case 'guess': if (S.phase !== 'guess') return null; err = E.guess(S, seat, String(msg.text || ''), awaySeats()); break;
-    case 'countIt': err = E.countIt(S, seat); break;
+    case 'judge': if (seat !== HS()) return 'Only the host decides that.'; err = E.judgeGuess(S, seat, !!msg.right); break;
     case 'skip':
       if (seat !== HS()) return 'Only the host can skip ahead.';
       if (S.phase === 'clue') E.toCheck(S, now, awaySeats());
@@ -254,8 +257,8 @@ function practiceTip() {
         ? { title: '📣 Shout it!', body: '<p>Tap <b>📣 Shout</b> to send your clue.</p>', point: '[data-a="sendClue"]' }
         : { title: '📣 You’re in the crew', body: '<p>Leo has to guess <b>penguin</b>. Type <b>one word</b> to help.</p><p>“Ice” is good, but somebody else might say it too! Try something like <b>waddle</b> or <b>tuxedo</b>.</p>', point: '#clue0' };
     }
-    if (g.phase === 'check') return g.ready[0] ? { title: '⏳ Nearly there', body: '<p>Everyone in the crew has to agree.</p>' }
-      : { title: '🔁 An echo!', body: '<p>Two people said <b>ice</b>, so both clues are gone.</p><p>If the game misses a match, tap all the clues that match, then cross them out. This looks right, so tap <b>👍 Looks right</b>.</p>', point: '[data-a="agree"]' };
+    if (g.phase === 'check') return g.ready[0] ? { title: '⏳ Nearly there', body: '<p>Leo hears the clues next.</p>' }
+      : { title: '🔁 An echo!', body: '<p>Two people said <b>ice</b>, so both clues are gone.</p><p>If the game misses a match, the <b>host</b> (that’s you!) taps all the clues that match and crosses them out. This looks right, so tap <b>👍 Looks right</b>.</p>', point: '[data-a="agree"]' };
     if (g.phase === 'guess') return { title: '🤫 Leo is guessing…', body: '<p>Leo can only hear the clues with no echo. No hints!</p>' };
     return { title: '💎 Leo got it!', body: '<p>Easy words are worth <b>2 💎</b>. With no echoes at all there’s <b>1 extra</b>. A wrong guess drops 1.</p><p>Now it’s your turn to explore. Tap <b>▶️ Next round</b>.</p>', point: '[data-a="next"]' };
   }
@@ -557,6 +560,7 @@ function viewFor(seat) {
     }
   }
   v.pause = S.pause || null; v.hold = holding() ? holdPeople() : null; v.hostSeat = HS();
+  if (v.phase === 'check') v.checker = checkSeat();
   return v;
 }
 const lobbyView = () => NET.lobby.map(({ name, host, userId, peerId, cam, mic }) => ({ name, host, userId, peerId, cam, mic }));
@@ -914,7 +918,7 @@ function updateClock() {
   const sec = Math.ceil(left / 1000);
   if (sec !== lastTick) {
     const v = G(), me = mySeat();
-    const mustAct = me != null && (amExplorer(v) ? ['pick', 'guess'].includes(v.phase) : v.phase === 'clue' ? !v.clues[me] : v.phase === 'check' && !v.ready[me]);
+    const mustAct = me != null && (amExplorer(v) ? ['pick', 'guess'].includes(v.phase) : v.phase === 'clue' ? !v.clues[me] : v.phase === 'check' && v.checker === me && !v.ready[me]);
     if (sec <= 5 && sec >= 1 && lastTick !== -1 && mustAct) beep([880], 0.08, 0.05);
     if (sec <= 0 && lastTick > 0) timeUp();
     lastTick = sec;
@@ -927,7 +931,7 @@ function renderPlayers(g) {
   const me = mySeat();
   $('players').innerHTML = g.players.map((p, k) => {
     const ex = k === g.explorer && g.phase !== 'over';
-    const st = p.out ? 'out' : p.away ? '💤' : ex ? '🔦' : g.phase === 'clue' ? (g.done.includes(k) ? '✅' : '🤔') : g.phase === 'check' ? (g.ready[k] ? '✅' : '🤔') : '';
+    const st = p.out ? 'out' : p.away ? '💤' : ex ? '🔦' : g.phase === 'clue' ? (g.done.includes(k) ? '✅' : '🤔') : g.phase === 'check' ? (k === g.checker ? '🔍' : '') : '';
     return `<div class="pl ${k === me ? 'me' : ''} ${ex ? 'explorer' : ''} ${p.out ? 'out' : ''}"><span class="av" data-vid="${k}">${pAvatar(p)}</span><span class="nm">${esc(nameOf(g, k))}${mediaTags(p)}</span><span class="st">${st}</span></div>`;
   }).join('');
 }
@@ -965,13 +969,13 @@ function renderStage(g) {
     if (!crew) h = `${darkHTML('🔁 …🔁 …🔁', 'Checking for echoes')}<div class="wait">You’ll hear the clues in a moment…</div>`;
     else {
       picked = picked.filter((i) => g.cards[i]);
-      const ok = !!g.ready[me], echoes = g.cards.filter((c) => c.group).length;
+      const mine = g.checker === me, judge = esc(g.players[g.checker]?.name || 'The host'), echoes = g.cards.filter((c) => c.group).length;
       h = `${wordHTML(g, 'The secret word')}
-        <p class="lead">${picked.length ? (picked.length === 1 ? 'Now tap every clue that matches it' : 'Tap more, or cross them out') : echoes ? `🔁 ${echoes} clues echoed` : '✨ No echoes so far!'}</p>
-        <div class="shouts">${g.cards.map((c, i) => shout(g, c, { tap: i, on: picked.includes(i) })).join('')}</div>
-        <div class="row">${picked.length ? `<button class="btn gold big2" data-a="crossOut" ${picked.length > 1 ? '' : 'disabled'}>🔁 Cross out ${picked.length > 1 ? `these ${picked.length}` : 'matches'}</button><button class="btn gray" data-a="unpick">✖ Cancel</button>`
-          : `<button class="btn ${ok ? 'gray' : 'go'} big2" data-a="agree" data-v="${ok ? 0 : 1}">${ok ? '↩️ Wait, not yet' : '👍 Looks right'}</button>`}</div>
-        <p class="hint">Same thing, or the same word spelled wrong? Tap all the clues that match, 2 or more, then cross them out. Tap a crossed-out clue to bring it back.</p>`;
+        <p class="lead">${mine && picked.length ? (picked.length === 1 ? 'Now tap every clue that matches it' : 'Tap more, or cross them out') : echoes ? `🔁 ${echoes} clues echoed` : '✨ No echoes so far!'}</p>
+        <div class="shouts">${g.cards.map((c, i) => shout(g, c, { tap: mine ? i : -1, on: mine && picked.includes(i) })).join('')}</div>
+        ${!mine ? `<div class="wait">🔍 <b>${judge}</b> is checking for matches…<br><span class="soft">See one they missed? Tell them!</span></div>` : `<div class="row">${picked.length ? `<button class="btn gold big2" data-a="crossOut" ${picked.length > 1 ? '' : 'disabled'}>🔁 Cross out ${picked.length > 1 ? `these ${picked.length}` : 'matches'}</button><button class="btn gray" data-a="unpick">✖ Cancel</button>`
+          : '<button class="btn go big2" data-a="agree" data-v="1">👍 Looks right</button>'}</div>
+        <p class="hint">${me === g.hostSeat ? '' : '🔍 The host is exploring, so you check this round. '}Same thing, or the same word spelled wrong? Tap all the clues that match, 2 or more, then cross them out. Tap a crossed-out clue to bring it back.</p>`}`;
     }
     if (isHost()) h += hostTools(g, '⏭️ Go on now');
   } else if (g.phase === 'guess') {
@@ -1004,10 +1008,10 @@ function revealHTML(g) {
   const L = g.last, last = g.turn + 1 >= g.total, name = esc(nameOf(g, L.explorer));
   return `<div class="big4">${HOW[L.how]} ${L.gain ? `<span style="color:var(--gem)">${L.gain > 0 ? '+' : '−'}${Math.abs(L.gain)} 💎</span>` : ''}</div>
     ${L.word ? `<div class="word"><small>The secret word</small><b>${esc(L.word)}</b></div>` : ''}
-    ${L.guess ? `<p class="lead">${name} guessed “${esc(L.guess)}”${L.counted != null ? ` <small class="soft">(counted by ${esc(nameOf(g, L.counted))})</small>` : ''}</p>` : ''}
+    ${L.guess ? `<p class="lead">${name} guessed “${esc(L.guess)}”${L.judged != null ? ' <small class="soft">(the host decided)</small>' : ''}</p>` : ''}
     ${L.bonus ? '<p class="hint">✨ Nothing echoed: 1 extra 💎!</p>' : ''}
     ${L.cards.length ? `<div class="shouts">${L.cards.map((c) => shout(g, c)).join('')}</div>` : ''}
-    ${L.how === 'wrong' && amCrew(g) ? '<div class="row"><button class="btn gray small" data-a="countIt">👍 That’s the same thing. Count it!</button></div>' : ''}
+    ${isHost() && ['right', 'wrong'].includes(L.how) ? `<div class="row"><button class="btn gray small" data-a="judge" data-v="${L.how === 'wrong' ? 1 : 0}">${L.how === 'wrong' ? '👍 That’s right, count it' : '👎 That’s not it, don’t count it'}</button></div>` : ''}
     ${isHost() ? `<div class="row"><button class="btn go big2" data-a="next">${last ? '🌞 See how we did' : '▶️ Next round'}</button></div>` : `<p class="soft center">⏳ Waiting for the host${last ? ' to show the end' : ' to go on'}…</p>`}`;
 }
 function totalsHTML(g) {
@@ -1139,7 +1143,7 @@ const TORCHES = [0, 1, 2, 3, 5];
 // What each host setting means, for the pop-up when someone taps it in the waiting room.
 const CFG_HELP = {
   clueTime: 'How long the crew has to shout a clue. When time runs out, the clues that are in go to the explorer. “No limit” means the game waits for everyone.',
-  checkTime: 'How long the crew has to look over the clues and mark any echoes the game missed. It goes on sooner when everyone taps 👍.',
+  checkTime: 'How long the host has to look over the clues and cross out any matches the game missed. It goes on as soon as they tap 👍.',
   guessTime: 'How long the explorer has to guess. When time runs out, they’re told to make their best guess. The round doesn’t end until they do.',
   torches: 'A torch brings one echoed clue back, so the explorer can hear it. The whole crew shares them for the whole game. Fewer torches is harder.',
   laps: 'How many times everyone gets a turn to be the explorer. More times around means more rounds and a longer game.',
@@ -1201,14 +1205,14 @@ function helpHTML() {
   <p>You’re all on <b>one team</b>, trying to get out of the cave.</p>
   <p>🔦 Each round one player is the <b>explorer</b>. They pick a tunnel: <b>Easy</b> (2 💎), <b>Tricky</b> (3 💎) or <b>Deep</b> (4 💎). There’s a secret word inside, and they can’t see it.</p>
   <p>📣 Everyone else is the <b>crew</b>. You see the word and shout <b>one word</b> as a clue, without seeing the others’. With only 3 players, shout two each.</p>
-  <p>🔁 <b>Matching clues echo and cancel out!</b> So think of something helpful that nobody else will say. The crew checks together: tap all the clues that match, then cross them out.</p>
+  <p>🔁 <b>Matching clues echo and cancel out!</b> So think of something helpful that nobody else will say. The game finds most matches, and the <b>host</b> checks for others. (When the host is the explorer, the next player checks.)</p>
   <p>💡 The explorer hears only the clues that are left, and gets <b>one guess</b>.</p>
   <h3>🔦 Torches</h3>
   <p>The crew shares a few torches. The explorer can light one to bring an echoed clue back.</p>
   <h3>💎 Gems</h3>
   <p><b>Right:</b> the tunnel’s gems, and <b>+1</b> if nothing echoed. <b>Wrong:</b> drop 1.  Get 2 💎 for every round in the game and you’re out!</p>
   <h3>🙅 Not allowed as a clue</h3>
-  <p>The secret word or part of it, more than one word, or made-up words. Is a guess right but said another way? Anyone in the crew can tap <b>👍 Count it</b>.</p>
+  <p>The secret word or part of it, more than one word, or made-up words. Is a guess right but said another way? Only the <b>host</b> decides if a guess counts.</p>
   <h3>🙋 Joining late</h3>
   <p>Anyone can join in the middle of a game with the room code. They get turns too, so a few rounds (and 2 💎 each to the goal) are added.</p>
   <h3>🧑‍✈️ For the host</h3>
@@ -1227,7 +1231,7 @@ async function act(a, v) {
     case 'agree': send({ t: 'agree', on: !!n }); return;
     case 'torch': send({ t: 'torch' }); return;
     case 'sendGuess': sendGuess(); return;
-    case 'countIt': send({ t: 'countIt' }); return;
+    case 'judge': send({ t: 'judge', right: !!n }); return;
     case 'echo': {   // check: tap an echo to bring it back, or all the clues that match
       const g = G();
       if (!g.cards[n]) return;
