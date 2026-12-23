@@ -7,7 +7,7 @@ One player is the explorer. Everyone else sees a secret word and shouts a one-wo
 - **Tunnels:** the explorer picks Easy (2 💎), Tricky (3 💎) or Deep (4 💎) without seeing the word.
 - **Echoes:** the game matches the same word and its endings (`stem()` in `engine.js`). In the check, the crew taps all the clues that match (2 or more) and crosses them out, or taps an echo to bring it back.
 - **Torches:** shared by the crew for the whole game. Each brings one echoed clue back.
-- **Gems:** right = the tunnel's gems, +1 if nothing echoed. Wrong = drop 1. Turning back = 0. The goal is 2 a round.
+- **Gems:** right = the tunnel's gems, +1 if nothing echoed. Wrong = drop 1. A round never ends by itself during the guess: not when the clock runs out, and not when the explorer's connection drops (the host can skip it, after a check). The goal is 2 a round.
 - **3 players:** the two in the crew shout two clues each.
 - **Joining late:** new players can join mid-game with the code (`addPlayer()`): they sit at the end, and rounds and goal grow.
 

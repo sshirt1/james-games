@@ -134,7 +134,9 @@ function tick() {
   updateClock();
   if (!S || !isHost()) return;
   const now = Date.now(), away = awaySeats(), late = S.endsAt && now >= S.endsAt + 1500; // let the last clue arrive
-  if (['pick', 'guess'].includes(S.phase) && away.includes(S.explorer)) { E.skipTurn(S, away); pump(); return; }
+  // The explorer's phone dropping off for a moment must not end the round (that shows everyone the word): the game waits
+  // for them, and the host can skip. Only an explorer the host took out is skipped by itself.
+  if (['pick', 'guess'].includes(S.phase) && S.players[S.explorer].out) { E.skipTurn(S, away); pump(); return; }
   if (S.phase === 'pick') { if (late) { E.pick(S, S.explorer, 'easy', now, away); pump(); } }
   else if (S.phase === 'clue') {
     if (late) { E.toCheck(S, now, away); pump(); }
@@ -142,7 +144,7 @@ function tick() {
   } else if (S.phase === 'check') {
     if (late) { E.toGuess(S, now); pump(); }
     else if (E.allReady(S, away) && !endTimer) endSoon(() => E.allReady(S, awaySeats()), () => E.toGuess(S, Date.now()));
-  } else if (S.phase === 'guess' && late) { E.skipTurn(S, away); pump(); }
+  }   // guess: when the clock runs out nothing is shown; the explorer still makes their guess
 }
 function endSoon(still, go) {
   endTimer = setTimeout(() => { endTimer = 0; if (S && still()) { go(); pump(); } }, 1200);
@@ -166,7 +168,6 @@ function handle(seat, msg) {
     case 'agree': if (S.phase !== 'check') return null; err = E.agree(S, seat, !!msg.on); break;
     case 'torch': err = E.torch(S, seat); break;
     case 'guess': if (S.phase !== 'guess') return null; err = E.guess(S, seat, String(msg.text || ''), awaySeats()); break;
-    case 'turnBack': err = E.turnBack(S, seat, awaySeats()); break;
     case 'countIt': err = E.countIt(S, seat); break;
     case 'skip':
       if (seat !== HS()) return 'Only the host can skip ahead.';
@@ -238,7 +239,7 @@ function practiceBots() {
 function practiceHandle(seat, msg) {
   if (msg.t === 'pick') { S.level = String(msg.level); if (!E.TUNNELS[S.level]) return 'Pick one of the tunnels.'; S.phase = 'clue'; pump(); return null; }
   if (msg.t === 'next') { if (S.phase === 'reveal' && S.turn + 1 < LESSON.length) practiceRound(S.turn + 1); return null; }
-  if (['skip', 'addTime', 'pause', 'newWord', 'turnBack'].includes(msg.t) && seat === 0) { toast('In practice, follow the 👆.'); return null; }
+  if (['skip', 'addTime', 'pause', 'newWord'].includes(msg.t) && seat === 0) { toast('In practice, follow the 👆.'); return null; }
   return undefined;
 }
 function practiceTip() {
@@ -385,7 +386,7 @@ function sendGuess() {
 function timeUp() {
   const g = G(); if (!g || mySeat() == null) return;
   if (g.phase === 'clue' && amCrew(g) && !g.clues[mySeat()]) sendClue(true);
-  else if (g.phase === 'guess' && amExplorer(g) && E.plain(guessDraft)) sendGuess();
+  else if (g.phase === 'guess' && amExplorer(g)) toast('⏰ Time’s up! Make your best guess.');
 }
 
 /* ───────── online: host ───────── */
@@ -979,9 +980,9 @@ function renderStage(g) {
       focus = 'guessBox';
       h = `<p class="lead">${g.cards.length ? 'Out of the dark you hear…' : ''}</p>${g.cards.length ? `<div class="shouts">${g.cards.map((c) => shout(g, c)).join('')}</div>` : none}
         <div class="clueRow"><input id="guessBox" value="${esc(guessDraft)}" maxlength="${E.MAX_GUESS}" placeholder="The word is…" autocomplete="off" autocapitalize="none" enterkeyhint="send"><button class="btn go" data-a="sendGuess">✅ Guess</button></div>
-        <div class="row">${g.dark ? `<button class="btn gold" data-a="torch" ${g.torches ? '' : 'disabled'}>🔦 Light a torch (${g.torches} left)</button>` : ''}<button class="btn gray" data-a="turnBack">↩️ Turn back</button></div>
-        <p class="hint">${g.echoes ? `🔁 ${g.echoes} clues echoed. ` : '✨ No echoes: 1 extra 💎 if you’re right! '}You get one guess. Wrong drops 1 💎, turning back drops none.</p>`;
-    } else if (crew) h = `${wordHTML(g, `${who} has to guess`)}<div class="shouts">${g.cards.map((c, i) => shout(g, { ...c, lit: g.lit.includes(i) })).join('')}</div><div class="wait">🤫 No hints!</div>`;
+        ${g.dark ? `<div class="row"><button class="btn gold" data-a="torch" ${g.torches ? '' : 'disabled'}>🔦 Light a torch (${g.torches} left)</button></div>` : ''}
+        <p class="hint">${g.echoes ? `🔁 ${g.echoes} clues echoed. ` : '✨ No echoes: 1 extra 💎 if you’re right! '}You get one guess. Wrong drops 1 💎.</p>`;
+    } else if (crew) h = `${wordHTML(g, `${who} has to guess`)}<div class="shouts">${g.cards.map((c, i) => shout(g, { ...c, lit: g.lit.includes(i) })).join('')}</div><div class="wait">${g.players[g.explorer].away ? `💤 ${who} lost the connection. Waiting for them to come back…` : '🤫 No hints!'}</div>`;
     else h = `${darkHTML('???', 'What could it be?')}${g.cards.length ? `<div class="shouts">${g.cards.map((c) => shout(g, c)).join('')}</div>` : none}`;
     if (isHost() && !ex) h += hostTools(g, '⏭️ Skip their guess');
   } else h = g.phase === 'reveal' ? revealHTML(g) : overHTML(g);
@@ -998,7 +999,7 @@ function renderStage(g) {
 function hostTools(g, skipLabel) {
   return `<div class="row"><button class="btn gray small" data-a="skip">${skipLabel}</button>${g.endsAt ? '<button class="btn gray small" data-a="addTime">➕ 30 sec</button>' : ''}<button class="btn gray small" data-a="people">👥 Players</button></div>`;
 }
-const HOW = { right: '🎉 Found it!', wrong: '🙈 Not this time', pass: '↩️ Turned back', skipped: '⏭️ Round skipped' };
+const HOW = { right: '🎉 Found it!', wrong: '🙈 Not this time', pass: '⏭️ Guess skipped', skipped: '⏭️ Round skipped' };
 function revealHTML(g) {
   const L = g.last, last = g.turn + 1 >= g.total, name = esc(nameOf(g, L.explorer));
   return `<div class="big4">${HOW[L.how]} ${L.gain ? `<span style="color:var(--gem)">${L.gain > 0 ? '+' : '−'}${Math.abs(L.gain)} 💎</span>` : ''}</div>
@@ -1069,6 +1070,7 @@ function renderModal(g) {
   else if (ui === 'report' && g) { h = `${reportHTML(g)}<div class="row sticky"><button class="btn" data-a="pdf">🖨️ Save as PDF</button><button class="btn gray" data-a="close">↩️ Back</button></div>`; wide = true; }
   else if (ui === 'people' && isHost() && (S || NET.lobby)) h = peopleHTML();
   else if (ui === 'kick' && isHost()) h = kickHTML();
+  else if (ui === 'confirmSkip' && g?.phase === 'guess') h = `<h2>⏭️ Skip this guess?</h2><p>Everyone will see the secret word, and <b>${esc(g.players[g.explorer].name)}</b> doesn’t get to guess.</p><div class="row"><button class="btn go" data-a="close">↩️ Keep waiting</button><button class="btn red" data-a="skipGuess">⏭️ Skip it</button></div>`;
   else if (ui === 'confirmLeave') h = `${GAME_TAG}<h2>Leave the game?</h2><p>${isHost() ? (again.hostLeaveNote() || backup.note()) || 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${PV() && PV().phase !== 'over' && !watching() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${PV() && PV().phase !== 'over' && !watching() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn red" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'menu' || (!S && !NET.lobby)) h = menuHTML();
   else if (NET.lost) h = again.lostHTML(esc) || backup.lostHTML() || '<h2>⚠️ Lost the connection</h2><p>Trying to get back in…</p><div class="row"><button class="btn" data-a="reconnect">🔄 Reconnect</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>';
@@ -1138,7 +1140,7 @@ const TORCHES = [0, 1, 2, 3, 5];
 const CFG_HELP = {
   clueTime: 'How long the crew has to shout a clue. When time runs out, the clues that are in go to the explorer. “No limit” means the game waits for everyone.',
   checkTime: 'How long the crew has to look over the clues and mark any echoes the game missed. It goes on sooner when everyone taps 👍.',
-  guessTime: 'How long the explorer has to guess. When time runs out with nothing typed, they turn back.',
+  guessTime: 'How long the explorer has to guess. When time runs out, they’re told to make their best guess. The round doesn’t end until they do.',
   torches: 'A torch brings one echoed clue back, so the explorer can hear it. The whole crew shares them for the whole game. Fewer torches is harder.',
   laps: 'How many times everyone gets a turn to be the explorer. More times around means more rounds and a longer game.',
 };
@@ -1204,7 +1206,7 @@ function helpHTML() {
   <h3>🔦 Torches</h3>
   <p>The crew shares a few torches. The explorer can light one to bring an echoed clue back.</p>
   <h3>💎 Gems</h3>
-  <p><b>Right:</b> the tunnel’s gems, and <b>+1</b> if nothing echoed. <b>Wrong:</b> drop 1. <b>Turn back:</b> nothing lost. Get 2 💎 for every round in the game and you’re out!</p>
+  <p><b>Right:</b> the tunnel’s gems, and <b>+1</b> if nothing echoed. <b>Wrong:</b> drop 1.  Get 2 💎 for every round in the game and you’re out!</p>
   <h3>🙅 Not allowed as a clue</h3>
   <p>The secret word or part of it, more than one word, or made-up words. Is a guess right but said another way? Anyone in the crew can tap <b>👍 Count it</b>.</p>
   <h3>🙋 Joining late</h3>
@@ -1225,7 +1227,6 @@ async function act(a, v) {
     case 'agree': send({ t: 'agree', on: !!n }); return;
     case 'torch': send({ t: 'torch' }); return;
     case 'sendGuess': sendGuess(); return;
-    case 'turnBack': send({ t: 'turnBack' }); return;
     case 'countIt': send({ t: 'countIt' }); return;
     case 'echo': {   // check: tap an echo to bring it back, or all the clues that match
       const g = G();
@@ -1242,7 +1243,10 @@ async function act(a, v) {
       for (const b of rest) if (!cards[first].group || cards[b].group !== cards[first].group) send({ t: 'link', a: first, b });
       render(); return;
     }
-    case 'skip': send({ t: 'skip' }); return;
+    case 'skip':
+      if (S?.phase === 'guess') { ui = 'confirmSkip'; render(); return; }   // it shows the word: ask first
+      send({ t: 'skip' }); return;
+    case 'skipGuess': ui = null; if (S?.phase === 'guess') send({ t: 'skip' }); else render(); return;
     case 'addTime': send({ t: 'addTime' }); return;
     case 'people': if (isHost()) { uiBack = null; ui = 'people'; render(); } return;
     case 'askKick': kickSeat = n; uiBack = ui; ui = 'kick'; render(); return;

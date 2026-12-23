@@ -5,8 +5,8 @@
 //  check:  clues that match are echoes: they cancel out. The game finds the same word (and plurals and so on) by itself;
 //          the crew can mark or unmark others, then everyone taps 👍.
 //  guess:  the explorer sees only the clues with no echo and gets one guess. A 🔦 torch (a few per game) brings one echoed
-//          clue back. They can also turn back (pass).
-//  reveal: right = the tunnel's 💎, +1 if nothing echoed. Wrong = drop 1 💎. Turning back = 0.
+//          clue back. The round only ends with a guess (or the host skipping it): never by itself.
+//  reveal: right = the tunnel's 💎, +1 if nothing echoed. Wrong = drop 1 💎. Skipped by the host = 0.
 // Reach the goal (2 💎 a round) by the end and the crew gets out of the cave.
 (function (root) {
   'use strict';
@@ -219,12 +219,6 @@
     finish(S, isRight(t, S.word) ? 'right' : 'wrong', t, away);
     return null;
   }
-  function turnBack(S, seat, away = []) {
-    if (S.phase !== 'guess') return 'It isn’t time to guess.';
-    if (seat !== S.explorer) return 'Only the explorer can turn back.';
-    finish(S, 'pass', '', away);
-    return null;
-  }
   // Another way to say the same word: someone in the crew can count a wrong guess as right.
   function countIt(S, seat) {
     const L = S.last;
@@ -278,7 +272,7 @@
 
   const api = {
     newGame, addPlayer, startTurn, pick, newWord, badClue, giveClues, takeBack, allClued, toCheck, link, unlink, agree, allReady, toGuess, heard, darkGroups,
-    torch, guess, turnBack, countIt, skipTurn, addTime, next, isLast, rating, totals, crew, isCrew, isRight, stem, plain, clean,
+    torch, guess, countIt, skipTurn, addTime, next, isLast, rating, totals, crew, isCrew, isRight, stem, plain, clean,
     WORDS, TUNNELS, MIN_PLAYERS, MAX_CLUE, MAX_GUESS, PICK_TIME,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
