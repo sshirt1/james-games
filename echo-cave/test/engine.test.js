@@ -29,7 +29,8 @@ test('matches echo, others are heard, torch brings one back', () => {
   assert.deepEqual(S.cards.map((c) => c.group), [1, 1, 0, 0]);
   assert.equal(E.link(S, 1, 2, 3), null); assert.equal(E.darkGroups(S).length, 2); assert.equal(E.unlink(S, 1, 3), null); assert.equal(E.darkGroups(S).length, 1);
   assert.ok(E.link(S, 0, 2, 3));
-  for (const k of [1, 2, 3, 4]) E.agree(S, k, true); assert.ok(E.allReady(S)); E.toGuess(S, 0);
+  E.agree(S, 2, true); assert.ok(!E.allReady(S, 1)); E.agree(S, 1, true); assert.ok(E.allReady(S, 1));
+  assert.equal(E.checker(S, 3), 3); assert.equal(E.checker(S, 0), 1); assert.equal(E.checker(S, 0, [1]), 2); assert.equal(E.checker(S, 0, [1, 2, 3, 4]), -1); E.toGuess(S, 0);
   assert.deepEqual(E.heard(S).map((c) => c.text), ['moat', 'king']);
   assert.ok(E.torch(S, 1)); assert.equal(E.torch(S, 0), null); assert.equal(E.heard(S).length, 3); assert.equal(S.torches, 1); assert.ok(E.torch(S, 0));
   assert.equal(E.guess(S, 0, 'CASTLE'), null); assert.equal(S.gems, 2); assert.equal(S.last.bonus, 0);
@@ -38,7 +39,8 @@ test('matches echo, others are heard, torch brings one back', () => {
 test('clear-cave bonus, wrong guess, count it', () => {
   const S = start(4); S.gems = 5;
   E.giveClues(S, 1, ['king']); E.giveClues(S, 2, ['moat']); E.giveClues(S, 3, ['stone']); E.toCheck(S, 0); E.toGuess(S, 0);
-  E.guess(S, 0, 'fortress'); assert.equal(S.gems, 4); assert.ok(E.countIt(S, 0)); assert.equal(E.countIt(S, 2), null); assert.equal(S.gems, 8); assert.ok(E.countIt(S, 2));
+  E.guess(S, 0, 'fortress'); assert.equal(S.gems, 4); assert.ok(E.judgeGuess(S, 0, false)); assert.equal(E.judgeGuess(S, 0, true), null); assert.equal(S.gems, 8); assert.ok(E.judgeGuess(S, 0, true));
+  assert.equal(E.judgeGuess(S, 0, false), null); assert.equal(S.gems, 4); assert.equal(S.last.how, 'wrong'); assert.equal(S.last.bonus, 0);
 });
 test('gems never go under 0', () => { const S = start(); E.giveClues(S, 1, ['king']); E.toCheck(S, 0); E.toGuess(S, 0); E.guess(S, 0, 'nope'); assert.equal(S.gems, 0); });
 test('3 players shout 2 clues each', () => {

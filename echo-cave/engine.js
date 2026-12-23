@@ -3,7 +3,7 @@
 //  pick:   the explorer picks a tunnel (easy, tricky or deep) without seeing the secret word in it. Deeper is worth more 💎.
 //  clue:   everyone else sees the word and secretly shouts one word as a clue. With only 2 of them, they shout 2 each.
 //  check:  clues that match are echoes: they cancel out. The game finds the same word (and plurals and so on) by itself;
-//          the crew can mark or unmark others, then everyone taps 👍.
+//          the host can mark or unmark others, then taps 👍 (the next player does it when the host explores).
 //  guess:  the explorer sees only the clues with no echo and gets one guess. A 🔦 torch (a few per game) brings one echoed
 //          clue back. The round only ends with a guess (or the host skipping it): never by itself.
 //  reveal: right = the tunnel's 💎, +1 if nothing echoed. Wrong = drop 1 💎. Skipped by the host = 0.
@@ -175,7 +175,14 @@
     if (on) S.ready[seat] = true; else delete S.ready[seat];
     return null;
   }
-  const allReady = (S, away = []) => S.phase === 'check' && crew(S, away).every((k) => S.ready[k]);
+  // Who checks for echoes: the host. When the host is the explorer they can't see the word, so the next player who's here.
+  function checker(S, host, away = []) {
+    if (host !== S.explorer && isCrew(S, host)) return host;
+    const n = S.players.length;
+    for (let i = 1; i < n; i++) { const k = (S.explorer + i) % n; if (!away.includes(k)) return k; }
+    return -1;
+  }
+  const allReady = (S, who) => S.phase === 'check' && !!S.ready[who];
   function toGuess(S, now = Date.now()) {
     if (S.phase !== 'check') return;
     S.lit = [];
@@ -219,14 +226,15 @@
     finish(S, isRight(t, S.word) ? 'right' : 'wrong', t, away);
     return null;
   }
-  // Another way to say the same word: someone in the crew can count a wrong guess as right.
-  function countIt(S, seat) {
+  // The host's call on a guess (only the host: checked in game.js): count a wrong one as right, or the other way around.
+  function judgeGuess(S, seat, right) {
     const L = S.last;
-    if (S.phase !== 'reveal' || L?.how !== 'wrong') return 'There’s nothing to change.';
-    if (!isCrew(S, seat)) return 'Someone in the crew has to decide that.';
+    if (S.phase !== 'reveal' || !['right', 'wrong'].includes(L?.how) || right === (L.how === 'right')) return 'There’s nothing to change.';
     S.gems -= L.gain;
-    L.bonus = L.cards.some((c) => c.group) ? 0 : 1;
-    L.how = 'right'; L.gain = TUNNELS[L.level].gems + L.bonus; L.counted = seat;
+    L.how = right ? 'right' : 'wrong';
+    L.bonus = right && !L.cards.some((c) => c.group) ? 1 : 0;
+    L.gain = right ? TUNNELS[L.level].gems + L.bonus : -Math.min(1, S.gems);
+    L.judged = seat;
     S.gems += L.gain; L.gems = S.gems;
     return null;
   }
@@ -272,7 +280,7 @@
 
   const api = {
     newGame, addPlayer, startTurn, pick, newWord, badClue, giveClues, takeBack, allClued, toCheck, link, unlink, agree, allReady, toGuess, heard, darkGroups,
-    torch, guess, countIt, skipTurn, addTime, next, isLast, rating, totals, crew, isCrew, isRight, stem, plain, clean,
+    torch, guess, judgeGuess, checker, skipTurn, addTime, next, isLast, rating, totals, crew, isCrew, isRight, stem, plain, clean,
     WORDS, TUNNELS, MIN_PLAYERS, MAX_CLUE, MAX_GUESS, PICK_TIME,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
