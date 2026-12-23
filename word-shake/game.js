@@ -1166,7 +1166,6 @@ function resultsHTML() {
       double: '✨ <b>Green</b> words: only that player found them, so they score <b>double</b> (×2)!<br>👯 <b>Blue</b> words: someone else found it too, so they score the normal points.',
     }[sameNow()]}</p>
     <p class="soft" style="font-size:15px">👆 Tap a word to see what it means and where it was on the grid. 3 letters = 1 point, 4 = 2, 5 = 3…</p>
-    ${L.missed.length ? `<h4 style="margin-top:6px">🔍 Words nobody found</h4><div class="chips">${L.missed.map((w) => `<button class="wb miss ${sel(w, -1)}" data-a="see" data-v="${esc(w)}|-1">${esc(up(w))}</button>`).join('')}</div>` : ''}
   </div></div>`;
   const order = S.players.map((_, k) => k).sort((a, b) => L.roundPts[b] - L.roundPts[a] || a - b);
   h += '<div class="cols">' + order.map((k) => {
@@ -1325,7 +1324,7 @@ function helpHTML() {
   <p>✨ <b>Only-you ×2</b>: shared words still count, and words that <b>only you</b> found score <b>double</b>!</p>
   <div class="ex">✨ Only-you ×2 · You: <b>CAT</b>, <b>CATS</b> · Mom: <b>CAT</b><br><b>CAT</b> 👯 +1 each · <b>CATS</b> +2 ×2 = <b>+4</b> for you</div>
   <h3>🔍 After each round</h3>
-  <p>See everyone’s words and the longest words <b>nobody</b> found. Tap any word to see what it means and where it was on the grid.</p>
+  <p>See everyone’s words. Tap any word to see what it means and where it was on the grid.</p>
   <p class="soft" style="font-size:14px">📖 Meanings come from Open English WordNet and Webster’s 1913 dictionary.</p>
   <h3>🏁 The end</h3>
   <p>After the last round, the most points wins. 🤖 Play against the computer, or 🌐 online with friends.</p>

@@ -9,7 +9,7 @@ A fast word-finding game for 2–8 players, in the spirit of the classic letter-
 - **🏁 I’m done** ends your round early; when everyone is done, the round ends.
 - **Points:** 3 letters = 1, 4 = 2, 5 = 3, 6 = 4, and so on (letters − 2).
 - **The twist:** when time’s up, any word that **two or more** players found is crossed out and scores nothing, so the points come from words only you found. The host can pick **👯 Both score** instead (shared words count for everyone who found them), or **✨ Only-you ×2** (shared words count, and words only one player found score double).
-- **After each round:** everyone’s words (crossed-out ones show who else had them), the longest words nobody found, and the scores. Tap any word to light it up on the grid.
+- **After each round:** everyone’s words (crossed-out ones show who else had them) and the scores. Tap any word for its meaning and to light it up on the grid. Words nobody found aren’t shown (the engine still works them out in `S.last.missed`).
 - **The end:** after 1, 3 or 5 rounds, the most points wins. Ties share the win.
 
 ## Host choices
