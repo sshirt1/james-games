@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#2a1450">
 <title>Word Shake</title>
-<meta name="claude:search" content="Word Shake is a fast word-finding game for kids and families (ages about 6 and up) on iPad, phone or the web, for 2 to 8 players. Everyone gets the same shaken-up grid of letters (4×4, 5×5 or 6×6) and races the timer (1, 1½, 2 or 3 minutes) to find words by swiping or tapping letters that touch, across, up, down or corner to corner, using each square once; a keyboard works too. When time's up, any word that more than one player found is crossed out, so points come from words only you found: 3 letters = 1 point, 4 letters = 2, 5 letters = 3 and so on. The round's scores show every player's words, which ones were crossed out and who else had them, and the longest words nobody found; tap any word to see it on the grid. The host picks the grid size, round time, number of rounds (1, 3 or 5), the shortest word (3, 4, 5 or 6 letters), whether shared words are crossed out, both score, or both score with words only one player found scoring double (Only-you ×2), and the word list: Everyday words (about 39,000 common words) or All words (about 168,000, odd ones like QI and ZA too), the same lists as Word Garden. Play against 1 to 7 computer players (Easy, Medium, Hard or Ultra Hard) on one device, saved as you go, or online with a room code, each person on their own device, with microphone and camera. The waiting room has a How to play button, and players can tap the host’s settings to see what each one means. Host tools: add time, end the round, how long the scores stay up, and take out a player who is stuck. Accounts (name and PIN, shared with Pinochle) keep stats, show on the Leaderboard and earn medals. The ☰ menu and the online waiting room show the game’s name.">
+<meta name="claude:search" content="Word Shake is a fast word-finding game for kids and families (ages about 6 and up) on iPad, phone or the web, for 2 to 8 players. Everyone gets the same shaken-up grid of letters (4×4, 5×5 or 6×6) and races the timer (1, 1½, 2 or 3 minutes) to find words by swiping or tapping letters that touch, across, up, down or corner to corner, using each square once; a keyboard works too. When time's up, any word that more than one player found is crossed out, so points come from words only you found: 3 letters = 1 point, 4 letters = 2, 5 letters = 3 and so on. The round's scores show every player's words, which ones were crossed out and who else had them, and the longest words nobody found; tap any word to see a short meaning of it and where it was on the grid. The host picks the grid size, round time, number of rounds (1, 3 or 5), the shortest word (3, 4, 5 or 6 letters), whether shared words are crossed out, both score, or both score with words only one player found scoring double (Only-you ×2), and the word list: Everyday words (about 39,000 common words) or All words (about 168,000, odd ones like QI and ZA too), the same lists as Word Garden. Play against 1 to 7 computer players (Easy, Medium, Hard or Ultra Hard) on one device, saved as you go, or online with a room code, each person on their own device, with microphone and camera. The waiting room has a How to play button, and players can tap the host’s settings to see what each one means. Host tools: add time, end the round, how long the scores stay up, and take out a player who is stuck. Accounts (name and PIN, shared with Pinochle) keep stats, show on the Leaderboard and earn medals. The ☰ menu and the online waiting room show the game’s name.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -149,6 +149,14 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
 .wb.both{background:#1c7ed6;box-shadow:0 3px 0 #1864ab}
 .wb.miss{background:rgba(255,212,59,.22);box-shadow:none;color:#fff3bf}
 .wb.sel{outline:3px solid #fff}
+#defbox{position:fixed;left:50%;transform:translateX(-50%);bottom:max(8px,env(safe-area-inset-bottom));width:min(640px,calc(100% - 16px));z-index:20;background:#fff;color:var(--dark);border-radius:18px;padding:10px 14px;box-shadow:0 8px 40px rgba(0,0,0,.6);text-align:left}
+#defbox[hidden]{display:none}
+#defbox .dh{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:22px;letter-spacing:1px}
+#defbox .dh .btn{min-width:44px;min-height:44px}
+#defbox .db{max-height:28dvh;overflow:auto}
+#defbox p{margin:5px 0;font-size:18px;line-height:1.35}
+#defbox i{color:#7048e8;font-weight:700}
+#defbox .soft,#defbox .from{color:#5c5480}
 .rank{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:22px;padding:8px 12px;border-radius:12px;margin:4px 0;background:rgba(255,255,255,.08)}
 .rank.win{background:var(--gold);color:var(--dark);font-weight:800}
 .rank small{font-size:15px;font-weight:700;opacity:.8}
@@ -214,6 +222,7 @@ table.stable td,table.stable th{padding:4px;border-bottom:1px solid rgba(255,255
   </div>
 </div>
 <div id="overlay"><div class="modal" id="modal"></div></div>
+<div id="defbox" hidden aria-live="polite"></div>
 <div id="toast"></div>
 <div id="audio" hidden></div>
 <script src="../pinochle/vendor/peerjs.min.js"></script>

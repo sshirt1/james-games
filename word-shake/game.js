@@ -1099,6 +1099,52 @@ function renderModal() {
   m.scrollTop = keepScroll;
   m.classList.toggle('wide', wide);
   $('overlay').classList.toggle('show', !!h);
+  renderDef(wide && showWord ? showWord.w : null);
+}
+
+/* ───────── 📖 what a word means ─────────
+   defs/<first two letters>.json, fetched only when someone taps a word (built by tools/build_defs.py). */
+const defFiles = new Map();
+let defWord = null;
+function defFile(k) {
+  if (!defFiles.has(k)) defFiles.set(k, fetch(`./defs/${k}.json`).then((r) => {
+    if (r.status === 404) return {};
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }).catch((e) => { defFiles.delete(k); throw e; }));
+  return defFiles.get(k);
+}
+// An entry is lines of "kind: meaning"; a last line ">cat" says the word is a form of CAT.
+async function defHTML(w, depth = 0) {
+  const all = await defFile(w.slice(0, 2));
+  let out = '';
+  for (const line of Object.hasOwn(all, w) ? all[w].split('\n') : []) {
+    if (line[0] === '>') {
+      const base = line.slice(1), more = depth < 2 ? await defHTML(base, depth + 1) : '';
+      if (more) out += `<p class="from">↪️ A form of <b>${esc(up(base))}</b></p>${more}`;
+    } else {
+      const i = line.indexOf(': ');
+      out += i > 0 && i < 16 ? `<p><i>${esc(line.slice(0, i))}</i> ${esc(line.slice(i + 2))}</p>` : `<p>${esc(line)}</p>`;
+    }
+  }
+  return out;
+}
+function renderDef(w) {
+  const box = $('defbox'), m = $('modal');
+  const room = () => { m.style.paddingBottom = box.hidden ? '' : `${box.offsetHeight + 20}px`; };
+  if (w === defWord) { room(); return; }
+  defWord = w;
+  box.hidden = !w;
+  if (!w) { room(); return; }
+  const show = (body) => {
+    if (defWord !== w) return;   // another word was tapped while this one loaded
+    box.innerHTML = `<div class="dh"><b>📖 ${esc(up(w))}</b><button class="btn gray small" data-a="unsee" aria-label="Close">✖</button></div><div class="db">${body}</div>`;
+    box.querySelector('.db').scrollTop = 0;
+    room();
+  };
+  show('<p class="soft">Looking it up…</p>');
+  defHTML(w).then((h) => show(h || '<p class="soft">No definition for this one yet.</p>'),
+    () => { show('<p class="soft">Couldn’t look it up. Check the internet and tap the word again.</p>'); });
 }
 
 // The round's scores: everyone's words, crossed out when someone else found them too.
@@ -1119,7 +1165,7 @@ function resultsHTML() {
       both: '✨ <b>Green</b> words: only that player found them.<br>👯 <b>Blue</b> words: someone else found it too. Both still score.',
       double: '✨ <b>Green</b> words: only that player found them, so they score <b>double</b> (×2)!<br>👯 <b>Blue</b> words: someone else found it too, so they score the normal points.',
     }[sameNow()]}</p>
-    <p class="soft" style="font-size:15px">👆 Tap a word to see it on the grid. 3 letters = 1 point, 4 = 2, 5 = 3…</p>
+    <p class="soft" style="font-size:15px">👆 Tap a word to see what it means and where it was on the grid. 3 letters = 1 point, 4 = 2, 5 = 3…</p>
     ${L.missed.length ? `<h4 style="margin-top:6px">🔍 Words nobody found</h4><div class="chips">${L.missed.map((w) => `<button class="wb miss ${sel(w, -1)}" data-a="see" data-v="${esc(w)}|-1">${esc(up(w))}</button>`).join('')}</div>` : ''}
   </div></div>`;
   const order = S.players.map((_, k) => k).sort((a, b) => L.roundPts[b] - L.roundPts[a] || a - b);
@@ -1279,7 +1325,8 @@ function helpHTML() {
   <p>✨ <b>Only-you ×2</b>: shared words still count, and words that <b>only you</b> found score <b>double</b>!</p>
   <div class="ex">✨ Only-you ×2 · You: <b>CAT</b>, <b>CATS</b> · Mom: <b>CAT</b><br><b>CAT</b> 👯 +1 each · <b>CATS</b> +2 ×2 = <b>+4</b> for you</div>
   <h3>🔍 After each round</h3>
-  <p>See everyone’s words and the longest words <b>nobody</b> found. Tap any word to see it on the grid.</p>
+  <p>See everyone’s words and the longest words <b>nobody</b> found. Tap any word to see what it means and where it was on the grid.</p>
+  <p class="soft" style="font-size:14px">📖 Meanings come from Open English WordNet and Webster’s 1913 dictionary.</p>
   <h3>🏁 The end</h3>
   <p>After the last round, the most points wins. 🤖 Play against the computer, or 🌐 online with friends.</p>
   <div class="row"><button class="btn go" data-a="close">👍 Got it</button></div></div>`;
@@ -1304,6 +1351,7 @@ async function act(a, v) {
       showWord = showWord && showWord.w === w && showWord.k === k ? null : { w, k };
       renderModal(); return;
     }
+    case 'unsee': showWord = null; renderModal(); return;
     case 'resume': if (isLocal()) { ui = null; resumeClock(); } else { resumeLocal(); } return;
     case 'help': uiBack = ui; ui = 'help'; render(); return;
     case 'mic': return toggleMedia('mic');
