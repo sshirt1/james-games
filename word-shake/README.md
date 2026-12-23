@@ -35,3 +35,11 @@ It also loads `../pinochle/vendor/peerjs.min.js`, `../pinochle/vendor/supabase.j
 Run [`supabase/word_shake.sql`](supabase/word_shake.sql) in the family Supabase project, then [`../stats/supabase/medals.sql`](../stats/supabase/medals.sql) again for the medals (Shake It Up, Word Detective, Shake Master, Word Collector, Six Letters, Mega Word, Big Shake, plus the usual win and games medals). Until then the game works; finished games wait on the device and are sent once stats are on.
 
 **Security:** anyone can read stats. Games can only be added through `word_shake_report_game`, only by a signed-in player who was in that game, and each game is recorded once. Places are worked out on the server from the final scores.
+
+## 📖 Word meanings
+
+On the round's scores, tapping a word shows a short meaning. `defs/` holds one small file per first two letters,
+built by `tools/build_defs.py` (the commands are at the top of that file) from Open English WordNet and, for unusual
+words, Webster's 1913 dictionary. Senses that are slurs, swearing or about sex are left out; add words to `NEVER`
+there to hide them. Little words like "the" and hand fixes are in `tools/small_words.json`. Don't edit `defs/` by hand.
+About 99% of the Everyday words and 78% of All words have a meaning; the rest say "No definition for this one yet."
