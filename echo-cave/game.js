@@ -40,7 +40,7 @@ const myToken = localStorage.getItem(TOKEN_KEY);
 // (the explorer never gets the word or the echoed clues; the crew only see their own clue until all are in).
 let S = null;
 let drafts = ['', ''], guessDraft = '', roundKey = ''; // what I'm typing this round
-let picked = -1;                                       // check: the clue I tapped first
+let picked = [];                                       // check: the clues I tapped, to mark as the same
 let ui = 'menu';   // screen on top: 'menu' | 'help' | 'stats' | 'report' | 'people' | 'kick' | 'confirmLeave' | null
 let statsView = null;
 let uiBack = null;
@@ -254,7 +254,7 @@ function practiceTip() {
         : { title: '📣 You’re in the crew', body: '<p>Leo has to guess <b>penguin</b>. Type <b>one word</b> to help.</p><p>“Ice” is good, but somebody else might say it too! Try something like <b>waddle</b> or <b>tuxedo</b>.</p>', point: '#clue0' };
     }
     if (g.phase === 'check') return g.ready[0] ? { title: '⏳ Nearly there', body: '<p>Everyone in the crew has to agree.</p>' }
-      : { title: '🔁 An echo!', body: '<p>Two people said <b>ice</b>, so both clues are gone.</p><p>If the game misses a match, tap both clues to mark it. This looks right, so tap <b>👍 Looks right</b>.</p>', point: '[data-a="agree"]' };
+      : { title: '🔁 An echo!', body: '<p>Two people said <b>ice</b>, so both clues are gone.</p><p>If the game misses a match, tap all the clues that match, then cross them out. This looks right, so tap <b>👍 Looks right</b>.</p>', point: '[data-a="agree"]' };
     if (g.phase === 'guess') return { title: '🤫 Leo is guessing…', body: '<p>Leo can only hear the clues with no echo. No hints!</p>' };
     return { title: '💎 Leo got it!', body: '<p>Easy words are worth <b>2 💎</b>. With no echoes at all there’s <b>1 extra</b>. A wrong guess drops 1.</p><p>Now it’s your turn to explore. Tap <b>▶️ Next round</b>.</p>', point: '[data-a="next"]' };
   }
@@ -365,7 +365,7 @@ const rKey = () => (S ? `${S.id}.${S.turn}.${G().explorer === mySeat() ? '' : S.
 function syncRound() {
   if (!S || roundKey === rKey()) return;
   roundKey = rKey();
-  drafts = ['', '']; guessDraft = ''; picked = -1;
+  drafts = ['', '']; guessDraft = ''; picked = [];
 }
 function sendClue(quiet) {
   const g = G(), list = drafts.slice(0, g.slots).map((t) => E.clean(t, E.MAX_CLUE)).filter(Boolean);
@@ -411,7 +411,7 @@ async function hostGame(resume, takeOver, handoff) {   // handoff = { tries, sur
     S = null;
     Object.assign(NET, { mode: 'host', code, peer, msg: '', lost: false, seat: 0, skew: 0 });
     NET.net = new NetHost(peer, code, { onJoin: hostOnJoin, onJoined: () => pump(), onMessage: hostOnMessage, onLeave: hostOnLeave, onTaken: () => backup.replaced() });
-    NET.watch = new WatchHost(NET.net, { view: watchView, seatFree: () => !S && !!NET.lobby && NET.lobby.length < MAX_PLAYERS, onChange: pump });
+    NET.watch = new WatchHost(NET.net, { view: watchView, seatFree: () => (S ? canJoinNow() : !!NET.lobby && NET.lobby.length < MAX_PLAYERS), onChange: pump });
     setupMedia(peer);
     if (resume) {
       S = resume; NET.lobby = null; NET.seat = HS();
@@ -434,6 +434,8 @@ async function hostGame(resume, takeOver, handoff) {   // handoff = { tries, sur
   } finally { NET.busy = false; render(); }
 }
 
+// Room for one more in a game that's going on? (Someone taken out or gone doesn't count, but keeps their seat.)
+const canJoinNow = () => S.phase !== 'over' && S.players.length < 16 && S.players.filter((p) => !p.out && !p.away).length < MAX_PLAYERS;
 function hostOnJoin(conn, msg) {
   const name = String(msg.name || 'Player').trim().slice(0, 16) || 'Player';
   const token = typeof msg.token === 'string' ? msg.token.slice(0, 40) : null;
@@ -453,7 +455,17 @@ function hostOnJoin(conn, msg) {
   let k = S.players.findIndex((p, j) => j !== HS() && token && p.token === token);
   if (k < 0 && userId) k = S.players.findIndex((p, j) => j !== HS() && p.kind !== 'bot' && p.userId === userId);
   if (k >= 0 && token) S.players[k].token = token;
-  if (k < 0) return { error: 'This game has already started. Ask the host to start a new one.' };
+  // a guest back on another device or browser: the same name, and nobody is in that seat
+  if (k < 0) k = S.players.findIndex((p, j) => j !== HS() && p.away && !p.out && !p.userId && p.name.toLowerCase() === name.toLowerCase());
+  if (k >= 0 && token) S.players[k].token = token;
+  if (k < 0) {   // 🙋 someone new, in the middle of the game
+    if (S.phase === 'over') return { error: 'This game just ended. Ask the host to tap ⚙️ Change settings, then join again.' };
+    if (!canJoinNow()) return { error: `This game is full (${MAX_PLAYERS} players).` };
+    const seat = E.addPlayer(S, { name, token, userId, peerId: conn.peer, cam: false, mic: false, away: false });
+    S.joined = true;   // ⏱ the game's length no longer fits its settings
+    setTimeout(() => toast(`👋 ${name} joined the game!`), 0);
+    return { seat };
+  }
   if (S.players[k].out && S.phase === 'over') return { error: 'This game just ended. Ask the host to start a new one.' };
   if (S.players[k].out) setTimeout(() => toast(`👋 ${name} is back in the game.`), 0);
   Object.assign(S.players[k], { name, userId: userId || S.players[k].userId, away: false, out: false, peerId: conn.peer, cam: false, mic: false });
@@ -849,7 +861,7 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 function render() {
   if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
-  if (isHost() && !practice && S?.phase === 'over') logGameLength('echo-cave', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: !!S.resumed });
+  if (isHost() && !practice && S?.phase === 'over') logGameLength('echo-cave', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: !!(S.resumed || S.joined) });
   syncRound();
   const g = G();
   renderTop(g);
@@ -882,7 +894,7 @@ const gemsHTML = (g) => `<div class="gems"><span>💎 ${g.gems}</span><div class
 let barKey = '';
 function renderBar(g) {
   if (!g || g.phase === 'over') { $('bar').innerHTML = ''; barKey = ''; return; }
-  const key = `${g.id}.${g.turn}.${g.phase}.${g.gems}.${g.torches}`;
+  const key = `${g.id}.${g.turn}.${g.phase}.${g.gems}.${g.torches}.${g.total}`;
   if (key !== barKey) {
     barKey = key;
     const q = `<div style="flex:1 1 300px;max-width:560px"><div class="center soft" style="font-size:15px;font-weight:800">${rNum(g)}</div>${gemsHTML(g)}</div>`;
@@ -951,13 +963,14 @@ function renderStage(g) {
   } else if (g.phase === 'check') {
     if (!crew) h = `${darkHTML('🔁 …🔁 …🔁', 'Checking for echoes')}<div class="wait">You’ll hear the clues in a moment…</div>`;
     else {
-      if (picked >= g.cards.length || g.cards[picked]?.group) picked = -1;
+      picked = picked.filter((i) => g.cards[i]);
       const ok = !!g.ready[me], echoes = g.cards.filter((c) => c.group).length;
       h = `${wordHTML(g, 'The secret word')}
-        <p class="lead">${picked >= 0 ? `Now tap the clue that matches “${esc(g.cards[picked].text)}”` : echoes ? `🔁 ${echoes} clues echoed` : '✨ No echoes so far!'}</p>
-        <div class="shouts">${g.cards.map((c, i) => shout(g, c, { tap: i, on: picked === i })).join('')}</div>
-        <div class="row"><button class="btn ${ok ? 'gray' : 'go'} big2" data-a="agree" data-v="${ok ? 0 : 1}">${ok ? '↩️ Wait, not yet' : '👍 Looks right'}</button></div>
-        <p class="hint">Do two clues mean the same thing, or is one spelled wrong? Tap both to mark them. Tap an echo to bring it back.</p>`;
+        <p class="lead">${picked.length ? (picked.length === 1 ? 'Now tap every clue that matches it' : 'Tap more, or cross them out') : echoes ? `🔁 ${echoes} clues echoed` : '✨ No echoes so far!'}</p>
+        <div class="shouts">${g.cards.map((c, i) => shout(g, c, { tap: i, on: picked.includes(i) })).join('')}</div>
+        <div class="row">${picked.length ? `<button class="btn gold big2" data-a="crossOut" ${picked.length > 1 ? '' : 'disabled'}>🔁 Cross out ${picked.length > 1 ? `these ${picked.length}` : 'matches'}</button><button class="btn gray" data-a="unpick">✖ Cancel</button>`
+          : `<button class="btn ${ok ? 'gray' : 'go'} big2" data-a="agree" data-v="${ok ? 0 : 1}">${ok ? '↩️ Wait, not yet' : '👍 Looks right'}</button>`}</div>
+        <p class="hint">Same thing, or the same word spelled wrong? Tap all the clues that match, 2 or more, then cross them out. Tap a crossed-out clue to bring it back.</p>`;
     }
     if (isHost()) h += hostTools(g, '⏭️ Go on now');
   } else if (g.phase === 'guess') {
@@ -1084,7 +1097,8 @@ function peopleHTML() {
     ${k === HS() ? '' : p.out ? (S.phase === 'over' ? '' : `<button class="btn gray small" data-a="letBack" data-v="${k}">↩️ Let back in</button>`) : `<button class="kick" data-a="askKick" data-v="${k}">✖ Take out</button>`}</div>`).join('');
   return `<h2>👥 Players</h2><p>🌐 Room code <b class="note" style="font-size:24px;letter-spacing:3px">${esc(NET.code)}</b></p>
     <p class="soft">If someone has left or is stuck, take them out so the game doesn’t wait for them. They can come back with the code.</p>
-    ${rows}<div class="row"><button class="btn go" data-a="close">👍 Done</button></div>`;
+    ${S && S.phase !== 'over' ? '<p>🙋 <b>Someone new?</b> They can join right now with this code. They get turns too, so a few rounds are added.</p>' : ''}
+    ${rows}<div class="row"><button class="btn" data-a="share">📤 Share link</button><button class="btn go" data-a="close">👍 Done</button></div>`;
 }
 function kickHTML() {
   const p = S ? S.players[kickSeat] : NET.lobby?.[kickSeat];
@@ -1185,7 +1199,7 @@ function helpHTML() {
   <p>You’re all on <b>one team</b>, trying to get out of the cave.</p>
   <p>🔦 Each round one player is the <b>explorer</b>. They pick a tunnel: <b>Easy</b> (2 💎), <b>Tricky</b> (3 💎) or <b>Deep</b> (4 💎). There’s a secret word inside, and they can’t see it.</p>
   <p>📣 Everyone else is the <b>crew</b>. You see the word and shout <b>one word</b> as a clue, without seeing the others’. With only 3 players, shout two each.</p>
-  <p>🔁 <b>Matching clues echo and cancel out!</b> So think of something helpful that nobody else will say. The crew checks together: tap two clues to mark them as the same.</p>
+  <p>🔁 <b>Matching clues echo and cancel out!</b> So think of something helpful that nobody else will say. The crew checks together: tap all the clues that match, then cross them out.</p>
   <p>💡 The explorer hears only the clues that are left, and gets <b>one guess</b>.</p>
   <h3>🔦 Torches</h3>
   <p>The crew shares a few torches. The explorer can light one to bring an echoed clue back.</p>
@@ -1193,6 +1207,8 @@ function helpHTML() {
   <p><b>Right:</b> the tunnel’s gems, and <b>+1</b> if nothing echoed. <b>Wrong:</b> drop 1. <b>Turn back:</b> nothing lost. Get 2 💎 for every round in the game and you’re out!</p>
   <h3>🙅 Not allowed as a clue</h3>
   <p>The secret word or part of it, more than one word, or made-up words. Is a guess right but said another way? Anyone in the crew can tap <b>👍 Count it</b>.</p>
+  <h3>🙋 Joining late</h3>
+  <p>Anyone can join in the middle of a game with the room code. They get turns too, so a few rounds (and 2 💎 each to the goal) are added.</p>
   <h3>🧑‍✈️ For the host</h3>
   <p>Pick time limits (or no limit) in the lobby. During the game you can always ⏭️ go on without waiting, ➕ add time, and take out (or let back in) a player from 👥.</p>
   <div class="row"><button class="btn go" data-a="close">👍 Got it</button></div></div>`;
@@ -1211,12 +1227,19 @@ async function act(a, v) {
     case 'sendGuess': sendGuess(); return;
     case 'turnBack': send({ t: 'turnBack' }); return;
     case 'countIt': send({ t: 'countIt' }); return;
-    case 'echo': {   // check: tap an echo to bring it back, or two clues that match
+    case 'echo': {   // check: tap an echo to bring it back, or all the clues that match
       const g = G();
-      if (g.cards[n]?.group) { picked = -1; send({ t: 'unlink', a: n }); }
-      else if (picked < 0) picked = n;
-      else if (picked === n) picked = -1;
-      else { const a2 = picked; picked = -1; send({ t: 'link', a: a2, b: n }); }
+      if (!g.cards[n]) return;
+      if (picked.includes(n)) picked = picked.filter((i) => i !== n);
+      else if (!picked.length && g.cards[n].group) send({ t: 'unlink', a: n });
+      else picked = [...picked, n];
+      render(); return;
+    }
+    case 'unpick': picked = []; render(); return;
+    case 'crossOut': {   // all of them become one echo (joined to the first, one at a time)
+      const cards = G().cards.map((c) => ({ ...c })), [first, ...rest] = picked;
+      picked = [];
+      for (const b of rest) if (!cards[first].group || cards[b].group !== cards[first].group) send({ t: 'link', a: first, b });
       render(); return;
     }
     case 'skip': send({ t: 'skip' }); return;

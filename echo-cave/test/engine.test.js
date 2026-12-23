@@ -47,6 +47,19 @@ test('3 players shout 2 clues each', () => {
 test('no clues skips the round; away explorers are passed over', () => {
   const S = start(); E.toCheck(S, 0); assert.equal(S.last.how, 'skipped'); E.next(S, 0, [1]); assert.equal(S.explorer, 2); assert.equal(S.phase, 'pick');
 });
+test('three misspelled clues become one echo', () => {
+  const S = start(4); E.giveClues(S, 1, ['nite']); E.giveClues(S, 2, ['nyght']); E.giveClues(S, 3, ['knigt']); E.toCheck(S, 0);
+  assert.equal(E.link(S, 1, 0, 1), null); assert.equal(E.link(S, 1, 0, 2), null);
+  assert.equal(new Set(S.cards.map((c) => c.group)).size, 1); assert.ok(S.cards[0].group); assert.equal(E.darkGroups(S).length, 1);
+});
+test('joining in the middle: a turn every trip, everyone explores in order', () => {
+  const S = E.newGame({ players: names(5), cfg: { laps: 3 } }); E.startTurn(S);
+  const order = [S.explorer]; let k = -1;
+  while (S.phase !== 'over') { if (S.turn === 1 && k < 0) { k = E.addPlayer(S, { name: 'New' }); assert.equal(k, 5); assert.equal(S.total, 18); assert.equal(S.goal, 36); } E.skipTurn(S); E.next(S); if (S.phase === 'pick') order.push(S.explorer); }
+  assert.equal(order.join(''), '012345'.repeat(3));
+  const T = start(3); E.addPlayer(T, { name: 'New' }); assert.equal(E.giveClues(T, 3, ['king', 'moat']), null); assert.ok(!E.allClued(T));
+  const L = E.newGame({ players: names(3) }); E.startTurn(L); L.turn = 2; E.addPlayer(L, {}); assert.equal(L.total, 3);
+});
 test('random full games always end', () => {
   for (let i = 0; i < 400; i++) {
     const p = 3 + (i % 8), S = E.newGame({ players: names(p), cfg: { laps: 1 + (i % 3) } }); E.startTurn(S);
