@@ -61,10 +61,21 @@
   function startTurn(S, now = Date.now(), away = []) {
     S.turn++;
     const n = S.players.length;
-    let p = S.turn % n;
+    // the next person around the table (someone who joined in the middle of the game sits at the end)
+    let p = S.explorer == null ? 0 : (S.explorer + 1) % n;
     for (let i = 0; i < n && away.includes(p); i++) p = (p + 1) % n;
     Object.assign(S, { explorer: p, phase: 'pick', level: null, word: '', clues: {}, cards: [], ready: {}, lit: [], last: null, slots: 1 });
     S.endsAt = S.cfg.clueTime ? until(now, PICK_TIME) : 0;
+  }
+
+  // Someone joins in the middle of a game: they sit at the end, get a turn in every trip around the table that's left,
+  // and the goal grows with the extra rounds. Returns their seat.
+  function addPlayer(S, player) {
+    const added = Math.ceil(Math.max(0, S.total - S.turn - 1) / S.players.length);
+    S.players.push({ ...player });
+    S.total += added; S.goal += added * GEMS_A_ROUND;
+    if (S.phase === 'check') S.ready[S.players.length - 1] = true;   // the others don't wait for them
+    return S.players.length - 1;
   }
 
   function drawWord(S) {
@@ -266,7 +277,7 @@
   }
 
   const api = {
-    newGame, startTurn, pick, newWord, badClue, giveClues, takeBack, allClued, toCheck, link, unlink, agree, allReady, toGuess, heard, darkGroups,
+    newGame, addPlayer, startTurn, pick, newWord, badClue, giveClues, takeBack, allClued, toCheck, link, unlink, agree, allReady, toGuess, heard, darkGroups,
     torch, guess, turnBack, countIt, skipTurn, addTime, next, isLast, rating, totals, crew, isCrew, isRight, stem, plain, clean,
     WORDS, TUNNELS, MIN_PLAYERS, MAX_CLUE, MAX_GUESS, PICK_TIME,
   };
