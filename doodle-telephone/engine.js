@@ -1,9 +1,11 @@
 // Doodle Telephone rules (no screen code; also runs in Node for the tests).
 //
-// Everyone sits in a circle, and everyone starts a chain (a little book of pages):
+// Everyone starts a chain (a little book of pages):
 //   page 0  the start word (picked from 3, or written)
-//   then    drawing, guess, drawing, guess… each made by the next person around the circle.
-// In each round everyone works at once, on a different chain, then the chains move one seat on.
+//   then    drawing, guess, drawing, guess… each made by a different person.
+// In each round everyone works at once, on a different chain, then the chains are passed on. The passing order is mixed
+// up (passOrder), so you don't keep getting pages from the same person: in each chain you have a different spot, and
+// someone different is before you (3 players can't avoid it; with an odd number one person may come before you twice).
 // Every chain visits every player once and ends on a guess:
 //   - an even number of players: you draw your own word first (page 1), then pass it on.
 //   - an odd number of players: you only pick the word; the next person draws it.
@@ -106,7 +108,8 @@
       score: { match: sc.match !== false, fav: sc.fav !== false, team: sc.team !== false },
       timers: { draw: 120, guess: 60, ...(opts.timers || {}) },
       players: players.map(newPlayer),
-      ring: [],                  // the circle: seats in order
+      ring: [],                  // the seats playing, in a random order; chain c is ring[c]'s
+      hops: null,                // how the chains are passed on (passOrder)
       ownerDraws: false,         // even number of players: you draw your own word first
       nRounds: 0,                // rounds after the word round (= pages after the word in every chain)
       phase: 'word',             // 'word' | 'draw' | 'guess' | 'reveal' | 'over'
@@ -121,6 +124,7 @@
     };
     S.ring = shuffle(players.map((_, k) => k), r);
     const n = S.ring.length;
+    S.hops = passOrder(n, r);
     S.ownerDraws = n % 2 === 0;
     S.nRounds = S.ownerDraws ? n : n - 1;
     S.chains = S.ring.map((k) => ({ owner: k, pages: [], res: null }));
@@ -158,12 +162,40 @@
   // ---------------------------------------------------------------- who works on what
   const n = (S) => S.ring.length;
   const kindOf = (r) => (r === 0 ? 'word' : r % 2 === 1 ? 'draw' : 'guess');
-  // The chain (its place in the circle) that seat k works on in round r.
+  // The passing order: each chain's j-th person sits hops[j] places on from its owner in S.ring. hops holds 0 to n - 1
+  // once each, starting with 0 (so every chain meets everyone once, and everyone has a different chain each round). The
+  // steps between them are all different, so nobody comes right after the same person twice. With an odd n that can't be
+  // done, so one step is used twice.
+  function passOrder(n, r) {
+    for (let t = 0; t < 400; t++) {
+      const hops = [0], used = new Set(), steps = new Set();
+      used.add(0);
+      let spare = n % 2, tries = 0;
+      const go = () => {
+        if (hops.length === n) return true;
+        if (++tries > 400) return false;   // stuck: start over with another mix
+        const last = hops[hops.length - 1];
+        for (const x of shuffle(Array.from({ length: n }, (_, i) => i), r)) {
+          const d = (x - last + n) % n, again = steps.has(d);
+          if (used.has(x) || (again && !spare)) continue;
+          hops.push(x); used.add(x); if (again) spare--; else steps.add(d);
+          if (go()) return true;
+          hops.pop(); used.delete(x); if (again) spare++; else steps.delete(d);
+        }
+        return false;
+      };
+      if (go()) return hops;
+    }
+    // never seen in testing: 0, 1, n-1, 2, n-2… also mixes well
+    return Array.from({ length: n }, (_, j) => (j % 2 ? (j + 1) / 2 : (n - j / 2) % n));
+  }
+  // The chain (its place in S.ring) that seat k works on in round r.
   function chainFor(S, k, r) {
     const p = S.ring.indexOf(k);
     if (p < 0) return -1;
     const off = r === 0 ? 0 : S.ownerDraws ? r - 1 : r;
-    return (((p - off) % n(S)) + n(S)) % n(S);
+    const hop = S.hops ? S.hops[off] : off;   // a game saved before the mixed order goes round in a circle
+    return (((p - hop) % n(S)) + n(S)) % n(S);
   }
   const picId = (c, j) => `${c}.${j}`;
   // What a page is made from: the newest word/guess (for a drawing) or the newest drawing (for a guess).
@@ -487,7 +519,7 @@
 
   const api = {
     MAX_TEXT, REROLLS, PTS, LEVELS, STARTS, JUDGES, rng, shuffle, cleanText, hasLetters, oneOff, matchKey, same,
-    newGame, nextWords, kindOf, chainFor, picId, promptFor, inRing, working, waitingFor,
+    newGame, nextWords, kindOf, passOrder, chainFor, picId, promptFor, inRing, working, waitingFor,
     pickWord, writeWord, reroll, drawDone, guessDone, setDraft, undoDone, endRound,
     needsJudge, verdict, undecided, judge, fav, favChoices, favWaiting, next, scoreChain, scoring, finish, skip, places,
     addWatcher, removePlayer, bringBack,

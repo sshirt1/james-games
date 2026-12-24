@@ -262,7 +262,7 @@ function handle(seat, msg) {
 let practice = null;   // { intro, did: {}, timers: [] }
 const coach = new window.JGCoach({ name: '📞 Doodle Telephone', avoid: '#tools, #actBox, #gbox, .pad', onExit: () => endPractice() });
 const PINTRO = [
-  { title: '📞 Welcome to Doodle Telephone!', body: '<p>Everyone starts a <b>chain</b> with a secret word. Then the chains go around the circle:</p><p>✏️ draw the word you see → 🤔 guess the drawing you see → ✏️ draw that guess…</p><p>At the end, see how your word changed along the way! 😂</p>' },
+  { title: '📞 Welcome to Doodle Telephone!', body: '<p>Everyone starts a <b>chain</b> with a secret word. Then the chains get passed around:</p><p>✏️ draw the word you see → 🤔 guess the drawing you see → ✏️ draw that guess…</p><p>At the end, see how your word changed along the way! 😂</p>' },
   { title: 'Let’s practice!', body: '<p>You’re playing with <b>Leo</b> 🦁 and <b>Ava</b> 🦋, two pretend players.</p><p>First, pick the word that starts <b>your</b> chain.</p>' },
 ];
 // Simple pictures for the pretend players.
@@ -284,7 +284,7 @@ function startPractice() {
   S = E.newGame({ players: [{ name: myName() || 'You' }, { name: 'Leo', emoji: '🦁' }, { name: 'Ava', emoji: '🦋' }], level: 'easy', start: 'pick', judge: 'auto',
     timers: { draw: 0, guess: 0 } });
   // A fixed circle: You → Leo → Ava. Leo starts with "sun", Ava with "house", and you pick one of 3.
-  S.ring = [0, 1, 2];
+  S.ring = [0, 1, 2]; S.hops = [0, 1, 2];
   S.chains = S.ring.map((k) => ({ owner: k, pages: [], res: null }));
   S.work = {};
   for (const k of S.ring) S.work[k] = { chain: k, done: false, text: '', draft: '', choices: k === 0 ? ['fish', 'cat', 'tree'] : [k === 1 ? 'sun' : 'house'], rerolls: E.REROLLS };
@@ -331,7 +331,7 @@ function practiceTip() {
   if (!V) return { title: '…', body: '' };
   if (ui === 'people') return { title: '👥 Players', body: '<p>As the host, you can take out a player who’s stuck. Tap ↩️ to go back.</p>' };
   const T = V.task || {};
-  if (V.phase === 'word') return T.done ? { title: '⏳ Get ready to draw…', body: '<p>Everyone has a start word. Now the chains move one seat around the circle!</p>' }
+  if (V.phase === 'word') return T.done ? { title: '⏳ Get ready to draw…', body: '<p>Everyone has a start word. Now every chain goes to someone else!</p>' }
     : { title: '🔤 Pick your start word', point: '.choices', body: '<p>This word starts <b>your</b> chain. Only you can see it. Pick one!</p>' };
   if (V.phase === 'draw') {
     if (T.done) return { title: '⏳ Waiting for Leo and Ava', body: '<p>They’re drawing too, each on a different chain.</p>' };
@@ -664,7 +664,7 @@ function hostOnJoin(conn, msg) {
     Object.assign(S.players[k], { name, userId: userId || S.players[k].userId, away: false, peerId: conn.peer, cam: false, mic: false });
     return { seat: k };
   }
-  // Someone new: the circle is already set, so they watch this game and play in the next one.
+  // Someone new: the passing order is already set, so they watch this game and play in the next one.
   if (S.phase === 'over') return { error: 'This game just ended. Ask the host to start a new one.' };
   if (S.players.length >= MAX_PLAYERS * 2) return { error: 'This room is full.' };
   const seat = E.addWatcher(S, { name, token, userId, peerId: conn.peer, cam: false, mic: false, away: false });
@@ -1419,7 +1419,7 @@ function chip(k) {
 }
 function renderPlayers() {
   if (!V) { paint($('players'), ''); return; }
-  // Players in circle order (so you can see who passes to whom), then anyone watching.
+  // The players, then anyone watching.
   const order = [...V.ring, ...V.players.map((_, k) => k).filter((k) => !V.ring.includes(k))];
   paint($('players'), order.map((k) => (V.players[k].out ? '' : chip(k))).join(''));
 }
@@ -1769,7 +1769,7 @@ function helpHTML() {
   <h3>🤔 3. Guess it</h3>
   <p>Look at the drawing you get and type what you think it is. Then the next person draws <b>your guess</b>!</p>
   <h3>🔁 4. Pass it on</h3>
-  <p>The chains go around the circle until every chain has visited everyone. Each chain ends with a guess.
+  <p>The chains get passed around until every chain has visited everyone. The order is mixed up, so you get pages from different people. Each chain ends with a guess.
   With an <b>even</b> number of players, you draw your own word first. With an <b>odd</b> number, you just pick it.</p>
   <h3>📖 5. The show!</h3>
   <p>At the end, each chain is shown one page at a time. The chain’s owner taps <b>▶</b> (the host can too, and so can anyone if it’s taking a while). After the last page everyone taps their <b>❤️ favorite drawing</b> in it (not your own).</p>
