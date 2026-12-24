@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#3d7a3a">
 <title>Dogdoku Race</title>
-<meta name="claude:search" content="Dogdoku Race is the online, 2 to 8 player race version of Dogdoku, the dog logic puzzle (a queens-style puzzle). Everyone gets the same random puzzle at the same moment, after a 3-2-1 count, each on their own device, and races to find every hidden dog: one in every row, column and color pen, and dogs never touch. The first to finish gets 3 bones, the second 2, anyone else who finishes 1. The host picks the size (Easy 5×5, Medium 7×7, Hard 8×8 or Mixed), 1, 3 or 5 puzzles, how many sniff hints each player gets (none, 1 or 2), whether wrong taps are allowed (not at all: one wrong tap and you're out of that puzzle; 3 hearts; or any number, but each wrong tap freezes you for 5 seconds) and a time limit for each puzzle. Next to the board everyone sees how many dogs each racer has found. Room codes, a share link, 📨 invites to friends, 🎤 microphone and 📷 camera, ⏸️ Finish later, host tools (add time, end the puzzle, take a stuck player out), friends button at the end, and stats, Leaderboard and medals for signed-in players.">
+<meta name="claude:search" content="Dogdoku Race is the online, 2 to 8 player race version of Dogdoku, the dog logic puzzle (a queens-style puzzle). Everyone gets the same random puzzle at the same moment, after a 3-2-1 count, each on their own device, and races to find every hidden dog: one in every row, column and color pen, and dogs never touch. The first to finish gets 3 bones, the second 2, anyone else who finishes 1. The host picks the size (Easy 5×5, Medium 7×7, Hard 8×8 or Mixed), 1, 3 or 5 puzzles, how many sniff hints each player gets (none, 1 or 2), whether wrong taps are allowed (not at all: one wrong tap and you're out of that puzzle; 3 hearts; or any number, but each wrong tap freezes you for 5 seconds) and a time limit for each puzzle. Next to the board everyone sees how many dogs each racer has found. Once you finish, you can follow along on another racer's board live. Room codes, a share link, 📨 invites to friends, 🎤 microphone and 📷 camera, ⏸️ Finish later, host tools (add time, end the puzzle, take a stuck player out), friends button at the end, and stats, Leaderboard and medals for signed-in players.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -81,8 +81,9 @@ header h1 small{font-size:16px;opacity:.85;font-weight:700}
 #board{display:grid;width:100%;height:100%;border-radius:18px;overflow:hidden;border:4px solid var(--line);box-shadow:0 8px 0 rgba(0,0,0,.2);background:var(--line);touch-action:none}
 .cell{position:relative;display:grid;place-items:center;min-width:0;min-height:0;border-style:solid;border-color:var(--line);overflow:visible;cursor:pointer}
 .cell .mk{position:absolute;inset:0;display:grid;place-items:center;font-weight:900;pointer-events:none;font-size:calc(var(--cs) * .42)}
-.cell.x .mk::before{content:"✖";color:rgba(40,50,40,.55)}
-.cell.auto .mk::before{content:"🐾";opacity:.38;font-size:calc(var(--cs) * .36);animation:pawIn .35s ease-out both;animation-delay:var(--ad,0s)}
+.cell.x .mk::before{content:"✖";color:rgba(30,40,30,.85);font-size:calc(var(--cs) * .55)}
+.cell.auto{box-shadow:inset 0 0 0 999px rgba(30,40,30,.16)}
+.cell.auto .mk::before{content:"🐾";opacity:.78;font-size:calc(var(--cs) * .5);animation:pawIn .35s ease-out both;animation-delay:var(--ad,0s)}
 @keyframes pawIn{from{transform:scale(0) rotate(-40deg);opacity:0}}
 .cell.bad .mk::before{content:"✖";color:var(--red);font-size:calc(var(--cs) * .5);text-shadow:0 1px 0 #fff}
 .cell .dog{width:92%;height:92%;position:relative;z-index:2;overflow:visible}
@@ -221,6 +222,11 @@ video.cam.mirror{transform:scaleX(-1)}
 .racers{display:flex;flex-direction:column;gap:6px;width:100%}
 .racer{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.88);border-radius:16px;padding:5px 10px;min-height:52px}
 .racer.me{box-shadow:0 0 0 3px var(--accent)}
+.racer.tappable{cursor:pointer}
+.racer.followed{box-shadow:0 0 0 4px #2f7fd8;background:#e6f1ff}
+.racer.followed .rname::after{content:" 👀"}
+.side.following .tools:not(#hostbar){display:none}
+.boardbox.following #board{border-color:#2f7fd8;box-shadow:0 0 0 4px rgba(47,127,216,.35),0 8px 0 rgba(0,0,0,.2)}
 .racer.gone{opacity:.55}
 .rav{width:42px;height:42px;border-radius:50%;overflow:hidden;display:grid;place-items:center;font-size:26px;flex:none;background:#eef6e8;position:relative}
 .rinfo{flex:1;min-width:0}

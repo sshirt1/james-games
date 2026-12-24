@@ -35,6 +35,13 @@ assert.deepStrictEqual(S.prog[0].found, [puz.dogs[0]]);
 R.progress(S, 0, { hints: 5 }, t + 30, puz);
 assert.strictEqual(S.prog[0].hints, 1);
 
+// ✖ marks are copied (so finished players can follow along), without spots that have a dog found or are off the board
+assert.strictEqual(R.progress(S, 0, { marks: [notDog[1], notDog[1], puz.dogs[0], 999, -1] }, t + 40, puz), true);
+assert.deepStrictEqual(S.prog[0].marks, [notDog[1]]);
+assert.strictEqual(R.progress(S, 0, { marks: [notDog[1]] }, t + 41, puz), false, 'same marks: no change');
+assert.strictEqual(R.progress(S, 0, { marks: [] }, t + 42, puz), true);
+assert.deepStrictEqual(S.prog[0].marks, []);
+
 // player 1 finishes first, player 0 second, player 2 runs out of hearts
 R.progress(S, 1, { found: puz.dogs }, t + 5000, puz);
 assert.strictEqual(S.prog[1].doneMs, 5000);
