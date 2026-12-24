@@ -74,10 +74,33 @@ t('even players: you draw your own word first; every chain ends on a guess', () 
     assert.deepEqual(ch.pages.map((p) => p.kind), ['word', 'draw', 'guess', 'draw', 'guess']);
     assert.equal(ch.pages[0].seat, ch.owner);
     assert.equal(ch.pages[1].seat, ch.owner, 'the owner draws first');
-    // Everyone has exactly one page after the word, in circle order.
+    // Everyone has exactly one page after the word, in the passing order.
     const p = S.ring.indexOf(ch.owner);
-    assert.deepEqual(ch.pages.slice(1).map((pg) => pg.seat), [0, 1, 2, 3].map((i) => S.ring[(p + i) % 4]));
+    assert.deepEqual(ch.pages.slice(1).map((pg) => pg.seat), [0, 1, 2, 3].map((i) => S.ring[(p + S.hops[i]) % 4]));
   });
+});
+
+t('mixed order: every chain meets everyone once, and you hardly ever follow the same person twice', () => {
+  for (let n = 3; n <= 16; n++) for (let seed = 1; seed <= 40; seed++) {
+    const S = E.newGame(opts({ players: P(n) }), seed), first = S.ownerDraws ? 1 : 0, rows = S.chains.map(() => []);
+    for (let r = first; r <= S.nRounds; r++) for (const k of S.ring) rows[E.chainFor(S, k, r)].push(k);
+    const all = P(n).map((_, k) => k), after = {};
+    rows.forEach((row, c) => {
+      assert.equal(row[0], S.chains[c].owner);
+      assert.deepEqual(row.slice().sort((a, b) => a - b), all, 'everyone once in a chain');
+      row.slice(1).forEach((k, j) => { const key = row[j] + '>' + k; after[key] = (after[key] || 0) + 1; });
+    });
+    for (let j = 0; j < n; j++) assert.deepEqual(rows.map((row) => row[j]).sort((a, b) => a - b), all, 'a different spot in each chain');
+    const twice = Object.values(after).filter((x) => x > 1);
+    if (n === 3) continue;   // only two orders exist, both go round
+    assert.ok(twice.every((x) => x === 2), `n=${n}`);
+    assert.equal(twice.length, n % 2 ? n : 0, `n=${n} seed=${seed}`);
+  }
+});
+
+t('a game saved before the mixed order still goes round in a circle', () => {
+  const S = E.newGame(opts({ players: P(5) }), 9); delete S.hops;
+  for (let r = 0; r <= 4; r++) S.ring.forEach((k, p) => assert.equal(E.chainFor(S, k, r), (p - r + 5) % 5));
 });
 
 t('odd players: you only pick the word; the next person draws it', () => {
@@ -88,7 +111,7 @@ t('odd players: you only pick the word; the next person draws it', () => {
   S.chains.forEach((ch) => {
     assert.deepEqual(ch.pages.map((p) => p.kind), ['word', 'draw', 'guess', 'draw', 'guess']);
     const p = S.ring.indexOf(ch.owner);
-    assert.deepEqual(ch.pages.slice(1).map((pg) => pg.seat), [1, 2, 3, 4].map((i) => S.ring[(p + i) % 5]));
+    assert.deepEqual(ch.pages.slice(1).map((pg) => pg.seat), [1, 2, 3, 4].map((i) => S.ring[(p + S.hops[i]) % 5]));
     assert.ok(!ch.pages.slice(1).some((pg) => pg.seat === ch.owner), 'the owner does not draw or guess on their own chain');
   });
 });
