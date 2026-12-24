@@ -23,7 +23,7 @@ const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); re
 const store = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or private */ } };
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
-const settings = { sound: true, voice: true, auto: true, seenHelp: false, ...load(KEY + '.settings', {}) };
+const settings = { sound: true, voice: true, auto: true, taps: false, seenHelp: false, ...load(KEY + '.settings', {}) };
 const saveSettings = () => store(KEY + '.settings', settings);
 
 /* ───────── who is playing, and their Dog Path progress ───────── */
@@ -134,7 +134,8 @@ const catSVG = () => `<svg class="cat" viewBox="0 0 100 100"><path d="M18 40 L22
 // G: { mode: 'path'|'replay'|'practice', level, diff, seed, breeds, found, marks, bad, lives, hints, hintCell, secs }
 let G = null, P = null;  // P is the puzzle (made again from the seed, so it isn't saved)
 let screen = 'menu';
-let tool = 'find';
+let tool = 'mark';   // ✖️ Mark first: most taps cross out spots
+let lastTap = null;  // { i, t } of the last single tap, for "Tap twice for a dog"
 
 // A saved game still matches its puzzle (puzzles are made again from the seed, and a newer
 // version of the game can make a different puzzle for the same level).
@@ -163,7 +164,7 @@ function saveGame() {
   if (G.mode !== 'replay' && !G.over) store(playKey(G.mode), G);
 }
 function startGame(g) {
-  G = g; P = puzzleFor(g); t0 = Date.now(); tool = 'find';
+  G = g; P = puzzleFor(g); t0 = Date.now(); tool = 'mark'; lastTap = null;
   screen = 'play'; saveGame(); render(); showLevelInfo();
   // closed the page right as the level ended: finish it now
   if (G.found.length === P.n) { G.over = true; winLevel(); return; }
@@ -239,14 +240,17 @@ function playHTML() {
       ${tip}
       ${G.mode !== 'practice' && account.user ? '<div class="tip" id="lvlInfo" hidden></div>' : ''}
       <div class="lineup" id="lineup"></div>
-      <div class="tools">
-        <div class="seg"><button class="${tool === 'find' ? 'on' : ''}" data-a="tool" data-v="find">🐶 Find</button><button class="${tool === 'mark' ? 'on' : ''}" data-a="tool" data-v="mark">✖️ Mark</button></div>
-      </div>
+      <div class="tools" id="toolRow">${toolRowHTML()}</div>
       <div class="tools">
         <button class="tbtn" data-a="hint" ${G.hints ? '' : 'disabled'}>👃 Sniff<span class="n">${G.hints}</span></button>
         <button class="tbtn" data-a="clearMarks" aria-label="Clear marks">🧽 Clear ✖</button>
       </div>
     </div></div>`;
+}
+// Find/Mark switch, or (with "Tap twice for a dog" on) a reminder of what taps do.
+function toolRowHTML() {
+  if (taps()) return `<div class="tapkey"><span>👆 1 tap = ✖️</span><span>👆👆 2 taps = 🐶</span></div>`;
+  return `<div class="seg"><button class="${tool === 'find' ? 'on' : ''}" data-a="tool" data-v="find">🐶 Find</button><button class="${tool === 'mark' ? 'on' : ''}" data-a="tool" data-v="mark">✖️ Mark</button></div>`;
 }
 const heartsHTML = () => Array.from({ length: LIVES }, (_, i) => `<span class="${i < G.lives ? '' : 'gone'}">❤️</span>`).join('');
 
@@ -380,7 +384,11 @@ function setMark(i, on) {
 }
 
 // Board touches: Find mode taps; Mark mode taps or drags. Holding a finger in Find mode marks a spot.
+// With "Tap twice for a dog" on, one tap (or a drag) marks and a quick second tap on the same spot finds.
 let drag = null;
+const DOUBLE_MS = 400;
+const taps = () => settings.taps && G?.mode !== 'lesson';   // the 🎓 lesson always uses Find / Mark
+const marking = () => taps() || tool === 'mark';
 const cellFromPoint = (x, y) => { const el = document.elementFromPoint(x, y)?.closest?.('#board .cell'); return el ? +el.dataset.i : -1; };
 document.addEventListener('pointerdown', (e) => {
   const el = e.target.closest?.('#board .cell');
@@ -389,7 +397,8 @@ document.addEventListener('pointerdown', (e) => {
   audio();
   const i = +el.dataset.i;
   drag = { start: i, last: i, moved: false, long: false, id: e.pointerId };
-  if (tool === 'mark') { drag.paint = !G.marks.includes(i); setMark(i, drag.paint); }
+  if (taps() && lastTap && lastTap.i === i && e.timeStamp - lastTap.t < DOUBLE_MS) { drag.second = true; return; }
+  if (marking()) { drag.paint = !G.marks.includes(i); setMark(i, drag.paint); }
   else drag.timer = setTimeout(() => { if (!drag || drag.moved) return; drag.long = true; setMark(i, !G.marks.includes(i)); navigator.vibrate?.(20); saveGame(); }, 450);
 });
 document.addEventListener('pointermove', (e) => {
@@ -397,12 +406,25 @@ document.addEventListener('pointermove', (e) => {
   const i = cellFromPoint(e.clientX, e.clientY);
   if (i < 0 || i === drag.last) return;
   drag.last = i; drag.moved = true;
-  if (tool === 'mark') setMark(i, drag.paint);
+  if (drag.second) { drag.second = false; drag.paint = !G.marks.includes(drag.start); setMark(drag.start, drag.paint); }
+  if (marking()) setMark(i, drag.paint);
 });
 document.addEventListener('pointerup', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   clearTimeout(drag.timer);
   const d = drag; drag = null;
+  if (taps()) {
+    if (d.second) {
+      // Second quick tap: take back the first tap's ✖ and look for a dog there.
+      lastTap = null;
+      if (G.marks.includes(d.start)) { G.marks = G.marks.filter((x) => x !== d.start); refreshMarks(false); }
+      findTap(d.start);
+      return;
+    }
+    lastTap = d.moved ? null : { i: d.start, t: e.timeStamp };
+    saveGame();
+    return;
+  }
   if (tool === 'mark') { saveGame(); return; }
   if (!d.moved && !d.long) findTap(d.start);
 });
@@ -424,12 +446,12 @@ function startLesson() {
   const g = { mode: 'lesson', level: 0, diff: 'easy', seed: LESSON_SEED, found: [], marks: [], bad: [], lives: LIVES, hints: 0, hintCell: -1, secs: 0, introShown: true };
   const p = puzzleFor(g);
   g.breeds = D.levelBreeds(LESSON_SEED, p.n, Math.min(9, BREEDS.length)).map((i) => BREEDS[i].id);
-  G = g; P = p; tool = 'find'; lessonIntro = 0;
+  G = g; P = p; tool = 'find'; lessonIntro = 0;   // the coach asks for dog taps
   screen = 'play'; render();
 }
 function endLesson(then) {
   if (G?.mode !== 'lesson') return;
-  coach.close(); $('fx').innerHTML = '';
+  coach.close(); $('fx').innerHTML = ''; tool = 'mark';
   G = null; screen = 'menu'; render(); $('view').scrollTop = 0;
   if (then === 'again') startLesson();
 }
@@ -552,7 +574,9 @@ function showHelp() {
       <div class="rule"><span class="ico">🎨</span><span>Every <b>color pen</b> has 1 dog.</span></div>
       <div class="rule"><span class="ico">🚫</span><span>Dogs <b>never touch</b>, not even at the corners.</span></div>
       <div class="rule"><span class="ico">👆</span><span>Tap where a dog is hiding. Wrong spot? A sneaky 🐱 cat! You lose a ❤️. Lose all 3 and you try again.</span></div>
-      <div class="rule"><span class="ico">✖️</span><span><b>Mark</b> crosses out spots with no dog. (Or hold your finger on a spot.)</span></div>
+      ${settings.taps
+        ? '<div class="rule"><span class="ico">✖️</span><span><b>Tap once</b> to cross out a spot with no dog. <b>Tap twice</b> fast to find a dog.</span></div>'
+        : '<div class="rule"><span class="ico">✖️</span><span><b>Mark</b> crosses out spots with no dog. (Or hold your finger on a spot.)</span></div>'}
       <div class="rule"><span class="ico">👃</span><span><b>Sniff</b> shows you where a dog is. You get 2 each level (but then the level can’t be ⭐ perfect).</span></div>
       <div class="rule"><span class="ico">🔥</span><span>On the Dog Path, win levels <b>in a row</b> for streak badges. Win with no ❤️ lost and no 👃 sniffs for ⭐ perfect badges!</span></div>
     </div>
@@ -565,6 +589,7 @@ function showSettings() {
   showPanel(`${gameNameTag('🐶 Dogdoku')}<h2>⚙️ Settings</h2>
     ${toggleRow('sound', '🔊 Sounds', 'Barks, meows and music')}
     ${toggleRow('voice', '🗣️ Say dog names', 'Hear each breed’s name')}
+    ${toggleRow('taps', '👆👆 Tap twice for a dog', 'One tap puts a ✖, two quick taps find a dog (no Find / Mark switch)')}
     ${toggleRow('auto', '🐾 Paw prints', 'After you find a dog, cross out spots where dogs can’t be')}
     <div class="row"><button class="btn" data-a="closePanel">✔ Done</button></div>`);
 }
@@ -670,7 +695,7 @@ async function act(a, v) {
     case 'closePanel': closePanel(); if (screen === 'play') introBanner(); return;
     case 'sound': settings.sound = !settings.sound; saveSettings(); if (!settings.sound) speechSynthesis?.cancel(); render(); return;
     case 'settings': showSettings(); return;
-    case 'set': settings[v] = !settings[v]; saveSettings(); showSettings(); if (screen === 'play') refreshMarks(false); $('top').innerHTML = topBar(); return;
+    case 'set': settings[v] = !settings[v]; saveSettings(); showSettings(); if (screen === 'play') { refreshMarks(false); const tr = $('toolRow'); if (tr) tr.innerHTML = toolRowHTML(); lastTap = null; } $('top').innerHTML = topBar(); return;
     case 'help': showHelp(); return;
     case 'learn': startLesson(); return;
     case 'menu': if (G?.mode === 'lesson') { coach.exit(); return; } // falls through

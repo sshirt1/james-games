@@ -219,7 +219,17 @@ function puzzle() {
 
 /* ───────── my own board (taps are checked here, so dogs pop up at once) ───────── */
 // L: { key, found, bad, marks, hints, hintCell, frozenUntil }
-let L = null, tool = 'find';
+let L = null, tool = 'mark';   // ✖️ Mark first: most taps cross out spots
+// "Tap twice for a dog" is shared with Dogdoku (its settings): one tap marks, two quick taps find.
+const DOG_SET_KEY = 'dogdoku.v1.settings';
+const tapsOn = () => !!load(DOG_SET_KEY, {}).taps;
+const taps = () => tapsOn() && !practice;   // 🎓 practice always uses Find / Mark
+let lastTap = null;   // { i, t } of the last single tap
+const DOUBLE_MS = 400;
+function toolRowHTML() {
+  if (taps()) return `<div class="tapkey"><span>👆 1 tap = ✖️</span><span>👆👆 2 taps = 🐶</span></div>`;
+  return `<div class="seg"><button class="${tool === 'find' ? 'on' : ''}" data-a="tool" data-v="find">🐶 Find</button><button class="${tool === 'mark' ? 'on' : ''}" data-a="tool" data-v="mark">✖️ Mark</button></div>`;
+}
 const roundKey = () => (S && S.puz ? `${S.id}.${S.round}` : '');
 function syncLocal() {
   // 👀 a watcher's board is empty: no dogs found, no marks (where the dogs are shows when the puzzle ends)
@@ -317,7 +327,7 @@ const PINTRO = [
 function startPractice() {
   if (online()) return;
   endPracticeTimers();
-  practice = { intro: 0, timers: [], leo: [] };
+  practice = { intro: 0, timers: [], leo: [] }; tool = 'find'; lastTap = null;   // the coach asks for dog taps
   Object.assign(NET, { mode: 'host', seat: 0, code: '', lobby: null, lost: false, skew: 0,
     net: { send() {}, broadcast() {}, kick() {}, conns: new Map(), close() {} } });
   S = R.newGame({ players: [{ name: myName() || 'You', userId: null }, { name: 'Leo', userId: null, emoji: '🦁' }], cfg: { diff: 'easy', rounds: 1, sniffs: 1, wrong: 'hearts', time: 0 } });
@@ -331,7 +341,7 @@ function startPractice() {
 function endPracticeTimers() { for (const t of practice?.timers || []) clearTimeout(t); }
 function endPractice(then = 'menu') {
   if (!practice) return;
-  endPracticeTimers(); practice = null;
+  endPracticeTimers(); practice = null; tool = 'mark';
   coach.close();
   Object.assign(NET, { mode: 'offline', seat: 0, code: '', net: null, lobby: null, lost: false });
   S = null; L = null; ui = then === 'again' ? null : then;
@@ -911,9 +921,7 @@ function playHTML() {
     <div class="side">
       <div class="racers" id="racers"></div>
       <div class="racebar" id="racebar"></div>
-      ${watching() ? '' : `<div class="tools">
-        <div class="seg"><button class="${tool === 'find' ? 'on' : ''}" data-a="tool" data-v="find">🐶 Find</button><button class="${tool === 'mark' ? 'on' : ''}" data-a="tool" data-v="mark">✖️ Mark</button></div>
-      </div>
+      ${watching() ? '' : `<div class="tools" id="toolRow">${toolRowHTML()}</div>
       <div class="tools">
         ${sn ? `<button class="tbtn" data-a="hint" id="hintBtn">👃 Sniff<span class="n" id="hintN">${sn - (L?.hints || 0)}</span></button>` : ''}
         <button class="tbtn" data-a="clearMarks" aria-label="Clear marks">🧽 Clear ✖</button>
@@ -1130,7 +1138,9 @@ function setMark(i, on) {
   refreshMarks(false);
 }
 // Board touches: Find mode taps; Mark mode taps or drags. Holding a finger in Find mode marks a spot.
+// With "Tap twice for a dog" on, one tap (or a drag) marks and a quick second tap on the same spot finds.
 let drag = null;
+const marking = () => taps() || tool === 'mark';
 const cellFromPoint = (x, y) => { const el = document.elementFromPoint(x, y)?.closest?.('#board .cell'); return el ? +el.dataset.i : -1; };
 document.addEventListener('pointerdown', (e) => {
   const el = e.target.closest?.('#board .cell');
@@ -1140,7 +1150,8 @@ document.addEventListener('pointerdown', (e) => {
   if (!canTap()) return;
   const i = +el.dataset.i;
   drag = { start: i, last: i, moved: false, long: false, id: e.pointerId };
-  if (tool === 'mark') { drag.paint = !L.marks.includes(i); setMark(i, drag.paint); }
+  if (taps() && lastTap && lastTap.i === i && e.timeStamp - lastTap.t < DOUBLE_MS) { drag.second = true; return; }
+  if (marking()) { drag.paint = !L.marks.includes(i); setMark(i, drag.paint); }
   else drag.timer = setTimeout(() => { if (!drag || drag.moved) return; drag.long = true; setMark(i, !L.marks.includes(i)); navigator.vibrate?.(20); }, 450);
 });
 document.addEventListener('pointermove', (e) => {
@@ -1148,12 +1159,24 @@ document.addEventListener('pointermove', (e) => {
   const i = cellFromPoint(e.clientX, e.clientY);
   if (i < 0 || i === drag.last) return;
   drag.last = i; drag.moved = true;
-  if (tool === 'mark') setMark(i, drag.paint);
+  if (drag.second) { drag.second = false; drag.paint = !L.marks.includes(drag.start); setMark(drag.start, drag.paint); }
+  if (marking()) setMark(i, drag.paint);
 });
 document.addEventListener('pointerup', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   clearTimeout(drag.timer);
   const d = drag; drag = null;
+  if (taps()) {
+    if (d.second) {
+      // Second quick tap: take back the first tap's ✖ and look for a dog there.
+      lastTap = null;
+      if (L?.marks.includes(d.start)) { L.marks = L.marks.filter((x) => x !== d.start); refreshMarks(false); }
+      findTap(d.start);
+      return;
+    }
+    lastTap = d.moved ? null : { i: d.start, t: e.timeStamp };
+    return;
+  }
   if (tool === 'mark') return;
   if (!d.moved && !d.long) findTap(d.start);
 });
@@ -1245,6 +1268,7 @@ function gameMenuHTML() {
       <button class="btn blue" data-a="help">❓ How to play</button>
       ${inRace && online() && !watching() ? '<button class="btn" data-a="pauseAsk">⏸️ Finish later</button>' : ''}
       <button class="btn white" data-a="sound">${settings.sound ? '🔊 Sound on' : '🔇 Sound off'}</button>
+      <button class="btn white" data-a="taps">${tapsOn() ? '👆👆 Tap twice for a dog: on' : '🐶 Find / ✖️ Mark switch'}</button>
       <button class="btn gray" data-a="askLeave">🚪 Leave the ${S ? 'race' : 'room'}</button>
     </div>`;
 }
@@ -1261,7 +1285,7 @@ function helpHTML() {
       <div class="rule"><span class="ico">🦴</span><span>First to find all the dogs gets <b>3 bones</b>, second gets <b>2</b>, and everyone else who finishes gets <b>1</b>.</span></div>
       <div class="rule"><span class="ico">🐱</span><span><b>Wrong taps</b> (the host picks): 🚫 none, so one wrong tap and you’re out of that puzzle; ❤️ 3 hearts; or 🐱 any number, but each one freezes you for 5 seconds.</span></div>
       <div class="rule"><span class="ico">👃</span><span><b>Sniffs</b> (the host picks 0, 1 or 2) show you where a dog is hiding.</span></div>
-      <div class="rule"><span class="ico">✖️</span><span><b>Mark</b> crosses out spots with no dog (or hold your finger on a spot). 🐾 Paw prints show where dogs can’t be.</span></div>
+      <div class="rule"><span class="ico">✖️</span><span>${tapsOn() ? '<b>Tap once</b> to cross out a spot with no dog. <b>Tap twice</b> fast to find a dog.' : '<b>Mark</b> crosses out spots with no dog (or hold your finger on a spot).'} 🐾 Paw prints show where dogs can’t be. (Change it in ☰.)</span></div>
       <div class="rule"><span class="ico">⏱️</span><span>A puzzle ends when everyone has finished (or is out), or when the time runs out. Then you see where every dog was.</span></div>
       <div class="rule"><span class="ico">🏆</span><span>After the last puzzle, the <b>most bones</b> wins. A tie goes to whoever came first in more puzzles.</span></div>
     </div>
@@ -1369,6 +1393,7 @@ async function act(a, v) {
     case 'help': if (ui !== 'help') uiBack = ui; ui = 'help'; render(); return;
     case 'back': ui = uiBack && uiBack !== 'help' ? uiBack : (S || NET.lobby ? null : 'menu'); uiBack = null; render(); return;
     case 'sound': settings.sound = !settings.sound; store(SET_KEY, settings); render(); return;
+    case 'taps': { const ds = load(DOG_SET_KEY, {}); ds.taps = !ds.taps; store(DOG_SET_KEY, ds); lastTap = null; render(); const tr = $('toolRow'); if (tr) tr.innerHTML = toolRowHTML(); return; }
     case 'mic': return toggleMedia('mic');
     case 'cam': return toggleMedia('cam');
     case 'avatar': if (await openAvatarBuilder()) render(); return;
