@@ -1269,6 +1269,7 @@ function modalContent() {
   if (S?.hold) return waitHTML(S.hold, NET.code, isHost(), esc);
   if (ui === 'help') return helpHTML();
   if (ui === 'gameMenu') return gameMenuHTML();
+  if (ui === 'settings') return settingsPanelHTML();
   if (ui === 'confirmLeave') {
     return `${NAME_TAG}<h2>🚪 Leave the race?</h2><p>${isHost() ? (again.hostLeaveNote() || backup.note()) || 'You’re the host, so the race ends for everyone.' : 'The race goes on without you. You can come back with the room code.'}</p>
       <div class="row"><button class="btn gray" data-a="back">↩️ Stay</button><button class="btn" data-a="leave">🚪 Leave</button></div>`;
@@ -1328,6 +1329,14 @@ function overHTML() {
     <div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button>${isHost() ? '<button class="btn gray" data-a="again">⚙️ Change settings</button>' : ''}</div>
     <div class="row"><button class="btn small gray" data-a="peek">👀 See the puzzle</button></div>`;
 }
+// ⚙️ Settings, like Dogdoku's: "Tap twice for a dog" is the same setting as in Dogdoku.
+function settingsPanelHTML() {
+  const row = (a, on, label, sub) => `<button class="toggle${on ? ' on' : ''}" data-a="${a}"><span>${label}<br><small class="soft14">${sub}</small></span><span class="sw"></span></button>`;
+  return `${NAME_TAG}<h2>⚙️ Settings</h2>
+    ${row('sound', settings.sound, '🔊 Sounds', 'Barks, meows and music')}
+    ${row('taps', tapsOn(), '👆👆 Tap twice for a dog', 'One tap puts a ✖, two quick taps find a dog (no Find / Mark switch). Same as in Dogdoku.')}
+    <div class="row"><button class="btn" data-a="back">✔ Done</button></div>`;
+}
 function gameMenuHTML() {
   const inRace = S && S.phase !== 'over';
   return `${NAME_TAG}<h2>☰ Menu</h2>
@@ -1386,6 +1395,7 @@ function menuHTML() {
     </div>
     <div class="menugrid">
       <button class="btn green" data-a="help">❓ How to race</button>
+      <button class="btn white" data-a="settings">⚙️ Settings</button>
       <button class="big learn" data-a="practice" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>A practice race against a pretend player</small></button>
       <a class="btn blue" href="../dogdoku/">🐶 Play Dogdoku alone</a>
       <a class="btn white" href="../stats/">🏆 Leaderboard</a>
@@ -1460,6 +1470,7 @@ async function act(a, v) {
     case 'peek': ui = 'peek'; render(); return;
     case 'unpeek': ui = null; render(); return;
     case 'help': if (ui !== 'help') uiBack = ui; ui = 'help'; render(); return;
+    case 'settings': uiBack = ui; ui = 'settings'; render(); return;
     case 'back': ui = uiBack && uiBack !== 'help' ? uiBack : (S || NET.lobby ? null : 'menu'); uiBack = null; render(); return;
     case 'sound': settings.sound = !settings.sound; store(SET_KEY, settings); render(); return;
     case 'taps': { const ds = load(DOG_SET_KEY, {}); ds.taps = !ds.taps; store(DOG_SET_KEY, ds); lastTap = null; render(); const tr = $('toolRow'); if (tr) tr.innerHTML = toolRowHTML(); return; }
