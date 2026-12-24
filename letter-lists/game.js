@@ -1156,8 +1156,10 @@ function renderModal() {
 const GROUP_COLORS = ['#ff922b', '#22b8cf', '#f06595', '#94d82d', '#cc5de8', '#fcc419', '#4dabf7', '#ff6b6b'];
 const isBoss = () => isHost() || isLocal();
 function statusOf(k, ci) { return S.phase === 'vote' ? E.verdict(S, k, ci) : S.checks[k][ci].status; }
-// A colored "👯" tag: answers with the same color count as the same answer.
+// Match mode's colored "👯2" tag: answers with the same color count as the same answer. Regular never shows it:
+// it looked like extra points for matching, when a match there is worth 0 (or nothing extra).
 function sameTag(k, ci) {
+  if (S.cfg.mode !== 'match') return '';
   const others = E.sameAs(S, ci, k);
   if (!others.length) return '';
   const color = GROUP_COLORS[S.same[ci][k] % GROUP_COLORS.length];
@@ -1165,7 +1167,7 @@ function sameTag(k, ci) {
 }
 function resultsHTML() {
   const me = mySeat(), phase = S.phase, away = awaySeats();
-  const voting = phase === 'vote', final = phase === 'over', match = S.cfg.mode === 'match';
+  const voting = phase === 'vote', final = phase === 'over', match = S.cfg.mode === 'match', cancel = !match && !!S.cfg.cancel;
   const L = S.last;
   const pillRoom = online() && until && (voting || phase === 'reveal') ? '<div style="height:44px"></div>' : '';
   const people = S.players.filter((p, k) => p.kind === 'human' && !away.includes(k)).length;
@@ -1174,8 +1176,8 @@ function resultsHTML() {
   if (voting && W) h += '<p>🟨 <b>Yellow</b> ones: the game doesn’t know them, so the players vote. 👍 counts, 👎 doesn’t.</p><p class="soft" style="font-size:16px">👀 You’re watching.</p>';
   else if (voting) {
     h += `<p>🟨 <b>Yellow</b> ones: the game doesn’t know them. ${people === 1 ? 'You decide: 👍 counts, 👎 doesn’t.' : 'Vote! 👍 counts, 👎 doesn’t. A tie counts.'}</p>
-      <p class="soft" style="font-size:16px">👆 Tap <b>any</b> answer to vote on it, or to say it’s the <b>same</b> as someone else’s (👯 same color = same answer).</p>`;
-  } else if (!final && !W) h += '<p class="soft" style="font-size:15px">👆 Tap an answer to change which answers are the same.' + (isBoss() ? ' Host: you can also make an answer count or not.' : '') + '</p>';
+      <p class="soft" style="font-size:16px">👆 Tap <b>any</b> ${cancel ? 'other ' : ''}answer to vote on it, ${match ? 'or to say it’s the <b>same</b> as someone else’s (👯 same color = same answer).' : cancel ? 'or to say it’s the <b>same</b> as someone else’s.<br>👯 <b>0</b> = two people wrote it, so it’s 0 points. No need to vote on those.' : 'even one the game knows.'}</p>`;
+  } else if (!final && !W && (match || cancel || isBoss())) h += `<p class="soft" style="font-size:15px">👆 ${match || cancel ? `Tap an answer to change which answers are the same.${isBoss() ? ' Host: you can also make an answer count or not.' : ''}` : 'Host: tap an answer to make it count or not.'}</p>`;
   h += '<div class="vcats">';
   S.cats.forEach((c, ci) => {
     h += `<div class="vc"><div class="vh">${ci + 1}. ${catLabel(c)}</div>`;
@@ -1186,7 +1188,8 @@ function resultsHTML() {
       const fixed = x.word && !x.flipped && !E.forms(E.norm(x.text)).includes(E.norm(x.word).replace(/ /g, '')) ? `<small>✨ ${esc(x.word)}</small>` : '';
       const st = statusOf(k, ci);
       let mark = '', cls = '', wcls = '';
-      if (voting) {
+      if (E.canceled(S, k, ci)) { mark = '<span class="mark same">👯 0</span>'; wcls = 'out'; }   // someone else wrote it too: 0, nothing to vote on
+      else if (voting) {
         const t = E.tally(S, k, ci), v = (S.votes[`${k}.${ci}`] || {})[me];
         const unknown = x.init === 'vote';
         const canVote = me != null && E.voters(S, k, away).includes(me);
@@ -1202,8 +1205,7 @@ function resultsHTML() {
         const pts = L.pts[k][ci];
         if (x.status !== 'ok') { mark = `<span class="mark bad ${x.flipped ? 'flip' : ''}">❌${x.why === 'letter' && !x.flipped ? ` not ${S.letter}` : ''}</span>`; wcls = 'out'; }
         else if (match) mark = pts ? `<span class="mark good">+${pts} 👯</span>` : '<span class="mark">0</span>';
-        else if (L.dup[k][ci] && !pts) { mark = '<span class="mark same">👯 0</span>'; wcls = 'out'; }
-        else mark = `<span class="mark good">+${pts}${pts > 1 ? ' ⭐' : ''}${L.dup[k][ci] ? ' 👯' : ''}</span>`;
+        else mark = `<span class="mark good">+${pts}${pts > 1 ? ' ⭐' : ''}</span>`;
       }
       h += `<div class="ans tap ${cls}" data-a="${final || W ? '' : 'ans'}" data-v="${k}|${ci}">${who}<span class="w ${wcls}">${esc(x.text)}${fixed}</span>${sameTag(k, ci)}${mark}</div>`;
     });
@@ -1221,7 +1223,7 @@ function resultsHTML() {
     return h;
   }
   h += `<p class="soft" style="font-size:15px">${match ? '👯 Match mode: 1 point if someone else has the same answer · no match = 0'
-    : `✅ = 1 point${S.cfg.bonus ? ' · ⭐ = bonus for extra words starting with the letter' : ''}${S.cfg.cancel ? ' · 👯 = same answer as someone else, so no points' : ' · 👯 = same as someone else (still scores)'}`}</p>`;
+    : `✅ = 1 point${S.cfg.bonus ? ' · ⭐ = bonus for extra words starting with the letter' : ''}${cancel ? ' · 👯 0 = same answer as someone else, so no points' : ' · same answers both score'}`}</p>`;
   // Standings (a 2-player Match game is one team)
   if (S.team) {
     h += `<div class="rank ${final ? 'win' : ''}"><span>🤝 ${S.players.map((p) => `<span class="av">${pAvatar(p)}</span>`).join('')} ${esc(S.players.map((_, k) => nameOf(k)).join(' & '))} <small>+${L.roundPts[0]} this round</small></span><b>${S.scores[0]}</b></div>`;
@@ -1275,19 +1277,21 @@ function teamBestHTML(final) {
 function sheetHTML() {
   const { p, c } = sheet, me = mySeat(), away = awaySeats();
   const x = S.checks[p][c], cat = S.cats[c], voting = S.phase === 'vote';
-  const st = statusOf(p, c), match = S.cfg.mode === 'match';
+  const st = statusOf(p, c), match = S.cfg.mode === 'match', out = E.canceled(S, p, c);
   let h = `<h3>${catLabel(cat)} · letter ${S.letter}</h3>
     <div class="bigans"><span class="av">${pAvatar(S.players[p])}</span> <span>${esc(nameOf(p))}:</span> <b>${esc(x.text)}</b>${x.word && !x.flipped && !E.forms(E.norm(x.text)).includes(E.norm(x.word).replace(/ /g, '')) ? ` <small>✨ ${esc(x.word)}</small>` : ''}</div>`;
   const why = x.init === 'vote' ? '🤔 The game doesn’t know this word.' : x.why === 'letter' ? `🔤 It doesn’t start with ${S.letter}.` : '📖 The game knows this one.';
-  h += `<p>${st === 'ok' ? '✅ <b>Counts</b>' : '❌ <b>Doesn’t count</b>'} <span class="soft">· ${why}${x.flipped ? ' · 🔄 the host changed it' : ''}</span></p>`;
-  if (voting) {
+  if (out) h += `<p>👯 <b>0 points</b> <span class="soft">· ${esc(E.sameAs(S, c, p).map((k) => nameOf(k)).join(' and '))} wrote it too, so it cancels out.${voting ? ' No need to vote.' : ''}</span></p>`;
+  else h += `<p>${st === 'ok' ? '✅ <b>Counts</b>' : '❌ <b>Doesn’t count</b>'} <span class="soft">· ${why}${x.flipped ? ' · 🔄 the host changed it' : ''}</span></p>`;
+  if (voting && !out) {
     const t = E.tally(S, p, c), v = (S.votes[`${p}.${c}`] || {})[me];
     const canVote = me != null && E.voters(S, p, away).includes(me);
     h += canVote ? `<div class="row"><button class="btn ${v === 1 ? 'gold' : 'gray'}" data-a="vote" data-v="${p}|${c}|1">👍 Counts</button><button class="btn ${v === 0 ? 'gold' : 'gray'}" data-a="vote" data-v="${p}|${c}|0">👎 Doesn’t count</button></div>`
       : '<p class="soft">You can’t vote on your own answer.</p>';
     h += `<p class="soft" style="font-size:15px">Votes: 👍${t.yes} 👎${t.no}. More 👍 = counts, more 👎 = doesn’t. A tie keeps what the game said.</p>`;
   }
-  if (isBoss()) h += `<div class="row"><button class="btn gray small" data-a="flip" data-v="${p}|${c}">🔄 Host: make it ${st === 'ok' ? '❌ not count' : '✅ count'}</button></div>`;
+  if (isBoss() && !out) h += `<div class="row"><button class="btn gray small" data-a="flip" data-v="${p}|${c}">🔄 Host: make it ${st === 'ok' ? '❌ not count' : '✅ count'}</button></div>`;
+  if (!match && !S.cfg.cancel) return h + '<div class="row"><button class="btn go" data-a="sheetClose">👍 OK</button></div>';   // same answers change nothing here
   // the same as…
   const others = S.players.map((_, k) => k).filter((k) => k !== p && S.checks[k][c].status !== 'empty');
   h += `<h4>👯 Same answer as…</h4><p class="soft" style="font-size:15px">${match ? 'In 👯 Match mode, same answers score: everyone who has it gets 1 point.' : S.cfg.cancel ? 'Same answers cancel out: nobody scores them.' : 'Same answers both still score.'} Tap to change.</p>`;
@@ -1356,7 +1360,7 @@ const CFG_HELP = {
   time: 'How long everyone has to write their answers each round. When the time runs out, the writing stops and the answers get checked.',
   packs: 'Which kinds of categories can come up. 🧒 Easy is for younger kids. 🧠 Harder is for older kids and grown-ups. 🕎 Holidays has Jewish and holiday ones. ✏️ Ours uses the categories your family made up. You can turn on more than one.',
   letters: 'Which letters can be rolled. “No Q U V X Y Z” leaves out the hardest letters. “All 26” means any letter can come up.',
-  cancel: 'What happens when two people write the same answer. Cancel out: nobody scores it, so try to think of something different. Both score: everyone with that answer gets the point.',
+  cancel: 'What happens when two people write the same answer. Cancel out: nobody scores it (it shows 👯 0 by itself, no voting needed), so try to think of something different. Both score: everyone with that answer gets the point.',
   bonus: 'When this is On, you get a point for every word in your answer that starts with the letter. Big Brown Bear for the letter B = 3 points! When it’s Off, each good answer is 1 point.',
   end: 'How the game finishes. 🔁 After rounds: play that many rounds, then the best score wins. ⭐ At a score: the first to reach the points wins.',
   rounds: 'How many rounds to play before the game ends. A bigger number makes a longer game.',
@@ -1489,7 +1493,7 @@ function helpHTML() {
   <p>✅ Each good answer scores <b>1 point</b>. The game knows lots of words, even spelled a bit wrong (elefant = Elephant ✨).</p>
   <p>🗳️ If the game doesn’t know a word, everyone votes: 👍 it counts, 👎 it doesn’t. A tie counts.</p>
   <h3>👯 Same answers</h3>
-  <p>If the host says so, when two people write the same answer, <b>nobody</b> scores it. So think of something different!</p>
+  <p>If the host says so, when two people write the same answer, <b>nobody</b> scores it. It shows <b>👯 0</b> by itself, and there’s no need to vote on it. So think of something different!</p>
   <h3>⭐ Bonus words</h3>
   <p>If the host turns it on, you get a point for every word that starts with the letter: <b>Big Brown Bear</b> = 3 points!</p>
   <h3>👶 Easy mode</h3>
@@ -1497,7 +1501,7 @@ function helpHTML() {
   <h3>👯 Match mode</h3>
   <p>The host can pick <b>👯 Match</b> instead of <b>🦄 Regular</b>. Now you want the <b>same</b> answers as everyone else! If someone else has the same answer, everyone with it gets <b>1 point</b>, however many of you there are. No match = 0.</p>
   <p>With <b>2 players</b> the game picks 👯 Match for you: you’re a <b>🤝 team</b> with one score, trying to beat your best. With 3 or more it picks 🦄 Regular. The host can still change it.</p>
-  <div class="ex">Letter <b>B</b>, 🐾 Animals:<br>You, Mom and Dad: <b>Bear</b> → 2 points each 👯<br>Grandpa: <b>Baboon</b> → 0 (nobody matched)</div>
+  <div class="ex">Letter <b>B</b>, 🐾 Animals:<br>You, Mom and Dad: <b>Bear</b> → 1 point each 👯<br>Grandpa: <b>Baboon</b> → 0 (nobody matched)</div>
   <h3>🔍 Checking</h3>
   <p>When time’s up, everyone checks the answers. Tap any answer to vote 👍 or 👎 on it, or to say it’s the <b>same</b> as someone else’s (like <b>Bears</b> and <b>Big Bear</b>). The game adds up the points. Tap <b>✅ Done checking</b> when you’re happy.</p>
   <h3>🏁 The end</h3>

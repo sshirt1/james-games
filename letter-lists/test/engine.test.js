@@ -103,6 +103,39 @@ t('scoring: same answers cancel; bonus words', () => {
   assert.deepStrictEqual(S.scores, [1, 2, 2]);
 });
 
+t('same answers that cancel are 0 right away, with nothing to vote on', () => {
+  const setup = (x) => {
+    const S = game(x); E.startRound(S, 0);
+    S.letter = 'B';
+    S.answers[0][0] = 'Bzorgle'; S.answers[1][0] = 'bzorgle'; S.answers[2][0] = 'Bqwert';
+    E.judge(S);
+    return S;
+  };
+  const S = setup({});
+  assert(E.canceled(S, 0, 0) && E.canceled(S, 1, 0) && !E.canceled(S, 2, 0));
+  assert.deepStrictEqual(E.voteItems(S), [{ p: 2, c: 0 }]);
+  E.vote(S, 2, 0, 0, 0);   // a 👎 on one of them doesn't give the other its point back
+  E.finishVotes(S);
+  assert.deepStrictEqual(S.last.pts.map((r) => r[0]), [0, 0, 1]);
+  E.setSame(S, 0, 0, 0, 1, false);   // "not the same after all"
+  assert(!E.canceled(S, 1, 0));
+  assert.strictEqual(S.last.pts[1][0], 1);
+  for (const x of [{ cancel: false }, { mode: 'match' }]) {
+    const M = setup(x);
+    assert(!E.canceled(M, 0, 0));
+    assert.strictEqual(E.voteItems(M).length, 3);
+    E.finishVotes(M);
+    assert.strictEqual(M.last.pts[0][0], 1);
+  }
+  // the host says one of them doesn't count: the other scores
+  const F = setup({});
+  E.flip(F, 0, 0); E.finishVotes(F);
+  assert.deepStrictEqual(F.last.pts.map((r) => r[0]), [0, 1, 1]);
+  // two answers with the wrong letter are just wrong
+  const W = game({}); E.startRound(W, 0); W.letter = 'B'; W.answers[0][0] = 'Cat'; W.answers[1][0] = 'Cat'; E.judge(W);
+  assert(!E.canceled(W, 0, 0));
+});
+
 t('no cancelling when the host turns it off', () => {
   const S = game({ cancel: false });
   E.startRound(S, 0);
