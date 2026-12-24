@@ -2,10 +2,10 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v118';
+const CACHE = PREFIX + 'v119';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
-  './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js',
+  './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/update.js',
   './profile/', './profile/index.html',
   './brain-wager/', './brain-wager/index.html', './brain-wager/engine.js', './brain-wager/game.js', './brain-wager/net.js', './brain-wager/questions.js', './brain-wager/thumb.jpg',
   './casino/', './casino/index.html', './casino/engine.js', './casino/game.js', './casino/net.js', './casino/thumb.jpg',
@@ -30,7 +30,7 @@ const FILES = ['./', './index.html', './homeplay.js', './manifest.json', './icon
   './dogdoku/', './dogdoku/index.html', './dogdoku/engine.js', './dogdoku/game.js', './dogdoku/dogs.js', './dogdoku/thumb.jpg',
   './dogdoku-race/', './dogdoku-race/index.html', './dogdoku-race/rules.js', './dogdoku-race/game.js', './dogdoku-race/net.js', './dogdoku-race/thumb.jpg',
   './draw-guess/', './draw-guess/index.html', './draw-guess/engine.js', './draw-guess/game.js', './draw-guess/net.js', './draw-guess/pad.js', './draw-guess/words.js', './draw-guess/thumb.jpg',
-  './doodle-telephone/', './doodle-telephone/index.html', './doodle-telephone/engine.js', './doodle-telephone/game.js', './doodle-telephone/net.js', './doodle-telephone/pad.js', './doodle-telephone/pdf.js', './doodle-telephone/albums.js', './pinochle/js/shapes.js', './doodle-telephone/words.js', './pinochle/js/relay.js', './pinochle/js/direct.js', './doodle-telephone/thumb.jpg',
+  './doodle-telephone/', './doodle-telephone/index.html', './doodle-telephone/engine.js', './doodle-telephone/game.js', './doodle-telephone/net.js', './doodle-telephone/pad.js', './doodle-telephone/pdf.js', './doodle-telephone/albums.js', './pinochle/js/shapes.js', './doodle-telephone/words.js', './doodle-telephone/thumb.jpg',
   './pocket-pet/', './pocket-pet/index.html', './pocket-pet/game.js', './pocket-pet/pet.js', './pocket-pet/draw.js', './pocket-pet/rooms.js', './pocket-pet/thumb.jpg',
   './island-builders/', './island-builders/index.html', './island-builders/engine.js', './island-builders/game.js', './island-builders/net.js', './island-builders/thumb.jpg',
   './bingo/', './bingo/index.html', './bingo/engine.js', './bingo/game.js', './bingo/net.js',
@@ -46,7 +46,12 @@ const FILES = ['./', './index.html', './homeplay.js', './manifest.json', './icon
   './pinochle/js/reactions.js', './pinochle/js/chat.js', './pinochle/js/playersfold.js', './pinochle/js/topmenu.js', './pinochle/js/rematch.js', './pinochle/js/coach.js',
   // 🏘️ groups and 📅 game nights
   './groups/', './groups/index.html', './groups/style.css', './night/', './night/index.html'];
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
+// cache: 'reload' so a new version saves fresh files, not ones the browser kept from before the update.
+// The Set drops a file listed twice: addAll() refuses duplicates, and then the new version never installs at all
+// (that kept phones on v101 from Dec 22 until v119).
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll([...new Set(FILES)].map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())); });
+// pinochle/js/update.js asks which version this worker is
+self.addEventListener('message', (e) => { if (e.data?.t === 'version') e.ports?.[0]?.postMessage({ version: CACHE }); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });

@@ -105,4 +105,4 @@ To switch it on, run [`stats/supabase/feedback.sql`](stats/supabase/feedback.sql
 See [`CLAUDE.md`](CLAUDE.md). In short: make a new folder with an `index.html` and a `thumb.jpg`, add a 🏠 link back to `../`, and add one entry to the `GAMES` list in the root `index.html`.
 
 ## On the iPad
-Open the site in Safari, then tap **Share → Add to Home Screen**. It opens full-screen like an app and works offline.
+Open the site in Safari, then tap **Share → Add to Home Screen**. It opens full-screen like an app and works offline. It keeps itself up to date: every page checks for a newer version of the site ([`pinochle/js/update.js`](pinochle/js/update.js)), reloads by itself if it was only just opened, and otherwise shows a ✨ **New version** button to tap. The home page shows the version at the bottom (tap it to check for updates), handy for comparing two devices.
