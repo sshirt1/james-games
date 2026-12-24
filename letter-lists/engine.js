@@ -286,11 +286,22 @@
     S.phase = 'vote';
     return null;
   }
+  // When same answers cancel out, an answer someone else also wrote is 0 for everyone who has it, whatever the
+  // votes say, so nobody has to vote on it. (An answer that's wrong anyway, like the wrong letter, cancels nothing.)
+  function canceled(S, p, c) {
+    if (S.cfg.mode === 'match' || !S.cfg.cancel || !S.checks) return false;
+    const real = (k) => {
+      const x = S.checks[k][c];
+      if (x.status === 'empty') return false;
+      return x.flipped ? x.status !== 'bad' : (x.init || x.status) !== 'bad' || verdict(S, k, c) === 'ok';
+    };
+    return real(p) && sameAs(S, c, p).some(real);
+  }
   // Answers the game doesn't know, which need a vote: [{ p, c }]
   function voteItems(S) {
     const out = [];
     if (!S.checks) return out;
-    S.checks.forEach((row, p) => row.forEach((x, c) => { if (x.init === 'vote' || (!x.init && x.status === 'vote')) out.push({ p, c }); }));
+    S.checks.forEach((row, p) => row.forEach((x, c) => { if ((x.init === 'vote' || (!x.init && x.status === 'vote')) && !canceled(S, p, c)) out.push({ p, c }); }));
     return out;
   }
   // Who votes on player p's answer: every other person still here; if there's nobody else, p decides.
@@ -416,7 +427,7 @@
         const others = count.get(S.same[c][p]) - 1;
         if (others > 0) dup[p][c] = true;
         if (match) { pts[p][c] = others > 0 ? 1 : 0; continue; }
-        if (others > 0 && S.cfg.cancel) continue;
+        if (canceled(S, p, c)) { dup[p][c] = true; continue; }
         pts[p][c] = S.cfg.bonus ? Math.max(1, letterWords(x.word && !x.flipped ? x.word : x.text, S.letter)) : 1;
       }
     });
@@ -486,7 +497,7 @@
     rng, shuffle, norm, forms, lookup, check, letterWords, dist, known, pool,
     checkSetup, newGame, startRound, botTick, setAnswers, setDone, allDone, filled,
     judge, voteItems, voters, vote, tally, verdict, votesDone, setChecked, checkDone, finishVotes, flip,
-    autoGroups, setSame, sameAs, score, next, isLastRound, places, keepStats, choices,
+    autoGroups, setSame, sameAs, canceled, score, next, isLastRound, places, keepStats, choices,
   };
   root.LetterListsEngine = api;
   if (typeof module !== 'undefined') module.exports = api;
