@@ -64,8 +64,9 @@
   }
   const finished = (pr) => !!pr && (pr.doneMs != null || pr.outMs != null);
 
-  // A player's progress (msg: { found: [cells], bad: [cells], hints }) checked against the puzzle (puz: { n, dogs }).
-  // Only adds: a lost or late message never takes a dog away. Returns true if anything changed.
+  // A player's progress (msg: { found: [cells], bad: [cells], hints, marks }) checked against the puzzle (puz: { n, dogs }).
+  // Only adds: a lost or late message never takes a dog away. Marks (their ✖ spots) are just copied, so players who
+  // have finished can follow along on someone else's board. Returns true if anything changed.
   function progress(S, seat, msg, now, puz) {
     if (S.phase !== 'play' || now < S.goAt || !S.prog[seat]) return false;
     const pr = S.prog[seat];
@@ -75,6 +76,10 @@
     let changed = false;
     for (const i of ints(msg.found)) if (dogs.has(i) && !pr.found.includes(i)) { pr.found.push(i); changed = true; }
     for (const i of ints(msg.bad)) if (!dogs.has(i) && !pr.bad.includes(i)) { pr.bad.push(i); changed = true; }
+    if (Array.isArray(msg.marks)) {
+      const m = [...new Set(ints(msg.marks))].filter((i) => !pr.found.includes(i));
+      if (m.join() !== (pr.marks || []).join()) { pr.marks = m; changed = true; }
+    }
     const h = Math.min(S.cfg.sniffs, Math.max(pr.hints, msg.hints | 0));
     if (h !== pr.hints) { pr.hints = h; changed = true; }
     if (livesLeft(S.cfg, pr.bad.length) <= 0) { pr.outMs = now - S.goAt; changed = true; }

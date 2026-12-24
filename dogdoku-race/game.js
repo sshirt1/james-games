@@ -219,7 +219,17 @@ function puzzle() {
 
 /* ───────── my own board (taps are checked here, so dogs pop up at once) ───────── */
 // L: { key, found, bad, marks, hints, hintCell, frozenUntil }
-let L = null, tool = 'find';
+let L = null, tool = 'mark';   // ✖️ Mark first: most taps cross out spots
+// "Tap twice for a dog" is shared with Dogdoku (its settings): one tap marks, two quick taps find.
+const DOG_SET_KEY = 'dogdoku.v1.settings';
+const tapsOn = () => !!load(DOG_SET_KEY, {}).taps;
+const taps = () => tapsOn() && !practice;   // 🎓 practice always uses Find / Mark
+let lastTap = null;   // { i, t } of the last single tap
+const DOUBLE_MS = 400;
+function toolRowHTML() {
+  if (taps()) return `<div class="tapkey"><span>👆 1 tap = ✖️</span><span>👆👆 2 taps = 🐶</span></div>`;
+  return `<div class="seg"><button class="${tool === 'find' ? 'on' : ''}" data-a="tool" data-v="find">🐶 Find</button><button class="${tool === 'mark' ? 'on' : ''}" data-a="tool" data-v="mark">✖️ Mark</button></div>`;
+}
 const roundKey = () => (S && S.puz ? `${S.id}.${S.round}` : '');
 function syncLocal() {
   // 👀 a watcher's board is empty: no dogs found, no marks (where the dogs are shows when the puzzle ends)
@@ -239,7 +249,13 @@ function syncLocal() {
   if (L.found.some((i) => !pr.found.includes(i)) || L.bad.some((i) => !pr.bad.includes(i)) || L.hints > (pr.hints || 0)) mine = true;
   if (mine && S.phase === 'play' && !R.finished(pr)) sendProg();
 }
-function sendProg() { if (L) send({ t: 'prog', found: L.found, bad: L.bad, hints: L.hints }); }
+function sendProg() { if (L) send({ t: 'prog', found: L.found, bad: L.bad, hints: L.hints, marks: L.marks }); }
+// ✖ marks go to the host a moment after they change, so players who have finished can follow along on this board.
+let markTimer = 0;
+function queueMarks() {
+  clearTimeout(markTimer);
+  markTimer = setTimeout(() => { if (S?.phase === 'play' && L && L.key === roundKey() && !R.finished(myProg())) sendProg(); }, 350);
+}
 const myProg = () => (S && mySeat() != null ? S.prog[mySeat()] : null);
 const livesLeft = () => (L && S ? R.livesLeft(S.cfg, L.bad.length) : 0);
 const iAmDone = () => !!(L && puzzle() && L.found.length >= puzzle().n);
@@ -317,7 +333,7 @@ const PINTRO = [
 function startPractice() {
   if (online()) return;
   endPracticeTimers();
-  practice = { intro: 0, timers: [], leo: [] };
+  practice = { intro: 0, timers: [], leo: [] }; tool = 'find'; lastTap = null;   // the coach asks for dog taps
   Object.assign(NET, { mode: 'host', seat: 0, code: '', lobby: null, lost: false, skew: 0,
     net: { send() {}, broadcast() {}, kick() {}, conns: new Map(), close() {} } });
   S = R.newGame({ players: [{ name: myName() || 'You', userId: null }, { name: 'Leo', userId: null, emoji: '🦁' }], cfg: { diff: 'easy', rounds: 1, sniffs: 1, wrong: 'hearts', time: 0 } });
@@ -331,7 +347,7 @@ function startPractice() {
 function endPracticeTimers() { for (const t of practice?.timers || []) clearTimeout(t); }
 function endPractice(then = 'menu') {
   if (!practice) return;
-  endPracticeTimers(); practice = null;
+  endPracticeTimers(); practice = null; tool = 'mark';
   coach.close();
   Object.assign(NET, { mode: 'offline', seat: 0, code: '', net: null, lobby: null, lost: false });
   S = null; L = null; ui = then === 'again' ? null : then;
@@ -638,7 +654,7 @@ function watchView() {
     if (v.phase === 'play' && v.puz) {
       const P = puzzle();
       v.puz = { diff: S.puz.diff, n: P.n, reg: P.reg.slice(), breeds: puzCache.breeds.slice() };
-      v.prog = v.prog.map((pr) => ({ ...pr, found: pr.found.map(() => -1), bad: pr.bad.map(() => -1) }));
+      v.prog = v.prog.map((pr) => ({ ...pr, found: pr.found.map(() => -1), bad: pr.bad.map(() => -1), marks: [] }));
     }
     return { t: 'state', seat: -1, S: v, code: NET.code, now: now() };
   }
@@ -911,9 +927,7 @@ function playHTML() {
     <div class="side">
       <div class="racers" id="racers"></div>
       <div class="racebar" id="racebar"></div>
-      ${watching() ? '' : `<div class="tools">
-        <div class="seg"><button class="${tool === 'find' ? 'on' : ''}" data-a="tool" data-v="find">🐶 Find</button><button class="${tool === 'mark' ? 'on' : ''}" data-a="tool" data-v="mark">✖️ Mark</button></div>
-      </div>
+      ${watching() ? '' : `<div class="tools" id="toolRow">${toolRowHTML()}</div>
       <div class="tools">
         ${sn ? `<button class="tbtn" data-a="hint" id="hintBtn">👃 Sniff<span class="n" id="hintN">${sn - (L?.hints || 0)}</span></button>` : ''}
         <button class="tbtn" data-a="clearMarks" aria-label="Clear marks">🧽 Clear ✖</button>
@@ -933,7 +947,61 @@ function blockedBy(i) {
   }
   return out;
 }
-function autoSet() { const s = new Set(); if (L) for (const i of L.found) for (const j of blockedBy(i)) s.add(j); return s; }
+function autoSet() { const s = new Set(), b = B(); if (b) for (const i of b.found) for (const j of blockedBy(i)) s.add(j); return s; }
+
+/* 👀 Following along: once you've finished (or are out of ❤️), your board can show another racer's board instead,
+   live: their dogs, wrong taps and ✖ marks. It starts by itself a moment after you finish; tap a racer to switch. */
+let follow = null;          // the seat whose board is shown, or null for your own
+let followPicked = false;   // you picked (or picked your own board), so don't switch by yourself
+let followSeen = null;      // what the followed board looked like last time: { seat, found, bad, marks }
+let followTimer = 0, followRound = '';
+const following = () => follow != null;
+function B() {
+  if (follow != null && S?.prog[follow]) { const pr = S.prog[follow]; return { found: pr.found, bad: pr.bad, marks: pr.marks || [], hintCell: -1 }; }
+  return L;
+}
+// You can follow once you can't tap any more in this puzzle (and not in 🎓 practice or as a 👀 watcher).
+function canFollow() {
+  if (!S || S.phase !== 'play' || practice || watching() || mySeat() == null || !L) return false;
+  return iAmDone() || iAmOut() || R.finished(myProg()) || !!S.players[mySeat()]?.out;
+}
+// Racers you could follow: still racing first, then the ones who have finished.
+function followable() {
+  const me = mySeat(), ks = S.players.map((p, k) => k).filter((k) => k !== me && S.prog[k]);
+  const racing = ks.filter((k) => !R.finished(S.prog[k]) && !S.players[k].away && !S.players[k].out);
+  return { racing, all: [...racing, ...ks.filter((k) => !racing.includes(k))] };
+}
+function setFollow(k, picked) {
+  if (k != null && (!canFollow() || k === mySeat() || !S.prog[k])) return;
+  if (picked) followPicked = true;
+  if (k === follow) return;
+  follow = k; followSeen = null;
+  drawBoard();
+  updatePlay();
+}
+// Called whenever the play screen updates.
+function syncFollow() {
+  const rk = roundKey();
+  if (rk !== followRound) { followRound = rk; followPicked = false; clearTimeout(followTimer); followTimer = 0; if (follow != null) { follow = null; followSeen = null; drawBoard(); } }
+  if (!canFollow()) {
+    if (follow != null) { follow = null; followSeen = null; drawBoard(); }
+    return;
+  }
+  const { racing } = followable();
+  // by itself: a moment after you finish, follow someone still racing; when they finish, move on to the next one
+  const want = !followPicked && racing.length && (follow == null || !racing.includes(follow));
+  if (want && !followTimer) followTimer = setTimeout(() => { followTimer = 0; if (!followPicked && canFollow()) { const r = followable().racing; if (r.length && (follow == null || !r.includes(follow))) setFollow(r[0], false); } }, follow == null ? 2500 : 3000);
+  if (follow == null) return;
+  // show what changed on their board since last time
+  const pr = S.prog[follow]; if (!pr) return;
+  const now2 = { seat: follow, found: pr.found.slice(), bad: pr.bad.slice(), marks: (pr.marks || []).slice() };
+  const was = followSeen; followSeen = now2;
+  if (!was || was.seat !== follow) return;
+  const newDogs = now2.found.filter((i) => !was.found.includes(i)), newBad = now2.bad.filter((i) => !was.bad.includes(i));
+  for (const i of newDogs) { putDog(i, true); refreshMarks(true, i); const el = cellEl(i); if (el) burst(el, ['🐾', '⭐'], 6); }
+  for (const i of newBad) { const el = cellEl(i); if (el) { el.insertAdjacentHTML('beforeend', catSVG()); setTimeout(() => el.querySelector('.cat')?.remove(), 1450); } }
+  if (!newDogs.length && (newBad.length || now2.marks.join() !== was.marks.join())) refreshMarks(false);
+}
 function drawBoard() {
   const b = $('board'), P = puzzle(); if (!b || !P) return;
   const n = P.n;
@@ -941,9 +1009,11 @@ function drawBoard() {
   b.style.setProperty('--cs', `calc(var(--bs) / ${n})`);
   b.parentElement.style.setProperty('--cs', `calc(var(--bs) / ${n})`);
   b.innerHTML = P.reg.map((g, i) => `<div class="cell" data-i="${i}" role="button" aria-label="Row ${((i / n) | 0) + 1}, column ${(i % n) + 1}" style="background-color:${PEN[g]};${borderStyle(i, n, P.reg)}"><span class="mk"></span></div>`).join('');
-  for (const i of L.found) putDog(i, false);
+  for (const i of B().found) putDog(i, false);
   refreshMarks(false);
   revealed = false;
+  $('board').parentElement.classList.toggle('following', follow != null);
+  document.querySelector('.play .side')?.classList.toggle('following', follow != null);
 }
 function putDog(i, fresh) {
   const el = cellEl(i), b = breedAt(i); if (!el) return;
@@ -955,8 +1025,8 @@ function putDog(i, fresh) {
   if (fresh) setTimeout(() => el.querySelector('.dog')?.classList.remove('pop', 'happy'), 1500);
 }
 function refreshMarks(animate, from = -1) {
-  if (!L) return;
-  const auto = autoSet(), marks = new Set(L.marks), bad = new Set(L.bad), dogs = new Set(L.found);
+  const b = B(); if (!b) return;
+  const auto = autoSet(), marks = new Set(b.marks), bad = new Set(b.bad), dogs = new Set(b.found);
   document.querySelectorAll('#board .cell').forEach((el) => {
     const i = +el.dataset.i;
     const isAuto = auto.has(i) && !dogs.has(i) && !bad.has(i);
@@ -967,7 +1037,7 @@ function refreshMarks(animate, from = -1) {
     el.classList.toggle('auto', isAuto);
     el.classList.toggle('x', marks.has(i) && !dogs.has(i) && !bad.has(i) && !isAuto);
     el.classList.toggle('bad', bad.has(i));
-    el.classList.toggle('hint', i === L.hintCell && !dogs.has(i));
+    el.classList.toggle('hint', i === b.hintCell && !dogs.has(i));
   });
 }
 // After a puzzle ends, everyone sees where the dogs they missed were hiding.
@@ -999,11 +1069,13 @@ function updatePlay() {
     else if (p.away) st = '💤';
     else st = `🐶 ${nf}/${P.n}`;
     const hearts = S.cfg.wrong === 'any' || p.out ? '' : `${'❤️'.repeat(R.livesLeft(S.cfg, pr.bad.length))}`;
-    return `<div class="racer${k === me ? ' me' : ''}${p.away || p.out ? ' gone' : ''}"><span class="rav" data-vid="${k}">${avatarHTML(p.userId, p.emoji || '🙂')}</span>
+    const fol = canFollow() && k !== me ? ` data-a="follow" data-v="${k}" role="button"` : k === me && following() ? ' data-a="follow" data-v="me" role="button"' : '';
+    return `<div class="racer${k === me ? ' me' : ''}${k === follow ? ' followed' : ''}${fol ? ' tappable' : ''}${p.away || p.out ? ' gone' : ''}"${fol}><span class="rav" data-vid="${k}">${avatarHTML(p.userId, p.emoji || '🙂')}</span>
       <div class="rinfo"><div class="rname">${esc(k === me ? 'You' : p.name)}${mediaTags(p)}</div><div class="rbar"><i style="width:${pct}%"></i></div></div>
       <div class="rstat">${st}<small>🦴 ${p.bones}${hearts ? ' · ' + hearts : ''}</small></div></div>`;
   }).join('');
   if (rows !== racersHTML) { racersHTML = rows; $('racers').innerHTML = rows; }
+  syncFollow();
   // my status: hearts, clock, what's happening
   const lives = livesLeft();
   const heartTxt = watching() ? '<span class="pill">👀 Watching</span>' : S.cfg.wrong === 'any' ? '<span class="pill">🐱 Wrong taps freeze you</span>' : `<div class="hearts">${Array.from({ length: S.cfg.wrong === 'out' ? 1 : R.HEARTS }, (_, i) => `<span class="${i < lives ? '' : 'gone'}">❤️</span>`).join('')}</div>`;
@@ -1011,6 +1083,7 @@ function updatePlay() {
   const pr = myProg();
   if (S.phase === 'play') {
     if (watching()) banner = '👀 You’re watching. Can you spot the dogs too?';
+    else if (following()) banner = `👀 You’re following <b>${esc(S.players[follow].name)}</b>’s board${R.finished(S.prog[follow]) ? (S.prog[follow].doneMs != null ? ': all done! 🎉' : ': out of this puzzle 🙀') : ''}. Tap a racer to switch.`;
     else if (pr?.doneMs != null) banner = `🎉 You finished in ${fmtTime(pr.doneMs)}! Watch the others…`;
     else if (iAmDone()) banner = '🎉 All dogs found! Checking your time…';
     else if (iAmOut()) banner = S.cfg.wrong === 'out' ? '🙀 A wrong tap! You’re out of this puzzle.' : '🙀 Out of ❤️! Watch the others finish.';
@@ -1024,12 +1097,14 @@ function updatePlay() {
     if (S.endsAt) hb += '<button class="btn small gray" data-a="more">➕ 1 min</button>';
     hb += '<button class="btn small gray" data-a="endNow">⏹️ End puzzle</button>';
   }
+  if (following()) hb += '<button class="btn small blue" data-a="follow" data-v="me">🐶 My board</button>';
+  else if (canFollow() && followable().all.length) hb += `<button class="btn small blue" data-a="follow" data-v="${followable().racing[0] ?? followable().all[0]}">👀 Follow ${esc(S.players[followable().racing[0] ?? followable().all[0]].name)}</button>`;
   if (S.phase !== 'play' && ui === 'peek') hb += `<button class="btn green" data-a="unpeek">🏁 ${S.phase === 'over' ? 'Final scores' : 'Scores'}</button>`;
   if (hb !== hostHTML) { hostHTML = hb; $('hostbar').innerHTML = hb; }
   const hb2 = $('hintBtn');
   if (hb2) { const left = S.cfg.sniffs - (L?.hints || 0); $('hintN').textContent = left; hb2.disabled = left <= 0 || !canTap(); }
   if (S.phase !== 'play') revealDogs();
-  if (L && L.found.length !== lastCount) { lastCount = L.found.length; refreshMarks(false); }
+  if (L && !following() && L.found.length !== lastCount) { lastCount = L.found.length; refreshMarks(false); }
   updateClock();
 }
 // Four times a second: the 3-2-1 count, the clock, a frozen board.
@@ -1128,9 +1203,12 @@ function setMark(i, on) {
   else if (!on && has) L.marks = L.marks.filter((x) => x !== i);
   else return;
   refreshMarks(false);
+  queueMarks();
 }
 // Board touches: Find mode taps; Mark mode taps or drags. Holding a finger in Find mode marks a spot.
+// With "Tap twice for a dog" on, one tap (or a drag) marks and a quick second tap on the same spot finds.
 let drag = null;
+const marking = () => taps() || tool === 'mark';
 const cellFromPoint = (x, y) => { const el = document.elementFromPoint(x, y)?.closest?.('#board .cell'); return el ? +el.dataset.i : -1; };
 document.addEventListener('pointerdown', (e) => {
   const el = e.target.closest?.('#board .cell');
@@ -1140,7 +1218,8 @@ document.addEventListener('pointerdown', (e) => {
   if (!canTap()) return;
   const i = +el.dataset.i;
   drag = { start: i, last: i, moved: false, long: false, id: e.pointerId };
-  if (tool === 'mark') { drag.paint = !L.marks.includes(i); setMark(i, drag.paint); }
+  if (taps() && lastTap && lastTap.i === i && e.timeStamp - lastTap.t < DOUBLE_MS) { drag.second = true; return; }
+  if (marking()) { drag.paint = !L.marks.includes(i); setMark(i, drag.paint); }
   else drag.timer = setTimeout(() => { if (!drag || drag.moved) return; drag.long = true; setMark(i, !L.marks.includes(i)); navigator.vibrate?.(20); }, 450);
 });
 document.addEventListener('pointermove', (e) => {
@@ -1148,12 +1227,24 @@ document.addEventListener('pointermove', (e) => {
   const i = cellFromPoint(e.clientX, e.clientY);
   if (i < 0 || i === drag.last) return;
   drag.last = i; drag.moved = true;
-  if (tool === 'mark') setMark(i, drag.paint);
+  if (drag.second) { drag.second = false; drag.paint = !L.marks.includes(drag.start); setMark(drag.start, drag.paint); }
+  if (marking()) setMark(i, drag.paint);
 });
 document.addEventListener('pointerup', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   clearTimeout(drag.timer);
   const d = drag; drag = null;
+  if (taps()) {
+    if (d.second) {
+      // Second quick tap: take back the first tap's ✖ and look for a dog there.
+      lastTap = null;
+      if (L?.marks.includes(d.start)) { L.marks = L.marks.filter((x) => x !== d.start); refreshMarks(false); }
+      findTap(d.start);
+      return;
+    }
+    lastTap = d.moved ? null : { i: d.start, t: e.timeStamp };
+    return;
+  }
   if (tool === 'mark') return;
   if (!d.moved && !d.long) findTap(d.start);
 });
@@ -1245,6 +1336,7 @@ function gameMenuHTML() {
       <button class="btn blue" data-a="help">❓ How to play</button>
       ${inRace && online() && !watching() ? '<button class="btn" data-a="pauseAsk">⏸️ Finish later</button>' : ''}
       <button class="btn white" data-a="sound">${settings.sound ? '🔊 Sound on' : '🔇 Sound off'}</button>
+      <button class="btn white" data-a="taps">${tapsOn() ? '👆👆 Tap twice for a dog: on' : '🐶 Find / ✖️ Mark switch'}</button>
       <button class="btn gray" data-a="askLeave">🚪 Leave the ${S ? 'race' : 'room'}</button>
     </div>`;
 }
@@ -1261,7 +1353,7 @@ function helpHTML() {
       <div class="rule"><span class="ico">🦴</span><span>First to find all the dogs gets <b>3 bones</b>, second gets <b>2</b>, and everyone else who finishes gets <b>1</b>.</span></div>
       <div class="rule"><span class="ico">🐱</span><span><b>Wrong taps</b> (the host picks): 🚫 none, so one wrong tap and you’re out of that puzzle; ❤️ 3 hearts; or 🐱 any number, but each one freezes you for 5 seconds.</span></div>
       <div class="rule"><span class="ico">👃</span><span><b>Sniffs</b> (the host picks 0, 1 or 2) show you where a dog is hiding.</span></div>
-      <div class="rule"><span class="ico">✖️</span><span><b>Mark</b> crosses out spots with no dog (or hold your finger on a spot). 🐾 Paw prints show where dogs can’t be.</span></div>
+      <div class="rule"><span class="ico">✖️</span><span>${tapsOn() ? '<b>Tap once</b> to cross out a spot with no dog. <b>Tap twice</b> fast to find a dog.' : '<b>Mark</b> crosses out spots with no dog (or hold your finger on a spot).'} 🐾 Paw prints show where dogs can’t be. (Change it in ☰.)</span></div>
       <div class="rule"><span class="ico">⏱️</span><span>A puzzle ends when everyone has finished (or is out), or when the time runs out. Then you see where every dog was.</span></div>
       <div class="rule"><span class="ico">🏆</span><span>After the last puzzle, the <b>most bones</b> wins. A tie goes to whoever came first in more puzzles.</span></div>
     </div>
@@ -1359,7 +1451,8 @@ async function act(a, v) {
   switch (a) {
     case 'tool': tool = v; document.querySelectorAll('[data-a="tool"]').forEach((b) => b.classList.toggle('on', b.dataset.v === v)); blip(); return;
     case 'hint': hint(); return;
-    case 'clearMarks': if (L) { L.marks = []; refreshMarks(false); } return;
+    case 'clearMarks': if (L && !following()) { L.marks = []; refreshMarks(false); queueMarks(); } return;
+    case 'follow': setFollow(v === 'me' ? null : +v, true); return;
     case 'more': send({ t: 'more' }); return;
     case 'endNow': send({ t: 'endNow' }); return;
     case 'next': send({ t: 'next' }); return;
@@ -1369,6 +1462,7 @@ async function act(a, v) {
     case 'help': if (ui !== 'help') uiBack = ui; ui = 'help'; render(); return;
     case 'back': ui = uiBack && uiBack !== 'help' ? uiBack : (S || NET.lobby ? null : 'menu'); uiBack = null; render(); return;
     case 'sound': settings.sound = !settings.sound; store(SET_KEY, settings); render(); return;
+    case 'taps': { const ds = load(DOG_SET_KEY, {}); ds.taps = !ds.taps; store(DOG_SET_KEY, ds); lastTap = null; render(); const tr = $('toolRow'); if (tr) tr.innerHTML = toolRowHTML(); return; }
     case 'mic': return toggleMedia('mic');
     case 'cam': return toggleMedia('cam');
     case 'avatar': if (await openAvatarBuilder()) render(); return;
