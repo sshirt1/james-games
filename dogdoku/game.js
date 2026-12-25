@@ -23,7 +23,10 @@ const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); re
 const store = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or private */ } };
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
-const settings = { sound: true, voice: true, auto: true, taps: false, seenHelp: false, ...load(KEY + '.settings', {}) };
+// switcher: the 🐶 Find / ✖️ Mark buttons. Off (the default): one tap puts a ✖ and two quick taps find a dog.
+// (It replaced an older "taps" setting that was off unless turned on, so that one is ignored.)
+const settings = { sound: true, voice: true, auto: true, switcher: false, seenHelp: false, ...load(KEY + '.settings', {}) };
+delete settings.taps;
 const saveSettings = () => store(KEY + '.settings', settings);
 
 /* ───────── who is playing, and their Dog Path progress ───────── */
@@ -152,7 +155,7 @@ const catSVG = () => `<svg class="cat" viewBox="0 0 100 100"><path d="M18 40 L22
 let G = null, P = null;  // P is the puzzle (made again from the seed, so it isn't saved)
 let screen = 'menu';
 let tool = 'mark';   // ✖️ Mark first: most taps cross out spots
-let lastTap = null;  // { i, t } of the last single tap, for "Tap twice for a dog"
+let lastTap = null;  // { i, t } of the last single tap, for two taps = 🐶
 
 // A saved game still matches its puzzle (puzzles are made again from the seed, and a newer
 // version of the game can make a different puzzle for the same level).
@@ -264,7 +267,7 @@ function playHTML() {
       </div>
     </div></div>`;
 }
-// Find/Mark switch, or (with "Tap twice for a dog" on) a reminder of what taps do.
+// The Find/Mark switch (🔀 setting), or else a reminder of what taps do.
 function toolRowHTML() {
   if (taps()) return `<div class="tapkey"><span>👆 1 tap = ✖️</span><span>👆👆 2 taps = 🐶</span></div>`;
   return `<div class="seg"><button class="${tool === 'find' ? 'on' : ''}" data-a="tool" data-v="find">🐶 Find</button><button class="${tool === 'mark' ? 'on' : ''}" data-a="tool" data-v="mark">✖️ Mark</button></div>`;
@@ -401,10 +404,10 @@ function setMark(i, on) {
 }
 
 // Board touches: Find mode taps; Mark mode taps or drags. Holding a finger in Find mode marks a spot.
-// With "Tap twice for a dog" on, one tap (or a drag) marks and a quick second tap on the same spot finds.
+// Without the 🔀 Find / Mark switch, one tap (or a drag) marks and a quick second tap on the same spot finds.
 let drag = null;
 const DOUBLE_MS = 400;
-const taps = () => settings.taps && G?.mode !== 'lesson';   // the 🎓 lesson always uses Find / Mark
+const taps = () => !settings.switcher && G?.mode !== 'lesson';   // the 🎓 lesson always uses Find / Mark
 const marking = () => taps() || tool === 'mark';
 const cellFromPoint = (x, y) => { const el = document.elementFromPoint(x, y)?.closest?.('#board .cell'); return el ? +el.dataset.i : -1; };
 document.addEventListener('pointerdown', (e) => {
@@ -599,7 +602,7 @@ function showHelp() {
       <div class="rule"><span class="ico">🎨</span><span>Every <b>color pen</b> has 1 dog.</span></div>
       <div class="rule"><span class="ico">🚫</span><span>Dogs <b>never touch</b>, not even at the corners.</span></div>
       <div class="rule"><span class="ico">👆</span><span>Tap where a dog is hiding. Wrong spot? A sneaky 🐱 cat! You lose a ❤️. Lose all 3 and you try again.</span></div>
-      ${settings.taps
+      ${!settings.switcher
         ? '<div class="rule"><span class="ico">✖️</span><span><b>Tap once</b> to cross out a spot with no dog. <b>Tap twice</b> fast to find a dog.</span></div>'
         : '<div class="rule"><span class="ico">✖️</span><span><b>Mark</b> crosses out spots with no dog. (Or hold your finger on a spot.)</span></div>'}
       <div class="rule"><span class="ico">👃</span><span><b>Sniff</b> shows you where a dog is. You get 2 each level (but then the level can’t be ⭐ perfect).</span></div>
@@ -614,7 +617,7 @@ function showSettings() {
   showPanel(`${gameNameTag('🐶 Dogdoku')}<h2>⚙️ Settings</h2>
     ${toggleRow('sound', '🔊 Sounds', 'Barks, meows and music')}
     ${toggleRow('voice', '🗣️ Say dog names', 'Hear each breed’s name')}
-    ${toggleRow('taps', '👆👆 Tap twice for a dog', 'One tap puts a ✖, two quick taps find a dog (no Find / Mark switch)')}
+    ${toggleRow('switcher', '🔀 Find / Mark switch', 'Use 🐶 Find and ✖️ Mark buttons instead of one tap = ✖, two quick taps = 🐶')}
     ${toggleRow('auto', '🐾 Paw prints', 'After you find a dog, cross out spots where dogs can’t be')}
     <div class="row"><button class="btn" data-a="closePanel">✔ Done</button></div>`);
 }
