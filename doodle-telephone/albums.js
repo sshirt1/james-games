@@ -2,7 +2,8 @@
 //   On this device (IndexedDB): always, for everyone, with or without an account. It doesn't need the host or the
 //     internet, so nothing is lost when the host leaves.
 //   In Supabase (supabase/doodle_albums.sql): one shared copy per game, for the signed-in players who were in it, so it
-//     shows in their 👤 Profile on any device.
+//     shows in their 👤 Profile on any device. A player can make a 🔗 share link to it (?shared=<secret>), which anyone
+//     can open without an account.
 import { COLORS, cleanStrokes } from './pad.js';
 
 export const KEEP_DAYS = 30;
@@ -123,4 +124,18 @@ export async function getAlbum(id, sb, userId) {
   const a = unpack(data.data, { id, at: Date.parse(data.at) }), k = a.players.findIndex((p) => p.u === userId);
   a.me = k < 0 ? null : k;
   return a;
+}
+
+// ---------------------------------------------------------------- 🔗 share links
+// The secret for a link to this game (its drawings are saved online first, if they aren't yet).
+export async function shareKey(sb, a) {
+  const ask = async () => { const { data, error } = await sb.rpc('doodle_album_share', { p_game: a.id }); if (error) throw error; return data || ''; };
+  return (await ask()) || ((await keepOnline(sb, a)) ? ask() : '');
+}
+// The game behind a link: an album, or null when there's none (any more). Throws when offline.
+export async function getShared(key, sb) {
+  if (!/^[0-9a-f]{32}$/.test(key)) return null;
+  const { data, error } = await sb.rpc('doodle_album_shared', { p_key: key });
+  if (error) throw error;
+  return data?.data ? unpack(data.data, { id: `shared-${key}`, at: Date.parse(data.at) }) : null;
 }

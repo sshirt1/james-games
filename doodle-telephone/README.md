@@ -49,7 +49,7 @@ Brushes: ✏️ Pen, 🖍️ Marker (wide, lets black lines show through), 🪨 
 | `pad.js` | The drawing canvas (a copy of Draw & Guess's, plus a locked mode for a handed-in drawing and `drawStrokes()` for the 📤 picture) |
 | `game.js` | Screens, controls, timers, host tools, online play, the 📤 chain picture, camera/mic and stats |
 | `pdf.js` | The 📄 PDFs on the end screen: 📚 the whole game or 🎨 my drawings (US Letter pages painted as pictures, with a small PDF writer; no library) |
-| `albums.js` | 📚 Past games: every finished game kept 30 days on the device (IndexedDB) and, for signed-in players, once per game in Supabase |
+| `albums.js` | 📚 Past games: every finished game kept 30 days on the device (IndexedDB) and, for signed-in players, once per game in Supabase. Also the 🔗 share links (`?shared=<secret>`): a signed-in player of the game makes one, and anyone who has it can look at that game without an account |
 | `supabase/doodle_albums.sql` | The table and functions for the Supabase copy (30 days, at most 100 MB in all). Run once, after `doodle_telephone.sql` |
 | `test/albums.test.mjs` | Checks that a saved game comes back the same, and the shapes: `node doodle-telephone/test/albums.test.mjs` |
 | `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
