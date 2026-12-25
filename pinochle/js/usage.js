@@ -11,6 +11,8 @@
 // so the host and everyone who joined one online game can be counted together. No names, nothing typed in the games.
 // Nothing is sent when testing on localhost or from a test tool's browser (add ?usageTest to the address to send anyway).
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+// 🔄 every page also checks for a newer version of the site (see update.js)
+import('./update.js').catch(() => {});
 
 const DEVICE_KEY = 'jamesGames.device';
 // Nothing is counted from browsers run by test tools (Claude's own browser checks, for example), so they
