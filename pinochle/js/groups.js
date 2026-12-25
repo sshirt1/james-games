@@ -149,10 +149,20 @@ export function startNightRoom(n) {
 // Go into a game night's open room. name: what a guest without an account called themselves on the game night's page,
 // handed to the game so it doesn't ask again. Most games keep it as <gameName>.name; these are the others.
 const NAME_KEYS = { 'capture-the-flag': 'captureFlag.name', 'doodle-telephone': 'doodleTel.name', 'letter-dash': 'letterDash.v1.name' };
+function giveName(game, name) {
+  const key = NAME_KEYS[game] || `${game.replace(/-(.)/g, (_, c) => c.toUpperCase())}.name`;
+  try { if (name && !localStorage.getItem(key)) localStorage.setItem(key, game === 'pinochle' ? JSON.stringify(name.slice(0, 16)) : name.slice(0, 16)); } catch (e) { /* private browsing: the game asks */ }
+}
 export function enterRoom(n, name) {
-  const key = NAME_KEYS[n.game] || `${n.game.replace(/-(.)/g, (_, c) => c.toUpperCase())}.name`;
-  try { if (name && !localStorage.getItem(key)) localStorage.setItem(key, n.game === 'pinochle' ? JSON.stringify(name.slice(0, 16)) : name.slice(0, 16)); } catch (e) { /* private browsing: the game asks */ }
+  giveName(n.game, name);
   location.href = roomLink(n.game, n.room || n.code);
+}
+// 🗳️ Vote together (vote/) picked this device to host the winning game: open its room with this code, the way a
+// game night's "Open the room" does (the game's roomToOpen() reads jg.nightRoom), but without telling a game night.
+export function hostRoomFor(game, code, name) {
+  giveName(game, name);
+  try { sessionStorage.setItem('jg.nightRoom', JSON.stringify({ game, code, until: Date.now() + 15 * 60000 })); } catch (e) { /* the game makes its own code */ }
+  location.href = `${SITE}${game}/?host=${encodeURIComponent(code)}`;
 }
 // The waiting room of a game night's room is showing (lobbyhelp.js inviteButton): save the room's code and tell everyone.
 export async function nightRoomMade(id, code) {

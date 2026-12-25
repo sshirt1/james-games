@@ -3,44 +3,8 @@
 //   🎯 What should we play?: pick how many people, how much time and the youngest player's age, and see the games that fit.
 // Uses GAMES, byName and the dialog look from index.html. Nothing is loaded or sent until someone taps.
 (function () {
-  // What each game needs. on: [fewest, most] people online, each on their own device. pass: the same, sharing one device.
-  // solo: fun alone (against the computer, or a one-player game). min: a usual game in minutes (real games' average is
-  // used instead once there is one, JG_LENGTHS). age: the youngest it suits (a guess to adjust, not a rule).
-  // A new game needs a line here, or the picker leaves it out.
-  const FITS = {
-    'bingo': { on: [2, 190], min: 15, age: 5 },
-    'brain-wager': { solo: 1, on: [2, 12], min: 15, age: 9 },
-    'capture-the-flag': { solo: 1, on: [2, 4], min: 25, age: 8 },
-    'casino': { solo: 1, on: [2, 4], min: 20, age: 8 },
-    'charge-rush': { solo: 1, min: 5, age: 4 },
-    'chinese-patience': { solo: 1, on: [2, 4], min: 20, age: 9 },
-    'dogdoku': { solo: 1, on: [2, 8], min: 5, age: 6 },   // 🏁 the race is inside Dogdoku
-    'dominoes': { solo: 1, min: 10, age: 4 },
-    'doodle-telephone': { on: [3, 16], min: 20, age: 7 },
-    'draw-guess': { on: [2, 16], min: 15, age: 6 },
-    'echo-cave': { on: [3, 10], min: 15, age: 7 },
-    'family-game': { on: [2, 10], min: 20, age: 6 },
-    'fill-the-blank': { on: [3, 12], min: 12, age: 6 },
-    'franchise-frenzy': { solo: 1, min: 5, age: 6 },
-    'gem-hunt': { solo: 1, on: [2, 8], min: 10, age: 6 },
-    'germ-patrol': { on: [2, 4], min: 40, age: 8 },
-    'hearts': { solo: 1, on: [2, 4], min: 30, age: 9 },
-    'if-you-were': { on: [2, 10], min: 12, age: 6 },
-    'island-builders': { solo: 1, on: [2, 4], pass: [2, 4], min: 45, age: 8 },
-    'letter-dash': { on: [2, 8], pass: [2, 8], min: 10, age: 7 },
-    'letter-lists': { solo: 1, on: [2, 8], min: 12, age: 7 },
-    'mind-match': { on: [2, 8], min: 15, age: 6 },
-    'mind-meter': { on: [2, 10], min: 15, age: 8 },
-    'pinochle': { solo: 1, on: [2, 4], min: 45, age: 12 },
-    'pocket-pet': { solo: 1, min: 5, age: 4 },
-    'secret-agents': { on: [2, 12], min: 20, age: 8 },
-    'spades': { solo: 1, on: [2, 4], min: 30, age: 9 },
-    'tile-tycoon': { solo: 1, on: [2, 6], min: 45, age: 10 },
-    'two-truths': { on: [2, 16], min: 15, age: 7 },
-    'word-garden': { solo: 1, on: [2, 4], min: 30, age: 8 },
-    'word-shake': { solo: 1, on: [2, 8], min: 10, age: 7 },
-    'yaniv': { solo: 1, on: [2, 4], min: 20, age: 8 },
-  };
+  // What each game suits: fits.js (also used by 🗳️ Vote together). A new game needs a line there, or the picker leaves it out.
+  const FITS = window.JG_FITS || {};
   const WHO = [[1, 'Just me'], [2, '2'], [3, '3'], [4, '4'], [6, '5–6'], [8, '7–8'], [9, '9+']];
   const TIME = [[0, 'Any'], [10, '10 min'], [20, '20 min'], [30, '30 min'], [99, 'Longer']];
   const AGE = [[0, 'Any'], [4, '4–5'], [6, '6–7'], [8, '8–9'], [10, '10+']];
@@ -62,6 +26,8 @@ body.searching .quick{display:none}
 .wpn{display:flex;align-items:center;gap:12px;margin:16px 0 10px;font-size:19px;font-weight:800}
 .wpn span{flex:1}
 .wpn button{min-height:52px;padding:0 18px;border:0;border-radius:16px;background:#ffd43b;color:#1b2a4a;font:inherit;font-size:18px;font-weight:800;cursor:pointer}
+.wpvote{display:block;margin:0 0 16px;padding:12px 16px;border-radius:18px;background:#2bb673;color:#fff;text-decoration:none;font-size:21px;font-weight:900;text-align:center;box-shadow:0 4px 0 #1d7f50}
+.wpvote small{display:block;font-size:15px;font-weight:700;opacity:.9}
 .wplist{display:grid;gap:10px}
 .wplist .titem{background:#f6f8fc;box-shadow:none;border:3px solid #e4e8f1;min-height:76px;padding:8px 12px}
 .wplist .titem .e img{width:40px;height:40px;border-radius:10px;display:block}
@@ -107,8 +73,8 @@ body.searching .quick{display:none}
         const res = await fetch(`${c.SUPABASE_URL}/rest/v1/rpc/jg_room_find`, { method: 'POST', headers: { apikey: c.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_code: code }) });
         if (res.ok) r = await res.json();
       } catch (x) { /* said below */ }
-      if (r?.game && GAMES.some((g) => g.folder === r.game)) {
-        go.textContent = `Going to ${nameOf(r.game)}…`;
+      if (r?.game && (r.game === 'vote' || GAMES.some((g) => g.folder === r.game))) {
+        go.textContent = `Going to ${r.game === 'vote' ? '🗳️ the vote' : nameOf(r.game)}…`;
         location.href = `${r.game}/?join=${code}`;
         return;
       }
@@ -147,7 +113,8 @@ body.searching .quick{display:none}
     const list = GAMES.filter(fits).sort(byName);
     if (lucky && !list.some((g) => g.folder === lucky)) lucky = '';
     if (lucky) list.sort((a, b) => (b.folder === lucky) - (a.folder === lucky));
-    body.innerHTML = chips('who', '👥 How many people?', WHO) + (f.who > 1 ? chips('where', '📱 Devices', WHERE) : '')
+    body.innerHTML = '<a class="wpvote" href="vote/">🗳️ Vote together<small>Send a link: everyone votes, and the winning game starts for all of you</small></a>'
+      + chips('who', '👥 How many people?', WHO) + (f.who > 1 ? chips('where', '📱 Devices', WHERE) : '')
       + chips('time', '⏱️ How much time?', TIME) + chips('age', '🎂 Youngest player', AGE)
       + `<div class="wpn"><span aria-live="polite">${list.length ? `${list.length} ${list.length === 1 ? 'game fits' : 'games fit'}` : 'No game fits all of that. Try more time or another choice.'}</span>${list.length > 1 ? '<button type="button" data-lucky>🎲 Pick for us</button>' : ''}</div>
       <div class="wplist">${list.map((g) => `<a class="titem${g.folder === lucky ? ' pick' : ''}" href="${g.folder}/"><span class="e">${g.icon ? `<img src="${g.icon}" alt="">` : g.emoji}</span>

@@ -17,7 +17,7 @@ export const GAME_LABELS = {
   'gem-hunt': '💎 Gem Hunt', 'germ-patrol': '🦠 Germ Patrol', 'island-builders': '🏝️ Island Builders', 'letter-dash': '🔤 Letter Dash',
   'letter-lists': '📝 Letter Lists', 'mind-match': '🧠 Mind Match', 'mind-meter': '🎯 Mind Meter', 'echo-cave': '🦇 Echo Cave', 'secret-agents': '🕵️ Secret Agents', 'fill-the-blank': '🖍️ Fill the Blank', 'if-you-were': '💭 If You Were…', 'pinochle': '♠️ Pinochle',
   'tile-tycoon': '🏢 Tile Tycoon', 'two-truths': '🤥 Two Truths & a Lie', 'word-garden': '🌻 Word Garden', 'word-shake': '🔠 Word Shake',
-  'yaniv': '🃏 Yaniv',
+  'yaniv': '🃏 Yaniv', 'vote': '🗳️ Vote on a game',
 };
 // This page's game folder, e.g. 'yaniv' for …/james-games/yaniv/.
 export function thisGame() {

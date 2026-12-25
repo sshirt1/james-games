@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1b2a4a">
+<title>Vote together · James Games</title>
+<meta name="claude:search" content="Vote together on James Games: can't decide what to play? Start a vote room and send its link or 5-letter room code. Everyone who joins taps the live online game they want (the list shows the games that fit how many people are in the room, with a picture of each). The host taps Count the votes: the game with the most votes wins (a tie is settled with a dice roll), one of the people who voted for it becomes its host, and everyone goes straight into that game's room together.">
+<link rel="icon" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../icon-512.png">
+<link rel="stylesheet" href="../groups/style.css">
+<style>
+.vgames{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+.vg{position:relative;display:flex;flex-direction:column;border:4px solid #e4e8f1;border-radius:20px;background:#f6f8fc;padding:0;overflow:hidden;
+  font:inherit;color:var(--dark);text-align:left;cursor:pointer;min-height:64px}
+.vg:active{transform:scale(.97)}
+.vg img{width:100%;aspect-ratio:16/10;object-fit:cover;display:block;background:#dfe5f2}
+.vg .nm{padding:6px 10px 2px;font-weight:800;font-size:17px;line-height:1.2}
+.vg .who{padding:0 10px 8px;font-size:14px;color:var(--soft);min-height:20px}
+.vg .n{position:absolute;top:6px;right:6px;min-width:40px;height:40px;padding:0 8px;border-radius:20px;background:#ffd43b;color:var(--dark);
+  font-weight:900;font-size:22px;display:grid;place-items:center;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.vg.mine{border-color:#2bb673;background:#d3f9d8}
+.vg.mine .nm::before{content:'✅ '}
+.vg.off{opacity:.6}
+.people{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
+.person{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 12px 4px 4px;border-radius:22px;background:#eef1f8;font-weight:800;font-size:17px}
+.person .av{width:36px;height:36px;font-size:22px}
+.person.done{background:#d3f9d8}
+.codebig{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+.win{text-align:center}
+.win img{width:min(100%,420px);border-radius:20px;display:block;margin:10px auto;box-shadow:0 6px 0 rgba(0,0,0,.2)}
+.win .count{font-size:64px;font-weight:900;line-height:1}
+@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+.win h2{animation:pop .6s ease-out}
+.lh-help{width:100%}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="hbtn" href="../" aria-label="All games">🏠</a>
+    <h1>🗳️ Vote together</h1>
+    <span class="hbtn ghost"></span>
+  </header>
+  <div id="out"><div class="msg">⏳ Loading…</div></div>
+</div>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script src="../fits.js"></script>
+<script type="module" src="vote.js"></script>
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

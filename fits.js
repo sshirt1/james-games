@@ -1,0 +1,39 @@
+// 🎯 What each game suits, shared by the home page's picker (homeplay.js) and 🗳️ Vote together (vote/).
+// What each game needs. on: [fewest, most] people online, each on their own device. pass: the same, sharing one device.
+// solo: fun alone (against the computer, or a one-player game). min: a usual game in minutes (real games' average is
+// used instead once there is one, JG_LENGTHS). age: the youngest it suits (a guess to adjust, not a rule).
+// A new game needs a line here, or the picker leaves it out.
+window.JG_FITS = {
+  'bingo': { on: [2, 190], min: 15, age: 5 },
+  'brain-wager': { solo: 1, on: [2, 12], min: 15, age: 9 },
+  'capture-the-flag': { solo: 1, on: [2, 4], min: 25, age: 8 },
+  'casino': { solo: 1, on: [2, 4], min: 20, age: 8 },
+  'charge-rush': { solo: 1, min: 5, age: 4 },
+  'chinese-patience': { solo: 1, on: [2, 4], min: 20, age: 9 },
+  'dogdoku': { solo: 1, on: [2, 8], min: 5, age: 6 },   // 🏁 the race is inside Dogdoku
+  'dominoes': { solo: 1, min: 10, age: 4 },
+  'doodle-telephone': { on: [3, 16], min: 20, age: 7 },
+  'draw-guess': { on: [2, 16], min: 15, age: 6 },
+  'echo-cave': { on: [3, 10], min: 15, age: 7 },
+  'family-game': { on: [2, 10], min: 20, age: 6 },
+  'fill-the-blank': { on: [3, 12], min: 12, age: 6 },
+  'franchise-frenzy': { solo: 1, min: 5, age: 6 },
+  'gem-hunt': { solo: 1, on: [2, 8], min: 10, age: 6 },
+  'germ-patrol': { on: [2, 4], min: 40, age: 8 },
+  'hearts': { solo: 1, on: [2, 4], min: 30, age: 9 },
+  'if-you-were': { on: [2, 10], min: 12, age: 6 },
+  'island-builders': { solo: 1, on: [2, 4], pass: [2, 4], min: 45, age: 8 },
+  'letter-dash': { on: [2, 8], pass: [2, 8], min: 10, age: 7 },
+  'letter-lists': { solo: 1, on: [2, 8], min: 12, age: 7 },
+  'mind-match': { on: [2, 8], min: 15, age: 6 },
+  'mind-meter': { on: [2, 10], min: 15, age: 8 },
+  'pinochle': { solo: 1, on: [2, 4], min: 45, age: 12 },
+  'pocket-pet': { solo: 1, min: 5, age: 4 },
+  'secret-agents': { on: [2, 12], min: 20, age: 8 },
+  'spades': { solo: 1, on: [2, 4], min: 30, age: 9 },
+  'tile-tycoon': { solo: 1, on: [2, 6], min: 45, age: 10 },
+  'two-truths': { on: [2, 16], min: 15, age: 7 },
+  'word-garden': { solo: 1, on: [2, 4], min: 30, age: 8 },
+  'word-shake': { solo: 1, on: [2, 8], min: 10, age: 7 },
+  'yaniv': { solo: 1, on: [2, 4], min: 20, age: 8 },
+};
