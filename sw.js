@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v119';   // also the site's version: pinochle/js/update.js compares it with the server's
+const CACHE = PREFIX + 'v120';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/update.js',
@@ -48,7 +48,7 @@ const FILES = ['./', './index.html', './homeplay.js', './manifest.json', './icon
   './groups/', './groups/index.html', './groups/style.css', './night/', './night/index.html'];
 // cache: 'reload' so a new version saves fresh files, not ones the browser kept from before the update.
 // The Set drops a file listed twice: addAll() refuses duplicates, and then the new version never installs at all
-// (that kept phones on v101 from Dec 22 until v119).
+// (that kept phones on v101 from Dec 22 until v120).
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll([...new Set(FILES)].map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 // pinochle/js/update.js asks which version this worker is
 self.addEventListener('message', (e) => { if (e.data?.t === 'version') e.ports?.[0]?.postMessage({ version: CACHE }); });

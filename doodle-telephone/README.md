@@ -5,7 +5,7 @@ The telephone game with drawings, for 3–16 players, played online. Each person
 ## How it goes
 
 1. **🌱 Start word.** Everyone starts a chain with a secret start word. The host chooses how: **🎲 Pick 1 of 3** (with up to 3 × 🔄 other words), **✍️ Write your own**, or **🎲✍️ Pick or write** (each player chooses). If time runs out, what you typed is used, or one of your 3 words.
-2. **✏️ Draw, 🤔 guess, pass it on.** Everyone works at the same time, each on a different chain. A drawer sees the newest word or guess in the chain they're holding; a guesser sees the newest drawing. Then all the chains move one seat around the circle.
+2. **✏️ Draw, 🤔 guess, pass it on.** Everyone works at the same time, each on a different chain. A drawer sees the newest word or guess in the chain they're holding; a guesser sees the newest drawing. Then all the chains are passed on, in a mixed-up order: in every chain you have a different spot, and you don't keep following the same person (with an odd number of players one person can come before you twice; with 3 it can't be avoided).
    - **Even number of players:** you draw your own start word first, then pass it on.
    - **Odd number of players:** you only pick the word; the next person draws it.
    - Either way, every chain visits every player once and **ends on a guess** (n pages after the word with an even n, n − 1 with an odd n).
@@ -38,13 +38,13 @@ Brushes: ✏️ Pen, 🖍️ Marker (wide, lets black lines show through), 🪨 
 - Someone whose connection drops (💤) gets 15 seconds to come back before the round stops waiting for them. A player who reloads gets their drawing back. If the host reloads, the room re-opens with the same code and everyone reconnects (they all get those 15 seconds).
 - **The show never waits for one person:** the chain's owner and the host can always tap ▶. If the owner is away, or nobody has gone on for 20 seconds, everyone gets the ▶ button; a favorite vote can be skipped by the host at any time, and by anyone after 30 seconds.
 - **⭐ Backup host:** during a game the host's device keeps a copy of it on one other player's device (👥 Players shows who). If the host taps Leave, that player takes over at once; if the host's device just goes away, they take over after about 20 seconds or more. The room code stays the same and everyone rejoins by themselves. The old host can join again as a player. The copy includes the secrets, but the backup's screen never shows them. The waiting room and end screen hand over through 🔁 Play again, as before.
-- People who join after the start **watch** that game (the circle is set) and play in the next one.
+- People who join after the start **watch** that game (the passing order is set) and play in the next one.
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `engine.js` | The rules: the circle, who works on which chain, handing in pages, skipped pages, the show, checks, favorites, points, taking players out (no screen code; also runs in Node) |
+| `engine.js` | The rules: the passing order (`passOrder`), who works on which chain, handing in pages, skipped pages, the show, checks, favorites, points, taking players out (no screen code; also runs in Node) |
 | `words.js` | The word library |
 | `pad.js` | The drawing canvas (a copy of Draw & Guess's, plus a locked mode for a handed-in drawing and `drawStrokes()` for the 📤 picture) |
 | `game.js` | Screens, controls, timers, host tools, online play, the 📤 chain picture, camera/mic and stats |
