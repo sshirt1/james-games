@@ -245,7 +245,9 @@ const GAMES = [
     blurb: 'If Grandma were a dessert, which would she be? Pick what everyone picks!' },
   { folder: 'brain-wager', section: 'guess', name: 'Brain Wager', emoji: '💡', color: '#1c7ed6',
     blurb: 'Trivia where you bet on how sure you are! Live, take your time, or a tournament.' },
-  { folder: 'dogdoku-race', section: 'board', name: 'Dogdoku Race', emoji: '🏁', color: '#3f8cff',
+  // 🏁 Dogdoku Race is played from inside Dogdoku (its 🏁 Race friends card), so it has no tile of its own (hidden),
+  // but it stays listed for room codes, invites, feedback and the Inbox.
+  { folder: 'dogdoku-race', section: 'board', name: 'Dogdoku Race', emoji: '🏁', color: '#3f8cff', hidden: true,
     blurb: 'Race friends online to find the hidden dogs first!' },
   { folder: 'word-shake', section: 'word', name: 'Word Shake', emoji: '🔠', color: '#7048e8',
     blurb: 'Swipe letters to find words. Only words nobody else finds score!' },
@@ -272,7 +274,7 @@ const GAMES = [
   { folder: 'draw-guess', section: 'guess', name: 'Draw & Guess', emoji: '🎨', color: '#e64980',
     blurb: 'Draw a secret word. Can everyone guess it? Play in teams too!' },
   { folder: 'dogdoku', section: 'kids', name: 'Dogdoku', emoji: '🐶', color: '#ff8a3d',
-    blurb: 'Find the hidden dogs! One in every row, column and color.' },
+    blurb: 'Find the hidden dogs! Climb the Dog Path or race friends online.' },
   { folder: 'two-truths', section: 'guess', name: 'Two Truths & a Lie', emoji: '🤥', color: '#e8590c',
     blurb: 'Write 2 true things and 1 fib. Can everyone find your lie?' },
   { folder: 'family-game', section: 'guess', name: 'The Family Game', emoji: '👨‍👩‍👧‍👦', color: '#7b2cbf',
@@ -343,7 +345,7 @@ function render() {
     : '<p class="hint">Tip: tap ☆ on a game to pin it to the top.</p>';
   for (const sec of SECTIONS) {
     // A–Z inside each section, so a game is easy to find.
-    const games = GAMES.filter((g) => (g.section || 'kids') === sec.id && !favs.has(g.folder)).sort(byName);
+    const games = GAMES.filter((g) => (g.section || 'kids') === sec.id && !favs.has(g.folder) && !g.hidden).sort(byName);
     if (!games.length) continue;
     h += section('', sec.title, sec.sub, null, games);
   }
