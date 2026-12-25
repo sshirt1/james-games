@@ -200,7 +200,8 @@ body.searching #acct,body.searching .turns,body.searching #games{display:none!im
 <section class="turns" id="inprog" hidden></section>
 <section class="turns" id="turns" hidden></section>
 <main id="games"></main>
-<footer><button class="fbbtn acctfoot" id="acctFoot" hidden data-acct="create">🔑 Make a free account</button>Tip: tap Share ⬆️ then “Add to Home Screen” to keep James Games on your iPad.</footer>
+<footer><button class="fbbtn acctfoot" id="acctFoot" hidden data-acct="create">🔑 Make a free account</button>Tip: tap Share ⬆️ then “Add to Home Screen” to keep James Games on your iPad.
+  <div><button type="button" id="verLine" style="background:none;border:0;font:inherit;color:inherit;text-decoration:underline;padding:12px;min-height:44px;cursor:pointer" hidden></button></div></footer>
 <dialog class="fb" id="ac" aria-labelledby="acTitle">
   <div class="fbhead">
     <span style="width:56px"></span>
@@ -918,6 +919,21 @@ async function startInvites(account, esc) {
     if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(h.dataset.fold); }
   });
   run();
+})();
+</script>
+<script>
+// 🔄 The site's version at the bottom of the page (from pinochle/js/update.js), so two devices can be compared.
+// Tapping it checks for a newer version and reloads.
+(() => {
+  const el = document.getElementById('verLine');
+  const show = (v) => {
+    if (!v || v.running == null) return;
+    el.hidden = false;
+    el.textContent = v.latest != null && v.latest > v.running ? `Version ${v.running} · ✨ ${v.latest} is ready, tap to update` : `Version ${v.running} · 🔄 Check for updates`;
+  };
+  addEventListener('jg-version', (e) => show(e.detail));
+  show(window.jgVersion);
+  el.addEventListener('click', () => { el.textContent = '🔄 Checking…'; window.jgCheckUpdate?.(true); });
 })();
 </script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
