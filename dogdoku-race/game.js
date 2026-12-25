@@ -1164,8 +1164,7 @@ function foundDog(i) {
   putDog(i, true);
   refreshMarks(true, i);
   lastCount = L.found.length;
-  burst(el, ['🐾', '❤️', '🦴', '⭐'], 10);
-  bubble(el, b.howl ? 'Awoooo!' : 'Woof!');
+  // In a race nothing pops up over the board (no "Woof!" bubble, no flying emoji): it would cover spots and slow you down.
   bark(b);
   sendProg();
   if (iAmDone()) { fanfare(); confetti(30); }

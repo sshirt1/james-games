@@ -172,6 +172,19 @@ grant execute on function public.dogdoku_my_progress() to authenticated;
 revoke all on function public.dogdoku_progress_json(uuid) from public, anon, authenticated;  -- only used inside the database
 grant execute on function public.dogdoku_leaderboard() to anon, authenticated;
 
+-- ---------------------------------------------------------------- ⏱️ my best time on each Dog Path level
+-- (added later: run this file again to get it; until then the game keeps best times on the device only)
+-- { "<level>": seconds } from the signed-in player's own wins.
+create or replace function public.dogdoku_my_best()
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_object_agg(level::text, best), '{}'::jsonb)
+  from (select level, min(seconds) as best from dogdoku_results
+        where player_id = auth.uid() and won and seconds > 0 group by level) t;
+$$;
+revoke all on function public.dogdoku_my_best() from public, anon;
+grant execute on function public.dogdoku_my_best() to authenticated;
+
 -- ---------------------------------------------------------------- how many players have beaten a level
 -- (added later: run this file again to get it; the game hides the counts until it exists)
 -- solved: players past this level; players: everyone who has played the Dog Path.
