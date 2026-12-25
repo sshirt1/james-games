@@ -45,6 +45,11 @@
 
   // ---------------------------------------------------------------- checking guesses (forgiving)
   const cleanText = (t) => String(t == null ? '' : t).replace(/[\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
+  // Typed start words and guesses stay short, so nobody has to guess a whole sentence from a drawing.
+  const MAX_WORDS = 4;
+  const words = (t) => String(t || '').split(' ').filter(Boolean).length;
+  const firstWords = (t) => String(t || '').split(' ').filter(Boolean).slice(0, MAX_WORDS).join(' ');
+  const TOO_LONG = `Keep it short: ${MAX_WORDS} words at most.`;
   const hasLetters = (t) => /[\p{L}\p{N}]/u.test(String(t || ''));
   // One letter added, missing, changed, or two letters swapped.
   function oneOff(a, b) {
@@ -128,32 +133,40 @@
     S.ownerDraws = n % 2 === 0;
     S.nRounds = S.ownerDraws ? n : n - 1;
     S.chains = S.ring.map((k) => ({ owner: k, pages: [], res: null }));
-    S.bank = buildBank(opts.words || {}, S.level, r);
+    S.bank = buildBank(opts.words || {}, S.level, r, opts.avoid);
     startRound(S, 0);
     return S;
   }
 
-  function buildBank(words, level, r) {
+  // avoid: { word: when it was last seen } from the players' devices. Words nobody has seen lately come first (words
+  // are taken from the end of the bank); the ones they have seen go last, the most recent at the very bottom.
+  function buildBank(words, level, r, avoid) {
     const pick = level === 'mix' ? ['easy', 'medium', 'hard'] : [level];
     const all = pick.flatMap((l) => words[l] || []);
     const seen = new Set();
     const uniq = all.filter((x) => x && x.w && !seen.has(x.w) && seen.add(x.w));
-    return shuffle(uniq.length ? uniq : ['cat', 'dog', 'sun', 'tree', 'house', 'fish', 'car', 'apple', 'boat', 'cake'].map((w) => ({ w, kind: 'things' })), r);
+    const list = uniq.length ? uniq : ['cat', 'dog', 'sun', 'tree', 'house', 'fish', 'car', 'apple', 'boat', 'cake'].map((w) => ({ w, kind: 'things' }));
+    const when = (x) => (avoid && typeof avoid[x.w] === 'number' ? avoid[x.w] : 0);
+    const fresh = shuffle(list.filter((x) => !when(x)), r);
+    const old = shuffle(list.filter((x) => when(x)), r).sort((a, b) => when(b) - when(a)).map((x) => ({ ...x, old: true }));
+    return [...old, ...fresh];
   }
-  // n words, of different kinds when possible, not used yet this game (until the list runs out).
+  // n words, of different kinds when possible, not used yet this game (until the list runs out). Words the players
+  // haven't seen lately come before different kinds: a seen word (old, see buildBank) only when no other is left.
   function nextWords(S, n) {
     const out = [];
-    const take = (newKind) => {
+    const take = (newKind, old) => {
       for (let i = S.bank.length - 1; i >= 0 && out.length < n; i--) {
         const x = S.bank[i];
+        if (x.old && !old) continue;
         if (newKind && out.some((o) => o.kind === x.kind)) continue;
         out.push(x); S.bank.splice(i, 1);
       }
     };
-    take(true); take(false);
+    take(true, false); take(false, false); take(true, true); take(false, true);
     if (out.length < n) {   // the list ran out: start it again
       S.bank = shuffle(S.used.slice(), rng(S.seed++)); S.used = [];
-      take(true); take(false);
+      take(true, true); take(false, true);
     }
     S.used.push(...out);
     return out.map((x) => x.w);
@@ -253,6 +266,7 @@
     if (S.start === 'pick') return 'Pick one of the words.';
     text = cleanText(text);
     if (!hasLetters(text)) return 'Write a word or two.';
+    if (words(text) > MAX_WORDS) return TOO_LONG;
     Object.assign(w, { text, how: 'write', done: true });
     return null;
   }
@@ -275,6 +289,7 @@
     const [w, err] = myWork(S, k, 'guess'); if (err) return err;
     text = cleanText(text);
     if (!hasLetters(text)) return 'Type what you think it is.';
+    if (words(text) > MAX_WORDS) return TOO_LONG;
     Object.assign(w, { text, done: true });
     return null;
   }
@@ -282,7 +297,7 @@
   function setDraft(S, k, text) {
     if (!working(S) || S.phase === 'draw') return;
     const w = S.work[k];
-    if (w && !w.done) w.draft = cleanText(text);
+    if (w && !w.done) w.draft = firstWords(cleanText(text));   // used if time runs out
   }
   // "✏️ Change it": take a page back while the round is still going.
   function undoDone(S, k) {
@@ -518,7 +533,7 @@
   }
 
   const api = {
-    MAX_TEXT, REROLLS, PTS, LEVELS, STARTS, JUDGES, rng, shuffle, cleanText, hasLetters, oneOff, matchKey, same,
+    MAX_TEXT, MAX_WORDS, REROLLS, PTS, LEVELS, STARTS, JUDGES, rng, shuffle, cleanText, hasLetters, oneOff, matchKey, same,
     newGame, nextWords, kindOf, passOrder, chainFor, picId, promptFor, inRing, working, waitingFor,
     pickWord, writeWord, reroll, drawDone, guessDone, setDraft, undoDone, endRound,
     needsJudge, verdict, undecided, judge, fav, favChoices, favWaiting, next, scoreChain, scoring, finish, skip, places,

@@ -174,8 +174,36 @@ const freeKey = () => (V?.phase === 'reveal' ? `${V.id}:${revSpot(V.rev)}:${anyo
 
 /* ───────── the game loop on the host ───────── */
 let autoTimer = 0, timerKey = '';
+// 🔁 Start words offered lately (on this device, or to anyone at a table this device hosted), kept for 3 weeks. Each
+// player's device sends its list to the host in the waiting room, and the host's new game offers words nobody there
+// has seen lately first (avoid in E.newGame).
+const RECENT_KEY = 'doodleTel.recent', RECENT_DAYS = 21, RECENT_MAX = 400;
+function recentWords() {
+  let m = {};
+  try { m = JSON.parse(localStorage.getItem(RECENT_KEY) || '{}') || {}; } catch (e) { /* */ }
+  const cut = Date.now() - RECENT_DAYS * 864e5;
+  for (const k of Object.keys(m)) if (!(m[k] > cut)) delete m[k];
+  return m;
+}
+let lastNoted = '';
+function noteRecent(words) {
+  const list = (words || []).filter((w) => typeof w === 'string' && w), key = list.join('|');
+  if (!list.length || key === lastNoted) return;
+  lastNoted = key;
+  const m = recentWords(), t = Date.now();
+  for (const w of list) m[w] = t;
+  const out = {};
+  for (const k of Object.keys(m).sort((a, b) => m[b] - m[a]).slice(0, RECENT_MAX)) out[k] = m[k];
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(out)); } catch (e) { /* */ }
+}
+// For the host: [word, minutes ago] (minutes, so different clocks on different devices don't matter).
+const recentList = () => Object.entries(recentWords()).sort((a, b) => b[1] - a[1]).slice(0, 300).map(([w, t]) => [w, Math.max(0, Math.round((Date.now() - t) / 60000))]);
+const recentBy = new Map();   // host: player token -> what their device sent
+let sentRecent = false;       // player: sent this waiting room's list
+
 function pump() {
   checkAllBack();
+  if (isHost() && !practice && S?.phase === 'word') noteRecent(Object.values(S.work).flatMap((w) => w.choices || []));
   if (isHost() && S) { armTimer(); markShow(); V = viewFor(NET.seat); V.until = S.deadline; if (V.rev) V.revSince = Date.now() - V.rev.idle; }
   save(); broadcast(); afterView(); render(); ding(); maybeReport();
   if (!isHost() || !S || holding()) return;
@@ -674,6 +702,11 @@ function hostOnJoin(conn, msg) {
 
 function hostOnMessage(seat, msg, conn) {
   if (reacts.fromPlayer(seat, msg) || again.fromPlayer(seat, msg)) return;
+  if (msg.t === 'recent') {
+    const x = S ? S.players[seat] : NET.lobby?.[seat];
+    if (x?.token && Array.isArray(msg.w)) recentBy.set(x.token, msg.w.slice(0, 300).filter((e) => Array.isArray(e) && typeof e[0] === 'string' && e[0].length <= 40 && typeof e[1] === 'number'));
+    return;
+  }
   if (msg.t === 'media') {
     const x = S ? S.players[seat] : NET.lobby?.[seat];
     if (x) { x.cam = !!msg.cam; x.mic = !!msg.mic; pump(); }
@@ -719,13 +752,25 @@ function letBack(k) {
   else { S.players[k].away = !S.players[k].peerId; pump(); }
 }
 
+// Everyone's recently offered words, newest time for each (see recentWords).
+function avoidWords(L) {
+  const m = recentWords();
+  for (const x of L) {
+    for (const [w, mins] of recentBy.get(x.token) || []) {
+      const t = Date.now() - mins * 60000;
+      if (typeof w === 'string' && Number.isFinite(t) && !(m[w] >= t)) m[w] = t;
+    }
+  }
+  return m;
+}
+
 function startOnline() {
   const L = NET.lobby, c = NET.cfg;
   if (L.length < MIN_PLAYERS) { toast(`You need at least ${MIN_PLAYERS} players.`); return; }
   try {
     S = E.newGame({
       players: L.map((x) => ({ name: x.name, token: x.token, userId: x.userId, peerId: x.peerId, cam: x.cam, mic: x.mic, away: false })),
-      words: WORDS, level: c.level, start: c.start, judge: c.judge,
+      words: WORDS, level: c.level, start: c.start, judge: c.judge, avoid: avoidWords(L),
       score: { match: c.match, fav: c.fav, team: c.team },
       timers: { draw: c.draw, guess: c.guess },
     });
@@ -913,13 +958,15 @@ function clientOnMessage(msg) {
     case 'handin': sendUnfinished(); break;   // the host is going on without waiting
     case 'welcome': NET.seat = msg.seat; break;
     case 'state':
-      NET.seat = msg.seat; NET.code = msg.code; NET.lobby = null;
+      NET.seat = msg.seat; NET.code = msg.code; NET.lobby = null; sentRecent = false;
       V = msg.S; if (V.pause?.saved) setTimeout(closePaused, 1200); V.until = V.timeLeft == null ? 0 : Date.now() + V.timeLeft;
       if (V.rev) V.revSince = Date.now() - (V.rev.idle || 0);
       afterView(); render(); ding(); maybeReport();
       if (resendMine) { resendMine = false; sendUnfinished(); }
       break;
-    case 'lobby': NET.seat = msg.seat; NET.code = msg.code; NET.lobby = msg.lobby; NET.cfg = msg.cfg; V = null; render(); break;
+    case 'lobby': NET.seat = msg.seat; NET.code = msg.code; NET.lobby = msg.lobby; NET.cfg = msg.cfg; V = null; render();
+      if (!sentRecent && !NET.watching) { sentRecent = true; NET.net?.send({ t: 'recent', w: recentList() }); }
+      break;
     case 'note': toast(msg.text); break;
     case 'pics': gotPics(msg); break;
     case 'mine': gotMine(msg); break;
@@ -1530,13 +1577,14 @@ function wordStage() {
   } else {
     h = `<p class="bigq">🌱 Start your chain!</p><p class="sub">${V.ownerDraws ? 'Pick a word. Then you draw it first!' : 'Pick a word. The next person will draw it!'} Shh, it’s a secret. 🤫</p>`;
     if (T.choices) {
+      if (!practice) noteRecent(T.choices);
       h += `<div class="choices">${T.choices.map((w, i) => `<button class="choice" data-a="pick" data-v="${i}">${esc(w)}<small>${wordCount(w)}</small></button>`).join('')}</div>`;
       h += `<div class="row" style="margin-top:0"><button class="btn gray small" data-a="reroll" ${T.rerolls > 0 ? '' : 'disabled'}>🔄 Other words (${T.rerolls} left)</button></div>`;
     }
     if (V.start !== 'pick') {
       if (T.choices) h += '<p class="or">…or write your own:</p>';
       else h += '<p class="sub">✍️ Write any word or idea for someone to draw.</p>';
-      h += `<form class="wbox" id="wform"><input id="win" maxlength="${E.MAX_TEXT}" placeholder="Like “a cat on a cake”" autocomplete="off" autocorrect="on" spellcheck="true" enterkeyhint="done" value="${esc(T.text || '')}"><button class="btn go" type="submit" aria-label="Done">✅</button></form>`;
+      h += `<form class="wbox" id="wform"><input id="win" maxlength="${E.MAX_TEXT}" placeholder="Short is best, like “flying pig”" autocomplete="off" autocorrect="on" spellcheck="true" enterkeyhint="done" value="${esc(T.text || '')}"><button class="btn go" type="submit" aria-label="Done">✅</button></form>`;
     }
     paint($('stage'), h, `word:${V.id}:${(T.choices || []).join('|')}:${T.rerolls}`);
   }

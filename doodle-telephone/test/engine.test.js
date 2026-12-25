@@ -363,4 +363,22 @@ t('16 players, all the way round', () => {
   for (const ch of S.chains) assert.equal(ch.pages.length, 17);
 });
 
+t('short prompts: no long start words, typed words and guesses 4 words at most', () => {
+  const size = (w) => w.split(' ').filter((x) => !['a', 'an', 'the'].includes(x)).length;
+  for (const x of WORDS.easy) assert.ok(size(x.w) <= 2 && !/^(a|an|the) /.test(x.w), x.w);
+  for (const x of [...WORDS.medium, ...WORDS.hard]) assert.ok(size(x.w) <= 3 && !/^(a|an|the) /.test(x.w), x.w);
+  const S = E.newGame(opts({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], start: 'both' }));
+  assert.equal(E.writeWord(S, S.ring[0], 'a big dog eating a pizza'), 'Keep it short: 4 words at most.');
+  assert.equal(E.writeWord(S, S.ring[0], 'a big dog eating'), null);
+});
+
+t('words the players saw lately come last', () => {
+  const avoid = {};
+  for (const x of WORDS.easy.slice(0, 200)) avoid[x.w] = Date.now() - 1000;
+  for (let i = 0; i < 50; i++) {
+    const S = E.newGame(opts({ level: 'easy', avoid, players: Array.from({ length: 6 }, (_, k) => ({ name: 'P' + k })) }));
+    for (const w of Object.values(S.work)) for (const c of w.choices) assert.ok(!avoid[c], c);
+  }
+});
+
 console.log(`\n${ok} checks passed`);
