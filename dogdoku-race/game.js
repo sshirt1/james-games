@@ -40,10 +40,10 @@ let myToken = localStorage.getItem(TOKEN_KEY);
 if (!myToken) { myToken = rid(); try { localStorage.setItem(TOKEN_KEY, myToken); } catch { /* */ } }
 
 // One set of settings for all of Dogdoku: the race and Dogdoku itself both use Dogdoku's (sounds, paw prints,
-// "Tap twice for a dog"). The race's own old sound setting is only read once, for anyone who changed it before.
+// 🔀 Find / Mark switch). The race's own old sound setting is only read once, for anyone who changed it before.
 const DOG_SET_KEY = 'dogdoku.v1.settings';
-const settings = { sound: true, voice: true, auto: true, taps: false, ...load(SET_KEY, {}), ...load(DOG_SET_KEY, {}) };
-const saveSettings = () => store(DOG_SET_KEY, { ...load(DOG_SET_KEY, {}), sound: settings.sound, auto: settings.auto, taps: settings.taps });
+const settings = { sound: true, voice: true, auto: true, switcher: false, ...load(SET_KEY, {}), ...load(DOG_SET_KEY, {}) };
+const saveSettings = () => { const s = { ...load(DOG_SET_KEY, {}), sound: settings.sound, auto: settings.auto, switcher: settings.switcher }; delete s.taps; store(DOG_SET_KEY, s); };
 const cfg = R.cleanCfg(load(CFG_KEY, {}));
 const form = { name: localStorage.getItem(NAME_KEY) || '', code: '', signName: '', pin: '', showSignIn: false };
 const myName = () => (account.user?.name || form.name || '').trim().slice(0, 16);
@@ -224,8 +224,8 @@ function puzzle() {
 /* ───────── my own board (taps are checked here, so dogs pop up at once) ───────── */
 // L: { key, found, bad, marks, hints, hintCell, frozenUntil }
 let L = null, tool = 'mark';   // ✖️ Mark first: most taps cross out spots
-// "Tap twice for a dog" (a Dogdoku setting): one tap marks, two quick taps find.
-const tapsOn = () => !!settings.taps;
+// One tap marks, two quick taps find, unless Dogdoku's 🔀 Find / Mark switch is on.
+const tapsOn = () => !settings.switcher;   // one tap = ✖, two taps = 🐶 (unless the 🔀 Find / Mark switch is on)
 const taps = () => tapsOn() && !practice;   // 🎓 practice always uses Find / Mark
 let lastTap = null;   // { i, t } of the last single tap
 const DOUBLE_MS = 400;
@@ -1208,7 +1208,7 @@ function setMark(i, on) {
   queueMarks();
 }
 // Board touches: Find mode taps; Mark mode taps or drags. Holding a finger in Find mode marks a spot.
-// With "Tap twice for a dog" on, one tap (or a drag) marks and a quick second tap on the same spot finds.
+// Without the 🔀 Find / Mark switch, one tap (or a drag) marks and a quick second tap on the same spot finds.
 let drag = null;
 const marking = () => taps() || tool === 'mark';
 const cellFromPoint = (x, y) => { const el = document.elementFromPoint(x, y)?.closest?.('#board .cell'); return el ? +el.dataset.i : -1; };
@@ -1331,12 +1331,12 @@ function overHTML() {
     <div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button>${isHost() ? '<button class="btn gray" data-a="again">⚙️ Change settings</button>' : ''}</div>
     <div class="row"><button class="btn small gray" data-a="peek">👀 See the puzzle</button></div>`;
 }
-// ⚙️ Settings, like Dogdoku's: "Tap twice for a dog" is the same setting as in Dogdoku.
+// ⚙️ Settings, like Dogdoku's (the same settings).
 function settingsPanelHTML() {
   const row = (a, on, label, sub) => `<button class="toggle${on ? ' on' : ''}" data-a="${a}"><span>${label}<br><small class="soft14">${sub}</small></span><span class="sw"></span></button>`;
   return `${NAME_TAG}<h2>⚙️ Settings</h2>
     ${row('sound', settings.sound, '🔊 Sounds', 'Barks, meows and music')}
-    ${row('taps', tapsOn(), '👆👆 Tap twice for a dog', 'One tap puts a ✖, two quick taps find a dog (no Find / Mark switch)')}
+    ${row('taps', !tapsOn(), '🔀 Find / Mark switch', 'Use 🐶 Find and ✖️ Mark buttons instead of one tap = ✖, two quick taps = 🐶')}
     ${row('auto', settings.auto, '🐾 Paw prints', 'After you find a dog, cross out spots where dogs can’t be')}
     <p class="soft14" style="text-align:center">These are Dogdoku’s settings, so they’re the same on the Dog Path.</p>
     <div class="row"><button class="btn" data-a="back">✔ Done</button></div>`;
@@ -1349,7 +1349,7 @@ function gameMenuHTML() {
       <button class="btn blue" data-a="help">❓ How to play</button>
       ${inRace && online() && !watching() ? '<button class="btn" data-a="pauseAsk">⏸️ Finish later</button>' : ''}
       <button class="btn white" data-a="sound">${settings.sound ? '🔊 Sound on' : '🔇 Sound off'}</button>
-      <button class="btn white" data-a="taps">${tapsOn() ? '👆👆 Tap twice for a dog: on' : '🐶 Find / ✖️ Mark switch'}</button>
+      <button class="btn white" data-a="taps">${tapsOn() ? '🔀 Use a Find / Mark switch' : '👆👆 Use one tap ✖, two taps 🐶'}</button>
       <button class="btn gray" data-a="askLeave">🚪 Leave the ${S ? 'race' : 'room'}</button>
     </div>`;
 }
@@ -1478,7 +1478,7 @@ async function act(a, v) {
     case 'back': ui = uiBack && uiBack !== 'help' ? uiBack : (S || NET.lobby ? null : 'menu'); uiBack = null; render(); return;
     case 'sound': settings.sound = !settings.sound; saveSettings(); render(); return;
     case 'auto': settings.auto = !settings.auto; saveSettings(); refreshMarks(false); render(); return;
-    case 'taps': { settings.taps = !settings.taps; saveSettings(); lastTap = null; render(); const tr = $('toolRow'); if (tr) tr.innerHTML = toolRowHTML(); return; }
+    case 'taps': { settings.switcher = !settings.switcher; saveSettings(); lastTap = null; render(); const tr = $('toolRow'); if (tr) tr.innerHTML = toolRowHTML(); return; }
     case 'mic': return toggleMedia('mic');
     case 'cam': return toggleMedia('cam');
     case 'avatar': if (await openAvatarBuilder()) render(); return;
