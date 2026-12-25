@@ -14,8 +14,7 @@
     'casino': { solo: 1, on: [2, 4], min: 20, age: 8 },
     'charge-rush': { solo: 1, min: 5, age: 4 },
     'chinese-patience': { solo: 1, on: [2, 4], min: 20, age: 9 },
-    'dogdoku': { solo: 1, min: 5, age: 6 },
-    'dogdoku-race': { on: [2, 8], min: 8, age: 6 },
+    'dogdoku': { solo: 1, on: [2, 8], min: 5, age: 6 },   // 🏁 the race is inside Dogdoku
     'dominoes': { solo: 1, min: 10, age: 4 },
     'doodle-telephone': { on: [3, 16], min: 20, age: 7 },
     'draw-guess': { on: [2, 16], min: 15, age: 6 },

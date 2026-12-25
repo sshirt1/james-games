@@ -37,7 +37,7 @@
     'pinochle': 'pinochle, pinocle, pinockle, pinnocle, pinocchle, penuckle, pinuckle, pinnacle, clabyosh, klabyosh, clobyosh, klobyosh, klaberjass, kalabriasz, klob, clob, bezique, bidding, meld, trump, tricks, trick taking, partners, cards, card game',
     'chinese-patience': 'patience, solitaire, solitare, solataire, soliter, competitive solitaire, double solitaire, racing demon, nerts, pounce, dutch blitz, russian bank, spit, speed, klondike, chinese, cards, card game',
     'dogdoku-race': 'dogdoku, dog doku, sudoku race, sudoku, queens, queens puzzle, meowdoku, star battle, logic puzzle, puzzle race, race, racing, versus, online, multiplayer, dog, dogs, puppy',
-    'dogdoku': 'sudoku, suduko, soduku, sudoko, sodoku, queens, queens puzzle, meowdoku, star battle, logic puzzle, logic, puzzle, puzzles, brain, dog, dogs, puppy, puppies',
+    'dogdoku': 'sudoku, suduko, soduku, sudoko, sodoku, queens, queens puzzle, meowdoku, star battle, logic puzzle, logic, puzzle, puzzles, brain, dog, dogs, puppy, puppies, dogdoku race, sudoku race, puzzle race, race, racing, versus, online, multiplayer',
     'pocket-pet': 'tamagotchi, tamagochi, tamagotchie, tomagotchi, tamogotchi, virtual pet, pet, pets, nintendogs, talking tom, my talking tom, pou, neopets, webkinz, hatch, egg, animal, animals, look after, kids',
     'franchise-frenzy': 'adventure capitalist, adventure capitolist, adventure capitalists, idle, idle game, clicker, cookie clicker, tapper, tycoon, sports, sport, team, football, basketball, baseball, hockey, soccer, stadium, money, coins, business, kids',
     'dominoes': 'dominoes, domino, dominos, dominoe, domino run, domino rally, domino toppling, toppling, knock down, chain reaction, rube goldberg, building, build, 3d, kids',
@@ -66,7 +66,7 @@
   const slack = (len) => (len >= 8 ? 2 : len >= 5 ? 1 : 0);   // typos allowed for a word this long
 
   // Each game's searchable terms: its name first, then its keywords.
-  const INDEX = GAMES.map((g) => {
+  const INDEX = GAMES.filter((g) => !g.hidden).map((g) => {
     const list = [g.name, g.name.replace(/^the /i, ''), ...(KEYWORDS[g.folder] || '').split(','), ...(SECTION_WORDS[g.section || 'kids'] || '').split(',')];
     const terms = list.map(norm).filter(Boolean).map((t, i) => ({ sq: squash(t), name: i < 2 }));
     // Single words that can be mixed with others ("drawing kids"): the name's words, section words and one-word keywords.
