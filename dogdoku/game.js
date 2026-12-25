@@ -33,8 +33,25 @@ const pendKey = () => `${KEY}.pending.${who()}`;
 const playKey = (mode) => `${KEY}.play.${who()}.${mode === 'practice' ? 'practice' : 'path'}`;
 const seenKey = () => `${KEY}.seen.${who()}`; // dogs met in quick-play puzzles (not sent anywhere)
 let progress = D.newProgress();
+let t0 = Date.now();   // when the clock of the game being played last started counting
 let serverState = 'unknown'; // 'ok' | 'missing' (dogdoku.sql not run yet) | 'offline'
-function loadProgress() { progress = { ...D.newProgress(), ...load(progKey(), {}) }; }
+function loadProgress() { progress = { ...D.newProgress(), ...load(progKey(), {}) }; loadBest(); }
+
+// ⏱️ Best times, to have something to beat: each Dog Path level (by number; replays count too) and each Quick play
+// size ('easy', 'medium', 'hard'). Only wins count. Kept on the device, and for the Dog Path also worked out by
+// Supabase from the account's results (dogdoku_my_best()), so another device has them too.
+const bestKey = () => `${KEY}.best.${who()}`;
+let best = {};
+function loadBest() { best = load(bestKey(), {}) || {}; }
+const bestId = (g) => (g.mode === 'practice' ? g.diff : String(g.level));
+// Saves a time if it's the best yet. Returns the old best (null if there was none).
+function noteBest(k, secs) {
+  const old = best[k] ?? null;
+  if (secs > 0 && (old == null || secs < old)) { best[k] = secs; store(bestKey(), best); }
+  return old;
+}
+const fmtTime = (s) => { s = Math.max(0, Math.round(s)); const h = (s / 3600) | 0, m = ((s % 3600) / 60) | 0, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+const playSecs = () => (G ? G.secs + (document.hidden ? 0 : (Date.now() - t0) / 1000) : 0);
 const saveProgress = () => store(progKey(), progress);
 loadProgress();
 
@@ -157,10 +174,10 @@ function newGame(mode, opt = {}) {
     : D.breedsForLevel(g.level, BREEDS.length).map((i) => BREEDS[i].id);
   return g;
 }
-let t0 = Date.now();
 function saveGame() {
   if (!G || G.mode === 'lesson') return;   // 🎓 the lesson is never saved
-  G.secs += (Date.now() - t0) / 1000; t0 = Date.now();
+  if (!G.over) G.secs += (Date.now() - t0) / 1000;   // the clock stops when the last dog is found
+  t0 = Date.now();
   if (G.mode !== 'replay' && !G.over) store(playKey(G.mode), G);
 }
 function startGame(g) {
@@ -236,7 +253,7 @@ function playHTML() {
   return `<div class="play">
     <div class="boardbox"><div id="board"></div></div>
     <div class="side">
-      <div class="status"><div class="hearts" id="hearts">${heartsHTML()}</div>${streak}</div>
+      <div class="status"><div class="hearts" id="hearts">${heartsHTML()}</div>${streak}${G.mode === 'lesson' ? '' : `<span class="pill" id="clock" title="Time">⏱️ ${fmtTime(playSecs())}</span>${best[bestId(G)] != null ? `<span class="pill" title="Your best time">🏆 ${fmtTime(best[bestId(G)])}</span>` : ''}`}</div>
       ${tip}
       ${G.mode !== 'practice' && account.user ? '<div class="tip" id="lvlInfo" hidden></div>' : ''}
       <div class="lineup" id="lineup"></div>
@@ -340,7 +357,7 @@ function foundDog(i) {
   slot?.classList.add('got'); slot?.querySelector('.dog')?.classList.add('happy');
   saveGame();
   if (G.mode === 'lesson') { coach.show(lessonTip()); if (G.found.length === P.n) G.over = true; }
-  else if (G.found.length === P.n) { G.over = true; setTimeout(winLevel, 1100); }
+  else if (G.found.length === P.n) { saveGame(); G.over = true; setTimeout(winLevel, 1100); }
   else if ((G.mode === 'path' && G.level <= 3) || G.diff === 'easy') { const t = document.querySelector('.tip'); if (t) t.textContent = '🐾 Paw prints show where dogs can’t be. Keep going!'; }
 }
 function wrongSpot(i) {
@@ -355,7 +372,7 @@ function wrongSpot(i) {
   $('board').classList.add('shake'); setTimeout(() => $('board')?.classList.remove('shake'), 450);
   setTimeout(() => { refreshMarks(false); }, 900);
   saveGame();
-  if (G.lives <= 0) { G.over = true; setTimeout(loseLevel, 1300); }
+  if (G.lives <= 0) { saveGame(); G.over = true; setTimeout(loseLevel, 1300); }
 }
 function hint() {
   if (!G || G.over || !G.hints) return;
@@ -513,6 +530,12 @@ function winLevel() {
   saveGame();
   const lost = LIVES - G.lives, stars = 3 - lost, mode = G.mode;
   let extra = '', fresh = [];
+  const secs = Math.max(1, Math.round(G.secs)), was = noteBest(bestId(G), secs);
+  const where = mode === 'practice' ? D.PRACTICE[G.diff]?.label || '' : `Level ${G.level}`;
+  const timeLine = was == null ? `<div class="big1">⏱️ ${fmtTime(secs)}: your time to beat on ${esc(where)}!</div>`
+    : secs < was ? `<div class="big1">⏱️ ${fmtTime(secs)} · 🏆 New best! <small class="soft">(was ${fmtTime(was)})</small></div>`
+    : `<div class="soft" style="font-size:20px;font-weight:800">⏱️ ${fmtTime(secs)} · 🏆 Best ${fmtTime(was)}</div>`;
+  const newBest = was != null && secs < was;
   if (mode === 'path') {
     ({ fresh } = reportPath(true));
     store(playKey('path'), null);
@@ -534,12 +557,14 @@ function winLevel() {
   setTimeout(() => {
     showPanel(`<h2>🎉 ${title}</h2>
       <div class="stars">${[0, 1, 2].map((k) => `<span class="${k < stars ? '' : 'off'}" style="animation-delay:${0.2 + k * 0.25}s">⭐</span>`).join('')}</div>
+      ${timeLine}
       ${lost === 0 && G.hints === HINTS ? '<div class="big1">💯 Perfect! No ❤️ lost and no sniffs!</div>' : lost === 0 && mode === 'path' ? '<div class="soft">👃 No ❤️ lost! (A perfect is with no sniffs, too.)</div>' : ''}
       <div class="dancers">${dancers}</div>
       ${extra}
       ${fresh.length ? `<div class="big1">🏅 New badge${fresh.length > 1 ? 's' : ''}!</div><div class="medals">${fresh.map((b) => medalHTML(b, 'new')).join('')}</div>` : ''}
       <div class="row">${btns}<button class="btn gray" data-a="menu">☰ Menu</button></div>`);
     if (fresh.length) { setTimeout(() => { fanfare(); say(`New badge! ${fresh[0].name}!`); }, 700); confetti(30); }
+    else if (newBest) say('New best time!');
   }, 900);
 }
 function loseLevel() {
@@ -609,7 +634,7 @@ function menuHTML() {
   const pp = load(playKey('practice'));
   const practice = `<div class="card"><h2>🎯 Quick play</h2>
     ${pp && !pp.over && pp.diff in D.PRACTICE && (pp.found?.length || pp.bad?.length) ? `<button class="btn huge blue" data-a="resumePractice" style="margin-bottom:10px">▶ Keep going (${esc(D.PRACTICE[pp.diff].label)})</button>` : ''}
-    <div class="diffs">${Object.entries(D.PRACTICE).map(([k, d]) => `<button data-a="practice" data-v="${k}" style="background:${DIFF_COLORS[k]}">${k === 'easy' ? '🐶' : k === 'medium' ? '🐕' : '🦮'} ${d.label}<small>${d.n}×${d.n}</small></button>`).join('')}</div>
+    <div class="diffs">${Object.entries(D.PRACTICE).map(([k, d]) => `<button data-a="practice" data-v="${k}" style="background:${DIFF_COLORS[k]}">${k === 'easy' ? '🐶' : k === 'medium' ? '🐕' : '🦮'} ${d.label}<small>${d.n}×${d.n}</small>${best[k] != null ? `<small>🏆 ${fmtTime(best[k])}</small>` : ''}</button>`).join('')}</div>
     ${account.user ? '' : '<p class="note">🔑 Sign in to play the <b>Dog Path</b>: new levels every time, win streaks, ⭐ perfect streaks, badges and new dogs to meet!</p>'}</div>`;
   // 🏁 the online race lives in ../dogdoku-race/ (its own page, with the same settings as here)
   const race = `<div class="card racecard"><h2>🏁 Race friends</h2>
@@ -688,7 +713,7 @@ function replayPicker() {
   const stars = progress.stars || '', last = progress.level - 1;
   const from = Math.max(1, last - 59);
   let h = '';
-  for (let l = last; l >= from; l--) h += `<button class="btn small white" data-a="replay" data-v="${l}" style="min-width:76px;flex-direction:column;gap:0;min-height:60px">${l}<small style="font-size:11px">${'⭐'.repeat(+stars[l - 1] || 0)}</small></button>`;
+  for (let l = last; l >= from; l--) h += `<button class="btn small white" data-a="replay" data-v="${l}" style="min-width:76px;flex-direction:column;gap:0;min-height:60px">${l}<small style="font-size:11px">${'⭐'.repeat(+stars[l - 1] || 0)}</small>${best[l] != null ? `<small style="font-size:11px">🏆 ${fmtTime(best[l])}</small>` : ''}</button>`;
   showPanel(`<h2>🔁 Replay a level</h2><p class="soft">Just for fun: replays don’t change your streaks.</p><div class="row">${h}</div>
     <div class="row"><button class="btn gray" data-a="closePanel">✖ Close</button></div>`);
 }
@@ -769,7 +794,9 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('input', (e) => { const f = e.target.dataset?.f; if (f) form[f] = e.target.value; });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset?.f) act('signIn', '0'); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); else t0 = Date.now(); });   // time away doesn't count
+// the ⏱️ clock while playing
+setInterval(() => { const c = $('clock'); if (c && G && !G.over && screen === 'play') c.textContent = `⏱️ ${fmtTime(playSecs())}`; }, 1000);
 addEventListener('pagehide', saveGame);
 
 /* ───────── how many family players have beaten a level (dogdoku_level_info in dogdoku.sql) ───────── */
@@ -831,6 +858,11 @@ async function flushPending() {
     if (error) { serverState = missingFn(error) ? 'missing' : 'offline'; return; }
     serverState = 'ok';
     if (data) { progress = { ...D.newProgress(), ...data }; saveProgress(); }
+    // ⏱️ best Dog Path times from the account (added later to dogdoku.sql; skipped until it's there)
+    const bt = await sb.rpc('dogdoku_my_best');
+    if (account.user?.id === me && !bt.error && bt.data && typeof bt.data === 'object') {
+      for (const [k, v] of Object.entries(bt.data)) if (Number.isFinite(+v) && +v > 0) noteBest(k, +v);
+    }
   } catch { serverState = 'offline'; } finally {
     flushing = false;
     if (screen === 'menu' || screen === 'badges' || screen === 'book') render();
