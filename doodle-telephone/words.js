@@ -2,6 +2,8 @@
 // places, people and jobs, actions, and silly phrases), so the 3 words a player picks from can be 3 different kinds.
 // 🙂 Easy: simple things. 😎 Medium: more to draw. 🤯 Hard: ideas, sayings and busy scenes.
 // Rules for a new entry: lower case, letters and spaces only, at most 36 characters, not already in any list.
+// Prompts stay short, so the person guessing a drawing just says what they see: a leading a/an/the is dropped, and an
+// entry with more words than SHORT allows for its level (not counting a/an/the) is left out of the game.
 (function (root) {
   'use strict';
   const list = (s) => s.split(',').map((w) => w.replace(/\s+/g, ' ').trim()).filter(Boolean);
@@ -119,9 +121,14 @@
         a monster brushing its teeth, a penguin in the desert, a giraffe in an elevator`),
     },
   };
+  const SHORT = { easy: 2, medium: 3, hard: 3 };
+  const size = (w) => w.split(' ').filter((x) => !/^(a|an|the)$/.test(x)).length;
   const api = {};
   for (const level of Object.keys(W)) {
-    api[level] = Object.entries(W[level]).flatMap(([kind, words]) => words.map((w) => ({ w, kind })));
+    api[level] = Object.entries(W[level]).flatMap(([kind, words]) => words
+      .map((w) => w.replace(/^(a|an|the) /, ''))
+      .filter((w) => size(w) <= SHORT[level])
+      .map((w) => ({ w, kind })));
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DoodleWords = api;
