@@ -16,7 +16,7 @@
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId, probeRoom } from './net.js';
 import { BackupHost } from '../pinochle/js/backup.js';
 import { partsOf, makePDF } from './pdf.js';
-import { albumOf, isWhole, keepHere, keepOnline, listHere, listOnline, getAlbum, KEEP_DAYS } from './albums.js';
+import { albumOf, isWhole, keepHere, keepOnline, listHere, listOnline, getAlbum, shareKey, getShared, KEEP_DAYS } from './albums.js';
 import { shapeRow, bucketBtn, swatches, shapesIcon } from '../pinochle/js/shapes.js';
 import { Pad, COLORS, SIZES, BRUSHES, cleanStrokes, isBlank, drawStrokes, W as PW, H as PH } from './pad.js';
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
@@ -62,7 +62,7 @@ const GUESS_TIMES = [[30, '30 s'], [60, '1 min'], [120, '2 min'], [180, '3 min']
 
 let S = null;            // the whole game (host only)
 let V = null;            // what this device may see: the host's view for my seat
-let ui = 'menu';         // screen on top: 'menu' | 'stats' | 'help' | 'people' | 'kick' | 'confirmLeave' | 'chain' | 'pdf' | 'albums' | 'album' | null
+let ui = 'menu';         // screen on top: 'menu' | 'stats' | 'help' | 'people' | 'kick' | 'confirmLeave' | 'chain' | 'pdf' | 'link' | 'albums' | 'album' | null
 let uiBack = 'menu';
 let statsView = null;
 let kickSeat = -1, chainSel = -1;
@@ -1195,6 +1195,49 @@ async function openAlbum(id) {
   v.loading = false;
   if (albumView === v && ui === 'album') render();
 }
+// 🔗 A link to a finished game, for anyone (phones' group texts often refuse a PDF). Made when someone taps the button,
+// then a box offers to send it (phones only open the share screen right after a tap).
+let LINK = null;   // { album, step: 'busy' | 'ready' | 'fail' | 'none' | 'signin', url, from }
+const canLink = (a) => !!sb && !!account.user && a?.me != null && a.players[a.me]?.u === account.user.id;
+async function startLink(album, from) {
+  if (!album || (LINK?.step === 'busy' && LINK.album.id === album.id)) return;
+  const job = LINK = { album, step: canLink(album) ? 'busy' : 'signin', url: '', from };
+  ui = 'link'; render();
+  if (job.step !== 'busy') return;
+  try {
+    if (!isWhole(album) && V?.id === album.id && await fetchAll()) Object.assign(album.pics, PICS.gid === album.id ? PICS.map : {});
+    const key = await shareKey(sb, album);
+    if (key) { const u = new URL('./', location.href); u.searchParams.set('shared', key); job.url = u.toString(); }
+    job.step = key ? 'ready' : 'none';
+  } catch (e) { job.step = 'fail'; }
+  if (LINK === job && ui === 'link') renderModal();
+}
+const LINK_TEXT = '📞 Look at our Doodle Telephone game! 🎨';
+async function copyLink() {
+  try { await navigator.clipboard.writeText(LINK.url); toast('🔗 Link copied! Paste it in a message.'); }
+  catch (e) { const i = $('modal').querySelector('.linkbox'); i?.focus(); i?.select(); toast('Hold down on the link to copy it.'); }
+}
+async function sendLink() {
+  try { await navigator.share({ title: 'Doodle Telephone', text: LINK_TEXT, url: LINK.url }); } catch (e) { if (e?.name !== 'AbortError') copyLink(); }
+}
+function linkHTML() {
+  const L = LINK, back = '<button class="btn gray" data-a="linkBack">↩️ Back</button>';
+  if (L.step === 'busy') return `<h2>🔗 Making the link…</h2><div class="row">${back}</div>`;
+  if (L.step === 'signin') return `<h2>🔗 Share link</h2><p>Someone who played this game <b>signed in</b> can make the link. ${account.user ? '' : 'Sign in before you play and you can too!'}</p><div class="row">${back}</div>`;
+  if (L.step === 'none') return `<h2>😕 No link for this game</h2><p>Its drawings aren’t saved online. You can still make a PDF.</p><div class="row">${back}</div>`;
+  if (L.step === 'fail') return `<h2>😕 That didn’t work</h2><p>Check your internet and try again.</p><div class="row"><button class="btn go" data-a="linkAgain">🔄 Try again</button>${back}</div>`;
+  return `<h2>🔗 Your link is ready!</h2><p>It opens the whole game, with every drawing.</p><input class="linkbox" readonly aria-label="The link" value="${esc(L.url)}">
+    <div class="row">${navigator.share ? '<button class="btn go" data-a="linkSend">📤 Send link</button>' : ''}<button class="btn ${navigator.share ? 'gray' : 'go'}" data-a="linkCopy">📋 Copy link</button></div>
+    <p class="soft" style="font-size:15px">👀 Anyone with the link can see the drawings, guesses and names, without signing in. It stops working ${KEEP_DAYS} days after the game.</p><div class="row">${back}</div>`;
+}
+// Someone opened a share link: the game, with no account needed.
+async function openShared(key) {
+  ui = 'album';
+  const v = albumView = { loading: true, shared: key }; render();
+  try { v.album = await getShared(key, sb); } catch (e) { v.failed = true; }
+  v.loading = false;
+  if (albumView === v && ui === 'album') render();
+}
 const longDay = (t) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 function albumsHTML() {
   const back = '<div class="row"><button class="btn gray" data-a="albumsBack">↩️ Back</button></div>';
@@ -1203,11 +1246,13 @@ function albumsHTML() {
     ${albumList.length ? `<div class="gallery">${albumList.map((x) => `<button class="gal" data-a="openAlbum" data-v="${esc(x.id)}"><b>📖 ${esc(longDay(x.at))}</b><small>${esc(x.names.join(', '))}</small></button>`).join('')}</div>` : '<p>No games yet. Play one and its drawings show up here! 🎨</p>'}${back}`;
 }
 function albumHTML() {
-  const v = albumView || {}, a = v.album, back = '<div class="row"><button class="btn gray" data-a="pastGames">↩️ Past games</button></div>';
+  const v = albumView || {}, a = v.album, back = v.shared ? '<div class="row"><button class="btn go" data-a="sharedDone">🎮 Play Doodle Telephone</button></div>' : '<div class="row"><button class="btn gray" data-a="pastGames">↩️ Past games</button></div>';
   if (v.loading) return `<h2>📖 One moment…</h2>${back}`;
+  if (v.failed) return `<h2>😕 Couldn’t open the game</h2><p>Check your internet and try again.</p><div class="row"><button class="btn" data-a="sharedAgain">🔄 Try again</button></div>${back}`;
+  if (!a && v.shared) return `<h2>😕 This link has ended</h2><p>Drawings are kept for ${KEEP_DAYS} days after the game.</p>${back}`;
   if (!a) return `<h2>😕 Can’t find that game</h2><p>Drawings are kept for ${KEEP_DAYS} days. If you played signed in, sign in here too.</p>${back}`;
   const name = (k) => a.players[k]?.name || '?', mine = a.me != null && partsOf(E, a.chains, name, a.me).length;
-  return `<h2>📖 ${esc(longDay(a.at))}</h2><div class="row pdfrow"><button class="btn" data-a="albumPdf" data-v="all">📄 Whole game</button>${mine ? '<button class="btn" data-a="albumPdf" data-v="mine">🎨 My drawings</button>' : ''}</div>
+  return `${v.shared ? '<h2>📞 Doodle Telephone</h2><p>' + esc(longDay(a.at)) + ' · ' + esc(a.players.map((p) => p.name).join(', ')) + '</p>' : `<h2>📖 ${esc(longDay(a.at))}</h2>`}<div class="row pdfrow">${canLink(a) ? '<button class="btn go" data-a="albumLink">🔗 Share link</button>' : ''}<button class="btn" data-a="albumPdf" data-v="all">📄 Whole game</button>${mine ? '<button class="btn" data-a="albumPdf" data-v="mine">🎨 My drawings</button>' : ''}</div>
     ${partsOf(E, a.chains, name).map((p) => `<h3 style="margin-top:20px">${esc(p.title)}</h3><div class="card">🌱 “${esc(p.start)}”</div>${p.items.map((d) => `<div class="albitem"><p>✏️ <b>${esc(name(d.seat))}</b> drew “${esc(d.word)}”${d.favs ? ` ❤️ ${d.favs}` : ''}</p>
       <canvas class="albart" width="640" height="480" data-art="${esc(d.pic)}"></canvas>${d.guesses.map((g) => `<p>🤔 <b>${esc(name(g.seat))}</b> guessed “${esc(g.text)}”${g.ok ? ' ✅' : ''}</p>`).join('')}</div>`).join('')}`).join('')}${back}`;
 }
@@ -1235,7 +1280,8 @@ function pdfHTML() {
   if (P.step === 'fail') return `<h2>😕 That didn’t work</h2><p>Some drawings didn’t arrive.</p><div class="row"><button class="btn go" data-a="pdfAgain">🔄 Try again</button>${back}</div>`;
   const share = canShareFile(P.file);
   return `<h2>📄 Your PDF is ready!</h2><p>${what} · ${P.all} page${P.all === 1 ? '' : 's'}</p>
-    <div class="row">${share ? '<button class="btn go" data-a="pdfShare">📤 Save or share</button>' : ''}<button class="btn ${share ? 'gray' : 'go'}" data-a="pdfSave">⬇️ Download</button></div><div class="row">${back}</div>`;
+    <div class="row">${share ? '<button class="btn go" data-a="pdfShare">📤 Save or share</button>' : ''}<button class="btn ${share ? 'gray' : 'go'}" data-a="pdfSave">⬇️ Download</button></div>
+    ${canLink(P.album) ? '<p class="soft" style="font-size:15px;margin-bottom:0">💬 Texting a group? A link works better than a PDF.</p><div class="row"><button class="btn" data-a="pdfLink">🔗 Share link</button></div>' : ''}<div class="row">${back}</div>`;
 }
 
 /* ───────── stats (accounts in Supabase) ───────── */
@@ -1682,7 +1728,7 @@ function overStage() {
     : '<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>');
   const drew = (k) => k != null && V.chains.some((ch) => ch.pages.some((pg) => pg.kind === 'draw' && !pg.skip && pg.seat === k));
   if (V.chains.some((ch) => ch.pages.some((pg) => pg.kind === 'draw' && !pg.skip))) {
-    h += `<h3 style="text-align:center;margin-top:18px">📄 Keep the drawings (PDF)</h3><div class="row pdfrow"><button class="btn" data-a="pdfAll">📚 Whole game</button>${drew(mySeat()) ? '<button class="btn" data-a="pdfMine">🎨 My drawings</button>' : ''}</div><p class="soft" style="text-align:center;font-size:15px;margin:6px 0">💾 Kept for ${KEEP_DAYS} days in 📚 Past games on this device${nowAlbum()?.online ? ' and in your 👤 Profile' : ''}, even if the host leaves.</p>`;
+    h += `<h3 style="text-align:center;margin-top:18px">🎨 Share or keep the drawings</h3><div class="row pdfrow"><button class="btn go" data-a="gameLink">🔗 Share link</button></div><div class="row pdfrow"><button class="btn" data-a="pdfAll">📄 Whole game PDF</button>${drew(mySeat()) ? '<button class="btn" data-a="pdfMine">📄 My drawings PDF</button>' : ''}</div><p class="soft" style="text-align:center;font-size:15px;margin:6px 0">💾 Kept for ${KEEP_DAYS} days in 📚 Past games on this device${nowAlbum()?.online ? ' and in your 👤 Profile' : ''}, even if the host leaves.</p>`;
   }
   h += `<h3 style="text-align:center;margin-top:18px">📚 All the chains</h3><div class="gallery">${V.chains.map((ch, c) => {
     const lastG = [...ch.pages].reverse().find((pg) => pg.kind === 'guess' && !pg.skip);
@@ -1708,13 +1754,14 @@ function renderModal() {
   else if (ui === 'kick' && isHost()) h = kickHTML();
   else if (ui === 'chain' && V?.chains?.[chainSel]) h = chainHTML(chainSel);
   else if (ui === 'pdf' && PDF && calm) h = pdfHTML();
+  else if (ui === 'link' && LINK && calm) h = linkHTML();
   else if (ui === 'albums' && calm) h = albumsHTML();
   else if (ui === 'album' && calm) h = albumHTML();
   else if (ui === 'confirmLeave') h = `${GAME_TAG}<h2>Leave the game?</h2><p>${isHost() ? again.hostLeaveNote() || backup.note() || 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p>${PV() && PV().phase !== 'over' && !watching() ? '<p>Need to go? <b>⏸️ Finish later</b> asks everyone, saves the game, and puts it at the top of the home page to finish another time.</p>' : ''}<div class="row"><button class="btn gray" data-a="close">↩️ Stay</button>${PV() && PV().phase !== 'over' && !watching() ? '<button class="btn go" data-a="pauseAsk">⏸️ Finish later</button>' : ''}<button class="btn" data-a="leave">🚪 Leave</button></div>`;
   else if (ui === 'menu' || (!V && !NET.lobby)) h = menuHTML();
   else if (NET.lost) h = (again.lostHTML(esc) || backup.lostHTML() || `<h2>⚠️ Lost the connection</h2><p>Trying to get back in…</p><div class="row"><button class="btn" data-a="reconnect">🔄 Reconnect</button><button class="btn gray" data-a="leave">🚪 Leave</button></div>`) + (calm ? lastGameBtn() : '');
   else if (!V && NET.lobby) h = lobbyHTML();
-  if (['chain', 'pdf', 'albums', 'album'].includes(ui) && !(h && (ui === 'chain' || calm))) ui = null;
+  if (['chain', 'pdf', 'link', 'albums', 'album'].includes(ui) && !(h && (ui === 'chain' || calm))) ui = null;
   if (paint($('modal'), h) && ui === 'album') paintAlbum();
   $('overlay').classList.toggle('show', !!h);
 }
@@ -1774,7 +1821,7 @@ function helpHTML() {
   <h3>📖 5. The show!</h3>
   <p>At the end, each chain is shown one page at a time. The chain’s owner taps <b>▶</b> (the host can too, and so can anyone if it’s taking a while). After the last page everyone taps their <b>❤️ favorite drawing</b> in it (not your own).</p>
   <p>When ❤️ favorites count for points, the show waits until everyone has picked one.</p>
-  <p>After the game, <b>📄 Keep the drawings</b> makes a PDF to save or print: the 📚 whole game, or just 🎨 your own drawings with what each was meant to be and what people guessed. Every game stays in <b>📚 Past games</b> for 30 days.</p>
+  <p>After the game, <b>🔗 Share link</b> makes a link you can text to anyone, so they can see the whole game (someone who played signed in can make it). Or make a 📄 <b>PDF</b> to save or print: the whole game, or just 🎨 your own drawings with what each was meant to be and what people guessed. Every game stays in <b>📚 Past games</b> for 30 days.</p>
   <h3>⭐ Points (the host picks which count)</h3>
   <p>✅ <b>Guess matches</b> the drawing’s word: +${E.PTS.match} to the guesser and +${E.PTS.match} to the artist.<br>
   ❤️ <b>Favorite drawing:</b> +${E.PTS.fav} for each vote.<br>
@@ -1943,6 +1990,15 @@ async function act(a, v) {
     case 'albumPdf': startPDF(albumView?.album, v === 'mine', 'album'); return;
     case 'pdfAgain': startPDF(PDF?.album, PDF?.mine, PDF?.from); return;
     case 'pdfBack': ui = PDF?.from || null; render(); return;
+    case 'gameLink': startLink(nowAlbum(), null); return;
+    case 'albumLink': startLink(albumView?.album, 'album'); return;
+    case 'pdfLink': startLink(PDF?.album, PDF?.from); return;
+    case 'linkAgain': startLink(LINK?.album, LINK?.from); return;
+    case 'linkBack': ui = LINK?.from || null; render(); return;
+    case 'linkSend': if (LINK?.url) sendLink(); return;
+    case 'linkCopy': if (LINK?.url) copyLink(); return;
+    case 'sharedAgain': openShared(albumView?.shared || ''); return;
+    case 'sharedDone': setURL({}); albumView = null; ui = 'menu'; render(); return;
     case 'pastGames': openAlbums(); return;
     case 'openAlbum': openAlbum(v); return;
     case 'lastGame': if (ALBUM) openAlbum(ALBUM.id); return;
@@ -2048,6 +2104,8 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
 } else if (q.get('album')) {   // 📚 from 👤 Profile → My recent games
   setURL({}); ui = 'album'; albumView = { loading: true }; render();
   verify().catch(() => {}).then(() => { albumView = null; openAlbum(q.get('album')); });
+} else if (q.get('shared')) {   // 🔗 a share link: anyone can look
+  openShared(q.get('shared'));
 } else if (toOpen) {
   openRoom(toOpen, { net: NET, host: (t) => hostGame(null, t), join: joinGame });
 } else if (q.get('resume')) {

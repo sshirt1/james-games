@@ -4,7 +4,8 @@
 -- Run doodle_telephone.sql first, then this whole file once in Supabase (SQL Editor → New query → paste → Run).
 -- Safe to run again.
 --
--- One copy per game, however many people played. Only signed-in players of that game can open it. Everything is deleted
+-- One copy per game, however many people played. Only signed-in players of that game can open it, unless one of them makes
+-- a 🔗 share link (doodle_album_share): then anyone with that link can look at it, without signing in. Everything is deleted
 -- after 30 days, and all albums together never take more than 100 MB (the free plan has 500 MB): past that, the oldest go.
 
 create table if not exists public.doodle_telephone_albums (
@@ -14,6 +15,8 @@ create table if not exists public.doodle_telephone_albums (
   saved_at timestamptz not null default now()
 );
 alter table public.doodle_telephone_albums alter column data set compression lz4;
+-- the secret in the game's share link: null until a player asks for a link
+alter table public.doodle_telephone_albums add column if not exists share_key text unique check (share_key ~ '^[0-9a-f]{32}$');
 create index if not exists doodle_telephone_albums_saved on public.doodle_telephone_albums (saved_at);
 alter table public.doodle_telephone_albums enable row level security;   -- no policies: only the functions below
 revoke all on public.doodle_telephone_albums from anon, authenticated;
@@ -76,6 +79,35 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.doodle_album(text) from public, anon;
 grant execute on function public.doodle_album(text) to authenticated;
+
+-- 🔗 The share link's secret for a game I was in (made the first time someone asks, the same one after that).
+-- null: that game's drawings aren't saved online.
+create or replace function public.doodle_album_share(p_game text)
+returns text
+language plpgsql security definer set search_path = public as $$
+declare k text;
+begin
+  if auth.uid() is null then raise exception 'Not signed in.'; end if;
+  if not exists (select 1 from doodle_telephone_game_players where game_id = p_game and player_id = auth.uid()) then return null; end if;
+  update doodle_telephone_albums set share_key = coalesce(share_key, replace(gen_random_uuid()::text, '-', ''))
+    where game_id = p_game and saved_at > now() - interval '30 days' returning share_key into k;
+  return k;
+end $$;
+revoke all on function public.doodle_album_share(text) from public, anon;
+grant execute on function public.doodle_album_share(text) to authenticated;
+
+-- The game behind a share link, for anyone who has it: { data, at }, or null. Players are names only, no account ids.
+create or replace function public.doodle_album_shared(p_key text)
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('at', g.ended_at, 'data', (a.data::jsonb || jsonb_build_object('players',
+      (select coalesce(jsonb_agg(jsonb_build_object('name', p.x -> 'name') order by p.i), '[]'::jsonb)
+        from jsonb_array_elements(a.data::jsonb -> 'players') with ordinality as p(x, i))))::text)
+  from doodle_telephone_albums a join doodle_telephone_games g on g.id = a.game_id
+  where a.share_key = p_key and a.saved_at > now() - interval '30 days';
+$$;
+revoke all on function public.doodle_album_shared(text) from public;
+grant execute on function public.doodle_album_shared(text) to anon, authenticated;
 
 -- Every night, so old drawings are really gone after 30 days even when nobody plays.
 do $$ begin
