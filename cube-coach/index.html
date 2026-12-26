@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Cube Coach</title>
+<meta name="claude:search" content="Cube Coach is a kids' helper on James Games for solving a real twisty color cube (a Rubik's Cube) you're holding in your hands. Instead of typing in all 54 squares, it asks about one piece at a time (tap where the white and green piece is), then shows a 3D cube with a big arrow for each turn to copy. Six steps: white plus, white side, middle row, yellow plus, match the sides, last corners. You can start from any step by picking the picture that looks like your cube. Reads aloud, saves your place, works for cubes with other colors, and has a 🎓 practice round with a pretend cube.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--ink:#2b2140;--bg:#d9e8ff;--go:#1f9d5f;--purple:#7048e8}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color:var(--ink);background:linear-gradient(#cfe3ff,#ece4ff);font:500 19px/1.35 Fredoka,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+[hidden]{display:none!important}
+#app{height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation;min-height:48px;min-width:48px;border-radius:16px;background:#fff}
+button:focus-visible,a:focus-visible{outline:4px solid #ffd43b;outline-offset:2px}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px}
+header h1{font-size:22px;margin:0;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ic{display:inline-flex;align-items:center;justify-content:center;min-width:48px;min-height:48px;border-radius:14px;background:#fff;text-decoration:none;font-size:22px;color:inherit;padding:0 10px}
+.ic.on{background:#b2f2bb}
+#steps{display:flex;gap:6px;padding:0 12px 6px}
+#steps i{flex:1;height:10px;border-radius:6px;background:#fff;opacity:.8}
+#steps i.done{background:var(--go);opacity:1}#steps i.now{background:#ffb700;opacity:1}
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+#stage{flex:1 1 0;min-height:150px;position:relative}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#stage.looks #cv{width:calc(100% - 112px)}
+.prac #cv{left:min(38%,215px);width:calc(100% - min(38%,215px))}
+#spot{position:absolute;pointer-events:none}
+#look{position:absolute;right:10px;bottom:6px;display:flex;flex-direction:column;gap:8px}
+#look button{padding:0 14px;box-shadow:0 3px 0 #b9b2d6;font-weight:600;font-size:17px}
+#look button.on{background:#ffd43b}
+#mine{position:absolute;left:8px;top:4px;width:min(36%,170px);background:#fffdf3;border-radius:18px;padding:4px 4px 6px;text-align:center;font-size:15px;font-weight:600;box-shadow:0 0 0 3px #ffd43b}
+#mine canvas{width:100%;aspect-ratio:1;display:block}
+#panel{background:#fff;border-radius:26px 26px 0 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -6px 24px rgba(60,40,120,.16);max-height:66%;overflow:auto}
+#panel h2{font-size:25px;line-height:1.2;margin:0 0 4px;font-weight:700;text-wrap:balance}
+#panel p{margin:4px 0}
+.hold{font-size:17px;color:#574d70}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.row button{flex:1 1 130px;padding:8px 14px;font-weight:700;background:#ece8f8;min-height:60px}
+.row .go,.big{background:var(--go)!important;color:#fff;box-shadow:0 5px 0 #146b40;font-size:22px}
+.row .go:active,.big:active{transform:translateY(3px);box-shadow:0 2px 0 #146b40}
+.row .wee{flex:0 1 auto;min-height:48px;font-size:17px;font-weight:600;background:transparent;text-decoration:underline;text-underline-offset:3px}
+.chip{display:inline-block;padding:0 9px;border-radius:9px;font-weight:700;box-shadow:inset 0 0 0 2px rgba(0,0,0,.28)}
+.piece{display:inline-flex;gap:4px;padding:5px;border-radius:12px;background:#17151f;vertical-align:middle}
+.piece b{width:42px;height:42px;border-radius:8px;display:grid;place-items:center;font-size:20px}
+.who{display:flex;gap:14px;align-items:center}.who>div:last-child{flex:1}
+.cols{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+.cols button{flex:1 1 72px;max-width:170px;min-height:72px;font-weight:700;box-shadow:inset 0 0 0 3px rgba(0,0,0,.25),0 4px 0 rgba(0,0,0,.18)}
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin-top:12px}
+.pics button{padding:6px 8px 10px;background:#ece8f8;font-weight:700;font-size:17px;line-height:1.15}
+.pics canvas{width:100%;aspect-ratio:1.15;display:block;pointer-events:none}
+.pics small{display:block;font-size:14px;font-weight:500;color:#574d70;margin-top:3px}
+#dots{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 0}#dots i{width:13px;height:13px;border-radius:50%;background:#dcd6ee}#dots i.d{background:var(--go)}#dots i.n{background:#ff4fb0;transform:scale(1.35)}
+.pics canvas{max-height:27vh}.pics.four canvas{max-height:34vh}
+@media(max-width:899px){.prac #app{padding-bottom:200px}.prac .hold{display:none}}
+@media(max-width:500px){header{gap:6px;padding:8px}header h1{font-size:17px;line-height:1.1;white-space:normal}.ic{min-width:44px;min-height:44px;padding:0 6px}#panel h2{font-size:23px}}
+.wide #stage{display:none}.wide #panel{max-height:none;flex:1;border-radius:26px;margin:0 auto;width:min(860px,100%)}
+#start{position:absolute;inset:0;overflow:auto;display:grid;place-items:center;padding:16px;background:linear-gradient(#cfe3ff,#ece4ff);z-index:5}
+.card{background:#fff;border-radius:30px;padding:20px 24px 26px;width:min(480px,100%);text-align:center;box-shadow:0 18px 50px rgba(60,40,120,.22)}
+.card canvas{width:190px;height:180px}
+.card h2{font-size:42px;line-height:1.05;margin:0 0 8px;font-weight:700}
+.card p{margin:0 0 16px}
+.card button{display:block;width:100%;margin-top:12px;font-weight:700;padding:10px}
+.card .big{min-height:66px;font-size:26px}.card .soft{background:#ece8f8}.card .learn{background:var(--purple);color:#fff;box-shadow:0 5px 0 #4c2fb0}
+.card .home{display:inline-flex;margin-top:14px;font-weight:600;font-size:18px;background:none}
+dialog{border:0;border-radius:26px;padding:22px 24px;max-width:min(520px,calc(100vw - 24px));color:var(--ink);font:inherit}
+dialog::backdrop{background:rgba(30,20,70,.5)}dialog h2{margin:0 0 8px;font-size:28px}dialog li{margin:7px 0}dialog ol{padding-left:24px;margin:8px 0 16px}
+dialog button{width:100%;font-weight:700;margin-top:10px;background:#ece8f8}
+.conf{position:fixed;top:-20px;width:14px;height:14px;border-radius:3px;z-index:4;pointer-events:none;animation:fall 3.4s linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+@media(min-width:900px){
+  main{flex-direction:row;padding:0 16px 16px;gap:16px}
+  #panel{width:min(44%,520px);flex:none;max-height:none;border-radius:26px;align-self:center;padding:22px 24px;box-shadow:0 10px 30px rgba(60,40,120,.16)}
+  #panel h2{font-size:32px}.wide #panel{width:min(980px,100%);flex:none;max-height:100%}
+  .pics{grid-template-columns:repeat(3,1fr)}.pics.four{grid-template-columns:repeat(4,1fr)}body{font-size:21px}#mine{width:210px}
+}
+@media(prefers-reduced-motion:reduce){.conf{display:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <a class="ic" href="../" aria-label="All games">🏠</a>
+    <button class="ic" id="menu" aria-label="Cube Coach start screen">☰</button>
+    <h1 id="title">🧩 Cube Coach</h1>
+    <button class="ic" id="abc" aria-label="Show letters on the colors" title="Letters on the colors">🔤</button>
+    <button class="ic" id="talk" aria-label="Read to me" title="Read to me">🔈</button>
+  </header>
+  <div id="steps" aria-hidden="true"></div>
+  <main id="main">
+    <div id="stage">
+      <canvas id="cv" role="img" aria-label="A 3D picture of the cube"></canvas>
+      <div id="spot"></div>
+      <div id="mine" hidden><canvas id="mineCv"></canvas>Pretend cube</div>
+      <div id="look"></div>
+    </div>
+    <section id="panel" aria-live="polite"></section>
+  </main>
+  <div id="start">
+    <div class="card">
+      <canvas id="logo"></canvas>
+      <h2>Cube Coach</h2>
+      <p>Got a mixed-up color cube? Grab it and let's solve it together!</p>
+      <div id="startBtns"></div>
+      <button class="soft" id="how">❓ How to play</button>
+      <button class="learn" id="learn">🎓 Learn to play</button>
+      <a class="ic home" href="../">🏠 All games</a>
+    </div>
+  </div>
+</div>
+<dialog id="ask"></dialog>
+<script src="../pinochle/js/coach.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>
