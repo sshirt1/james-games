@@ -653,7 +653,7 @@ function accountHTML() {
     return `<div class="acct"><button class="avbtn" id="avatarBtn" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button>
       <div><b>${esc(account.user.name)}</b><small>${esc(note)}</small></div><button class="btn small grey" id="signOutBtn">Sign out</button></div>`;
   }
-  if (!form.show) return '<div class="acct"><button class="btn small" id="showSignIn">🔑 Sign in</button><small>Save to your account and get on the leaderboard. Same name and PIN as Pinochle.</small></div>';
+  if (!form.show) return '<div class="acct"><button class="btn small" id="showSignIn">🔑 Sign in</button><small>Save to your account and get on the leaderboard. Same name and PIN in every James Games game.</small></div>';
   return `<div class="signin"><b>🔑 Sign in with your James Games account</b>
     <div class="namerow"><input id="acName" maxlength="20" placeholder="Name" autocomplete="username" value="${esc(form.name)}"><input id="acPin" type="password" inputmode="numeric" placeholder="PIN" autocomplete="current-password" value="${esc(form.pin)}"></div>
     ${form.msg ? `<p class="soft2">${esc(form.msg)}</p>` : ''}

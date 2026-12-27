@@ -688,7 +688,7 @@ function accountHTML() {
   if (!account.enabled) return '<p class="soft" style="margin:0">Accounts aren’t available right now. You can still play Quick play!</p>';
   if (account.user) return `<div class="acct"><button class="avbtn" data-a="avatar" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button>
     <span>Playing as <b>${esc(account.user.name)}</b></span><button class="btn small gray" data-a="avatar">🎨 Avatar</button><button class="btn small gray" data-a="signOut">Sign out</button></div>`;
-  if (!form.showSignIn) return '<div class="acct"><button class="btn" data-a="showSignIn">🔑 Sign in</button><span class="soft">Same name and PIN as Pinochle.</span></div>';
+  if (!form.showSignIn) return '<div class="acct"><button class="btn" data-a="showSignIn">🔑 Sign in</button><span class="soft">Same name and PIN in every James Games game.</span></div>';
   return `<p style="margin:0 0 8px;font-weight:800">🔑 Sign in with your James Games account</p>
     <div class="row" style="flex-wrap:nowrap"><input data-f="signName" value="${esc(form.signName)}" maxlength="20" placeholder="Name" autocomplete="username"><input data-f="pin" type="password" inputmode="numeric" value="${esc(form.pin)}" placeholder="PIN" autocomplete="current-password"></div>
     ${form.msg ? `<p class="note">${esc(form.msg)}</p>` : ''}

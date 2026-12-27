@@ -200,7 +200,17 @@ body.searching #acct,body.searching .turns,body.searching #games{display:none!im
 <section class="turns" id="inprog" hidden></section>
 <section class="turns" id="turns" hidden></section>
 <main id="games"></main>
-<footer><button class="fbbtn acctfoot" id="acctFoot" hidden data-acct="create">🔑 Make a free account</button>Tip: tap Share ⬆️ then “Add to Home Screen” to keep James Games on your iPad.
+<footer><button class="fbbtn acctfoot" id="acctFoot" hidden data-acct="create">🔑 Make a free account</button><span id="homeTip">Tip: keep James Games on your Home Screen. iPhone or iPad: tap Share ⬆️ then “Add to Home Screen”. Android: tap the ⋮ menu then “Add to Home screen”.</span>
+  <script>
+  // The Home Screen tip for this kind of device (none when James Games is already opened from the Home Screen).
+  (function () {
+    const t = document.getElementById('homeTip'), ua = navigator.userAgent;
+    if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) { t.hidden = true; return; }
+    const apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if (apple) t.textContent = `Tip: tap Share ⬆️ then “Add to Home Screen” to keep James Games on your ${/iPhone|iPod/.test(ua) ? 'iPhone' : 'iPad'}.`;
+    else if (/Android/.test(ua)) t.textContent = 'Tip: tap the ⋮ menu then “Add to Home screen” (or “Install app”) to keep James Games on your phone or tablet.';
+  })();
+  </script>
   <div><button type="button" id="verLine" style="background:none;border:0;font:inherit;color:inherit;text-decoration:underline;padding:12px;min-height:44px;cursor:pointer" hidden></button></div></footer>
 <dialog class="fb" id="ac" aria-labelledby="acTitle">
   <div class="fbhead">

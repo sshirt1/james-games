@@ -217,6 +217,8 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('dogdoku', 'wins', 300, 'Sudogku Master', '🏅', 'Beat 300 levels', 4, 26),
   ('dogdoku', 'breeds', 12, 'Dog Friend', '🐕', 'Meet 12 different breeds', 2, 27),
   ('dogdoku', 'breeds', 24, 'Dog Whisperer', '🐕', 'Meet 24 different breeds', 4, 28),
+  ('dogdoku', 'breeds', 40, 'Dog Expert', '🐕', 'Meet 40 different breeds', 4, 29),
+  ('dogdoku', 'breeds', 60, 'Every Dog in Town', '🐕', 'Meet all 60 breeds', 4, 30),
   -- Spades and Hearts (spades/supabase/spades.sql, hearts/supabase/hearts.sql)
   ('spades', 'made', 25, 'Good Guesser', '🤝', 'Make your team''s bid 25 times in Spades', 1, 20),
   ('spades', 'made', 100, 'Bid Boss', '🎯', 'Make your team''s bid 100 times in Spades', 3, 21),
