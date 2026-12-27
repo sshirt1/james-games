@@ -352,8 +352,11 @@ function foundDog(i) {
     c.classList.remove('ripple'); void c.offsetWidth; c.classList.add('ripple');
   }
   refreshMarks(true, i);
-  burst(el, ['🐾', '❤️', '🦴', '⭐'], 12);
-  bubble(el, b.howl ? `Awoooo! I'm a ${b.name}!` : `Woof! I'm a ${b.name}!`);
+  // Games are timed, so nothing pops up over the board (it would hide spots); only the untimed 🎓 lesson shows the breed.
+  if (G.mode === 'lesson') {
+    burst(el, ['🐾', '❤️', '🦴', '⭐'], 12);
+    bubble(el, b.howl ? `Awoooo! I'm a ${b.name}!` : `Woof! I'm a ${b.name}!`);
+  }
   bark(b); setTimeout(() => say(b.name), 450);
   drawLineup();
   const slot = document.querySelector(`.slot[data-v="${pen}"]`);
