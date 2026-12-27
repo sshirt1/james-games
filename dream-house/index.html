@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Dream House</title>
+<meta name="claude:search" content="Dream House is a 3D home decorating game for kids on James Games, like a dollhouse or The Sims. Add up to 9 rooms (bedroom, kitchen, playroom, garden with a pool and more), pick a theme such as Cozy, Candy, Ocean or Space, and each room starts furnished. Drag over 90 pieces of furniture, turn and recolor them, change walls and floors, switch to night, and walk inside. Saves by itself, and a share link lets others look but not change anything.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <div id="view"><canvas id="cv" aria-label="Your dream house in 3D"></canvas></div>
+  <header id="top"></header>
+  <div id="side"></div>
+  <div id="pick" hidden></div>
+  <div id="bar"></div>
+  <div id="start" hidden></div>
+</div>
+<div id="toast" role="status" hidden></div>
+<dialog id="dlg"></dialog>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script src="../pinochle/js/coach.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>
