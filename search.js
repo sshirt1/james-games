@@ -41,6 +41,7 @@
     'pocket-pet': 'tamagotchi, tamagochi, tamagotchie, tomagotchi, tamogotchi, virtual pet, pet, pets, nintendogs, talking tom, my talking tom, pou, neopets, webkinz, hatch, egg, animal, animals, look after, kids',
     'franchise-frenzy': 'adventure capitalist, adventure capitolist, adventure capitalists, idle, idle game, clicker, cookie clicker, tapper, tycoon, sports, sport, team, football, basketball, baseball, hockey, soccer, stadium, money, coins, business, kids',
     'dominoes': 'dominoes, domino, dominos, dominoe, domino run, domino rally, domino toppling, toppling, knock down, chain reaction, rube goldberg, building, build, 3d, kids',
+    'cube-coach': 'rubik, rubiks, rubix, rubics, rubicks, rubiks cube, rubix cube, magic cube, speed cube, 3x3, cube, cubes, twisty, puzzle, puzzles, solve, solver, how to solve, colors, colours, learn',
     'charge-rush': 'battery, batteries, charge, charger, charging, phone, phones, gadgets, plug, time management, arcade, drag, quick, kids',
   };
   // Plain words for each section of the home page, so "cards" or "board game" finds them all.
