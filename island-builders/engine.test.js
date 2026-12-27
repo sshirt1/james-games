@@ -98,4 +98,31 @@ assert.strictEqual(IB.geo({}).hexes.length, 19);
   // the first card bought should be a ranger about 14/25 of the time, a star about 5/25, and so on
   for (const [k, n] of Object.entries(IB.CARD_COUNTS)) assert(Math.abs(first[k] / M - n / 25) < 0.03, 'first card ' + k + ' ' + first[k] / M);
 }
+// 🌈 Little Builders: one die, four cards, nothing is ever taken away, and games end quickly
+for (const target of IB.KID_TARGETS) for (const n of [2, 3, 4]) {
+  let w = 0, rr = 0; const M = 100, by = Array(n).fill(0);
+  for (let i = 1; i <= M; i++) {
+    const s = IB.newGame({ seed: i * 31, kids: true, target, map: 'big', players: Array.from({ length: n }, (_, k) => ({ kind: 'bot', level: (i + k) % 2 ? 'easy' : 'smart' })) });
+    assert.strictEqual(s.tiles.length, n === 4 ? 16 : 13); assert(s.tiles.every((t) => t.num >= 1 && t.num <= 5 && IB.KID_RES.includes(t.res)));
+    assert.strictEqual(s.mapPick, 'big', 'the full game keeps its island choice');
+    for (let k = 0; k < 5000 && s.phase !== 'over'; k++) {
+      const a = IB.botMove(s), before = s.players.map((p) => IB.count(p.hand)), turn = s.turn;
+      const r = IB.apply(s, a); assert(r.ok, `${s.phase} ${JSON.stringify(a)} ${r.err}`);
+      assert(['setupHouse', 'setupRoad', 'roll', 'main', 'roads', 'over'].includes(s.phase), s.phase);
+      s.players.forEach((p, j) => { if (j !== turn) assert(IB.count(p.hand) >= before[j], 'nobody loses cards on someone else’s turn'); assert.strictEqual(p.hand.stone, 0); });
+      for (const res of IB.KID_RES) assert.strictEqual(s.bank[res] + s.players.reduce((t, p) => t + p.hand[res], 0), s.bankSize);
+      if (a.type === 'roll') { assert.strictEqual(s.dice.length, 1); if (s.dice[0] === IB.RAINBOW) assert(s.lastGains.every((g) => IB.count(g) === 1)); }
+    }
+    if (s.phase === 'over') { w++; rr += s.round; by[s.winner]++; assert(s.longest == null && s.army == null); }
+  }
+  console.log(`  🌈 little, ${n} players to ${target}: ${w}/${M} finished, ${(rr / w).toFixed(1)} rounds, wins by seat ${by}`);
+  assert(w >= M * 0.98);
+}
+{
+  const s = IB.newGame({ seed: 5, kids: true, players: [{}, {}] });
+  s.phase = 'main'; s.players[0].hand.wood = 2; s.players[1].hand.wool = 1;
+  assert(!IB.apply(s, { type: 'bank', give: 'wood', get: 'stone' }).ok, 'no stone in this game');
+  assert(!IB.apply(s, { type: 'trade', to: 1, give: { wood: 1 }, get: { wool: 1 } }).ok);
+  assert(IB.apply(s, { type: 'bank', give: 'wood', get: 'wool' }).ok, '2 for 1');
+}
 console.log('All Island Builders tests passed.');
