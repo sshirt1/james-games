@@ -39,7 +39,7 @@ create policy jg_read on public.jg_medal_defs for select using (true);
 create policy jg_read on public.jg_medals for select using (true);
 
 -- ---------------------------------------------------------------- the medals
--- Every game gets the same win and games-played medals, plus a few of its own. Dogdoku's are the
+-- Every game gets the same win and games-played medals, plus a few of its own. Sudogku's are the
 -- badges from its Dog Path (dogdoku/engine.js BADGES), with the same names.
 with games (game, fn, title) as (values
   ('casino', 'casino_leaderboard', 'Casino'), ('chinesepatience', 'chinese_patience_leaderboard', 'Chinese Patience'),
@@ -52,7 +52,7 @@ with games (game, fn, title) as (values
   ('germpatrol', 'germ_patrol_leaderboard', 'Germ Patrol'), ('letterdash', 'letter_dash_leaderboard', 'Letter Dash'),
   ('doodletelephone', 'doodle_telephone_leaderboard', 'Doodle Telephone'),
   ('wordgarden', 'word_garden_leaderboard', 'Word Garden'), ('wordshake', 'word_shake_leaderboard', 'Word Shake'),
-  ('dogdokurace', 'dogdoku_race_leaderboard', 'Dogdoku Race'), ('brainwager', 'brain_wager_leaderboard', 'Brain Wager'),
+  ('dogdokurace', 'dogdoku_race_leaderboard', 'Sudogku Race'), ('brainwager', 'brain_wager_leaderboard', 'Brain Wager'),
   ('ifyouwere', 'if_you_were_leaderboard', 'If You Were…'), ('filltheblank', 'fill_the_blank_leaderboard', 'Fill the Blank'), ('secretagents', 'secret_agents_leaderboard', 'Secret Agents'),
   ('spades', 'spades_leaderboard', 'Spades'), ('hearts', 'hearts_leaderboard', 'Hearts')),
 common (field, min, name, ico, need, tier, sort) as (values
@@ -182,13 +182,13 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('brainwager', 'perfect', 1, 'Perfect Round', '💯', 'Get every question right in a Brain Wager round', 3, 23),
   ('brainwager', 'titles', 1, 'Tournament Champ', '🏆', 'Win a Brain Wager tournament', 2, 24),
   ('brainwager', 'titles', 5, 'Dynasty', '👑', 'Win 5 Brain Wager tournaments', 4, 25),
-  -- Dogdoku Race (dogdoku-race/supabase/dogdoku_race.sql): puzzles finished first, puzzles finished, dogs found
-  ('dogdokurace', 'firsts', 5, 'Quick Paws', '⚡', 'Finish first in 5 Dogdoku Race puzzles', 1, 20),
-  ('dogdokurace', 'firsts', 25, 'Speedy Sniffer', '🏎️', 'Finish first in 25 Dogdoku Race puzzles', 3, 21),
-  ('dogdokurace', 'solved', 20, 'Race Regular', '🏁', 'Finish 20 Dogdoku Race puzzles', 1, 22),
-  ('dogdokurace', 'solved', 100, 'Marathon Mutt', '🐕‍🦺', 'Finish 100 Dogdoku Race puzzles', 3, 23),
-  ('dogdokurace', 'dogs', 250, 'Dog Spotter', '🔭', 'Find 250 dogs in Dogdoku Race', 2, 24),
-  -- Dogdoku (the Dog Path)
+  -- Sudogku Race (dogdoku-race/supabase/dogdoku_race.sql): puzzles finished first, puzzles finished, dogs found
+  ('dogdokurace', 'firsts', 5, 'Quick Paws', '⚡', 'Finish first in 5 Sudogku Race puzzles', 1, 20),
+  ('dogdokurace', 'firsts', 25, 'Speedy Sniffer', '🏎️', 'Finish first in 25 Sudogku Race puzzles', 3, 21),
+  ('dogdokurace', 'solved', 20, 'Race Regular', '🏁', 'Finish 20 Sudogku Race puzzles', 1, 22),
+  ('dogdokurace', 'solved', 100, 'Marathon Mutt', '🐕‍🦺', 'Finish 100 Sudogku Race puzzles', 3, 23),
+  ('dogdokurace', 'dogs', 250, 'Dog Spotter', '🔭', 'Find 250 dogs in Sudogku Race', 2, 24),
+  -- Sudogku (the Dog Path)
   ('dogdoku', 'bestStreak', 3, 'Good Pup', '🔥', 'Win 3 levels in a row', 1, 1),
   ('dogdoku', 'bestStreak', 5, 'Fetch Fan', '🔥', 'Win 5 levels in a row', 1, 2),
   ('dogdoku', 'bestStreak', 10, 'Top Dog', '🔥', 'Win 10 levels in a row', 2, 3),
@@ -214,7 +214,7 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('dogdoku', 'wins', 100, 'Century Sniffer', '🏅', 'Beat 100 levels', 3, 23),
   ('dogdoku', 'wins', 150, 'Dog Park Mayor', '🏅', 'Beat 150 levels', 3, 24),
   ('dogdoku', 'wins', 200, 'Top of the Tail', '🏅', 'Beat 200 levels', 4, 25),
-  ('dogdoku', 'wins', 300, 'Dogdoku Master', '🏅', 'Beat 300 levels', 4, 26),
+  ('dogdoku', 'wins', 300, 'Sudogku Master', '🏅', 'Beat 300 levels', 4, 26),
   ('dogdoku', 'breeds', 12, 'Dog Friend', '🐕', 'Meet 12 different breeds', 2, 27),
   ('dogdoku', 'breeds', 24, 'Dog Whisperer', '🐕', 'Meet 24 different breeds', 4, 28),
   -- Spades and Hearts (spades/supabase/spades.sql, hearts/supabase/hearts.sql)

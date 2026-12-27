@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v131';   // also the site's version: pinochle/js/update.js compares it with the server's
+const CACHE = PREFIX + 'v132';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/update.js',
@@ -43,7 +43,7 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   './word-shake/', './word-shake/index.html', './word-shake/engine.js', './word-shake/game.js', './word-shake/net.js', './word-shake/thumb.jpg',
   './word-garden/', './word-garden/index.html', './word-garden/engine.js', './word-garden/game.js', './word-garden/everyday.txt', './word-garden/words.txt', './word-garden/thumb.jpg',
   './two-truths/', './two-truths/index.html', './two-truths/engine.js', './two-truths/game.js', './two-truths/net.js', './two-truths/thumb.jpg',
-  // shared with Pinochle: online play and accounts (Tile Tycoon, Yaniv, Casino, Chinese Patience, Island Builders, Mind Match, Capture the Flag, Letter Lists, Gem Hunt, Two Truths, Draw & Guess, Doodle Telephone, the Family Game, Mind Meter, Bingo, Germ Patrol, Dogdoku and Pocket Pet load these)
+  // shared with Pinochle: online play and accounts (Tile Tycoon, Yaniv, Casino, Chinese Patience, Island Builders, Mind Match, Capture the Flag, Letter Lists, Gem Hunt, Two Truths, Draw & Guess, Doodle Telephone, the Family Game, Mind Meter, Bingo, Germ Patrol, Sudogku and Pocket Pet load these)
   './pinochle/vendor/peerjs.min.js', './pinochle/vendor/supabase.js', './pinochle/js/account.js', './pinochle/js/config.js',
   './pinochle/js/avatar.js', './pinochle/js/media.js', './pinochle/js/hosttools.js', './pinochle/js/async.js', './pinochle/js/pause.js',
   './pinochle/js/lobbyhelp.js', './pinochle/js/roomcode.js', './pinochle/js/rooms.js', './pinochle/js/roomlist.js', './pinochle/js/relay.js', './pinochle/js/direct.js', './pinochle/js/backup.js', './pinochle/js/errlog.js', './pinochle/js/meter.js', './pinochle/js/gamename.js', './pinochle/js/friends.js', './pinochle/js/gametime.js', './pinochle/js/groups.js', './pinochle/js/watch.js',

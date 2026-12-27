@@ -14,7 +14,7 @@
 alter table public.pinochle_players add column if not exists showcase text[] not null default '{}';
 
 -- Every saved game a player was in: one row per (game, other signed-in player); other is null when nobody else was
--- signed in. game is the table's prefix ('yaniv', 'tiletycoon', 'capture_the_flag'…), plus Dogdoku's Dog Path levels
+-- signed in. game is the table's prefix ('yaniv', 'tiletycoon', 'capture_the_flag'…), plus Sudogku's Dog Path levels
 -- ('dogdoku') and Letter Dash solo games ('letter_dash'). Bingo's big rooms don't list the other players.
 -- Finds every *_game_players table by itself, so a new game is included with no change here.
 create or replace function public.jg_play_rows(p uuid)

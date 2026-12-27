@@ -90,7 +90,7 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- leaderboard (the game's 🏆 and stats/)
--- Ranked by level. games and wins are seasons won (levels finished), like Dogdoku's levels.
+-- Ranked by level. games and wins are seasons won (levels finished), like Sudogku's levels.
 -- Every player (for medals and the public 🌟 trophies, jg_trophies() in stats/supabase/medals.sql). Not callable from the site.
 create or replace function public.franchise_frenzy_leaderboard_all()
 returns jsonb

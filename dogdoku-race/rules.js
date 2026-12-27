@@ -1,4 +1,4 @@
-// Dogdoku Race rules: who scores what, and when a puzzle ends. No DOM and no network, so
+// Sudogku Race rules: who scores what, and when a puzzle ends. No DOM and no network, so
 // `node dogdoku-race/test/rules.test.js` can test it. The puzzles themselves come from ../dogdoku/engine.js.
 //
 // How a race goes:
@@ -13,7 +13,7 @@
 
   const DIFFS = ['easy', 'medium', 'hard'];
   const CHOICES = {
-    diff: ['easy', 'medium', 'hard', 'mix'],
+    diff: ['easy', 'medium', 'hard', 'ultra', 'mix'],   // 🎲 mix never picks ultra
     rounds: [1, 3, 5],
     sniffs: [0, 1, 2],
     wrong: ['out', 'hearts', 'any'],
@@ -34,7 +34,7 @@
 
   // players: [{ name, userId, ... }] (extra fields are kept)
   function newGame({ players, cfg, id, now = Date.now() }) {
-    if (!players || players.length < 1 || players.length > MAX_PLAYERS) throw new Error(`Dogdoku Race is for 2 to ${MAX_PLAYERS} players.`);
+    if (!players || players.length < 1 || players.length > MAX_PLAYERS) throw new Error(`Sudogku Race is for 2 to ${MAX_PLAYERS} players.`);
     return {
       id: id || now.toString(36) + Math.random().toString(36).slice(2, 10),
       cfg: cleanCfg(cfg),

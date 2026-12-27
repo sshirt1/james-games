@@ -1,4 +1,4 @@
-// Dogdoku puzzle engine: makes and solves the puzzles. No DOM, so `node dogdoku/test/engine.test.js` can test it.
+// Sudogku puzzle engine: makes and solves the puzzles. No DOM, so `node dogdoku/test/engine.test.js` can test it.
 //
 // The puzzle: an n×n yard split into n colored pens. Hide n dogs so that every row, every column and
 // every pen has exactly one dog, and no two dogs touch (not even at the corners).
@@ -328,6 +328,7 @@
     easy: { n: 5, tier: 0, label: 'Easy' },
     medium: { n: 7, tier: 1, label: 'Medium', rules: RULES.few },
     hard: { n: 8, tier: 2, label: 'Hard', rules: RULES.none },
+    ultra: { n: 10, tier: 1, label: 'Ultra', rules: RULES.none },   // as big as the Dog Path gets (level 151 on)
   };
   function practicePuzzle(diff, seed) {
     const sp = PRACTICE[diff] || PRACTICE.easy;
@@ -381,7 +382,7 @@
       .map(([v, name]) => ({ id: 'streak' + v, kind: 'streak', v, name, ico: '🔥', need: `Win ${v} levels in a row without running out of ❤️`, has: (p) => p.bestStreak >= v })),
     ...[[1, 'Clean Paws'], [3, 'Tidy Tails'], [5, 'Pawfect'], [10, 'Golden Bone'], [15, 'Shiny Coat'], [20, 'Crystal Collar'], [30, 'Royal Kennel'], [50, 'Diamond Dog']]
       .map(([v, name]) => ({ id: 'perfect' + v, kind: 'perfect', v, name, ico: '⭐', need: v === 1 ? 'Win a level without losing a ❤️ or sniffing' : `Win ${v} levels in a row without losing a ❤️ or sniffing`, has: (p) => p.bestPerfect >= v })),
-    ...[[1, 'First Fetch'], [10, 'Puppy School'], [25, 'Sit! Stay!'], [50, 'Good Dog Graduate'], [100, 'Century Sniffer'], [150, 'Dog Park Mayor'], [200, 'Top of the Tail'], [300, 'Dogdoku Master']]
+    ...[[1, 'First Fetch'], [10, 'Puppy School'], [25, 'Sit! Stay!'], [50, 'Good Dog Graduate'], [100, 'Century Sniffer'], [150, 'Dog Park Mayor'], [200, 'Top of the Tail'], [300, 'Sudogku Master']]
       .map(([v, name]) => ({ id: 'levels' + v, kind: 'levels', v, name, ico: '🏅', need: `Beat ${v} level${v > 1 ? 's' : ''}`, has: (p) => p.wins >= v })),
     ...[[12, 'Dog Friend'], [24, 'Dog Whisperer']]
       .map(([v, name]) => ({ id: 'breeds' + v, kind: 'breeds', v, name, ico: '🐕', need: `Meet ${v} different breeds`, has: (p) => Object.keys(p.dogs || {}).length >= v })),
@@ -393,5 +394,5 @@
     STARTER, UNLOCK_EVERY, unlockedAt, debutLevel, levelBreeds, breedsForLevel, newProgress, applyResult, BADGES, earnedBadges,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.Dogdoku = api;
+  else root.Sudogku = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

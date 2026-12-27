@@ -125,7 +125,7 @@ import { account, supabaseClient as sb, verify } from '../pinochle/js/account.js
 const NAMES = {
   home: ['🏠', 'Home page'], stats: ['🏆', 'Leaderboard'], groups: ['🏘️', 'Groups'], profile: ['👤', 'Profile'], night: ['📅', 'Game nights'], 'word-garden': ['🌻', 'Word Garden'], 'word-shake': ['🔠', 'Word Shake'],
   'mind-meter': ['🎯', 'Mind Meter'], 'echo-cave': ['🦇', 'Echo Cave'], 'secret-agents': ['🕵️', 'Secret Agents'], 'fill-the-blank': ['🖍️', 'Fill the Blank'], 'if-you-were': ['💭', 'If You Were…'], bingo: ['🎱', 'Bingo'], 'island-builders': ['🏝️', 'Island Builders'], 'pocket-pet': ['🐣', 'Pocket Pet'], 'draw-guess': ['🎨', 'Draw & Guess'], 'doodle-telephone': ['📞', 'Doodle Telephone'], 'letter-dash': ['🔤', 'Letter Dash'],
-  dogdoku: ['🐶', 'Dogdoku'], 'dogdoku-race': ['🏁', 'Dogdoku Race'], 'two-truths': ['🤥', 'Two Truths & a Lie'], 'family-game': ['👨‍👩‍👧‍👦', 'The Family Game'], 'letter-lists': ['📝', 'Letter Lists'], 'gem-hunt': ['💎', 'Gem Hunt'], 'brain-wager': ['💡', 'Brain Wager'],
+  dogdoku: ['🐶', 'Sudogku'], 'dogdoku-race': ['🏁', 'Sudogku Race'], 'two-truths': ['🤥', 'Two Truths & a Lie'], 'family-game': ['👨‍👩‍👧‍👦', 'The Family Game'], 'letter-lists': ['📝', 'Letter Lists'], 'gem-hunt': ['💎', 'Gem Hunt'], 'brain-wager': ['💡', 'Brain Wager'],
   'capture-the-flag': ['🚩', 'Capture the Flag'], 'mind-match': ['🧠', 'Mind Match'], 'chinese-patience': ['🐉', 'Chinese Patience'], casino: ['♦️', 'Casino'],
   yaniv: ['🃏', 'Yaniv'], pinochle: ['🂭', 'Pinochle'], 'tile-tycoon': ['🏢', 'Tile Tycoon'], dominoes: ['🁫', 'Domino Rally'], 'charge-rush': ['🔋', 'Charge Rush'], 'cube-coach': ['🧩', 'Cube Coach'], 'dream-house': ['🏡', 'Dream House'], 'treat-tray': ['🍪', 'Treat Tray'],
   spades: ['♠️', 'Spades'], hearts: ['♥️', 'Hearts'],
@@ -317,7 +317,7 @@ function render(d) {
     <div class="charts" style="margin-top:16px">
       <div class="card"><h3>How many devices in each game</h3><p class="sub">Devices playing the same game together. 1 = on their own, against the computer or passing one iPad.</p>
         <div class="hbars">${sizes.map((c, i) => `<div class="hb"><span class="hl">${sizeLabels[i]}</span><span class="ht"><i style="width:${(100 * n(c)) / sizeMax}%"></i></span><b>${n(c)}</b></div>`).join('')}</div>
-        <p class="sub" style="margin-top:8px">Counted since this was added in December 2026, and only for games that keep a game number (Dogdoku, Charge Rush, Letter Dash, Franchise Frenzy, Capture the Flag and Word Garden don’t).</p></div>
+        <p class="sub" style="margin-top:8px">Counted since this was added in December 2026, and only for games that keep a game number (Sudogku, Charge Rush, Letter Dash, Franchise Frenzy, Capture the Flag and Word Garden don’t).</p></div>
     </div>
     <div class="tablewrap" style="margin-top:16px"><table>
       <thead><tr><th>Game</th><th>Devices</th><th>Games</th><th>Online<br>games</th><th>Devices<br>that joined</th><th>Devices<br>per game</th></tr></thead>

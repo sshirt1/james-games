@@ -1,4 +1,4 @@
-// Dogdoku: find the hidden dogs. Puzzles and progress sums are in engine.js, the dog pictures in dogs.js.
+// Sudogku: find the hidden dogs. Puzzles and progress sums are in engine.js, the dog pictures in dogs.js.
 // Sign-in and avatars use Pinochle's shared code, so one account works in every game.
 // Dog Path progress is saved on this device and sent to Supabase (dogdoku/supabase/dogdoku.sql).
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
@@ -9,13 +9,14 @@ import { gameNameTag } from '../pinochle/js/gamename.js';
 // 🎓 Learn to play: a coached puzzle (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
 
-const D = window.Dogdoku;
+const D = window.Sudogku;
 const KEY = 'dogdoku.v1';
 const HINTS = 2;  // sniffs per level
 const LIVES = 3;
 // Pen colors, one per pen (up to 10).
 const PEN = ['#9be08f', '#8fcfff', '#ffc27a', '#cfa8ff', '#fff07a', '#ffa8c5', '#7fe8d6', '#e0c49a', '#ff9f8f', '#dcdde3'];
-const DIFF_COLORS = { easy: '#2f9e44', medium: '#f08c00', hard: '#e03131' };
+const DIFF_COLORS = { easy: '#2f9e44', medium: '#f08c00', hard: '#e03131', ultra: '#7048e8' };
+const DIFF_EMOJI = { easy: '🐶', medium: '🐕', hard: '🦮', ultra: '🐺' };
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -41,7 +42,7 @@ let serverState = 'unknown'; // 'ok' | 'missing' (dogdoku.sql not run yet) | 'of
 function loadProgress() { progress = { ...D.newProgress(), ...load(progKey(), {}) }; loadBest(); }
 
 // ⏱️ Best times, to have something to beat: each Dog Path level (by number; replays count too) and each Quick play
-// size ('easy', 'medium', 'hard'). Only wins count. Kept on the device, and for the Dog Path also worked out by
+// size ('easy', 'medium', 'hard', 'ultra'). Only wins count. Kept on the device, and for the Dog Path also worked out by
 // Supabase from the account's results (dogdoku_my_best()), so another device has them too.
 const bestKey = () => `${KEY}.best.${who()}`;
 let best = {};
@@ -173,7 +174,7 @@ function newGame(mode, opt = {}) {
   if (mode === 'practice') g.seed = (Math.random() * 2 ** 32) >>> 0;
   const p = puzzleFor(g);
   g.breeds = mode === 'practice'
-    ? D.levelBreeds(g.seed, p.n, unlockedCount()).map((i) => BREEDS[i].id)
+    ? D.levelBreeds(g.seed, p.n, Math.min(BREEDS.length, Math.max(p.n, unlockedCount()))).map((i) => BREEDS[i].id)   // 🐺 Ultra needs 10 breeds
     : D.breedsForLevel(g.level, BREEDS.length).map((i) => BREEDS[i].id);
   return g;
 }
@@ -233,7 +234,7 @@ function topBar() {
     const title = G.mode === 'lesson' ? '🎓 Practice' : G.mode === 'practice' ? `${D.PRACTICE[G.diff].label} <small>${P.n}×${P.n}</small>` : `Level ${G.level} <small>${P.n}×${P.n}${G.mode === 'replay' ? ' · replay' : ''}</small>`;
     return `${home}<button class="icon" data-a="menu" aria-label="Menu">☰</button><h1>${title}</h1>${snd}<button class="icon" data-a="settings" aria-label="Settings">⚙️</button>`;
   }
-  return `${home}<h1>🐶 Dogdoku</h1>${snd}<button class="icon" data-a="settings" aria-label="Settings">⚙️</button>`;
+  return `${home}<h1>🐶 Sudogku</h1>${snd}<button class="icon" data-a="settings" aria-label="Settings">⚙️</button>`;
 }
 
 function render() {
@@ -457,11 +458,11 @@ document.addEventListener('pointercancel', () => { if (drag) clearTimeout(drag.t
 /* ───────── 🎓 learn to play ─────────
    A small 5×5 puzzle with a coach (pinochle/js/coach.js) that explains the rules and, for each dog, why it has to
    be in the spot it rings. Only that spot can be tapped, so no hearts are lost. Nothing is saved or counted. */
-const coach = new window.JGCoach({ name: '🐶 Dogdoku', avoid: '#board', onExit: () => endLesson() });
+const coach = new window.JGCoach({ name: '🐶 Sudogku', avoid: '#board', onExit: () => endLesson() });
 const LESSON_SEED = 3;
 let lessonIntro = 0;
 const LINTRO = [
-  { title: '🐶 Welcome to Dogdoku!', body: '<p>Dogs are hiding in the yard. Find them all!</p><p>Each <b>row</b>, each <b>column</b> and each colored <b>pen</b> has exactly <b>one</b> dog.</p>' },
+  { title: '🐶 Welcome to Sudogku!', body: '<p>Dogs are hiding in the yard. Find them all!</p><p>Each <b>row</b>, each <b>column</b> and each colored <b>pen</b> has exactly <b>one</b> dog.</p>' },
   { title: '🐾 One more rule', body: '<p>Dogs don’t like to be squished: two dogs never <b>touch</b>, not even corner to corner.</p><p>A wrong tap finds a 🐱 cat and costs a ❤️. So think first, then tap!</p>' },
 ];
 function startLesson() {
@@ -493,7 +494,7 @@ function lessonTarget() {
 function lessonTip() {
   if (lessonIntro < LINTRO.length) return { ...LINTRO[lessonIntro], step: `${lessonIntro + 1}/${LINTRO.length}`, next: () => { lessonIntro++; coach.show(lessonTip()); }, back: lessonIntro ? () => { lessonIntro--; coach.show(lessonTip()); } : null };
   if (G.found.length >= P.n) return { title: '🎉 You found them all!', where: 'top',
-    body: '<p>That’s Dogdoku! Bigger yards need more thinking.</p><p>Stuck? <b>👃 Sniff</b> shows a spot. Not sure? Switch to <b>✖️ Mark</b> to cross out spots where a dog can’t be.</p>',
+    body: '<p>That’s Sudogku! Bigger yards need more thinking.</p><p>Stuck? <b>👃 Sniff</b> shows a spot. Not sure? Switch to <b>✖️ Mark</b> to cross out spots where a dog can’t be.</p>',
     buttons: [['▶️ Play for real', () => endLesson()], ['🔁 Practice again', () => endLesson('again')]] };
   const t = lessonTarget();
   const point = `#board .cell[data-i="${t.i}"]`;
@@ -617,7 +618,7 @@ function toggleRow(k, label, sub) {
   return `<button class="toggle${settings[k] ? ' on' : ''}" data-a="set" data-v="${k}"><span>${label}<br><small class="soft">${sub}</small></span><span class="sw"></span></button>`;
 }
 function showSettings() {
-  showPanel(`${gameNameTag('🐶 Dogdoku')}<h2>⚙️ Settings</h2>
+  showPanel(`${gameNameTag('🐶 Sudogku')}<h2>⚙️ Settings</h2>
     ${toggleRow('sound', '🔊 Sounds', 'Barks, meows and music')}
     ${toggleRow('voice', '🗣️ Say dog names', 'Hear each breed’s name')}
     ${toggleRow('switcher', '🔀 Find / Mark switch', 'Use 🐶 Find and ✖️ Mark buttons instead of one tap = ✖, two quick taps = 🐶')}
@@ -635,12 +636,12 @@ function showDog(id) {
 /* ───────── menu, Dog Book, badges ───────── */
 function menuHTML() {
   const pick = D.levelBreeds((Date.now() / 86400000) | 0, 4, unlockedCount()).map((i) => BREEDS[i].id);
-  const hero = `<div class="hero"><p class="title">Dogdoku</p><div class="dogs">${pick.map((id) => dogSVG(id, { cls: 'tongue-out' })).join('')}</div>
+  const hero = `<div class="hero"><p class="title">Sudogku</p><div class="dogs">${pick.map((id) => dogSVG(id, { cls: 'tongue-out' })).join('')}</div>
     <p style="margin:6px 0 0;font-weight:800;font-size:19px">Find the hidden dogs! 🐾</p></div>`;
   const pp = load(playKey('practice'));
   const practice = `<div class="card"><h2>🎯 Quick play</h2>
     ${pp && !pp.over && pp.diff in D.PRACTICE && (pp.found?.length || pp.bad?.length) ? `<button class="btn huge blue" data-a="resumePractice" style="margin-bottom:10px">▶ Keep going (${esc(D.PRACTICE[pp.diff].label)})</button>` : ''}
-    <div class="diffs">${Object.entries(D.PRACTICE).map(([k, d]) => `<button data-a="practice" data-v="${k}" style="background:${DIFF_COLORS[k]}">${k === 'easy' ? '🐶' : k === 'medium' ? '🐕' : '🦮'} ${d.label}<small>${d.n}×${d.n}</small>${best[k] != null ? `<small>🏆 ${fmtTime(best[k])}</small>` : ''}</button>`).join('')}</div>
+    <div class="diffs">${Object.entries(D.PRACTICE).map(([k, d]) => `<button data-a="practice" data-v="${k}" style="background:${DIFF_COLORS[k]}">${DIFF_EMOJI[k]} ${d.label}<small>${d.n}×${d.n}</small>${best[k] != null ? `<small>🏆 ${fmtTime(best[k])}</small>` : ''}</button>`).join('')}</div>
     ${account.user ? '' : '<p class="note">🔑 Sign in to play the <b>Dog Path</b>: new levels every time, win streaks, ⭐ perfect streaks, badges and new dogs to meet!</p>'}</div>`;
   // 🏁 the online race lives in ../dogdoku-race/ (its own page, with the same settings as here)
   const race = `<div class="card racecard"><h2>🏁 Race friends</h2>

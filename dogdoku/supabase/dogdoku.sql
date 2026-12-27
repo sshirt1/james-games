@@ -1,4 +1,4 @@
--- Dogdoku: Dog Path progress for signed-in players (level, streaks, stars, dogs met).
+-- Sudogku: Dog Path progress for signed-in players (level, streaks, stars, dogs met).
 -- It uses the family accounts from Pinochle (the pinochle_players table), so pinochle/supabase/pinochle.sql
 -- must already be set up in the same Supabase project (it is, in the family project).
 -- Run this whole file once: Supabase → SQL Editor → New query → paste → Run.

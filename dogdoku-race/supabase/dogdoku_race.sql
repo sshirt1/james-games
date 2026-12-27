@@ -1,8 +1,8 @@
--- Dogdoku Race: lifetime stats for signed-in players (dogdoku-race/game.js reports each finished race).
+-- Sudogku Race: lifetime stats for signed-in players (dogdoku-race/game.js reports each finished race).
 -- It uses the James Games accounts (pinochle_players), and jg_can_see / jg_hidden_from_me from
 -- stats/supabase/friends_only.sql and hide_me.sql, which are already set up in the live project.
 -- Run this whole file once: Supabase → SQL Editor → New query → paste → Run. Then run stats/supabase/medals.sql
--- again, so Dogdoku Race gets its medals and its medal trigger. Safe to run again.
+-- again, so Sudogku Race gets its medals and its medal trigger. Safe to run again.
 
 -- ---------------------------------------------------------------- tables
 create table if not exists public.dogdoku_race_games (
