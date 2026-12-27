@@ -129,6 +129,10 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
 .rvrow.wait,.rvp.wait{color:#d0bfff;font-weight:800;font-size:18px;animation:mmdrum 1s infinite}
 .rvrow.wait .hd{margin:0}
 .rvrow.new{animation:mmin .5s ease-out}
+.pc.back{background:linear-gradient(135deg,#5f3dc4,#3b5bdb);border-color:#d0bfff;cursor:default;display:grid;place-items:center}
+.pc.back .q{font-size:30px;opacity:.85}
+.pc.flipnew{animation:mmflip .55s ease-out}
+@keyframes mmflip{0%{transform:rotateY(90deg) scale(1.08)}60%{transform:rotateY(0) scale(1.12)}100%{transform:none}}
 @keyframes mmdrum{50%{opacity:.55}}
 @keyframes mmin{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
 .topic .tclock{font-size:15px;opacity:1;margin-top:2px}
