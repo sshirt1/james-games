@@ -293,3 +293,36 @@ grant select, update on public.jg_groups to service_role;
 grant select, update on public.jg_group_members to service_role;
 grant execute on function public.jg_group_member_ids(uuid) to service_role;
 grant select on public.pinochle_players to service_role;
+
+-- 📨 Invite a whole 👥 group to a room (the 🏘️ Groups part of 📨 Invite friends in every waiting room). Only members of
+-- the group may, and everyone else who is a member gets an invite (friends or not); up to 50 members, 120 invites an
+-- hour, the same person not twice for the same room in 2 minutes. Returns { ids, skipped }; the site then asks jg-push
+-- ('invite') to notify, 20 ids at a time. Needs jg_invites from friends.sql.
+create or replace function public.jg_invite_group(p_group uuid, p_game text, p_label text, p_code text)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  who uuid; ids uuid[] := '{}'; skipped int := 0; new_id uuid; them uuid[];
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not jg_in_group(p_group, me) then raise exception 'You aren’t in that group.'; end if;
+  if p_game !~ '^[a-z0-9-]{1,40}$' or upper(coalesce(p_code, '')) !~ '^[A-Z0-9]{4,8}$' then raise exception 'That room can’t be shared.'; end if;
+  select coalesce(array_agg(player_id), '{}') into them from jg_group_members where group_id = p_group and status = 'member' and player_id <> me;
+  if coalesce(array_length(them, 1), 0) = 0 then raise exception 'Nobody else is in that group yet.'; end if;
+  if array_length(them, 1) > 50 then raise exception 'That group is too big to invite all at once.'; end if;
+  if (select count(*) from jg_invites where from_id = me and created_at > now() - interval '1 hour') + array_length(them, 1) > 120 then
+    raise exception 'That’s a lot of invites. Try again in a little while.';
+  end if;
+  foreach who in array them loop
+    if exists (select 1 from jg_invites where from_id = me and to_id = who and game = p_game and code = upper(p_code) and created_at > now() - interval '2 minutes') then
+      skipped := skipped + 1; continue;
+    end if;
+    insert into jg_invites (from_id, to_id, game, label, code) values (me, who, p_game, left(coalesce(p_label, ''), 60), upper(p_code)) returning id into new_id;
+    ids := ids || new_id;
+  end loop;
+  return jsonb_build_object('ids', to_jsonb(ids), 'skipped', skipped);
+end;
+$$;
+revoke all on function public.jg_invite_group(uuid, text, text, text) from public, anon;
+grant execute on function public.jg_invite_group(uuid, text, text, text) to authenticated;

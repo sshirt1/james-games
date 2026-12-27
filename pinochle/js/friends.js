@@ -58,6 +58,12 @@ export async function sendInvites(to, { game, label, code }) {
   if (r?.ids?.length) sb.functions.invoke('jg-push', { body: { action: 'invite', ids: r.ids } }).catch(() => {});
   return r;
 }
+// 👥 Invite everyone in one of my groups to a room. → { ids, skipped }
+export async function sendGroupInvite(group, { game, label, code }) {
+  const r = await rpc('jg_invite_group', { p_group: group, p_game: game, p_label: label || GAME_LABELS[game] || game, p_code: String(code || '').toUpperCase() });
+  for (let i = 0; i < (r?.ids?.length || 0); i += 20) sb.functions.invoke('jg-push', { body: { action: 'invite', ids: r.ids.slice(i, i + 20) } }).catch(() => {});
+  return r;
+}
 export const myInvites = () => rpc('jg_invites_mine');
 export const dismissInvite = (id) => rpc('jg_invite_dismiss', { p_id: id });
 
@@ -121,9 +127,10 @@ const nameList = (names) => (names.length <= 2 ? names.join(' and ') : `${names.
 async function load() {
   const v = view;
   try {
-    const [lists, met, push] = await Promise.all([friendsList(), v.kind === 'friends' ? playedWith().catch(() => []) : [], notifications.status().catch(() => 'off')]);
+    const [lists, met, push, groups] = await Promise.all([friendsList(), v.kind === 'friends' ? playedWith().catch(() => []) : [], notifications.status().catch(() => 'off'),
+      v.kind === 'invite' ? import('./groups.js').then((m) => m.myGroups()).catch(() => []) : []]);
     if (view !== v) return;
-    Object.assign(v, { lists, met, push, loading: false });
+    Object.assign(v, { lists, met, push, loading: false, groups: (groups || []).filter((g) => g.status === 'member' && g.count > 1) });
   } catch (e) { if (view === v) Object.assign(v, { loading: false, msg: e.message, bad: true }); }
   draw();
 }
@@ -194,12 +201,21 @@ function gameHTML(v) {
 }
 function inviteHTML(v) {
   const I = v.invite;
-  let h = `<h2>📨 Invite friends</h2><p>Ask friends to join this ${esc(I.label || 'game')} room (code <b>${esc(I.code)}</b>).</p>`;
+  let h = `<h2>📨 Invite friends</h2><p>Ask friends or a group to join this ${esc(I.label || 'game')} room (code <b>${esc(I.code)}</b>).</p>`;
   if (!account.user) return h + signInHTML('invite friends');
   if (v.msg) h += `<p class="fr-msg${v.bad ? ' bad' : ''}">${esc(v.msg)}</p>`;
   if (v.loading) return h + '<p>⏳ Loading…</p>';
-  const F = v.lists?.friends || [];
-  if (!F.length) return h + '<p>You don’t have any friends on James Games yet. Add some, then invite them!</p><button class="fr-b go fr-big" data-fr="toFriends">👥 Add friends</button>';
+  const F = v.lists?.friends || [], G = v.groups || [];
+  if (G.length) {
+    h += '<h3>🏘️ Invite a group</h3><p class="fr-soft">Everyone in the group gets a 🔔 notification (if they turned them on) and your invite on the home page.</p>';
+    h += G.map((g) => {
+      const sent = v.sentGroups?.has(g.id);
+      return `<div class="fr-row"><span style="font-size:30px;width:44px;text-align:center">${esc(g.emoji || '👥')}</span><span class="fr-nm">${esc(g.name)}<br><small class="fr-soft">${g.count - 1} other${g.count === 2 ? '' : 's'}</small></span>
+        <button class="fr-b go" data-fr="group" data-id="${esc(g.id)}" ${sent || v.busy ? 'disabled' : ''}>${sent ? '✅ Invited' : '📨 Invite all'}</button></div>`;
+    }).join('');
+    if (F.length) h += '<h3>👥 Or pick friends</h3>';
+  }
+  if (!F.length) return h + (G.length ? '<p class="fr-soft">Want to pick people one by one? Add them as friends.</p>' : '<p>You don’t have any friends on James Games yet. Add some, then invite them!</p>') + '<button class="fr-b go fr-big" data-fr="toFriends">👥 Add friends</button>';
   h += '<p class="fr-soft">Tap the friends to invite. They get a 🔔 notification (if they turned them on) and see your invite on the home page.</p>';
   h += F.map((p) => {
     const on = v.pick.has(p.id), sent = v.sent?.has(p.id);
@@ -242,6 +258,16 @@ function onTap(a, id) {
       return;
     case 'toFriends': { const inv = v.invite, ppl = v.people; openFriends(inv ? () => openInvite(inv) : ppl ? () => openAddFromGame(ppl) : null); return; }
     case 'pick': if (v.pick.has(id)) v.pick.delete(id); else v.pick.add(id); v.msg = ''; draw(); return;
+    case 'group': {
+      const g = (v.groups || []).find((x) => x.id === id);
+      act(async () => {
+        const r = await sendGroupInvite(id, v.invite);
+        v.sentGroups = new Set([...(v.sentGroups || []), id]);
+        const n = r.ids?.length || 0;
+        return n ? `📨 Invited ${n} ${n === 1 ? 'person' : 'people'} from ${g?.emoji || ''} ${g?.name || 'the group'}!${r.skipped ? ' (Some were already invited a moment ago.)' : ''}` : 'They were already invited a moment ago.';
+      });
+      return;
+    }
     case 'send': {
       const to = [...v.pick];
       act(async () => {
