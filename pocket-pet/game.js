@@ -324,7 +324,7 @@ function signinHTML() {
     <p><b>Your very own pet!</b> Hatch it, feed it, play with it and watch it grow. Visit once a day.</p>
     <button class="btn learn" data-a="learn" style="width:100%;margin-bottom:8px">🎓 Learn to play</button>
     <h3>🔑 Sign in with your James Games account</h3>
-    <p class="soft" style="font-size:16px">The same name and PIN as Pinochle. Your pet lives on your account, so it’s there on any iPad.</p>
+    <p class="soft" style="font-size:16px">Your James Games account: the same name and PIN in every game. Your pet lives on your account, so it’s there on any iPad.</p>
     <div class="field"><input id="fName" value="${esc(S.form.name)}" maxlength="20" placeholder="Name" autocomplete="username"></div>
     <div class="field"><input id="fPin" type="password" inputmode="numeric" value="${esc(S.form.pin)}" placeholder="PIN" autocomplete="current-password"></div>
     ${S.msg ? `<p class="msg">${esc(S.msg)}</p>` : ''}

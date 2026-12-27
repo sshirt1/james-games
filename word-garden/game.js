@@ -174,7 +174,7 @@ function gameItem(g) {
 }
 function pushHTML() {
   if (pushState === 'on') return '<p class="soft" style="margin:12px 0 0">🔔 Notifications are on for this device. <button class="btn small gray" data-a="pushOff">Turn off</button></p>';
-  if (pushState === 'install') return '<p class="note">🔔 To get a buzz when it’s your move: tap Share ⬆️ then “Add to Home Screen”, open James Games from there, and turn on notifications.</p>';
+  if (pushState === 'install') return '<p class="note">🔔 To get a buzz when it’s your move on an iPhone or iPad: tap Share ⬆️ then “Add to Home Screen”, open James Games from there, and turn on notifications.</p>';
   if (pushState === 'denied') return '<p class="note">🔕 Notifications are blocked for James Games. Turn them on in Settings to get a buzz when it’s your move.</p>';
   if (pushState === 'unsupported') return '';
   return '<div style="margin-top:12px"><button class="btn small" data-a="pushOn">🔔 Tell me when it’s my move</button></div>';

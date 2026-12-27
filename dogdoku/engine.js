@@ -384,7 +384,7 @@
       .map(([v, name]) => ({ id: 'perfect' + v, kind: 'perfect', v, name, ico: '⭐', need: v === 1 ? 'Win a level without losing a ❤️ or sniffing' : `Win ${v} levels in a row without losing a ❤️ or sniffing`, has: (p) => p.bestPerfect >= v })),
     ...[[1, 'First Fetch'], [10, 'Puppy School'], [25, 'Sit! Stay!'], [50, 'Good Dog Graduate'], [100, 'Century Sniffer'], [150, 'Dog Park Mayor'], [200, 'Top of the Tail'], [300, 'Sudogku Master']]
       .map(([v, name]) => ({ id: 'levels' + v, kind: 'levels', v, name, ico: '🏅', need: `Beat ${v} level${v > 1 ? 's' : ''}`, has: (p) => p.wins >= v })),
-    ...[[12, 'Dog Friend'], [24, 'Dog Whisperer']]
+    ...[[12, 'Dog Friend'], [24, 'Dog Whisperer'], [40, 'Dog Expert'], [60, 'Every Dog in Town']]
       .map(([v, name]) => ({ id: 'breeds' + v, kind: 'breeds', v, name, ico: '🐕', need: `Meet ${v} different breeds`, has: (p) => Object.keys(p.dogs || {}).length >= v })),
   ];
   const earnedBadges = (p) => BADGES.filter((b) => b.has(p || newProgress()));
