@@ -1,6 +1,6 @@
 # James Games 🎮
 
-**Play it:** https://sshirt1.github.io/james-games/
+**Play it:** https://jamesgames.online/
 
 A collection of small touch games for kids, made for iPad (Safari) and working in any modern browser. The site is plain HTML and JavaScript with no build step, served by GitHub Pages from the `main` branch.
 

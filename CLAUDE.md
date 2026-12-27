@@ -1,13 +1,13 @@
 # James Games: notes for Claude
 
-This repo is **James Games**, a family website of small kids' games (ages roughly 6–10, mainly played on iPad). GitHub Pages serves it from `main` (root). Every new game idea goes into this repo as its own folder.
+This repo is **James Games**, a family website of small kids' games (ages roughly 6–10, mainly played on iPad). GitHub Pages serves it from `main` (root). Its address is **jamesgames.online** (the `CNAME` file; the domain is at Namecheap, registered Dec 2026 for one year with auto-renew off). Old `sshirt1.github.io/james-games/` links forward there. Every new game idea goes into this repo as its own folder.
 
 ## Merging
 The owner wants Claude to handle merges: once a pull request Claude opened for their request is checked and has no conflicts or failing checks, merge it into `main` without asking them to do it.
 
 ## Adding a new game
 1. **Create a folder** with a short kebab-case name, for example `space-taxi/`, and put the game's `index.html` in it. Keep it static HTML/JS/CSS with no build step. Vendor any library into the folder; don't load it from a CDN at runtime.
-2. **Use relative paths only** (`./game.js`, `../`). The site lives under a sub-path (`/<repo-name>/`), so absolute `/` paths break.
+2. **Use relative paths only** (`./game.js`, `../`). The site is at the root of jamesgames.online now but was under `/james-games/` before, and must work in both places.
 3. **Add a 🏠 button** that goes to `../` (the home page). It's needed because Home Screen apps have no browser back button. See `charge-rush/` (header link) and `dominoes/` (menu button).
 4. **Add `thumb.jpg`**: a 16:10 screenshot of the game in action, about 960×600, JPEG quality around 80. Hide the UI if that looks cleaner.
 5. **Register the game** by adding an entry at the **top** of the `GAMES` list in the root `index.html`: `folder`, `section`, `name`, `emoji` (or `icon`), `color` and a one-line `blurb` a kid can understand. `section` is `'board'` for board games, `'word'` for word games (Gem Hunt, Letter Dash, Letter Lists, Word Garden, Word Shake), `'guess'` for guessing games (Brain Wager, Doodle Telephone, Draw & Guess, Echo Cave, Fill the Blank, If You Were…, Mind Match, Mind Meter, the Family Game, Secret Agents, Two Truths), `'card'` for card games or `'kids'` for quick kids' games; the home page shows them in that order (above the 🏆 Leaderboard button), with a jump button for each kind that stays at the top (`tab` in `SECTIONS`), each in its own section, with the games in a section sorted A–Z. An entry with `hidden: true` gets no tile, search result or picker line but still names the folder for room codes, invites and feedback (Sudogku Race, which is played from inside Sudogku).
