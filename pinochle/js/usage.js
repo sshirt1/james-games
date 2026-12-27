@@ -63,11 +63,23 @@ function send(kind, game = gameName(), gid = null) {
   }).catch(() => { /* offline or stats not set up: never bother the player */ });
 }
 
+// For the home page, kept on this device only (nothing is sent): the games opened last (🕹️ Jump back in), and whether a
+// game was ever started here (the 🔑 Make your free account box waits for that).
+function remember() {
+  try {
+    const g = gameName(), KEY = 'jamesGames.recent';
+    if (g === 'home') return;
+    const was = JSON.parse(localStorage.getItem(KEY) || '[]');
+    localStorage.setItem(KEY, JSON.stringify([g, ...(Array.isArray(was) ? was : []).filter((x) => x !== g)].slice(0, 12)));
+  } catch (e) { /* private mode */ }
+}
+
 let lastStart = 0;
 // A game started on this device. kind: 'start' (offline, or hosting) or 'join' (an online game someone else hosts).
 export function usageStart(kind = 'start', gid = null) {
   if (Date.now() - lastStart < 5000) return; // one tap can fire more than one start
   lastStart = Date.now();
+  try { localStorage.setItem('jamesGames.played', '1'); } catch (e) { /* */ }
   send(kind === 'join' ? 'join' : 'start', gameName(), gid);
 }
 
@@ -88,4 +100,5 @@ export function usageGame(id, kind = 'start') {
 }
 
 window.jgUsage = { start: () => usageStart('start'), join: () => usageStart('join') };
+remember();
 send('open');

@@ -43,7 +43,7 @@ body.signedin .lbbar{display:none}
 .game:active{transform:translateY(6px) scale(.98);box-shadow:0 4px 0 rgba(0,0,0,.25)}
 .game img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:#ddd}
 /* Every tile is the same height: the name gets one line and the blurb always takes exactly 3 lines;
-   ▶ Play and the ⏱️ usual length sit on the picture. */
+   the ⏱️ usual length sits on the picture. */
 .game .pic{position:relative}
 .game .info{padding:12px 18px 16px;color:#1b2a4a}
 .game .top{display:flex;gap:10px;align-items:center;height:44px}
@@ -53,8 +53,6 @@ body.signedin .lbbar{display:none}
 @media (max-width:360px){.game h2{font-size:20px}}
 .game p{margin:6px 0 0;font-size:16px;line-height:22px;height:66px;color:#4a5878;
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-.game .play{position:absolute;right:12px;bottom:12px;background:var(--c,#ff7a59);color:#fff;font-weight:800;border-radius:16px;
-  padding:10px 18px;font-size:20px;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.35)}
 .game .len{position:absolute;left:12px;bottom:12px;background:rgba(27,42,74,.72);color:#fff;font-weight:800;border-radius:999px;
   padding:8px 12px;font-size:16px;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.3);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 footer{text-align:center;opacity:.6;font-size:14px;margin-top:36px}
@@ -184,21 +182,83 @@ section.turns.folded h2.sec{margin:0}
 .srchx{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:52px;height:52px;border:0;border-radius:50%;background:#eef1f7;font-size:20px;cursor:pointer}
 .srchx[hidden]{display:none}
 body.searching #acct,body.searching .turns,body.searching #games{display:none!important}
+/* Small tiles: two across on a phone (picture and name), with the blurb too on bigger screens. The whole tile is the button. */
+.grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:18px}
+.game{border-radius:22px;box-shadow:0 6px 0 rgba(0,0,0,.25),0 8px 20px rgba(0,0,0,.22)}
+.game .info{padding:8px 14px 12px}
+.game .top{height:36px;gap:8px}
+.game .emoji{font-size:26px}
+.game .emoji img{width:28px;height:28px;border-radius:7px}
+.game h2{font-size:20px}
+.game p{margin-top:2px;font-size:15px;line-height:20px;height:60px}
+.game .len{left:8px;bottom:8px;padding:5px 10px;font-size:14px}
+.star{top:6px;right:6px;width:52px;height:52px;font-size:26px}
+section h2.sec{font-size:clamp(24px,3.6vw,34px)}
+@media (max-width:1000px){h1{margin-top:58px}}
+.star.on{background:#1b2a4a}
+@media (max-width:640px){
+  body{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+  h1{font-size:34px;letter-spacing:0}
+  .sub{display:none}
+  #games section,section.jump,#results{padding:14px 12px 16px;border-radius:24px;margin-bottom:16px}
+  #games .secsub{display:none}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .game{border-radius:18px}
+  .game p{display:none}
+  .game .info{padding:6px 8px 8px}
+  .game .top{height:auto;min-height:40px;gap:6px}
+  .game .emoji{font-size:20px}
+  .game .emoji img{width:22px;height:22px}
+  .game h2{font-size:16px;line-height:19px;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+  .game .len{left:6px;bottom:6px;padding:3px 8px;font-size:12px}
+  .star{top:4px;right:4px;width:44px;height:44px;font-size:22px}
+  .srch{margin-top:12px;margin-bottom:22px}
+  .hint{margin:0 0 14px;font-size:15px}
+  .acct{padding:14px 16px;gap:8px 12px;margin:0 auto 16px;border-radius:24px}
+  .acct .ae{font-size:36px}
+  .acct .at{min-width:0}
+  .acct .at b{font-size:19px;line-height:1.2}
+  .acct .at span{display:block;font-size:15px;line-height:1.3;margin-top:3px}
+  .acct .ab{width:100%}
+  .acct .ab button{min-height:50px;flex:1 1 auto;padding:0 14px;font-size:17px}
+  .acct.in{padding:10px 6px;gap:10px 8px}
+  .acct.in .frbtn,.acct.in a.frbtn,.acct.in a.frbtn.ln{min-height:46px;padding:0 11px;border-radius:15px;font-size:15px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+}
+/* 🎲 🔤 🤔 🃏 🧸 jump to a kind of game; stays at the top of the screen while you scroll */
+.kinds{position:sticky;top:0;z-index:20;display:flex;gap:8px;max-width:680px;margin:-14px auto 26px;padding:max(8px,env(safe-area-inset-top)) 8px 8px;border-radius:22px;background:#34467f}
+.kinds button{flex:1 1 0;min-width:0;min-height:60px;padding:4px 2px;border:0;border-radius:16px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:15px;font-weight:800;line-height:1.15;cursor:pointer}
+.kinds button span{display:block;font-size:24px}
+.kinds button:active{transform:scale(.96)}
+body.searching .kinds,body.searching .jump{display:none!important}
+#games section{scroll-margin-top:calc(92px + env(safe-area-inset-top))}
+/* 🕹️ Jump back in: the games opened last on this device */
+.jrow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.jrow a{color:inherit;text-decoration:none;text-align:center;font-weight:800;font-size:16px;line-height:1.15}
+.jrow a:active{transform:scale(.96)}
+.jrow img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:18px;margin-bottom:6px;box-shadow:0 4px 0 rgba(0,0,0,.25)}
+.jump h2.sec{margin-bottom:12px}
+@media (max-width:640px){.kinds{margin-bottom:14px}.jrow{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.jrow a{font-size:13px}.jrow a:nth-child(n+5){display:none}.jrow img{border-radius:14px}}
+/* 👤 Sign in, top left, for guests */
+.signtop{right:auto;left:max(14px,env(safe-area-inset-left))}
+body.signedin .signtop{display:none}
 </style>
 </head>
 <body>
 <h1><span>🎮</span> James Games <span style="animation-delay:.6s">🎉</span></h1>
 <p class="sub">Pick a game!</p>
 <div class="srch" role="search"><span class="srchi" aria-hidden="true">🔍</span><input id="q" type="search" placeholder="Find a game…" aria-label="Find a game" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button id="qx" class="srchx" aria-label="Clear the search" hidden>✖️</button></div>
+<nav class="kinds" id="kinds" aria-label="Jump to a kind of game"></nav>
 <section id="results" hidden></section>
 <script src="search.js" defer></script>
 <div class="acct" id="acct" hidden></div>
 <button class="fbbtn fbtop" data-feedback aria-label="Feedback: report a problem or send an idea">💬<span class="t"> Feedback</span></button>
+<button class="fbbtn fbtop signtop" data-acct="signin">👤 Sign in</button>
 <section class="turns" id="invites" hidden></section>
 <section class="turns" id="nights" hidden></section>
 <section class="turns" id="quizzes" hidden></section>
 <section class="turns" id="inprog" hidden></section>
 <section class="turns" id="turns" hidden></section>
+<section class="jump" id="jump" hidden></section>
 <main id="games"></main>
 <footer><button class="fbbtn acctfoot" id="acctFoot" hidden data-acct="create">🔑 Make a free account</button><span id="homeTip">Tip: keep James Games on your Home Screen. iPhone or iPad: tap Share ⬆️ then “Add to Home Screen”. Android: tap the ⋮ menu then “Add to Home screen”.</span>
   <script>
@@ -234,11 +294,11 @@ body.searching #acct,body.searching .turns,body.searching #games{display:none!im
 //    Use `emoji` for the little badge, or `icon` for an image instead.
 //    `section` puts the game in one of the SECTIONS below: 'board', 'word', 'guess', 'card' or 'kids'.
 const SECTIONS = [
-  { id: 'board', title: '🎲 Board Games', sub: 'Strategy board games to play against the computer or with friends.' },
-  { id: 'word',  title: '🔤 Word Games',  sub: 'Find, spell and think up words, alone or with friends.' },
-  { id: 'guess', title: '🤔 Guessing Games', sub: 'Draw, give clues and guess what your friends are thinking.' },
-  { id: 'card',  title: '🃏 Card Games',  sub: 'Card games to play against the computer or with friends.' },
-  { id: 'kids',  title: '🧸 Kids Games',  sub: 'Quick, fun games to tap and play.' },
+  { id: 'board', tab: '🎲 Board', title: '🎲 Board Games', sub: 'Strategy board games to play against the computer or with friends.' },
+  { id: 'word',  tab: '🔤 Word', title: '🔤 Word Games',  sub: 'Find, spell and think up words, alone or with friends.' },
+  { id: 'guess', tab: '🤔 Guess', title: '🤔 Guessing Games', sub: 'Draw, give clues and guess what your friends are thinking.' },
+  { id: 'card',  tab: '🃏 Cards', title: '🃏 Card Games',  sub: 'Card games to play against the computer or with friends.' },
+  { id: 'kids',  tab: '🧸 Kids', title: '🧸 Kids Games',  sub: 'Quick, fun games to tap and play.' },
 ];
 const GAMES = [
   { folder: 'dream-house', section: 'kids', name: 'Dream House', emoji: '🏡', color: '#e8590c',
@@ -340,13 +400,13 @@ function lenTag(folder) {
 function tile(g) {
   const fav = favs.has(g.folder);
   return `<div class="tile"><a class="game" href="${g.folder}/" style="--c:${g.color}"><div class="pic"><img src="${g.folder}/thumb.jpg" alt="" loading="lazy">
-    ${lenTag(g.folder)}<span class="play">Play ▶</span></div>
+    ${lenTag(g.folder)}</div>
     <div class="info"><div class="top"><span class="emoji">${g.icon ? `<img src="${g.icon}" alt="">` : g.emoji}</span><h2>${g.name}</h2></div>
     <p>${g.blurb}</p></div></a>
     <button class="star${fav ? ' on' : ''}" data-fav="${g.folder}" aria-pressed="${fav}" aria-label="${fav ? 'Take ' + g.name + ' out of favorites' : 'Add ' + g.name + ' to favorites'}">${fav ? '⭐' : '☆'}</button></div>`;
 }
-function section(cls, title, sub, link, games, empty) {
-  return `<section class="${cls}"><div class="sechead"><div><h2 class="sec">${title}</h2><p class="secsub">${sub}</p></div>`
+function section(cls, title, sub, link, games, empty, id = '') {
+  return `<section class="${cls}"${id ? ` id="${id}"` : ''}><div class="sechead"><div><h2 class="sec">${title}</h2><p class="secsub">${sub}</p></div>`
     + (link ? `<a class="seclink" href="${link.href}">${link.label}</a>` : '') + '</div>'
     + (games.length ? `<div class="grid">${games.map(tile).join('')}</div>` : `<p class="allfav">${empty}</p>`) + '</section>';
 }
@@ -354,19 +414,25 @@ function section(cls, title, sub, link, games, empty) {
 const main = document.getElementById('games');
 function render() {
   const favGames = GAMES.filter((g) => favs.has(g.folder)).sort(byName);
-  // The 🏆 Leaderboard covers the board and card games, so it sits above all the sections, in no section.
+  // The 🏆 Leaderboard covers the board and card games, so it sits below all the sections, in no section.
   // Signed in, it's a button in the account box instead (acBoxRender), and this bar is hidden (body.signedin).
-  let h = '<div class="lbbar"><a class="seclink" href="stats/">🏆 Leaderboard</a><span>See who’s winning the board and card games.</span></div>';
-  h += favGames.length ? section('fav', '⭐ My Favorites', 'Your games, right at the top. Tap ⭐ to take one off.', null, favGames)
+  const board = '<div class="lbbar"><a class="seclink" href="stats/">🏆 Leaderboard</a><span>See who’s winning the board and card games.</span></div>';
+  let h = favGames.length ? section('fav', '⭐ My Favorites', 'Your games, right at the top. Tap ⭐ to take one off.', null, favGames)
     : '<p class="hint">Tip: tap ☆ on a game to pin it to the top.</p>';
   for (const sec of SECTIONS) {
     // A–Z inside each section, so a game is easy to find.
     const games = GAMES.filter((g) => (g.section || 'kids') === sec.id && !favs.has(g.folder) && !g.hidden).sort(byName);
     if (!games.length) continue;
-    h += section('', sec.title, sec.sub, null, games);
+    h += section('', sec.title, sec.sub, null, games, '', `kind-${sec.id}`);
   }
-  main.innerHTML = h;
+  main.innerHTML = h + board;
+  document.getElementById('kinds').innerHTML = SECTIONS.filter((sec) => document.getElementById(`kind-${sec.id}`))
+    .map((sec) => { const [e, t] = sec.tab.split(' '); return `<button type="button" data-kind-go="${sec.id}" aria-label="Go to ${sec.title.replace(/^\S+ /, '')}"><span aria-hidden="true">${e}</span>${t}</button>`; }).join('');
 }
+document.getElementById('kinds').addEventListener('click', (e) => {
+  const k = e.target.closest('[data-kind-go]')?.dataset.kindGo;
+  if (k) document.getElementById(`kind-${k}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+});
 main.addEventListener('click', (e) => {
   const b = e.target.closest('[data-fav]');
   if (!b) return;
@@ -523,10 +589,12 @@ function acBoxRender() {
     return;
   }
   let later = 0; try { later = +localStorage.getItem(AC_LATER) || 0; } catch (e) { /* */ }
-  acBox.className = 'acct'; acBox.hidden = Date.now() < later;
-  acBox.innerHTML = `<div class="ae">🔑</div><div class="at"><b>Make your free account!</b>
-    <span>Save your wins, earn 🏅 medals and get on the 🏆 Leaderboard, in every game. Just a name and a PIN.</span></div>
-    <div class="ab"><button data-acct="create">✨ Make my account</button><button class="ghost" data-acct="signin">I have one</button>
+  // Play first: the box waits until a game was started on this device (pinochle/js/usage.js). 👤 Sign in is always at the top.
+  let played = false; try { played = !!localStorage.getItem('jamesGames.played') || JSON.parse(localStorage.getItem('jamesGames.usageSeen') || '[]').length > 0; } catch (e) { /* */ }
+  acBox.className = 'acct'; acBox.hidden = !played || Date.now() < later;
+  acBox.innerHTML = `<div class="ae">🏅</div><div class="at"><b>Nice playing! Want to save your wins?</b>
+    <span>Make a free account to earn medals and get on the 🏆 Leaderboard. Just a name and a PIN.</span></div>
+    <div class="ab"><button data-acct="create">✨ Make my account</button>
     <button class="ghost" data-acct="later" aria-label="Not now">Not now</button></div>`;
 }
 let acMod = null;
@@ -664,8 +732,19 @@ document.getElementById('inprog').addEventListener('click', (e) => {
   try { localStorage.removeItem(b.dataset.iprm); } catch (x) { /* */ }
   renderInProgress();
 });
-renderInProgress();
-addEventListener('pageshow', renderInProgress);   // coming back from a game with the Back button
+// ── 🕹️ Jump back in: the games opened last on this device (pinochle/js/usage.js keeps the list, nothing is sent).
+//    Games already in Keep playing are left out, so nothing shows twice.
+function renderJump() {
+  const box = document.getElementById('jump');
+  let last = []; try { last = JSON.parse(localStorage.getItem('jamesGames.recent') || '[]'); } catch (e) { /* */ }
+  const saved = new Set([...document.querySelectorAll('#inprog a.w')].map((a) => a.getAttribute('href').split('/')[0]));
+  const games = (Array.isArray(last) ? last : []).map((f) => GAMES.find((g) => g.folder === f)).filter((g) => g && !g.hidden && !saved.has(g.folder)).slice(0, 6);
+  box.hidden = !games.length;
+  box.innerHTML = games.length ? `<h2 class="sec">🕹️ Jump back in</h2><div class="jrow">${games.map((g) => `<a href="${g.folder}/"><img src="${g.folder}/thumb.jpg" alt="">${escH(g.name)}</a>`).join('')}</div>` : '';
+}
+const renderMine = () => { renderInProgress(); renderJump(); };
+renderMine();
+addEventListener('pageshow', () => { renderMine(); acBoxRender(); });   // coming back from a game with the Back button
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
