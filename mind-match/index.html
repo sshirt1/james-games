@@ -140,8 +140,8 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
 .tclock.low,.clockline.low{color:#e03131}
 .rvp{display:flex;align-items:center;gap:8px;margin:4px 0}
 .rvp .nm{width:110px;font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:4px}
-.rvp .cards{display:flex;gap:6px;flex-wrap:wrap}
-.rvp .pc{width:74px;border-width:3px;cursor:default}
+.rvp .cards{display:flex;gap:6px;flex-wrap:nowrap;flex:1;min-width:0}   /* all 5 in one row: the cards shrink to fit */
+.rvp .pc{flex:0 1 74px;min-width:0;border-width:3px;cursor:default}
 .rvp .pc .n{width:24px;height:24px;font-size:14px}
 .rank{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:22px;padding:8px 12px;border-radius:12px;margin:4px 0;background:rgba(255,255,255,.08)}
 .rank.win{background:#ffd43b;color:#2b1b5a;font-weight:800}
@@ -173,8 +173,10 @@ table.stable td,table.stable th{padding:4px;border-bottom:1px solid rgba(255,255
   .bar{min-width:60px}
   .btn{min-height:54px;font-size:18px;padding:0 14px}
   .menugrid{grid-template-columns:1fr}
-  .rvp .nm{width:70px}
-  .rvp .pc{width:56px}
+  /* phones: the name goes above the cards, so the 5 cards get the whole width */
+  .rvp{flex-direction:column;align-items:stretch;gap:2px}
+  .rvp .nm{width:auto}
+  .rvp .pc{flex:1 1 0;max-width:84px}
 }
 </style>
 </head>
