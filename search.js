@@ -42,6 +42,7 @@
     'franchise-frenzy': 'adventure capitalist, adventure capitolist, adventure capitalists, idle, idle game, clicker, cookie clicker, tapper, tycoon, sports, sport, team, football, basketball, baseball, hockey, soccer, stadium, money, coins, business, kids',
     'dominoes': 'dominoes, domino, dominos, dominoe, domino run, domino rally, domino toppling, toppling, knock down, chain reaction, rube goldberg, building, build, 3d, kids',
     'dream-house': 'house, home, decorate, decorating, design, interior, dollhouse, doll house, sims, the sims, bloxburg, toca, room, rooms, bedroom, kitchen, furniture, build, builder, 3d, garden, pool, mansion, castle, glitter, sparkle, sparkly, unicorn, arcade, disco, theme park',
+    'daily-fours': 'connections, conections, connection, nyt, new york times, only connect, wordle, daily, daily puzzle, puzzle of the day, every day, today, groups, categories, category, sort, sixteen, word, words, word game, puzzle, puzzles, brain',
     'treat-tray': 'chocolate fix, chocolate, chocolates, candy, cookie, cookies, treats, sweets, bakery, logic, logic puzzle, thinkfun, clues, sudoku, deduction, puzzle, puzzles, brain, shapes, colors, colours',
     'cube-coach': 'rubik, rubiks, rubix, rubics, rubicks, rubiks cube, rubix cube, magic cube, speed cube, 3x3, cube, cubes, twisty, puzzle, puzzles, solve, solver, how to solve, colors, colours, learn',
     'charge-rush': 'battery, batteries, charge, charger, charging, phone, phones, gadgets, plug, time management, arcade, drag, quick, kids',

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Daily Fours: free daily word puzzle</title>
+<!-- seo: written by tools/seo.mjs -->
+<meta name="description" content="Sort 16 words into four secret groups. A free word puzzle with a new one every day, the same for everyone, and a result you can share without spoilers.">
+<meta name="apple-mobile-web-app-title" content="Daily Fours">
+<link rel="canonical" href="https://jamesgames.online/daily-fours/">
+<meta property="og:site_name" content="James Games">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Daily Fours: free daily word puzzle">
+<meta property="og:description" content="Sort 16 words into four secret groups. A free word puzzle with a new one every day, the same for everyone, and a result you can share without spoilers.">
+<meta property="og:url" content="https://jamesgames.online/daily-fours/">
+<meta property="og:image" content="https://jamesgames.online/daily-fours/thumb.jpg">
+<meta property="og:image:width" content="960">
+<meta property="og:image:height" content="600">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /seo -->
+<meta name="claude:search" content="Daily Fours is a once-a-day word puzzle on James Games, in the style of Connections. Sort 16 words into four groups of four that share something, with four mistakes allowed. Everyone gets the same puzzle each day, with a new one at midnight. It has a spoiler-free result to share, a streak, past puzzles to catch up on and a 🎓 practice puzzle. Saves on the device; no account needed.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <a class="ic" href="../" aria-label="All games">🏠</a>
+    <button class="ic" id="menu" aria-label="Daily Fours menu">☰</button>
+    <h1 id="title">Daily Fours</h1>
+    <button class="ic" id="help" aria-label="How to play">❓</button>
+  </header>
+  <main>
+    <p id="msg" role="status"></p>
+    <div id="found"></div>
+    <div id="grid"></div>
+    <div id="lives"></div>
+    <div id="acts"><button id="mix">🔀 Mix</button><button id="none">✖️ Clear</button><button id="go">✅ Submit</button></div>
+    <section id="end" hidden></section>
+  </main>
+</div>
+<div id="start"></div>
+<dialog id="dlg"></dialog>
+<script src="../pinochle/js/coach.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>
