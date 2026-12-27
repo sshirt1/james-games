@@ -43,7 +43,7 @@ npm test
 
 ## Where it lives
 
-**Play it:** https://sshirt1.github.io/james-games/pinochle/
+**Play it:** https://jamesgames.online/pinochle/
 
 The game is the `pinochle/` folder of the James Games site, served by GitHub Pages from `main`.
 It uses relative paths only, so it works from any folder. (It used to live in its own
