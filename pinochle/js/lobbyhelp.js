@@ -175,7 +175,7 @@ export function inviteButton(code) {
   try { signedIn = !!JSON.parse(localStorage.getItem('pinochle.account') || 'null'); } catch (e) { /* */ }
   if (!code || !signedIn) return '';
   setTimeout(() => sendPending(String(code).toUpperCase()), 0);
-  return `<button type="button" class="lh-help lh-inv" data-jg-invite="${esc(code)}">📨 Invite friends<small>They get a notification</small></button>`;
+  return `<button type="button" class="lh-help lh-inv" data-jg-invite="${esc(code)}">📨 Invite friends<small>Friends or a whole group</small></button>`;
 }
 
 // ---- getting into rooms from links (each game calls these when its page opens; see the end of yaniv/game.js)
