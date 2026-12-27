@@ -26,10 +26,11 @@ export function gameNameTag(label) {
 }
 
 // The page's own game name, for shared boxes that don't know which game they're in (like ⏸️ Finish later):
-// the top bar's title when it is the game's name (with its emoji), otherwise the page <title>.
+// the top bar's title when it is the game's name (with its emoji), otherwise the page's short name (its <title> is a
+// longer one for search engines, see tools/seo.mjs).
 export function pageGameLabel() {
   if (typeof document === 'undefined') return '';
-  const title = (document.title || '').trim();
+  const title = (document.querySelector('meta[name="apple-mobile-web-app-title"]')?.content || document.title || '').trim();
   const h1 = (document.querySelector('header h1')?.textContent || '').trim();
   const bare = h1.replace(/^[^\p{L}\p{N}]+/u, '').trim();
   return h1 && bare && (bare === title || title.startsWith(bare)) ? h1 : title;
