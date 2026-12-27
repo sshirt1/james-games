@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Dragon Speller: free spelling game for kids</title>
+<!-- seo: written by tools/seo.mjs -->
+<meta name="description" content="Spell words to hatch dragon eggs. A free spelling game for kids: use your own school spelling list or words picked by grade.">
+<meta name="apple-mobile-web-app-title" content="Dragon Speller">
+<link rel="canonical" href="https://jamesgames.online/dragon-speller/">
+<meta property="og:site_name" content="James Games">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Dragon Speller: free spelling game for kids">
+<meta property="og:description" content="Spell words to hatch dragon eggs. A free spelling game for kids: use your own school spelling list or words picked by grade.">
+<meta property="og:url" content="https://jamesgames.online/dragon-speller/">
+<meta property="og:image" content="https://jamesgames.online/dragon-speller/thumb.jpg">
+<meta property="og:image:width" content="960">
+<meta property="og:image:height" content="600">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /seo -->
+<meta name="claude:search" content="Dragon Speller is a spelling game for kids on James Games. Words are read aloud and spelled with letter tiles, missing letters, picking the right spelling, or typing; each word gets harder as it is learned and easier when missed. Right answers warm dragon eggs, and 24 different dragons hatch. Use a school spelling list by taking a photo (read on the device, never uploaded), typing or pasting it, or pick a grade from kindergarten to 5th. Lists and every learned word stay on the account, with a Big Mix of old words that are due for review, a Lightning Round and a practice test like the one at school.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../pinochle/js/kidkit.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <header><a class="ic" href="../" aria-label="All games">🏠</a><button class="ic" id="back" aria-label="Menu">☰</button><h1 id="title">🐉 Dragon Speller</h1><span id="hud"></span></header>
+  <div class="pbar" id="prog"><i></i></div><main id="play"></main>
+</div>
+<div id="start"></div>
+<dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script src="../pinochle/js/coach.js"></script>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

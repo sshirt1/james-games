@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v152';   // also the site's version: pinochle/js/update.js compares it with the server's
+const CACHE = PREFIX + 'v153';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/update.js',
@@ -12,6 +12,10 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   // (Dream House's 3D library, dominoes/vendor/three.bundle.min.js, is big: it's saved the first time someone plays)
   './dream-house/', './dream-house/index.html', './dream-house/style.css', './dream-house/data.js', './dream-house/models.js', './dream-house/models-more.js', './dream-house/world.js', './dream-house/game.js', './dream-house/thumb.jpg',
   './daily-fours/', './daily-fours/index.html', './daily-fours/style.css', './daily-fours/engine.js', './daily-fours/puzzles.js', './daily-fours/game.js', './daily-fours/thumb.jpg',
+  './pinochle/js/kidkit.js', './pinochle/js/kidkit.css', './pinochle/js/smallsave.js',   // (Dragon Speller's photo reader is saved the first time it's used)
+  './comet-keys/', './comet-keys/index.html', './comet-keys/style.css', './comet-keys/engine.js', './comet-keys/game.js', './comet-keys/thumb.jpg',
+  './dragon-speller/', './dragon-speller/index.html', './dragon-speller/style.css', './dragon-speller/engine.js', './dragon-speller/dragon.js', './dragon-speller/photo.js', './dragon-speller/game.js', './dragon-speller/thumb.jpg',
+  './tick-tock-shop/', './tick-tock-shop/index.html', './tick-tock-shop/style.css', './tick-tock-shop/engine.js', './tick-tock-shop/game.js', './tick-tock-shop/thumb.jpg',
   './jam-room/', './jam-room/index.html', './jam-room/style.css', './jam-room/engine.js', './jam-room/sound.js', './jam-room/game.js', './jam-room/thumb.jpg',
   './mystery-colors/', './mystery-colors/index.html', './mystery-colors/style.css', './mystery-colors/engine.js', './mystery-colors/pictures.js', './mystery-colors/game.js', './mystery-colors/thumb.jpg',
   './treat-tray/', './treat-tray/index.html', './treat-tray/style.css', './treat-tray/engine.js', './treat-tray/levels.js', './treat-tray/game.js', './treat-tray/thumb.jpg',
