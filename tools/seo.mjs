@@ -44,6 +44,8 @@ const PAGES = {
   'secret-agents': ['free online team word game', 'One word, one number: give clues to help your team find its hidden agents first. A free online word game to play with friends.'],
   spades: ['free online card game', 'Play Spades free with a partner against the computer or online with friends. Guess your tricks, then win just that many.'],
   'tile-tycoon': ['free online business board game', 'Place tiles to build companies, buy shares and get rich in mergers. A free strategy board game against the computer or online with friends.'],
+  'jam-room': ['free music maker for kids', 'Tap to play a piano, guitar, drums and bells, record your own song and share it with a link. A free music maker for kids that plays right in the browser.'],
+  'mystery-colors': ['free color by number for kids', 'Color the numbered squares and find out what’s hiding. Free color by number for kids, where the picture is a secret until you finish it.'],
   'treat-tray': ['free logic puzzle for kids', 'Read the clues and work out where every treat goes in the tray. A free logic puzzle that plays right in the browser.'],
   'two-truths': ['play online free with friends', 'Write two true things and one fib, then see who can spot the lie. A free online party game and icebreaker for friends and groups.'],
   'word-garden': ['free online word tile game', 'Make words from your letter tiles and grow them across the garden board. A free word game against the computer or with friends, at your own pace.'],
