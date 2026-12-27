@@ -711,7 +711,7 @@ const IN_PROGRESS = [
   { folder: 'dominoes', key: 'dominoRally.v1', live: (s) => Array.isArray(s.pieces) && s.pieces.length > 0, who: () => [], text: 'Your dominoes are where you left them' },
   { folder: 'cube-coach', key: 'cubeCoach.v1', live: (s) => s.g && !['setup', 'mids', 'where'].includes(s.g.phase), who: () => [], text: 'Your cube is right where you left it' },
   { folder: 'treat-tray', key: 'treatTray.v1', live: (s) => s.cur && s.cur.tray?.some((t) => t != null), who: () => [], text: 'Your tray is right where you left it' },
-  { folder: 'daily-fours', key: 'dailyFours.v1.cur', live: (s) => s.date === new Date().toDateString() && s.tries?.length > 0, who: () => [], text: 'Today’s puzzle is waiting for you' },
+  { folder: 'daily-fours', key: () => [`dailyFours.v1.${accountId() || 'guest'}.cur`], live: (s) => !s.over && s.date === new Date().toDateString() && s.tries?.length > 0, who: () => [], text: 'Today’s puzzle is waiting for you' },
   { folder: 'word-garden', key: 'wordGarden.v1.solo', live: (s) => s.board && !s.over, who: (s) => s.players },
   { folder: 'brain-wager', key: 'brainWager.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: () => [], text: 'Your practice quiz is saved' },
   { folder: 'gem-hunt', key: 'gemHunt.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: (s) => s.S.players },

@@ -1,23 +1,38 @@
-// 🧩 Daily Fours: the screens. The rules are in engine.js, the puzzles in puzzles.js. Everything is saved on this device only.
+// 🧩 Daily Fours: the screens. The rules are in engine.js, the puzzles in puzzles.js, the account saves in supabase/daily_fours.sql.
 import * as E from './engine.js';
-const $ = (id) => document.getElementById(id), KEY = 'dailyFours.v1', CUR = 'dailyFours.v1.cur';
+import { accounts, openSignIn } from '../pinochle/js/cloudlogin.js';
+const $ = (id) => document.getElementById(id), KEY = 'dailyFours.v1.';
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } };
 // S.days: { puzzle number: mistakes, or -1 for not solved } for puzzles played on their own day (these make the streak).
-// S.old: the same for past puzzles. S.last: today's finished game. S.past: a past puzzle left in the middle.
-// The day's unfinished game has its own key (CUR), so ✖ in the home page's Keep playing row can't delete anyone's streak.
-let S = { days: {}, old: {}, last: null, past: null, ...(read(KEY) || {}) };
+// S.old: the same for past puzzles (the best try). S.past: a past puzzle left in the middle. S.dirty: not on the account yet.
+// Everything belongs on the account. The device keeps a working copy per account, so a dropped connection loses nothing.
+// A guest's device keeps only today's board (so a reload doesn't lose it), which moves to the account when they sign in.
+// Today's board has a key of its own (KEY + owner + '.cur'), so ✖ in the home page's Keep playing row can't delete a streak.
+const fresh = () => ({ days: {}, old: {}, past: null, dirty: 0 });
+let owner = read('pinochle.account')?.id || 'guest', acct = null, sync = '';
+let S = load(owner);
 let G = null, P = null, sel = [], coach = null, busy = false;
-const good = (g) => g && Number.isInteger(g.n) && g.n > 0 && Array.isArray(g.order) && Array.isArray(g.tries) && g.order.length === 16 && g.order.every((w) => E.groupOf(E.puzzle(g.n), w) >= 0) && g.tries.every((t) => Array.isArray(t) && t.length === 4 && t.every((w) => g.order.includes(w)));
-const today = () => E.dayNumber();
-const keep = () => write(KEY, S);
-function save() { if (P || !G) return; if (G.daily) write(CUR, E.look(G).over ? null : { ...G, date: E.dateOf(G.n).toDateString() }); else S.past = E.look(G).over ? null : G; keep(); }
-// today's game: finished, in the middle, or new. One left from an earlier day becomes a past puzzle.
+function load(o) { const x = { ...fresh(), ...(o === 'guest' ? {} : read(KEY + o)) }, c = board(read(`${KEY + o}.cur`)); if (o === 'guest' && c?.n === E.dayNumber()) { const k = E.look(c); if (k.over) x.days[c.n] = k.won ? k.wrong : -1; } return x; }
+// a saved board, checked, with its words laid out (null if it makes no sense)
+function board(b) {
+  if (!b || !Number.isInteger(b.n) || b.n < 1 || !Array.isArray(b.tries)) return null;
+  const g = E.newGame(b.n), ok = Array.isArray(b.order) && b.order.length === 16 && g.order.every((w) => b.order.includes(w)); if (ok) g.order = b.order;
+  for (const t of b.tries) if (!Array.isArray(t) || !['yes', 'close', 'no'].includes(E.guess(g, t))) return null;
+  return g;
+}
+const today = () => E.dayNumber(), guest = () => owner === 'guest';
+const cur = () => board(read(`${KEY + owner}.cur`)), keepCur = (g) => write(`${KEY + owner}.cur`, g && { n: g.n, order: g.order, tries: g.tries, date: E.dateOf(g.n).toDateString(), over: E.look(g).over });
+const keep = () => { if (!guest()) write(KEY + owner, S); };
+function save(now) {
+  if (P || !G) return; if (G.daily) keepCur(G); else S.past = E.look(G).over || !G.tries.length ? null : { n: G.n, order: G.order, tries: G.tries };
+  if (guest()) return; S.dirty++; keep(); clearTimeout(send.t); send.t = setTimeout(send, now ? 0 : 3000);
+}
+// today's board: finished, in the middle, or new. One left from an earlier day becomes a past puzzle.
 function todays() {
-  const n = today(); let c = read(CUR); if (!good(c)) c = null;
-  if (c && c.n !== n) { if (c.n < n && c.tries.length && !S.past) { S.past = { n: c.n, order: c.order, tries: c.tries }; keep(); } write(CUR, null); c = null; }
-  if (S.last?.n === n && good(S.last)) return S.last;
-  return c || { ...E.newGame(n), daily: true };
+  const n = today(), c = cur();
+  if (c && c.n < n) { if (c.tries.length && !E.look(c).over && !S.past) { S.past = { n: c.n, order: c.order, tries: c.tries }; S.dirty++; keep(); } keepCur(null); }
+  return c?.n === n ? Object.assign(c, { daily: true }) : { ...E.newGame(n), daily: true };
 }
 const puz = () => P?.puzzle || E.puzzle(G.n), st = () => E.look(G, puz());
 const day = (n, o = { month: 'short', day: 'numeric' }) => E.dateOf(n).toLocaleDateString('en-US', o);
@@ -59,17 +74,21 @@ $('go').onclick = () => {
 };
 function finish(s) {
   sel = []; const v = s.won ? s.wrong : -1;
-  if (G.daily) { S.days[G.n] = v; S.last = G; } else if (!(S.old[G.n] >= 0) || (v >= 0 && v < S.old[G.n])) S.old[G.n] = v;
-  save(); scrollTo(0, 0);
+  if (G.daily) S.days[G.n] ??= v; else if (!(S.old[G.n] >= 0) || (v >= 0 && v < S.old[G.n])) S.old[G.n] = v;
+  save(true); scrollTo(0, 0);
 }
 function untilNext() { const n = new Date(), m = Math.ceil((new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1) - n) / 6e4); return m > 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : `${m} min`; }
+const signUp = (why) => `<p style="margin:12px 0 0">${why}</p><button class="wide learn" data-a="signin">🔑 Sign in or make an account</button>`;
+const cloud = () => `<p id="cloud" role="status">${sync === 'wait' ? '⏳ Not on your account yet. It will save when you’re back online.' : S.dirty ? '⏳ Saving to your account…' : `☁️ Saved on ${esc(acct?.account.user?.name || read('pinochle.account')?.name || 'your')}${acct?.account.user?.name || read('pinochle.account')?.name ? '’s' : ''} account`}</p>`;
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const numbers = () => { const k = E.streaks(S.days, today()), v = Object.values(S.days); return `<div class="nums"><div><b>🔥 ${k.now}</b>day streak</div><div><b>${k.best}</b>best streak</div><div><b>${v.filter((x) => x >= 0).length} of ${v.length}</b>solved</div></div>`; };
 function ending(s) {
   $('end').innerHTML = `<h2>${s.won ? ['🎉 Perfect!', '🌟 Great job!', '👏 Nicely done!', '😅 Phew! You got it!'][s.wrong] : 'Good try!'}</h2>
     <p>${s.won ? (s.wrong ? `Solved with ${s.wrong} mistake${s.wrong > 1 ? 's' : ''}.` : 'Solved with no mistakes.') : 'The answers are above.'}</p>
     <div class="dots" aria-hidden="true">${s.rows.map((r) => r.map((x) => E.DOTS[x]).join('')).join('<br>')}</div>
-    ${G.daily ? numbers() : ''}<button class="wide play" data-a="share">📤 Share my result</button>
+    ${guest() ? '' : (G.daily ? numbers() : '') + cloud()}<button class="wide play" data-a="share">📤 Share my result</button>
     <p style="margin:12px 0 0">${G.daily && G.n === today() ? `Sharing never gives away the words.<br>Next puzzle in <b>${untilNext()}</b>.` : 'Sharing never gives away the words.'}</p>
+    ${guest() ? signUp('Playing as a guest, so this isn’t saved. Sign in to keep it, start a streak and earn medals!') : '<a class="wide" href="../stats/">🏅 Medals and leaderboard</a>'}
     ${G.n === today() ? '' : '<button class="wide" data-a="today">🧩 Today’s puzzle</button>'}<button class="wide" data-a="old">📅 Past puzzles</button><a class="wide" href="../">🏠 All games</a>`;
 }
 async function share() {
@@ -83,17 +102,17 @@ const how = () => ask(`<h2>❓ How to play</h2><ol><li>Sort the 16 words into <b
 function past() {
   const n = today(); if (n < 2) { ask('<h2>📅 Past puzzles</h2><p>This is the very first one! Come back tomorrow and today’s puzzle will be here.</p><button class="wide play" data-v="x">👍 OK</button>'); return; }
   const mark = (i) => { const v = Math.max(S.days[i] ?? -2, S.old[i] ?? -2); return v >= 0 ? ['d', '✓ Solved'] : v === -1 ? ['x', 'Try again'] : ['', S.past?.n === i ? 'Keep going' : 'Play']; };
-  ask(`<h2>📅 Past puzzles</h2><p>Catch up any time. These don’t change your streak.</p><div class="old">${Array.from({ length: Math.min(n - 1, 365) }, (_, k) => n - 1 - k).map((i) => { const [c, t] = mark(i); return `<button class="${c}" data-v="${i}">${day(i)}<br><b>${t}</b></button>`; }).join('')}</div><button class="wide" data-v="x">Close</button>`,
-    (v) => { if (v === 'x') return; const i = +v; const go = () => open(S.past?.n === i && good(S.past) ? S.past : E.newGame(i)); if (S.past?.tries.length && S.past.n !== i) ask(`<h2>Start ${day(i)}?</h2><p>You’re in the middle of ${day(S.past.n)}. That one will start over.</p><button class="wide play" data-v="k">Go back to ${day(S.past.n)}</button><button class="wide" data-v="y">Start ${day(i)}</button>`, (a) => (a === 'y' ? go() : open(S.past))); else go(); });
+  ask(`<h2>📅 Past puzzles</h2><p>Catch up any time. These don’t change your streak.${guest() ? ' Sign in to keep the ones you solve.' : ''}</p><div class="old">${Array.from({ length: Math.min(n - 1, 365) }, (_, k) => n - 1 - k).map((i) => { const [c, t] = mark(i); return `<button class="${c}" data-v="${i}">${day(i)}<br><b>${t}</b></button>`; }).join('')}</div><button class="wide" data-v="x">Close</button>`,
+    (v) => { if (v === 'x') return; const i = +v; const go = () => open((S.past?.n === i && board(S.past)) || E.newGame(i)); if (S.past?.tries?.length && S.past.n !== i) ask(`<h2>Start ${day(i)}?</h2><p>You’re in the middle of ${day(S.past.n)}. That one will start over.</p><button class="wide play" data-v="k">Go back to ${day(S.past.n)}</button><button class="wide" data-v="y">Start ${day(i)}</button>`, (a) => (a === 'y' ? go() : open(board(S.past) || E.newGame(S.past.n)))); else go(); });
 }
 function menu() {
   P = null; const g = todays(), s = E.look(g); G = null; document.body.classList.remove('prac'); $('start').hidden = false;
   $('start').innerHTML = `<div class="card"><div class="logo"><i class="g0"></i><i class="g1"></i><i class="g2"></i><i class="g3"></i></div><h2>Daily Fours</h2><p>16 words, 4 hidden groups.<br>A new puzzle every day!</p><p><b>${day(g.n, { weekday: 'long', month: 'long', day: 'numeric' })}</b></p>
     <button class="wide play" data-a="today">${s.over ? (s.won ? '🎉 See my result' : '👀 See the answers') : g.tries.length ? '▶️ Keep going' : '▶️ Play today’s puzzle'}</button>${s.over ? `<p style="margin:12px 0 0">Next puzzle in <b>${untilNext()}</b>.</p>` : ''}
     <button class="wide" data-a="old">📅 Past puzzles</button><button class="wide" data-a="how">❓ How to play</button><button class="wide learn" data-a="learn">🎓 Learn to play</button><a class="wide" href="../">🏠 All games</a></div>
-    ${Object.keys(S.days).length ? `<div class="card">${numbers()}</div>` : ''}`;
+    <div class="card">${guest() ? `<h3>🔥 Streaks and 🏅 medals</h3>${signUp('Sign in to save your results. They’ll be there on every phone, tablet and computer you use.')}` : `${numbers()}${cloud()}<a class="wide" href="../stats/">🏅 Medals and leaderboard</a>`}</div>`;
 }
-document.addEventListener('click', (e) => { const a = e.target.closest('[data-a]')?.dataset.a; ({ today: () => open(todays()), old: past, how, learn: practice, share })[a]?.(); });
+document.addEventListener('click', (e) => { const a = e.target.closest('[data-a]')?.dataset.a; ({ today: () => open(todays()), old: past, how, learn: practice, share, signin })[a]?.(); });
 $('menu').onclick = () => (P ? coach.exit() : menu()); $('help').onclick = how;
 // Left open overnight: show the new day
 let seen = today();
@@ -116,3 +135,46 @@ function tip() {
   coach.show({ ...at, step: n ? '4/4' : '2/4', key: n + next, point: `[data-w="${next}"]`, title: n ? 'Now the fruit' : next === 'ORANGE' ? 'The tricky one' : 'Start with the colors', body: n ? '<p>Tap the last four words.</p>' : next === 'ORANGE' ? '<p><b>Orange</b> is a fruit too! But there are already four other fruits, and the colors need one more. So it goes here.</p>' : `<p>Tap <b>${next}</b>.</p>` });
 }
 menu();
+
+// ---- ☁️ the account (supabase/daily_fours.sql) ----
+const me = () => acct?.account.user?.id || null;
+async function rpc(fn, args) { const { data, error } = await acct.sb.rpc(fn, args); if (error) throw new Error(error.message); return data; }
+const best = (a, b) => { const o = { ...a }; for (const [k, v] of Object.entries(b || {})) if (!(k in o) || o[k] < 0 || (v >= 0 && v < o[k])) o[k] = v; return o; };
+const ahead = (a, b) => !!a && (!b || a.n > b.n || (a.n === b.n && a.tries.length > b.tries.length));   // the board that is further along
+function show() { if (P) return; if (!$('start').hidden) menu(); else if (G && E.look(G).over) render(); }
+function status(t) { sync = t; if (!P) for (const e of document.querySelectorAll('#cloud')) e.outerHTML = cloud(); }
+// what the account has now. With nothing new here since, it is exactly that; otherwise the two are put together.
+function take(d, clean) {
+  S.days = clean ? d.days : { ...S.days, ...d.days }; S.old = clean ? d.old : best(d.old, S.old);
+  const c = board(d.cur);
+  if (c?.n === today() && ahead(c, cur())) { keepCur(c); if (G?.daily && !P && G.n === c.n) { G = Object.assign(c, { daily: true }); sel = []; render(); say('Caught up with your other device.'); } }
+  keep();
+}
+async function send() {
+  clearTimeout(send.t); const id = me(); if (!id || owner !== id || !S.dirty || send.busy) return; const was = S.dirty, mine = S, c = cur(), slim = (b) => b && { n: b.n, tries: b.tries };
+  send.busy = true; let ok = false;
+  try {
+    const d = await rpc('daily_fours_save', { p: { days: S.days, old: S.old, cur: slim(c), past: slim(S.past) } });
+    if (mine === S) { const clean = S.dirty === was; if (clean) S.dirty = 0; take(d, clean); } ok = true;
+  } catch (e) { console.warn('save', e); }
+  send.busy = false; if (mine !== S) return; status(ok ? '' : 'wait'); if (S.dirty) { clearTimeout(send.t); send.t = setTimeout(send, ok ? 500 : 30000); }
+}
+async function connect() {
+  acct = await accounts() || acct; if (!acct) return; const id = me() || 'guest'; connect.at = Date.now();
+  if (id !== owner) {
+    const from = owner, was = S, c = cur(); owner = id; S = load(id); sync = '';
+    if (from === 'guest') {   // what the guest just did comes along
+      S.days = { ...was.days, ...S.days }; S.old = best(S.old, was.old); S.past ||= was.past; if (c?.n === today() && ahead(c, cur())) keepCur(c);
+      write(`${KEY}guest.cur`, null); if (Object.keys(was.days).length || Object.keys(was.old).length || c?.tries.length || was.past) S.dirty++; keep(); show();
+    } else if (!P) menu();    // someone else is signed in now
+  }
+  if (guest()) return;
+  try {
+    const d = await rpc('daily_fours_load', {}); if (me() !== id || !d) return;
+    if (!S.dirty) S.past = board(d.past); take(d, !S.dirty); sync = ''; show(); send();
+  } catch (e) { console.warn('load', e); if (S.dirty) status('wait'); }
+}
+function signin() { openSignIn('Your results, streak and medals will be saved on your account.').then((ok) => { if (ok) connect(); }); }
+addEventListener('online', connect);
+document.addEventListener('visibilitychange', () => { if (document.hidden) send(); else if (Date.now() - (connect.at || 0) > 60000) connect(); });
+connect();

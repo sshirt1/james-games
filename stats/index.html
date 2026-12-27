@@ -160,6 +160,9 @@ const GAMES = [
     extras: [['yanivs', '📣 Yanivs called'], ['assafs', '🫵 Times caught (Assaf)']] },
   { key: 'ctf',        fn: 'capture_the_flag_leaderboard', name: 'Capture the Flag', emoji: '🚩', color: '#2f9e44',
     extras: [['flags', '🚩 Flags captured'], ['knockouts', '⚔️ Knock-outs']] },
+  // Daily Fours: a game is a puzzle played on its own day, a win is one solved.
+  { key: 'dailyfours', fn: 'daily_fours_leaderboard', name: 'Daily Fours', emoji: '🧩', color: '#17586b',
+    extras: [['bestStreak', '🔥 Longest day streak'], ['perfects', '💯 No mistakes'], ['caughtUp', '📅 Past puzzles solved']] },
   { key: 'dogdoku',    fn: 'dogdoku_leaderboard',    name: 'Sudogku',     emoji: '🐶', color: '#ff8a3d',
     extras: [['level', '🐾 Dog Path levels beaten'], ['bestStreak', '🔥 Longest win streak'], ['bestPerfect', '⭐ Longest perfect streak'], ['breeds', '🐕 Breeds met']] },
   // Sudogku Race: wins are races won (most 🦴); firsts are puzzles finished first.
@@ -329,6 +332,7 @@ function awardList() {
     { ico: '❤️', what: 'Fan favorite (Doodle Telephone)', c: '#16697a', t: T(G('doodletelephone'), 'favs', (p) => num(p.doodletelephone?.favs)), fmt: (v) => `${v} favorite votes` },
     { ico: '🏰', what: 'Most castles (Island Builders)', c: '#1c7ed6', t: T(G('islandbuilders'), 'castles', (p) => num(p.islandbuilders?.castles)), fmt: (v) => `${v} castles` },
     { ico: '🛤️', what: 'Longest road ever (Island Builders)', c: '#1c7ed6', t: T(G('islandbuilders'), 'bestRoad', (p) => num(p.islandbuilders?.bestRoad)), fmt: (v) => `${v} roads long` },
+    { ico: '🧩', what: 'Longest Daily Fours streak', c: '#17586b', t: T(G('dailyfours'), 'bestStreak', (p) => num(p.dailyfours?.bestStreak)), fmt: (v) => `${v} days in a row` },
     { ico: '🔥', what: 'Longest Sudogku win streak', c: '#ff8a3d', t: T(G('dogdoku'), 'bestStreak', (p) => num(p.dogdoku?.bestStreak)), fmt: (v) => `${v} levels in a row` },
     { ico: '⭐', what: 'Longest Sudogku perfect streak', c: '#ff8a3d', t: T(G('dogdoku'), 'bestPerfect', (p) => num(p.dogdoku?.bestPerfect)), fmt: (v) => `${v} perfect in a row` },
     { ico: '🔤', what: 'Most letters tapped (Letter Dash)', c: '#ff5c8a', t: T(G('letterdash'), 'letters', (p) => num(p.letterdash?.letters)), fmt: (v) => `${v} letters` },

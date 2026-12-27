@@ -1,0 +1,42 @@
+// Tests supabase/daily_fours.sql with the real medals.sql in PGlite, with small stand-ins for the accounts. From a folder with PGlite:
+//   mkdir /tmp/pg && cd /tmp/pg && npm i @electric-sql/pglite && node <repo>/daily-fours/test/database.test.mjs
+import fs from 'node:fs'; import assert from 'node:assert/strict'; import { createRequire } from 'node:module';
+const { PGlite } = await import(createRequire(process.cwd() + '/').resolve('@electric-sql/pglite'));
+const root = new URL('../', import.meta.url).pathname, E = await import(root + 'engine.js'), db = new PGlite();
+const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b';
+const one = async (sql, p) => Object.values((await db.query(sql, p)).rows[0] || {})[0], as = (id) => db.exec(`set test.uid = '${id}'`);
+await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth;
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true),'')::uuid $$;
+create table pinochle_players (id uuid primary key, name text, hidden boolean default false);
+create function jg_can_see(p uuid) returns boolean language sql as $$ select p = auth.uid() $$;
+create function jg_hidden_from_me(p uuid) returns boolean language sql as $$ select false $$;
+insert into pinochle_players values ('${A}', 'Ann'), ('${B}', 'Ben');`);
+const sql = fs.readFileSync(root + 'supabase/daily_fours.sql', 'utf8'), med = fs.readFileSync(root + '../stats/supabase/medals.sql', 'utf8');
+await db.exec(med); await db.exec(sql); await db.exec(sql);
+const defs = () => one(`select jsonb_agg(to_jsonb(d) order by id) from jg_medal_defs d where game = 'dailyfours'`);
+const before = await defs(); assert.equal(before.length, 13); await db.exec(med); assert.deepEqual(await defs(), before);   // both files agree
+const day = async (n) => db.exec(`create or replace function daily_fours_today() returns int language sql stable as $$ select ${n} $$`);
+const real = await one('select daily_fours_today()'), u = new Date(); assert.equal(Math.max(1, real), E.dayNumber(new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate())));
+const save = (x) => one('select daily_fours_save($1)', [JSON.stringify({ days: {}, old: {}, cur: null, past: null, ...x })]);
+const bad = (x) => assert.rejects(save(x)), row = async () => (await one('select daily_fours_leaderboard()'))[0];
+await day(1); await as(''); await bad({}); await as(A);
+assert.deepEqual(await one('select daily_fours_load()'), { days: {}, old: {}, cur: null, past: null });
+await bad({ days: [] }); await bad({ cur: { n: 'x', tries: [] } }); await bad({ cur: { n: 1 } }); await bad({ cur: { n: 1, tries: Array(8).fill([]) } }); await bad({ past: 5 });
+// a day's first result stays; junk and days to come are left out
+let r = await save({ days: { 1: 2, 9: 0, x: 1, 2: 7 }, cur: { n: 1, tries: [['A'], ['B']] } }); assert.deepEqual(r.days, { 1: 2 });
+r = await save({ days: { 1: 0 }, cur: { n: 1, tries: [['A']] } }); assert.deepEqual(r.days, { 1: 2 }); assert.equal(r.cur.tries.length, 2);
+r = await save({}); assert.equal(r.cur.n, 1); r = await save({ cur: { n: 2, tries: [] } }); assert.equal(r.cur.n, 2);
+const medals = async () => (await db.query('select medal from jg_medals where player_id = $1 order by 1', [A])).rows.map((x) => x.medal);
+assert.deepEqual(await medals(), ['dailyfours.wins.1']);
+// streaks match the page's own sums, and the medals come at once
+const days = { 1: 2 }; for (const [n, v] of [[2, 0], [3, 1], [4, -1], [5, 0], [6, 0], [7, 0], [8, 3], [10, 1]]) { await day(n); days[n] = v; r = await save({ days }); assert.deepEqual(r.days, days); assert.equal((await row()).bestStreak, E.streaks(days, n).best); }
+assert.deepEqual(await row(), { id: A, name: 'Ann', games: 9, wins: 8, winPct: 88.9, bestStreak: 4, perfects: 4, caughtUp: 0 });
+assert.deepEqual(await medals(), ['dailyfours.bestStreak.3', 'dailyfours.perfects.1', 'dailyfours.wins.1']);
+// too late counts as a past puzzle; past puzzles keep the best
+await day(20); r = await save({ days: { ...days, 15: 0, 17: 1 }, old: { 9: 3, 4: -1 } }); assert.deepEqual(r.old, { 15: 0, 9: 3, 4: -1 }); assert.equal(r.days[17], 1); assert.equal(r.days[15], undefined);
+r = await save({ old: { 9: 1, 4: 2, 15: 3 } }); assert.deepEqual(r.old, { 15: 0, 9: 1, 4: 2 });
+assert.deepEqual((await one('select daily_fours_load()')).old, r.old);
+await as(B); assert.deepEqual((await one('select daily_fours_load()')).days, {}); assert.equal(await row(), undefined);
+for (const f of ['daily_fours_leaderboard_all()', 'daily_fours_today()']) assert.equal(await one(`select has_function_privilege('authenticated', '${f}', 'execute')`), false);
+assert.equal(await one(`select has_function_privilege('anon', 'daily_fours_save(jsonb)', 'execute')`), false); assert.equal(await one(`select has_table_privilege('authenticated', 'daily_fours_progress', 'select')`), false);
+console.log('ok: database');

@@ -229,6 +229,20 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('hearts', 'moons', 5, 'Astronaut', '🚀', 'Shoot the moon 5 times in Hearts', 4, 21),
   ('hearts', 'clean', 10, 'Squeaky Clean', '✨', 'Get through 10 rounds of Hearts with no points', 1, 22),
   ('hearts', 'clean', 50, 'Untouchable', '🛡️', 'Get through 50 rounds of Hearts with no points', 3, 23),
+  -- Daily Fours (daily-fours/supabase/daily_fours.sql, which adds these too)
+  ('dailyfours', 'bestStreak', 3, 'Warming Up', '🔥', 'Solve Daily Fours 3 days in a row', 1, 1),
+  ('dailyfours', 'bestStreak', 7, 'Whole Week', '🔥', 'Solve Daily Fours 7 days in a row', 2, 2),
+  ('dailyfours', 'bestStreak', 14, 'Two Weeks Strong', '🔥', 'Solve Daily Fours 14 days in a row', 2, 3),
+  ('dailyfours', 'bestStreak', 30, 'Month Master', '🔥', 'Solve Daily Fours 30 days in a row', 3, 4),
+  ('dailyfours', 'bestStreak', 100, 'Hundred-Day Hero', '🔥', 'Solve Daily Fours 100 days in a row', 4, 5),
+  ('dailyfours', 'wins', 1, 'First Fours', '🧩', 'Solve a Daily Fours puzzle on its day', 1, 6),
+  ('dailyfours', 'wins', 10, 'Group Thinker', '🧩', 'Solve 10 Daily Fours puzzles on their day', 1, 7),
+  ('dailyfours', 'wins', 50, 'Super Sorter', '🧩', 'Solve 50 Daily Fours puzzles on their day', 2, 8),
+  ('dailyfours', 'wins', 100, 'Fours Legend', '🧩', 'Solve 100 Daily Fours puzzles on their day', 3, 9),
+  ('dailyfours', 'perfects', 1, 'Not One Mistake', '💯', 'Solve the day''s puzzle with no mistakes', 1, 10),
+  ('dailyfours', 'perfects', 10, 'Sharp as a Tack', '💯', 'Solve 10 daily puzzles with no mistakes', 2, 11),
+  ('dailyfours', 'perfects', 50, 'Mastermind', '💯', 'Solve 50 daily puzzles with no mistakes', 4, 12),
+  ('dailyfours', 'caughtUp', 10, 'Time Traveler', '📅', 'Solve 10 past Daily Fours puzzles', 1, 13),
   -- Franchise Frenzy (franchise-frenzy/supabase/franchise_frenzy.sql): level reached, athletes, events
   ('franchisefrenzy', 'level', 5, 'Rookie Owner', '🧢', 'Reach level 5 in Franchise Frenzy', 1, 1),
   ('franchisefrenzy', 'level', 10, 'Team Builder', '🏟️', 'Reach level 10 in Franchise Frenzy', 1, 2),
@@ -249,7 +263,7 @@ special (game, field, min, name, ico, need, tier, sort) as (values
 all_defs as (
   select g.game, g.fn, c.field, c.min, c.name, c.ico, format(c.need, g.title) as need, c.tier, c.sort from games g cross join common c
   union all
-  select s.game, coalesce(g.fn, case s.game when 'franchisefrenzy' then 'franchise_frenzy_leaderboard' else 'dogdoku_leaderboard' end), s.field, s.min, s.name, s.ico, s.need, s.tier, s.sort
+  select s.game, coalesce(g.fn, case s.game when 'franchisefrenzy' then 'franchise_frenzy_leaderboard' when 'dailyfours' then 'daily_fours_leaderboard' else 'dogdoku_leaderboard' end), s.field, s.min, s.name, s.ico, s.need, s.tier, s.sort
   from special s left join games g on g.game = s.game)
 insert into public.jg_medal_defs (id, game, fn, field, min, name, ico, need, tier, sort)
 select game || '.' || field || '.' || min, game, fn, field, min, name, ico, need, tier, sort from all_defs
@@ -324,7 +338,7 @@ begin
     ('doodletelephone', 'doodle_telephone_game_players'), ('wordgarden', 'word_garden_game_players'), ('wordshake', 'word_shake_game_players'),
     ('dogdokurace', 'dogdoku_race_game_players'), ('brainwager', 'brain_wager_game_players'), ('ifyouwere', 'if_you_were_game_players'), ('filltheblank', 'fill_the_blank_game_players'), ('secretagents', 'secret_agents_game_players'),
     ('spades', 'spades_game_players'), ('hearts', 'hearts_game_players'),
-    ('dogdoku', 'dogdoku_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
+    ('dogdoku', 'dogdoku_progress'), ('dailyfours', 'daily_fours_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
   loop
     if to_regclass('public.' || t.tbl) is null then continue; end if;
     execute format('drop trigger if exists jg_medals on public.%I', t.tbl);
