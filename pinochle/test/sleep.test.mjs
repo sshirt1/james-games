@@ -76,5 +76,12 @@ await test('someone new who can’t get into an open room is still reported at o
   assert.equal(reports.length, 1); assert(now - t < 18000, String(now - t));
   listed = ''; await assert.rejects(wait((await guest('EEEEE')).connect())); await settle(); assert.equal(reports.length, 1);   // a wrong code isn't
 });
+await test('a room that has closed isn’t reported as a problem, and the player is told', async () => {
+  listed = 'doodle-telephone'; await host('FFFFF');
+  await wait((await guest('FFFFF')).connect());
+  up = false; listed = '';
+  for (let i = 0; i < 3; i++) { await assert.rejects(wait((await guest('FFFFF')).connect())); await settle(); }
+  assert.equal(reports.length, 0); assert(steps.includes('FFFFF has closed'), steps.join('\n'));
+});
 console.log(`${checks} checks passed.`);
 process.exit(0);

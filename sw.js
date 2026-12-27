@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v133';   // also the site's version: pinochle/js/update.js compares it with the server's
+const CACHE = PREFIX + 'v134';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/update.js',
@@ -50,10 +50,44 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   './pinochle/js/reactions.js', './pinochle/js/chat.js', './pinochle/js/playersfold.js', './pinochle/js/topmenu.js', './pinochle/js/rematch.js', './pinochle/js/coach.js',
   // 🏘️ groups and 📅 game nights
   './groups/', './groups/index.html', './groups/style.css', './night/', './night/index.html'];
-// cache: 'reload' so a new version saves fresh files, not ones the browser kept from before the update.
-// The Set drops a file listed twice: addAll() refuses duplicates, and then the new version never installs at all
-// (that kept phones on v101 from Dec 22 until v120).
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll([...new Set(FILES)].map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())); });
+// 📦 Only what changed is downloaded. sw-files.json (made by tools/release.mjs) has a fingerprint of every file above. When a
+// new version installs, a file whose saved copy still has the same fingerprint is copied over from the old version's
+// cache; the rest come from the server. The saved copy itself is checked, so a wrong or half-saved one is fetched again.
+// If sw-files.json is missing or was made for another version (someone changed CACHE by hand), everything is downloaded.
+// The Set drops a file listed twice.
+async function install() {
+  const cache = await caches.open(CACHE), files = [...new Set(FILES)], have = new Map();   // fingerprint → saved copy
+  let marks = {};
+  try {
+    const r = await fetch(new Request('./sw-files.json', { cache: 'no-store' })), j = r.ok ? await r.json() : null;
+    if (j && PREFIX + j.version === CACHE) marks = j.files;
+  } catch (e) { /* download everything */ }
+  if (Object.keys(marks).length) {
+    try {
+      const wanted = new Set(Object.values(marks));
+      for (const name of (await caches.keys()).filter((k) => k.startsWith(PREFIX) && k !== CACHE)) {
+        const old = await caches.open(name);
+        for (const f of files) {
+          const r = await old.match(new URL(f, self.location).href);
+          if (!r || !r.ok) continue;
+          const h = await fingerprint(await r.clone().arrayBuffer());
+          if (wanted.has(h) && !have.has(h)) have.set(h, r);
+        }
+      }
+    } catch (e) { have.clear(); }
+  }
+  const missing = [];
+  for (const f of files) {
+    const r = marks[f] && have.get(marks[f]);
+    if (r) await cache.put(f, r.clone()); else missing.push(f);
+  }
+  // cache: 'reload' so a new version saves fresh files, not ones the browser kept from before the update.
+  await cache.addAll(missing.map((f) => new Request(f, { cache: 'reload' })));
+}
+async function fingerprint(buf) {
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+self.addEventListener('install', (e) => { e.waitUntil(install().then(() => self.skipWaiting())); });
 // pinochle/js/update.js asks which version this worker is
 self.addEventListener('message', (e) => { if (e.data?.t === 'version') e.ports?.[0]?.postMessage({ version: CACHE }); });
 self.addEventListener('activate', (e) => {

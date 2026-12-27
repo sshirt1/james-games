@@ -64,9 +64,25 @@ function couldntJoin(code, why) {
   if (back && n < TRIES) return;
   // a wrong code is nobody's fault, but a room that is open should have let this device in
   findCode(code).then((g) => {
+    if (back && g === '' && failed.has(code) && !mine.has(code)) { crumb(`${code} has closed`); closedNote(code); return; }
     if (mine.has(code) || !failed.has(code) || !g || g !== thisGame()) return;
     report('room', 'Couldn’t join a room that is open', { why: `${why}, ${back ? `getting back in, ${n} tries` : 'first time in'}` });
   });
+}
+
+// Someone keeps trying to get back into a room that isn't there any more (everyone went home): tell them, instead of
+// "trying to get back in" for minutes. The game keeps trying behind it, and the note goes away if it does get in.
+function closedNote(code) {
+  if (typeof document.createElement !== 'function' || document.getElementById('jgClosed')) return;
+  const b = document.createElement('div');
+  b.id = 'jgClosed'; b.setAttribute('role', 'status');
+  b.style.cssText = 'position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147482000;box-sizing:border-box;'
+    + 'width:min(440px,calc(100vw - 24px));padding:14px 16px;border-radius:22px;background:#fff;color:#1b2a4a;font:700 18px system-ui,-apple-system,sans-serif;text-align:center;box-shadow:0 10px 34px rgba(0,0,0,.4)';
+  b.innerHTML = '<div style="margin-bottom:10px">👋 It looks like this room has closed.</div><div style="display:flex;gap:10px;justify-content:center">'
+    + '<a href="../" style="display:grid;place-items:center;min-height:52px;padding:0 18px;border-radius:16px;background:#2f9e44;color:#fff;text-decoration:none;font-weight:800">🏠 All games</a>'
+    + '<button type="button" style="min-height:52px;padding:0 18px;border:0;border-radius:16px;background:#eef1f7;color:#1b2a4a;font:inherit;font-weight:800;cursor:pointer">Keep trying</button></div>';
+  b.querySelector('button').onclick = () => b.remove();
+  document.body.appendChild(b);
 }
 
 export function makeRooms(prefix) {
@@ -211,6 +227,7 @@ export function makeRooms(prefix) {
         }
       }
       been.add(this.code); failed.delete(this.code);
+      document.getElementById?.('jgClosed')?.remove();
       crumb(`joined ${this.code}`);
     }
     tryConnect() {

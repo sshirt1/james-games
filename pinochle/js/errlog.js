@@ -44,8 +44,23 @@
   }
   // Things that aren't the site's fault: browser extensions, a dropped connection, a video that couldn't start by itself.
   var NOT_OURS = /^Script error|ResizeObserver loop|AbortError|NotAllowedError|The play\(\) request|user denied|Load failed|Failed to fetch|NetworkError|network error|Importing a module script failed|dynamically imported module|The operation was aborted|webkit-masked-url|extension:\/\//i;
+  // A 3D game (Dream House, Domino Rally) on a device that can't draw 3D right now: say so, instead of an empty page.
+  function no3D() {
+    if (document.getElementById('jgNo3d')) return;
+    var b = document.createElement('div'), btn = 'display:grid;place-items:center;min-height:60px;margin-top:12px;border-radius:20px;text-decoration:none;font-weight:800;font-size:20px;';
+    b.id = 'jgNo3d'; b.setAttribute('role', 'alertdialog'); b.setAttribute('aria-label', '3D isn’t working');
+    b.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;box-sizing:border-box;overflow:auto;background:#3b4f8f;font:600 19px/1.4 system-ui,-apple-system,sans-serif';
+    b.innerHTML = '<div style="width:min(460px,100%);box-sizing:border-box;padding:24px;border-radius:28px;background:#fff;color:#1b2a4a;text-align:center">'
+      + '<div style="font-size:64px;line-height:1.1">🧊</div><h2 style="margin:8px 0;font-size:26px">3D isn’t working here</h2>'
+      + '<p style="margin:0">This game draws in 3D, and this device can’t do that right now. Closing other tabs or restarting the device often fixes it.</p>'
+      + '<a href="" style="' + btn + 'background:#2f9e44;color:#fff">🔄 Try again</a>'
+      + '<a href="' + root.href + 'pocket-pet/" style="' + btn + 'background:#ffd43b;color:#1b2a4a">🐣 Play Pocket Pet</a>'
+      + '<a href="' + root.href + '" style="' + btn + 'background:#eef1f7;color:#1b2a4a">🏠 All games</a></div>';
+    (document.body || document.documentElement).appendChild(b);
+  }
   addEventListener('error', function (e) {
     if (!e.message || (e.filename && e.filename.indexOf(location.origin) !== 0)) return;   // a picture that didn't load, or not our code
+    if (/creating WebGL context/i.test(e.message)) { no3D(); return; }
     var stack = (e.error && e.error.stack) || '';
     if (NOT_OURS.test(e.message) || /extension:\/\/|webkit-masked-url/.test(stack)) return;
     report('crash', e.message, { at: e.filename + ':' + e.lineno + ':' + e.colno, stack: stack });
