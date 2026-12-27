@@ -14,3 +14,4 @@
 .ships{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.ships button{width:62px;min-height:66px;border-radius:16px;background:var(--soft);font-size:28px;padding:2px;line-height:1.1}.ships button.on{outline:4px solid #ffd43b}.ships small{display:block;font-size:12px}
 @media (max-width:600px){#hud{font-size:14px;gap:6px}h1{display:none}#hud{flex:1;justify-content:flex-end}.lv{font-size:0;min-height:62px}.lv b{font-size:25px}.lv i{font-size:11px}.k{font-size:18px}.kr{gap:3px}}
 .lv i{font-style:normal;font-size:13px;letter-spacing:-1px}
+.test #prompt{text-align:left;font-size:clamp(22px,3vw,34px)}

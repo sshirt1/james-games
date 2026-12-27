@@ -30,3 +30,4 @@ dialog h2{margin:0 0 6px;font-size:30px}dialog canvas{width:min(260px,60vw);imag
 #toast{position:fixed;left:50%;top:calc(76px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:18px;opacity:0;transition:opacity .2s;pointer-events:none;font-size:20px;z-index:5;white-space:nowrap}#toast.on{opacity:1}
 .bit{position:fixed;top:-20px;width:12px;height:16px;z-index:50;pointer-events:none;animation:fall 2.6s linear forwards}@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
 @media (prefers-reduced-motion:reduce){.bit{display:none}}
+@media (min-width:900px){#paints.many{width:250px;gap:12px}.many .paint{width:70px;height:70px;font-size:27px}}
