@@ -231,6 +231,10 @@ const SECTIONS = [
   { id: 'kids',  title: '🧸 Kids Games',  sub: 'Quick, fun games to tap and play.' },
 ];
 const GAMES = [
+  { folder: 'dream-house', section: 'kids', name: 'Dream House', emoji: '🏡', color: '#e8590c',
+    blurb: 'Build a 3D house, decorate every room and share it with a link!' },
+  { folder: 'treat-tray', section: 'kids', name: 'Treat Tray', emoji: '🍪', color: '#c2255c',
+    blurb: 'Read the clues and find where every treat goes in the tray!' },
   { folder: 'cube-coach', section: 'kids', name: 'Cube Coach', emoji: '🧩', color: '#e0349b',
     blurb: 'Solve your real twisty color cube, one easy turn at a time!' },
   { folder: 'echo-cave', section: 'guess', name: 'Echo Cave', emoji: '🦇', color: '#5b3fa0',
@@ -610,6 +614,7 @@ const IN_PROGRESS = [
   { folder: 'dogdoku', key: () => ['path', 'practice'].map((m) => `dogdoku.v1.play.${accountId() || 'guest'}.${m}`), live: (s) => !s.over && s.mode !== 'replay', who: () => [] },
   { folder: 'dominoes', key: 'dominoRally.v1', live: (s) => Array.isArray(s.pieces) && s.pieces.length > 0, who: () => [], text: 'Your dominoes are where you left them' },
   { folder: 'cube-coach', key: 'cubeCoach.v1', live: (s) => s.g && !['setup', 'mids', 'where'].includes(s.g.phase), who: () => [], text: 'Your cube is right where you left it' },
+  { folder: 'treat-tray', key: 'treatTray.v1', live: (s) => s.cur && s.cur.tray?.some((t) => t != null), who: () => [], text: 'Your tray is right where you left it' },
   { folder: 'word-garden', key: 'wordGarden.v1.solo', live: (s) => s.board && !s.over, who: (s) => s.players },
   { folder: 'brain-wager', key: 'brainWager.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: () => [], text: 'Your practice quiz is saved' },
   { folder: 'gem-hunt', key: 'gemHunt.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: (s) => s.S.players },

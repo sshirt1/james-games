@@ -14,6 +14,7 @@ window.JG_FITS = {
   'dogdoku': { solo: 1, on: [2, 8], min: 5, age: 6 },   // 🏁 the race is inside Dogdoku
   'dominoes': { solo: 1, min: 10, age: 4 },
   'doodle-telephone': { on: [3, 16], min: 20, age: 7 },
+  'dream-house': { solo: 1, min: 15, age: 5 },
   'draw-guess': { on: [2, 16], min: 15, age: 6 },
   'echo-cave': { on: [3, 10], min: 15, age: 7 },
   'family-game': { on: [2, 10], min: 20, age: 6 },
@@ -33,6 +34,7 @@ window.JG_FITS = {
   'secret-agents': { on: [2, 12], min: 20, age: 8 },
   'spades': { solo: 1, on: [2, 4], min: 30, age: 9 },
   'tile-tycoon': { solo: 1, on: [2, 6], min: 45, age: 10 },
+  'treat-tray': { solo: 1, min: 5, age: 6 },
   'two-truths': { on: [2, 16], min: 15, age: 7 },
   'word-garden': { solo: 1, on: [2, 4], min: 30, age: 8 },
   'word-shake': { solo: 1, on: [2, 8], min: 10, age: 7 },
