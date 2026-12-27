@@ -1,0 +1,122 @@
+// What search engines and link previews see. Run: node tools/seo.mjs   (then node tools/release.mjs)
+//   - puts the title, description, official address and preview picture in every James Games page (between the seo marks)
+//   - asks search engines to leave the PRIVATE pages out
+//   - writes sitemap.xml and robots.txt
+// node tools/seo.mjs --check   changes nothing; fails if something is out of date or a game has no line in PAGES
+// Only for James Games itself (jamesgames.online). The owner's other projects live in their own repos, some at addresses under
+// this domain, and are meant to stay unlisted: never add, link or name them in anything this writes.
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+
+const SITE = 'https://jamesgames.online/';   // the official address, also in CNAME
+const root = new URL('../', import.meta.url), at = (f) => new URL(f, root);
+const HOME = ['James Games: free online games to play solo or with friends',
+  'James Games is a free website of card, board, word, guessing and kids’ games. Play solo or online with friends using a room code, on a phone, tablet or computer. No ads and nothing to download.'];
+// folder: [what follows the name in the title, description]. No other company's game names here.
+const PAGES = {
+  bingo: ['free online bingo with friends', 'Play free online bingo together. Start a room, share the code, and everyone marks their own card while the calls are read aloud. Great for small groups and big parties.'],
+  'brain-wager': ['free online trivia with friends', 'A free trivia game where you bet on how sure you are. Play live with friends, take your time with a quiz, or run a tournament.'],
+  'capture-the-flag': ['free online strategy board game', 'Hide your flag and your army of animals, then sneak across the board to grab the other side’s flag. A free strategy board game to play online.'],
+  casino: ['free online card game', 'Play the classic card game Casino free: take table cards that match or add up to yours and build big piles. Against the computer or online with friends.'],
+  'charge-rush': ['free quick game for kids', 'Plug in the gadgets before their batteries run out! A free, quick tapping game for kids that plays right in the browser.'],
+  'chinese-patience': ['free online card game', 'A free race to get rid of all your cards. Build up the shared piles and load cards onto the other players. Against the computer or online with friends.'],
+  'cube-coach': ['learn to solve a color cube, step by step', 'Solve your real twisty color cube one easy turn at a time. A free guide for kids: match your cube to the picture, then follow the turns.'],
+  dogdoku: ['free dog logic puzzle', 'Find the hidden dogs in this free logic puzzle. Climb the Dog Path on your own or race friends online.'],
+  dominoes: ['build 3D domino runs free', 'Build giant 3D domino runs and knock them down. A free building game for kids that plays right in the browser.'],
+  'doodle-telephone': ['free online drawing game with friends', 'Draw it, guess it, pass it on, and see how your word changed by the end. A free online drawing party game to play with friends.'],
+  'draw-guess': ['free online drawing and guessing game', 'Draw a secret word while everyone races to guess it. A free online drawing game to play with friends, with teams too.'],
+  'dream-house': ['free 3D house decorating game', 'Build and decorate a 3D dream house room by room, then share it with a link. A free decorating game that plays right in the browser.'],
+  'echo-cave': ['free online word clue game', 'Give a one-word clue, but if two clues match they echo away! A free online team word game to play with friends.'],
+  'family-game': ['free online party question game', 'Answer funny, open-ended questions, then vote for the best answer. A free online party game to play with friends.'],
+  'fill-the-blank': ['free online party word game', 'Everyone sees the same clue and secretly writes one word to finish it. Try to match another player! A free online party word game.'],
+  'franchise-frenzy': ['free sports team idle game', 'Tap, upgrade and hire coaches to build a sports team empire. A free idle game that plays right in the browser.'],
+  'gem-hunt': ['free online word party game', 'Think of the answer nobody else will say: the rarest answers win. A free online party game to play with friends.'],
+  'germ-patrol': ['free online team board game', 'Work together to stop the germs and find 4 cures before they spread. A free online board game where everyone is on the same team.'],
+  hearts: ['free online card game', 'Play Hearts free against the computer or online with friends. Dodge the hearts and the queen of spades, or try to shoot the moon.'],
+  'if-you-were': ['free online party game', 'If your friend were a dessert, which one would they be? Pick what everyone else will pick in this free online party game.'],
+  'island-builders': ['free online trading board game', 'Collect, trade and build roads, houses and castles across the island. A free online board game, with an easier version for younger kids.'],
+  'letter-dash': ['free word game, online or on one device', 'Say a word that fits the topic, tap its first letter and pass it on before time runs out. A free word game to play online or on one device.'],
+  'letter-lists': ['free online category word game', 'Roll a letter, then race to think of a word for every category. A free, fast online word game to play with friends.'],
+  'mind-match': ['free online picture matching party game', 'Pick the pictures that fit the word and find out who thinks like you. A free online party game to play with friends.'],
+  'mind-meter': ['free online party guessing game', 'One player gives a clue, and everyone guesses the secret spot on the meter. A free online party game to play with friends.'],
+  pinochle: ['free online card game', 'Play four-handed partnership pinochle (Clabyosh) free, against the computer or online with friends, with a practice hand to learn on.'],
+  'pocket-pet': ['free virtual pet game', 'Hatch your own pet, then feed it, play with it and watch it grow. A free virtual pet game that plays right in the browser.'],
+  'secret-agents': ['free online team word game', 'One word, one number: give clues to help your team find its hidden agents first. A free online word game to play with friends.'],
+  spades: ['free online card game', 'Play Spades free with a partner against the computer or online with friends. Guess your tricks, then win just that many.'],
+  'tile-tycoon': ['free online business board game', 'Place tiles to build companies, buy shares and get rich in mergers. A free strategy board game against the computer or online with friends.'],
+  'treat-tray': ['free logic puzzle for kids', 'Read the clues and work out where every treat goes in the tray. A free logic puzzle that plays right in the browser.'],
+  'two-truths': ['play online free with friends', 'Write two true things and one fib, then see who can spot the lie. A free online party game and icebreaker for friends and groups.'],
+  'word-garden': ['free online word tile game', 'Make words from your letter tiles and grow them across the garden board. A free word game against the computer or with friends, at your own pace.'],
+  'word-shake': ['free online word search game', 'Swipe letters to find words before time runs out. Only words nobody else finds score! A free, fast online word game to play with friends.'],
+  yaniv: ['free online card game', 'Play Yaniv free against the computer or online with friends. Get your hand down to a few points, then call Yaniv!'],
+};
+// Listed in search, but not games
+const OTHER = { support: ['Support James Games', 'How to help cover the costs of running James Games. For grown-ups.'] };
+// Never in search results. They still get a preview for texted links. [title, description]
+const PRIVATE = {
+  'dogdoku-race': ['Sudogku Race · James Games', 'Race friends online to find the hidden dogs first!'],
+  groups: ['Groups · James Games', 'Make a group to play with and invite people to join it.'],
+  night: ['Game night · James Games', 'See what we’re playing and when, and say if you’re coming.'],
+  profile: ['Profile · James Games', 'A James Games player’s own page.'],
+  stats: ['Leaderboard · James Games', 'Scores and medals from the games on James Games.'],
+  vote: ['Vote together · James Games', 'Vote on which game to play next.'],
+};
+
+const check = process.argv.includes('--check'), off = [];
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const read = (f) => readFileSync(at(f), 'utf8');
+function save(f, text) {
+  if (existsSync(at(f)) && read(f) === text) return;
+  off.push(f); if (!check) writeFileSync(at(f), text);
+}
+const home = read('index.html');
+const GAMES = new Function(`return ${/const GAMES = (\[[\s\S]*?\n\]);/.exec(home)[1]}`)();
+const shown = GAMES.filter((g) => !g.hidden).sort((a, b) => a.name.localeCompare(b.name));
+const missing = GAMES.filter((g) => !(g.hidden ? PRIVATE : PAGES)[g.folder]).map((g) => g.folder);
+if (missing.length) { console.error(`Add a line to PAGES in tools/seo.mjs for: ${missing.join(', ')}`); process.exit(1); }
+
+function tags({ path, title, desc, img, app, hide, more = '' }) {
+  const [src, w, h] = img, t = esc(title), d = esc(desc);
+  return `<title>${t}</title>
+<!-- seo: written by tools/seo.mjs -->
+<meta name="description" content="${d}">
+${app ? `<meta name="apple-mobile-web-app-title" content="${esc(app)}">\n` : ''}${hide ? '<meta name="robots" content="noindex">\n' : `<link rel="canonical" href="${SITE}${path}">\n`}<meta property="og:site_name" content="James Games">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${t}">
+<meta property="og:description" content="${d}">
+<meta property="og:url" content="${SITE}${path}">
+<meta property="og:image" content="${SITE}${src}">
+<meta property="og:image:width" content="${w}">
+<meta property="og:image:height" content="${h}">
+<meta name="twitter:card" content="summary_large_image">
+${more}<!-- /seo -->`;
+}
+function put(file, o) {
+  const html = read(file), re = /<title>[^<]*<\/title>(\n<!-- seo: [\s\S]*?<!-- \/seo -->)?/;
+  if (!re.test(html)) throw new Error(`no <title> in ${file}`);
+  return html.replace(re, () => tags(o));
+}
+const OG = ['og.jpg', 1200, 630];
+const thumb = (f) => [`${f}/thumb.jpg`, 960, f === 'charge-rush' ? 523 : 600];
+
+const ld = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'James Games', alternateName: ['JamesGames', 'jamesgames.online'], url: SITE };
+let index = put('index.html', { path: '', title: HOME[0], desc: HOME[1], img: OG, more: `<script type="application/ld+json">${JSON.stringify(ld)}</script>\n` });
+// plain links to every game, for anything that reads the page without running its scripts
+index = index.replace(/<main id="games">(<noscript>[\s\S]*?<\/noscript>)?<\/main>/,
+  () => `<main id="games"><noscript><ul>${shown.map((g) => `<li><a href="${g.folder}/">${esc(g.name)}</a>: ${esc(g.blurb)}</li>`).join('')}</ul></noscript></main>`);
+save('index.html', index);
+for (const g of shown) {
+  const [what, desc] = PAGES[g.folder];
+  save(`${g.folder}/index.html`, put(`${g.folder}/index.html`, { path: `${g.folder}/`, title: `${g.name}: ${what}`, desc, img: thumb(g.folder), app: g.name }));
+}
+for (const [f, [title, desc]] of Object.entries(OTHER)) save(`${f}/index.html`, put(`${f}/index.html`, { path: `${f}/`, title, desc, img: OG }));
+for (const [f, [title, desc]] of Object.entries(PRIVATE)) {
+  const race = f === 'dogdoku-race';
+  save(`${f}/index.html`, put(`${f}/index.html`, { path: `${f}/`, title, desc, img: race ? thumb(f) : OG, app: race ? 'Sudogku Race' : '', hide: true }));
+}
+const urls = ['', ...shown.map((g) => `${g.folder}/`), ...Object.keys(OTHER).map((f) => `${f}/`)];
+save('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `<url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
+// Private pages aren't blocked here: a search engine has to be able to open them to see their noindex.
+save('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n`);
+
+if (check && off.length) { console.error(`Out of date: ${off.join(', ')}\nRun: node tools/seo.mjs`); process.exit(1); }
+console.log(check ? `OK: ${urls.length} pages in the sitemap` : `${off.length} files changed, ${urls.length} pages in the sitemap`);
