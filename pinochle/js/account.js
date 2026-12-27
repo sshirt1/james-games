@@ -14,6 +14,7 @@ const sb = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY,
 
 // Tile Tycoon reuses this same client for its stats, so both games share one sign-in.
 export { sb as supabaseClient };
+if (sb) import('./live.js').then((m) => m.watchConnection(sb)).catch(() => {});   // 🟢 counts live connections for the owner
 
 export const account = {
   user: null, // { id, name }
