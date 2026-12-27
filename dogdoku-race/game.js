@@ -1,8 +1,8 @@
-// Dogdoku Race: 2 to 8 players race to solve the same Dogdoku puzzle, each on their own device.
+// Sudogku Race: 2 to 8 players race to solve the same Sudogku puzzle, each on their own device.
 // The race rules (scoring, when a puzzle ends) are in rules.js, the puzzles in ../dogdoku/engine.js and the dogs in
 // ../dogdoku/dogs.js. Online play is the same as the other online games: the host's browser runs the race (PeerJS,
 // net.js), with Pinochle's shared account, avatars, mic/camera, ⏸️ Finish later, host tools and waiting-room help.
-// Solo Dogdoku (../dogdoku/) doesn't use this file.
+// Solo Sudogku (../dogdoku/) doesn't use this file.
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId, probeRoom } from './net.js';
 import { BackupHost } from '../pinochle/js/backup.js';
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
@@ -23,8 +23,8 @@ import { BREEDS, BREED_BY_ID, dogSVG } from '../dogdoku/dogs.js';
 // 👀 Watch mode: people who join only to watch (no seat, no board of their own, never where the dogs are until a puzzle ends).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 
-const D = window.Dogdoku, R = window.DogRace;
-const LABEL = '🏁 Dogdoku Race';
+const D = window.Sudogku, R = window.DogRace;
+const LABEL = '🏁 Sudogku Race';
 const NAME_TAG = gameNameTag(LABEL);   // shown at the top of what ☰ opens and of the waiting room
 const KEY = 'dogdokuRace';
 const ONLINE_KEY = KEY + '.online.v1', NAME_KEY = KEY + '.name', TOKEN_KEY = KEY + '.token', CFG_KEY = KEY + '.setup';
@@ -39,7 +39,7 @@ const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 let myToken = localStorage.getItem(TOKEN_KEY);
 if (!myToken) { myToken = rid(); try { localStorage.setItem(TOKEN_KEY, myToken); } catch { /* */ } }
 
-// One set of settings for all of Dogdoku: the race and Dogdoku itself both use Dogdoku's (sounds, paw prints,
+// One set of settings for all of Sudogku: the race and Sudogku itself both use Sudogku's (sounds, paw prints,
 // 🔀 Find / Mark switch). The race's own old sound setting is only read once, for anyone who changed it before.
 const DOG_SET_KEY = 'dogdoku.v1.settings';
 const settings = { sound: true, voice: true, auto: true, switcher: false, ...load(SET_KEY, {}), ...load(DOG_SET_KEY, {}) };
@@ -48,20 +48,20 @@ const cfg = R.cleanCfg(load(CFG_KEY, {}));
 const form = { name: localStorage.getItem(NAME_KEY) || '', code: '', signName: '', pin: '', showSignIn: false };
 const myName = () => (account.user?.name || form.name || '').trim().slice(0, 16);
 
-const DIFF_NAMES = { easy: '🐶 Easy 5×5', medium: '🐕 Medium 7×7', hard: '🦮 Hard 8×8', mix: '🎲 Mixed' };
-const DIFF_SHORT = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const DIFF_NAMES = { easy: '🐶 Easy 5×5', medium: '🐕 Medium 7×7', hard: '🦮 Hard 8×8', ultra: '🐺 Ultra 10×10', mix: '🎲 Mixed' };
+const DIFF_SHORT = { easy: 'Easy', medium: 'Medium', hard: 'Hard', ultra: 'Ultra' };
 const WRONG_NAMES = { out: '🚫 None', hearts: '❤️ 3 hearts', any: '🐱 Any' };
 const SNIFF_NAMES = { 0: '🚫 None', 1: '👃 1', 2: '👃👃 2' };
 const TIME_NAMES = { 120: '2 min', 300: '5 min', 600: '10 min', 0: '∞ None' };
 const CFG_HELP = {
-  diff: 'How big each puzzle is. 🐶 Easy is a 5×5 yard, 🐕 Medium 7×7 and 🦮 Hard 8×8. 🎲 Mixed picks a size at random for each puzzle. Every puzzle is new and random, and everyone gets the same one.',
+  diff: 'How big each puzzle is. 🐶 Easy is a 5×5 yard, 🐕 Medium 7×7, 🦮 Hard 8×8 and 🐺 Ultra a giant 10×10 with 10 dogs. 🎲 Mixed picks Easy, Medium or Hard at random for each puzzle. Every puzzle is new and random, and everyone gets the same one.',
   rounds: 'How many puzzles to race. Each puzzle hands out 🦴 bones, and after the last one the most bones wins.',
   sniffs: 'How many 👃 sniffs each player gets for each puzzle. A sniff shows you where one dog is hiding. “None” means no hints at all.',
   wrong: 'What happens when someone taps a spot with no dog. 🚫 None: one wrong tap and you’re out of that puzzle. ❤️ 3 hearts: you’re out after 3 wrong taps. 🐱 Any: wrong taps are allowed, but each one freezes your board for 5 seconds.',
   time: 'How long everyone has for each puzzle. When the time runs out, the puzzle ends and only the players who finished get bones. The host can add a minute or end the puzzle early. “∞ None” means no time limit.',
 };
 
-/* ───────── sounds (made on the fly, as in Dogdoku) ───────── */
+/* ───────── sounds (made on the fly, as in Sudogku) ───────── */
 let ac = null;
 function audio() {
   if (!settings.sound) return null;
@@ -224,7 +224,7 @@ function puzzle() {
 /* ───────── my own board (taps are checked here, so dogs pop up at once) ───────── */
 // L: { key, found, bad, marks, hints, hintCell, frozenUntil }
 let L = null, tool = 'mark';   // ✖️ Mark first: most taps cross out spots
-// One tap marks, two quick taps find, unless Dogdoku's 🔀 Find / Mark switch is on.
+// One tap marks, two quick taps find, unless Sudogku's 🔀 Find / Mark switch is on.
 const tapsOn = () => !settings.switcher;   // one tap = ✖, two taps = 🐶 (unless the 🔀 Find / Mark switch is on)
 const taps = () => tapsOn() && !practice;   // 🎓 practice always uses Find / Mark
 let lastTap = null;   // { i, t } of the last single tap
@@ -327,10 +327,10 @@ function send(msg) {
    room). The coach (pinochle/js/coach.js) explains the race and rings each dog's spot with why it must be there; only
    that spot can be tapped. Leo finds a dog every few seconds and finishes just after you. Nothing is saved or counted. */
 let practice = null;   // { intro, timers: [], leo: dogs Leo has found }
-const coach = new window.JGCoach({ name: '🏁 Dogdoku Race', avoid: '#board', onExit: () => endPractice() });
+const coach = new window.JGCoach({ name: '🏁 Sudogku Race', avoid: '#board', onExit: () => endPractice() });
 const PSEED = 3;
 const PINTRO = [
-  { title: '🏁 Welcome to Dogdoku Race!', body: '<p>Everyone gets the <b>same</b> puzzle at the same time. Who can find all the hidden dogs first?</p><p>🥇 First to finish gets 3 🦴, second 2, everyone else who finishes 1.</p>' },
+  { title: '🏁 Welcome to Sudogku Race!', body: '<p>Everyone gets the <b>same</b> puzzle at the same time. Who can find all the hidden dogs first?</p><p>🥇 First to finish gets 3 🦴, second 2, everyone else who finishes 1.</p>' },
   { title: '🐶 The rules', body: '<p>Each <b>row</b>, <b>column</b> and colored <b>pen</b> has exactly <b>one</b> dog, and dogs never <b>touch</b> (not even at the corners).</p><p>A wrong tap finds a 🐱 and costs a ❤️.</p><p>Let’s race <b>Leo</b> 🦁, a pretend player!</p>' },
 ];
 function startPractice() {
@@ -871,7 +871,7 @@ async function flushPending() {
   store(PENDING_KEY, keep);
 }
 function reportNote() {
-  if (!account.user) return account.enabled ? '<p class="soft14">🔑 Sign in on the Dogdoku Race start screen to keep stats for your races.</p>' : '';
+  if (!account.user) return account.enabled ? '<p class="soft14">🔑 Sign in on the Sudogku Race start screen to keep stats for your races.</p>' : '';
   if (mySeat() == null || S.players[mySeat()].userId !== account.user.id) return '';
   return { sending: '<p class="soft14">📊 Saving to your stats…</p>', sent: '<p class="soft14">📊 Saved to your stats! See them on the 🏆 Leaderboard.</p>', later: '<p class="soft14">📊 Couldn’t save to your stats right now. It will try again later.</p>' }[lastReport] || '';
 }
@@ -889,7 +889,7 @@ function render() {
   if (isHost() && !practice && S?.phase === 'over') logGameLength('dogdoku-race', S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: S.id === resumedId });
 }
 function renderTop() {
-  let t = '🏁 Dogdoku Race';
+  let t = '🏁 Sudogku Race';
   if (S && S.phase !== 'over') t = `🏁 Puzzle ${S.round} <small>of ${S.cfg.rounds}${online() ? ` · ${esc(NET.code)}${NET.lost ? ' ⚠️' : ''}` : ''}</small>`;
   else if (NET.lobby) t = `🏁 Room ${esc(NET.code)}`;
   if ($('title').innerHTML !== t) $('title').innerHTML = t;
@@ -1331,14 +1331,14 @@ function overHTML() {
     <div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button>${isHost() ? '<button class="btn gray" data-a="again">⚙️ Change settings</button>' : ''}</div>
     <div class="row"><button class="btn small gray" data-a="peek">👀 See the puzzle</button></div>`;
 }
-// ⚙️ Settings, like Dogdoku's (the same settings).
+// ⚙️ Settings, like Sudogku's (the same settings).
 function settingsPanelHTML() {
   const row = (a, on, label, sub) => `<button class="toggle${on ? ' on' : ''}" data-a="${a}"><span>${label}<br><small class="soft14">${sub}</small></span><span class="sw"></span></button>`;
   return `${NAME_TAG}<h2>⚙️ Settings</h2>
     ${row('sound', settings.sound, '🔊 Sounds', 'Barks, meows and music')}
     ${row('taps', !tapsOn(), '🔀 Find / Mark switch', 'Use 🐶 Find and ✖️ Mark buttons instead of one tap = ✖, two quick taps = 🐶')}
     ${row('auto', settings.auto, '🐾 Paw prints', 'After you find a dog, cross out spots where dogs can’t be')}
-    <p class="soft14" style="text-align:center">These are Dogdoku’s settings, so they’re the same on the Dog Path.</p>
+    <p class="soft14" style="text-align:center">These are Sudogku’s settings, so they’re the same on the Dog Path.</p>
     <div class="row"><button class="btn" data-a="back">✔ Done</button></div>`;
 }
 function gameMenuHTML() {
@@ -1385,8 +1385,8 @@ function accountHTML() {
 }
 function menuHTML() {
   const pick = D.levelBreeds((now() / 86400000) | 0, 4, BREEDS.length).map((i) => BREEDS[i].id);
-  return `<div class="row" style="justify-content:flex-start;margin:0 0 4px"><a class="btn blue" href="../dogdoku/">⬅️ 🐶 Dogdoku</a></div>
-    <div class="hero"><p class="title" style="font-size:clamp(40px,9vw,70px)">Dogdoku Race</p><div class="dogs">${pick.map((id) => dogSVG(id, { cls: 'tongue-out' })).join('')}</div>
+  return `<div class="row" style="justify-content:flex-start;margin:0 0 4px"><a class="btn blue" href="../dogdoku/">⬅️ 🐶 Sudogku</a></div>
+    <div class="hero"><p class="title" style="font-size:clamp(40px,9vw,70px)">Sudogku Race</p><div class="dogs">${pick.map((id) => dogSVG(id, { cls: 'tongue-out' })).join('')}</div>
       <p style="margin:6px 0 0;font-weight:800;font-size:19px">Race your friends to find the hidden dogs! 🏁</p></div>
     <div class="card">${accountHTML()}
       ${account.user ? '' : `<div class="prow"><span style="font-weight:800">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
@@ -1431,7 +1431,7 @@ function settingsHTML(c, edit) {
 // longer with more players), or the time limit; out-on-a-wrong-tap ends it sooner. Plus the 3-2-1 count and the results.
 function lengthGuess(cfg, players) {
   const c = R.cleanCfg(cfg);
-  const SOLVE = { easy: 2.5, medium: 6, hard: 10 };
+  const SOLVE = { easy: 2.5, medium: 6, hard: 10, ultra: 18 };
   let solve = c.diff === 'mix' ? (SOLVE.easy + SOLVE.medium + SOLVE.hard) / 3 : SOLVE[c.diff];
   solve *= (1 + 0.06 * Math.max(0, players - 2)) * ({ out: 0.75, hearts: 0.9, any: 1 }[c.wrong]) * (1 - 0.05 * c.sniffs);
   const puzzleMin = c.time ? Math.min(solve, c.time / 60) : solve;
@@ -1447,7 +1447,7 @@ function lobbyHTML() {
   wantAvatars(Lb.map((x) => x.userId));
   const people = Lb.map((x, i) => `<div class="prow lob"><span class="av" data-vid="${i}">${avatarHTML(x.userId, '🙂')}</span><span class="nm2">${esc(x.name)}${x.host ? ' <span class="you">host</span>' : ''}${i === NET.seat ? ' <span class="you">you</span>' : ''}${mediaTags(x)}</span></div>`).join('');
   return `${NAME_TAG}<h2 style="text-align:center">🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
-    <p style="text-align:center">Others open <b>James Games → Dogdoku Race</b> and type this code, or open the link.</p>
+    <p style="text-align:center">Others open <b>James Games → Sudogku Race</b> and type this code, or open the link.</p>
     <div class="row" style="justify-content:center"><button class="btn small gray" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${people}</div>
     ${watchLobbyHTML()}
@@ -1502,7 +1502,7 @@ async function act(a, v) {
     case 'share': {
       const link = shareLink();
       try {
-        if (navigator.share) await navigator.share({ title: 'Dogdoku Race', text: `Race me in Dogdoku! Room code ${NET.code}`, url: link });
+        if (navigator.share) await navigator.share({ title: 'Sudogku Race', text: `Race me in Sudogku! Room code ${NET.code}`, url: link });
         else { await navigator.clipboard.writeText(link); toast('Link copied! 📋'); }
       } catch { /* cancelled */ }
       return;

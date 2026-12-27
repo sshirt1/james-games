@@ -507,7 +507,7 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- leaderboard (the game's 🏆 and stats/)
--- Ranked by level. games and wins are seasons won (levels finished), like Dogdoku's levels.
+-- Ranked by level. games and wins are seasons won (levels finished), like Sudogku's levels.
 create or replace function public.franchise_frenzy_leaderboard()
 returns jsonb
 language sql stable security definer set search_path = public as $$

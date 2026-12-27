@@ -1,4 +1,4 @@
-// The Dogdoku dogs: 24 breeds, each drawn as a cartoon face in SVG (viewBox 0 0 100 100).
+// The Sudogku dogs: 24 breeds, each drawn as a cartoon face in SVG (viewBox 0 0 100 100).
 // Order matters: it is the order breeds are met on the Dog Path (the first 9 are there from Level 1;
 // see STARTER and UNLOCK_EVERY in engine.js). Add new breeds at the end.
 // sound: how the bark sounds (pitch 1 = a middle-sized dog; howl = a husky "awoo").

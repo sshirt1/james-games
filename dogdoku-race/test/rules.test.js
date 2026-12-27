@@ -1,4 +1,4 @@
-// Tests for the Dogdoku Race rules: node dogdoku-race/test/rules.test.js
+// Tests for the Sudogku Race rules: node dogdoku-race/test/rules.test.js
 const assert = require('assert');
 const R = require('../rules.js');
 const D = require('../../dogdoku/engine.js');
@@ -96,4 +96,4 @@ const g0 = S.goAt, e0 = S.endsAt;
 R.shiftClocks(S, 5000);
 assert.strictEqual(S.goAt, g0 + 5000); assert.strictEqual(S.endsAt, e0 + 5000);
 
-console.log('Dogdoku Race rules: all tests passed');
+console.log('Sudogku Race rules: all tests passed');
