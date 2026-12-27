@@ -1,7 +1,7 @@
 // 🔑 Which game is using which room code (table jg_rooms, stats/supabase/rooms.sql). Every online game says so when it
 // opens a room, so two games never have the same code at once and the home page's "Join with a code" can find the game.
-// Nothing about the players is kept: just the code, the game and when the room was last open. A room that goes quiet
-// (the host closed the page) is free again after 8 minutes.
+// Nothing about the players is kept: just the code, the game and when the room was last open. A room is free
+// again as soon as the host closes the page, or after 8 quiet minutes if the host's device just vanished.
 //
 // If the list can't be reached, a room opens anyway: only the home page's box would miss it.
 import { supabaseClient as sb } from './account.js';
@@ -36,8 +36,24 @@ export async function claimCode(code, game = thisGame()) {
 }
 // While the room is open, keep saying so. Returns a function that stops it.
 export function keepCode(code, game = thisGame()) {
-  const t = setInterval(() => { claimCode(code, game); }, KEEP);
-  return () => clearInterval(t);
+  const t = setInterval(() => { claimCode(code, game); free('-'); }, KEEP);
+  // The host's page closes or goes to another page: the room closes with it, so take it off the list right away. (It used
+  // to look open for 8 more minutes, and people tapping an old link kept knocking on an empty room.) A page that is only
+  // reloading, or a ⭐ backup host taking over, puts it back when it opens the room; `soon` says it once more, in case the
+  // goodbye of a reloading page arrives late.
+  const soon = setTimeout(() => { claimCode(code, game); }, 10000);
+  // free('-') closes nothing: it only gets the browser's permission check for this address done beforehand (it remembers
+  // it for a few minutes), because a page that is closing has no time left for one and the goodbye would be lost.
+  const free = (p_code) => {
+    if (!sb || !game) return;
+    fetch(`${sb.supabaseUrl}/rest/v1/rpc/jg_room_free`, { method: 'POST', keepalive: true, headers: { apikey: sb.supabaseKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_code, p_game: game, p_owner: me() }) }).catch(() => {});
+  };
+  const back = (e) => { if (e.persisted) claimCode(code, game); };   // the browser kept the page and brought it back
+  const bye = () => free(code);
+  free('-');
+  addEventListener('pagehide', bye); addEventListener('pageshow', back);
+  return () => { clearInterval(t); clearTimeout(soon); removeEventListener('pagehide', bye); removeEventListener('pageshow', back); };
 }
 export function freeCode(code, game = thisGame()) {
   if (game) rpc('jg_room_free', { p_code: code, p_game: game, p_owner: me() });
