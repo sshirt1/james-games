@@ -414,19 +414,19 @@ const dieHTML = (n, cls) => `<div class="die ${cls || ''}" aria-label="${n}">${[
 let fxTimer = 0;
 function rollFx() {
   const box = $('rollFx'); if (!box || !S.dice) return;
-  const n = IB.diceSum(S), g = S.lastGains, rainbow = S.kids && n === IB.RAINBOW;
-  let h = `<div class="rfDice">${S.dice.map((d) => dieHTML(d, 'lg roll')).join('')}<div class="rfTot${n === 7 ? ' seven' : ''}">${rainbow ? '🌈' : n}</div></div>`;
-  if (rainbow) h += '<div class="rfLine">🌈 Rainbow! Everyone gets a card.</div>';
-  if (n === 7) h += '<div class="rfLine">🦝 The raccoon wakes up!</div>';
+  const n = IB.diceSum(S), g = S.lastGains, rac = S.kids && n === IB.KID_RACCOON;
+  let h = `<div class="rfDice">${S.dice.map((d) => dieHTML(d, 'lg roll')).join('')}<div class="rfTot${n === 7 ? ' seven' : ''}">${rac ? '🦝' : n}</div></div>`;
+  if (rac) h += '<div class="rfLine">🦝 Move the raccoon, get 2 cards!</div>';
+  else if (n === 7) h += '<div class="rfLine">🦝 The raccoon wakes up!</div>';
   else {
     const lines = g ? S.players.map((o, i) => (IB.count(g[i]) ? `<div class="rfLine"><span class="dot" style="background:${o.color}"></span>${nm(i)} <b>+${IB.fmt(g[i])}</b></div>` : '')).join('') : '';
     h += lines || '<div class="rfLine soft">Nobody gets anything.</div>';
   }
   box.innerHTML = h; box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
-  clearTimeout(fxTimer); fxTimer = setTimeout(() => box.classList.remove('show'), 3200);
+  clearTimeout(fxTimer); fxTimer = setTimeout(() => box.classList.remove('show'), rac ? 1500 : 3200);   // sooner when a tile must be picked
 }
 
-const KID_SURPRISE = { roads: 'A free road! Tap where it goes.', plenty: 'You got 2 cards!', star: 'A star! +1 ⭐' };
+const KID_SURPRISE = { roads: 'A free road! Tap where it goes.', plenty: 'You got 2 cards!' };
 /* ───────── what just happened (dice, cards gained, steals) ───────── */
 function effects() {
   if (!S || S.seq === seenSeq) return;
@@ -1047,7 +1047,7 @@ const P_INTRO = [
 ];
 const P_INTRO_KIDS = [
   { title: '🌈 Welcome to Little Builders!', body: '<p>Each tile makes a card: 🌲 wood, 🧱 brick, 🌾 wheat or 🐑 wool.</p><p>Roll a tile’s number, and the houses next to it get its card!</p>' },
-  { title: '⭐ Points', body: '<p>A 🏠 is 1 ⭐. A 🏰 is 2 ⭐.</p><p>Let’s practice with <b>Sunny</b> 🤖. First, everyone puts down 2 houses.</p>' },
+  { title: '🏠 Build houses', body: '<p>You already have 2 houses. In a real game, the first to 7 wins!</p><p>Let’s practice with <b>Sunny</b> 🤖. You’re red.</p>' },
 ];
 const pIntro = () => (S?.kids ? P_INTRO_KIDS : P_INTRO);
 function startPractice(kids) {
@@ -1130,10 +1130,10 @@ function practiceTip() {
     case 'build':
       if (pick) return { title: '✅ Build it', point: ok, body: '<p>Tap the ✓ to build.</p>' };
       if (mode === 'road') { const e = IB.roadSpots(S, 0)[0]; return { title: '🛤️ Pick a spot', point: `#board [data-edge="${e}"]`, body: '<p>Tap a circle to put your new road there.</p>' }; }
-      return { title: '🛠️ Build a road', point: '[data-a="mode"][data-v="road"]', body: `<p>A road costs 🌲 + 🧱, and you have them! Tap <b>Road</b>.</p><p>A 🏠 house costs 🌲🧱🌾🐑, and a 🏰 castle ${costHTML(IB.costOf(S).castle)} (it replaces a house).</p>` };
+      return { title: '🛠️ Build a road', point: '[data-a="mode"][data-v="road"]', body: `<p>A road costs 🌲 + 🧱, and you have them! Tap <b>Road</b>.</p>${S.kids ? '<p>A 🏠 house costs 🌲🧱🌾🐑.</p>' : `<p>A 🏠 house costs 🌲🧱🌾🐑, and a 🏰 castle ${costHTML(IB.costOf(S).castle)} (it replaces a house).</p>`}` };
     case 'end': return { title: '✅ Done', point: '[data-a="end"]', body: S.kids ? '<p>Tap <b>Done</b> to end your turn. You can 🔄 <b>Swap</b> 2 matching cards for 1 you want first.</p>' : '<p>Nothing else to build now. Tap <b>Done</b> to end your turn. You can also 🔄 <b>Trade</b> cards with others first.</p>' };
     case 'done': return { title: '🎉 That’s how it works!', where: 'top',
-      body: S.kids ? '<p>Roll, collect and build! A 6 is a 🌈 rainbow: everyone gets a card. Nobody can take your cards.</p><p>A 🎁 surprise can be 2 cards, a free road or a ⭐.</p>' : '<p>Roll, collect, build, and grow your island! A 7 wakes the 🦝 raccoon, who blocks a tile and takes a card.</p><p>The longest road and the most 🛡️ rangers earn 2 ⭐ extra.</p>',
+      body: S.kids ? '<p>Roll, collect and build! Roll a 6 to move the 🦝 raccoon and get 2 cards. Nobody can take your cards.</p><p>A 🎁 surprise can be 2 cards or a free road.</p>' : '<p>Roll, collect, build, and grow your island! A 7 wakes the 🦝 raccoon, who blocks a tile and takes a card.</p><p>The longest road and the most 🛡️ rangers earn 2 ⭐ extra.</p>',
       buttons: [['▶️ Play for real', () => endPractice('play')], ['🔁 Practice again', () => endPractice('again')]] };
     default: return { title: '…', body: '' };
   }
@@ -1172,13 +1172,13 @@ function sideHTML() {
     const tag = o.sub ? ' <small class="soft">🤖 for now</small>' : o.kind === 'bot' ? ` <small class="soft">${o.level === 'easy' ? '🐣' : '🦉'}</small>` : '';
     h += `<div class="plr${i === p && S.phase !== 'over' ? ' turn' : ''}"><div class="face" data-vid="${i}" style="border-color:${o.color};background:${o.color}">${faceHTML(i)}</div>
       <div class="pn">${esc(o.name)}${tag}${online() ? mediaTags(o) : ''}${S.lastGains && S.lastGains[i] && IB.count(S.lastGains[i]) && S.phase !== 'over' ? `<span class="gain">+${IB.fmt(S.lastGains[i])}</span>` : ''}</div>
-      <div class="st"><span class="vp">⭐${vp}</span><span title="cards">🃏${IB.count(o.hand)}</span>${o.cards.length ? `<span title="surprise cards">🎁${o.cards.length}</span>` : ''}
+      <div class="st"><span class="vp">${S.kids ? '🏠' : '⭐'}${vp}</span><span title="cards">🃏${IB.count(o.hand)}</span>${o.cards.length ? `<span title="surprise cards">🎁${o.cards.length}</span>` : ''}
       ${S.longest === i ? '<span class="badge">🛤️+2</span>' : ''}${S.army === i ? '<span class="badge">🛡️+2</span>' : ''}</div></div>`;
   });
-  h += `</div><div class="soft" style="text-align:center;font-size:14px;margin-top:4px">First to ${S.target} ⭐ wins</div></div>`;
+  h += `</div><div class="soft" style="text-align:center;font-size:14px;margin-top:4px">First to ${S.target} ${S.kids ? '🏠' : '⭐'} wins</div></div>`;
 
   h += '<div class="box"><div class="srow">';
-  if (S.dice) h += `<div class="dice">${S.dice.map((d) => dieHTML(d, rolling ? 'roll' : '')).join('')}<div class="tot${IB.diceSum(S) === 7 ? ' seven' : ''}">${S.kids && IB.diceSum(S) === IB.RAINBOW ? '🌈' : IB.diceSum(S)}</div></div>`;
+  if (S.dice) h += `<div class="dice">${S.dice.map((d) => dieHTML(d, rolling ? 'roll' : '')).join('')}<div class="tot${IB.diceSum(S) === 7 ? ' seven' : ''}">${S.kids && IB.diceSum(S) === IB.KID_RACCOON ? '🦝' : IB.diceSum(S)}</div></div>`;
   h += `<div class="prompt">${statusText()}</div></div>`;
   if (act) {
     if (S.phase === 'roll') h += `<div class="acts" style="margin-top:6px"><button class="act go wide" data-a="roll"><span class="e">🎲</span>Roll</button></div>`;
@@ -1199,10 +1199,10 @@ function sideHTML() {
     h += '<div class="box"><div class="acts">';
     h += `<button class="act${mode === 'road' ? ' on' : ''}" data-a="mode" data-v="road" ${dis.road ? 'disabled' : ''}><span class="e">🛤️</span>Road<small>${costHTML(COST.road)}</small></button>`;
     h += `<button class="act${mode === 'house' ? ' on' : ''}" data-a="mode" data-v="house" ${dis.house ? 'disabled' : ''}><span class="e">🏠</span>House<small>${costHTML(COST.house)}</small></button>`;
-    h += `<button class="act${mode === 'castle' ? ' on' : ''}" data-a="mode" data-v="castle" ${dis.castle ? 'disabled' : ''}><span class="e">🏰</span>Castle<small>${costHTML(COST.castle)}</small></button>`;
+    if (!S.kids) h += `<button class="act${mode === 'castle' ? ' on' : ''}" data-a="mode" data-v="castle" ${dis.castle ? 'disabled' : ''}><span class="e">🏰</span>Castle<small>${costHTML(COST.castle)}</small></button>`;
     h += `<button class="act" data-a="buy" ${dis.card ? 'disabled' : ''}><span class="e">🎁</span>Surprise<small>${costHTML(COST.card)}</small></button>`;
     h += `<button class="act" data-a="trade" ${IB.count(pl.hand) ? '' : 'disabled'}><span class="e">🔄</span>${S.kids ? 'Swap' : 'Trade'}</button>`;
-    h += `<button class="act green" data-a="end"><span class="e">✅</span>Done</button>`;
+    h += `<button class="act green" data-a="end"${S.kids ? ' style="grid-column:span 2"' : ''}><span class="e">✅</span>Done</button>`;
     h += '</div></div>';
   }
   if (v != null && S.players[v]) {
@@ -1212,7 +1212,7 @@ function sideHTML() {
     h += '</div>';
     const cards = S.players[v].cards;
     if (cards.length) {
-      h += '<div class="lbl">' + (S.kids ? '⭐ Your stars' : '🎁 Surprise cards') + '</div><div class="devs">';
+      h += '<div class="lbl">🎁 Surprise cards</div><div class="devs">';
       const groups = {};
       for (const c of cards) { const k = c.t + (c.r < S.round || c.t === 'star' ? '' : '.new'); groups[k] = (groups[k] || 0) + 1; }
       for (const [k, n] of Object.entries(groups)) {
@@ -1338,8 +1338,8 @@ function modalHTML(k) {
         const b = Object.values(S.houses).filter((x) => x.p === i);
         return { i, pts: IB.points(S, i), houses: b.filter((x) => !x.castle).length, castles: b.filter((x) => x.castle).length, stars: o.cards.filter((c) => c.t === 'star').length };
       }).sort((a, b) => b.pts - a.pts);
-      let h = `<div style="font-size:64px">🏆</div><h2>${w === me() ? 'You win!' : nm(w) + ' wins!'}</h2><table class="score"><tr><th></th><th>⭐</th><th>🏠</th><th>🏰</th>${S.kids ? '' : '<th>🛤️</th><th>🛡️</th>'}<th>🌟</th></tr>`;
-      for (const r of rows) h += `<tr><td style="text-align:left;font-weight:800">${faceHTML(r.i)} ${nm(r.i)}</td><td><b>${r.pts}</b></td><td>${r.houses}</td><td>${r.castles}</td>${S.kids ? '' : `<td>${S.longest === r.i ? '+2' : ''}</td><td>${S.army === r.i ? '+2' : ''}</td>`}<td>${r.stars || ''}</td></tr>`;
+      let h = `<div style="font-size:64px">🏆</div><h2>${w === me() ? 'You win!' : nm(w) + ' wins!'}</h2><table class="score"><tr><th></th>${S.kids ? '<th>🏠</th>' : '<th>⭐</th><th>🏠</th><th>🏰</th><th>🛤️</th><th>🛡️</th><th>🌟</th>'}</tr>`;
+      for (const r of rows) h += `<tr><td style="text-align:left;font-weight:800">${faceHTML(r.i)} ${nm(r.i)}</td><td><b>${r.pts}</b></td>${S.kids ? '' : `<td>${r.houses}</td><td>${r.castles}</td><td>${S.longest === r.i ? '+2' : ''}</td><td>${S.army === r.i ? '+2' : ''}</td><td>${r.stars || ''}</td>`}</tr>`;
       h += `</table>${watching() ? '' : reportNote()}`;
       if (!watching()) h += friendButton(S.players);   // 👥 ask the other players to be friends
       if (NET.mode === 'client') h += again.html(esc) + '<div class="row"><button class="btn gray" data-a="seeIsland">🗺️ See island</button><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>';
@@ -1360,8 +1360,8 @@ function mapPic(key) {
 }
 // What each choice means, for the pop-up when someone taps it (in the waiting room and when setting up).
 const OPT_HELP = {
-  kids: '🏝️ Full game: five kinds of card, two dice, trading, surprise cards and the raccoon.\n🌈 Little Builders: an easier, quicker game for younger kids. One die, four kinds of card, a small island, and nobody ever loses a card. A 6 is a rainbow: everyone gets a card!',
-  kidTarget: 'How many ⭐ points you need to win. Houses are worth 1 ⭐ and castles 2 ⭐, and everyone starts with 2 houses.',
+  kids: '🏝️ Full game: five kinds of card, two dice, trading, surprise cards and the raccoon.\n🌈 Little Builders: an easier, quicker game for younger kids. One die, four kinds of card, a small island, and nobody ever loses a card. Your first houses are already placed. Roll a 6 to move the raccoon and get 2 cards. The first to 7 houses wins!',
+  kidTarget: 'How many houses you need to win. Everyone starts with 2. 7 is the usual game, 5 is a quick one.',
   map: 'Which island you build on this game. Each one has a different shape. On islands with sea between them, roads can’t cross the water, so pick your first houses well!',
   wild: 'Fair: the red 6 and 8 tiles (the numbers rolled most) are kept apart, so nobody gets all the best spots.\nWild: the numbers go anywhere, so red 6s and 8s can sit side by side.',
   target: 'How many ⭐ points you need to win. Houses are worth 1 ⭐ and castles 2 ⭐. 8 is a quick game, 12 is a long one.',
@@ -1372,10 +1372,10 @@ function optionsHTML(o, editable, a) {
   const m = IB.MAPS[o.map] || IB.MAPS.classic, k = !!o.kids, tg = gameOpts(o).target;
   if (!editable && k) return settingsList([
     { label: '🎮 Game', value: KIDS_NAME, text: OPT_HELP.kids },
-    { label: '⭐ Points to win', value: `${tg}`, text: OPT_HELP.kidTarget }]);
+    { label: '🏠 Houses to win', value: `${tg}`, text: OPT_HELP.kidTarget }]);
   const which = `<div class="opt"><span class="ol">${tip('🎮 Game', OPT_HELP.kids)}</span><button class="chip${k ? '' : ' on'}" data-a="${a}" data-v="kids:0">🏝️ Full game</button><button class="chip${k ? ' on' : ''}" data-a="${a}" data-v="kids:1">${KIDS_NAME}</button>
       ${k ? '<span class="soft" style="font-size:15px;width:100%">One die, a small island, and nobody loses cards.</span>' : ''}</div>`;
-  if (k) return `${which}<div class="opt"><span class="ol">${tip('⭐ Points to win', OPT_HELP.kidTarget)}</span>${IB.KID_TARGETS.map((n, i) => `<button class="chip${tg === n ? ' on' : ''}" data-a="${a}" data-v="target:${n}">${n}${i ? ' (longer)' : ' (quick)'}</button>`).join('')}</div>`;
+  if (k) return `${which}<div class="opt"><span class="ol">${tip('🏠 Houses to win', OPT_HELP.kidTarget)}</span>${IB.KID_TARGETS.map((n) => `<button class="chip${tg === n ? ' on' : ''}" data-a="${a}" data-v="target:${n}">${n}${n === 5 ? ' (quick)' : ''}</button>`).join('')}</div>`;
   if (!editable) return settingsList([
     { label: '🎮 Game', value: '🏝️ Full game', text: OPT_HELP.kids },
     { label: '🗺️ Island', value: `${m.emoji} ${esc(m.name)}`, text: `${OPT_HELP.map}\n${m.emoji} ${m.name}: ${m.text}` },
@@ -1429,7 +1429,7 @@ function lengthGuess(target, players, people, turnTime, kids) {
   return {
     minutes: sec / 60, players,
     key: `${kids ? 'kids=1|' : ''}target=${target}|people=${people}|turn=${turnTime || 0}`,
-    how: `About ${Math.round(rounds)} rounds to reach ${target} ⭐ with ${players} players (${people} ${people === 1 ? 'person' : 'people'}). A person's turn takes about ${Math.round(humanSec)} seconds and a computer's about 3.`,
+    how: `About ${Math.round(rounds)} rounds to reach ${target} ${kids ? 'houses' : '⭐'} with ${players} players (${people} ${people === 1 ? 'person' : 'people'}). A person's turn takes about ${Math.round(humanSec)} seconds and a computer's about 3.`,
   };
 }
 function lobbyHTML() {
@@ -1456,12 +1456,12 @@ function lobbyHTML() {
 }
 function cardHTML() {
   const C = CARDS[T.card];
-  let h = `<div style="font-size:64px">${C.emoji}</div><h2>${C.name}</h2><p>${S.kids ? '' : C.text}</p>`;
+  let h = `<div style="font-size:64px">${C.emoji}</div><h2>${C.name}</h2><p>${C.text}</p>`;
   const v = me(), pl = S.players[v];
   const ready0 = pl.cards.some((c) => c.t === T.card && c.r < S.round);
   const playable = ready0 && !S.playedCard && T.card !== 'star' && canAct() && (S.phase === 'main' || (S.phase === 'roll' && T.card === 'ranger'));
   if (!playable) {
-    const why = T.card === 'star' ? S.kids ? 'It counts as 1 point for you!' : 'It already counts for you. Shh, it’s a secret!' : !ready0 ? 'New cards can be played from your next turn.' : S.playedCard ? 'You can only play one surprise card each turn.' : 'You can play it on your turn.';
+    const why = T.card === 'star' ? 'It already counts for you. Shh, it’s a secret!' : !ready0 ? 'New cards can be played from your next turn.' : S.playedCard ? 'You can only play one surprise card each turn.' : 'You can play it on your turn.';
     return h + `<p class="soft">${why}</p><div class="row"><button class="btn" data-a="close">👍 OK</button></div>`;
   }
   if (T.card === 'plenty') {
@@ -1512,15 +1512,14 @@ function tradeHTML() {
 function kidsHelpHTML() {
   const COST = IB.costOf({ kids: true }), target = S?.kids ? S.target : NET.lobby ? gameOpts(NET.opts).target : gameOpts({ ...OPTS, kids: true }).target;
   return `<div class="help"><h2 style="text-align:center">${KIDS_NAME}</h2>
-  <p>A 🏠 is 1 ⭐. A 🏰 is 2 ⭐. The first to <b>${target} ⭐</b> wins!</p>
-  <h3>1. Start</h3><p>Put down 2 houses. Each one gets a road.</p>
-  <h3>2. Roll 🎲</h3><p>Is your house next to that number? You get that tile’s card! A castle gets 2.</p>
-  <p>🌈 <b>A 6 is a rainbow:</b> everyone gets a card.</p>
+  <p>The first to <b>${target} 🏠</b> wins!</p>
+  <h3>1. Start</h3><p>You already have 2 houses and 2 roads.</p>
+  <h3>2. Roll 🎲</h3><p>Is your house next to that number? You get that tile’s card!</p>
+  <p>🦝 <b>Roll a 6:</b> put the raccoon on a tile and get 2 cards. That tile gives no cards until the raccoon moves.</p>
   <h3>3. Build 🔨</h3><div class="costs">
     <b>🛤️ Road</b><span>${costHTML(COST.road)}</span>
-    <b>🏠 House</b><span>${costHTML(COST.house)} · on your road, not next to another house</span>
-    <b>🏰 Castle</b><span>${costHTML(COST.castle)} · turns a house into a castle</span>
-    <b>🎁 Surprise</b><span>${costHTML(COST.card)} · 2 cards, a free road or a ⭐</span></div>
+    <b>🏠 House</b><span>${costHTML(COST.house)} · at a corner your road touches</span>
+    <b>🎁 Surprise</b><span>${costHTML(COST.card)} · 2 cards or a free road</span></div>
   <h3>🔄 Swap</h3><p>Give 2 cards that match. Get 1 you want.</p>
   <p>💛 Nobody can take your cards.</p>
   <div class="row"><button class="btn" data-a="close">👍 Got it</button></div></div>`;

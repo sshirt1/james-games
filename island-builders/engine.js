@@ -24,13 +24,14 @@ const CARDS = {
 };
 const CARD_COUNTS = { ranger: 14, roads: 2, plenty: 2, grab: 2, star: 5 };
 // 🌈 Little Builders: the easier game for younger kids (s.kids). One die, four kinds of card, a small island,
-// no raccoon, no secrets, and nobody ever loses a card. A 6 is a rainbow: everyone gets the card they have least of.
+// no castles, no secrets, and nobody ever loses a card. The starting houses are already placed, and the first to
+// 7 houses wins. A 6 moves the raccoon: it blocks a tile, and whoever rolled gets 2 cards from the bank.
 // Surprises open right away. Any 2 matching cards swap for 1 at the bank.
 const KID_RES = RES.filter((r) => r !== 'stone');
-const KID_COST = { road: COST.road, house: COST.house, castle: { wheat: 2, wool: 2 }, card: { wheat: 1, wool: 1 } };
-const KID_CARDS = { roads: 5, plenty: 8, star: 3 };
+const KID_COST = { road: COST.road, house: COST.house, castle: COST.castle, card: { wheat: 1, wool: 1 } };
+const KID_CARDS = { roads: 5, plenty: 8 };
 const KID_ART = [' x x x x', 'x x x x x', ' x x x x'], KID_ART4 = ['  x x x', ' x x x x', 'x x x x x', ' x x x x']; // more room for 4 players
-const KID_TARGETS = [7, 10], RAINBOW = 6;
+const KID_TARGETS = [7, 5], KID_RACCOON = 6;
 const costOf = (s) => (s && s.kids ? KID_COST : COST);
 const resOf = (s) => (s && s.kids ? KID_RES : RES);
 const diceSum = (s) => s.dice.reduce((t, d) => t + d, 0);
@@ -262,12 +263,12 @@ function setupOrder(s) {
   for (let i = n - 1; i >= 0; i--) s.setup.order.push(i);
   s.turn = 0;
 }
-// the surprises are shuffled again when they run out, so there's always a way to earn another star
+// the surprises are shuffled again when they run out, so there's always one to open
 function kidsDeck(s) {
   for (const [c, k] of Object.entries(KID_CARDS)) s.deck.push(...rep(c, k));
   shuffle(s, s.deck);
 }
-// 🌈 the small island of Little Builders: 13 tiles (16 for 4 players) numbered 1 to 5, no desert, raccoon or harbors
+// 🌈 the small island of Little Builders: 13 tiles (16 for 4 players) numbered 1 to 5, no desert or harbors
 function kidsIsland(s) {
   s.kids = true; s.map = 'little';
   s.cells = artCells(s.players.length > 3 ? KID_ART4 : KID_ART); s.robber = -1; s.bankSize = 99;
@@ -286,27 +287,33 @@ function kidsIsland(s) {
   s.tiles = best.tiles;
   kidsDeck(s);
   setupOrder(s);
-  log(s, `🌈 Little Builders! First to ${s.target} ⭐ wins.`);
+  // everyone's first 2 houses and roads are already on the island, each on a good spot
+  const levels = s.players.map((p) => p.level);
+  s.players.forEach((p) => { p.level = 'smart'; p.left.house = 12; p.left.castle = 0; });
+  while (s.phase !== 'roll') apply(s, botMove(s));
+  s.players.forEach((p, i) => { p.level = levels[i]; });
+  s.gains = null; s.log = [];
+  log(s, `🌈 Little Builders! First to ${s.target} 🏠 wins.`);
   return s;
 }
-// a rainbow: everyone gets one of the card they have least of
-function rainbow(s) {
-  const gains = s.players.map(() => zero());
-  s.players.forEach((pl, p) => {
+// the raccoon's present: 2 cards from the bank for whoever rolled the 6, of the kinds they have least of
+function raccoonGift(s) {
+  const pl = s.players[s.turn], g = zero();
+  for (let i = 0; i < 2; i++) {
     const r = shuffle(s, KID_RES.filter((x) => s.bank[x] > 0)).sort((a, b) => pl.hand[a] - pl.hand[b])[0];
-    if (r) { gains[p][r]++; pl.hand[r]++; s.bank[r]--; }
-  });
-  return gains;
+    if (r) { g[r]++; pl.hand[r]++; s.bank[r]--; }
+  }
+  log(s, `🎁 ${pl.name} got ${fmt(g)}`);
+  return s.players.map((_, i) => (i === s.turn ? g : zero()));
 }
-// open a surprise right away: free road, 2 cards, or a star
+// open a surprise right away: a free road or 2 cards
 function openSurprise(s, t) {
   const p = s.turn, pl = s.players[p];
   if (!s.deck.length) kidsDeck(s);
   if (t === 'roads' && !(pl.left.road > 0 && roadSpots(s, p).length)) t = 'plenty';
   s.bought = t;
   log(s, `🎁 ${pl.name} opened ${CARDS[t].emoji} ${CARDS[t].name}!`);
-  if (t === 'star') pl.cards.push({ t, r: s.round });
-  else if (t === 'roads') { s.freeRoads = 1; s.phase = 'roads'; }
+  if (t === 'roads') { s.freeRoads = 1; s.phase = 'roads'; }
   else {
     const g = zero();
     for (let i = 0; i < 2; i++) { const o = KID_RES.filter((r) => s.bank[r] > 0), r = o[Math.floor(rand(s) * o.length)]; if (r) { g[r]++; pl.hand[r]++; s.bank[r]--; } }
@@ -337,6 +344,7 @@ const shownPoints = (s, p) => points(s, p, !!s.kids);
 // ── where things can go ──
 function vertexFree(s, v) {
   const G = geo(s);
+  if (s.kids && s.phase !== 'setupHouse') return !s.houses[v]; // 🌈 houses may be neighbors
   return !s.houses[v] && G.verts[v].adj.every((a) => !s.houses[a]);
 }
 function touchesMyRoad(s, p, v) { return geo(s).verts[v].edges.some((e) => s.roads[e] === p); }
@@ -353,7 +361,7 @@ function canRoadAt(s, p, e) {
   for (const v of [ed.a, ed.b]) {
     const b = s.houses[v];
     if (b && b.p === p) return true;
-    if (b && b.p !== p) continue; // someone else's house blocks the way through
+    if (b && b.p !== p && !s.kids) continue; // someone else's house blocks the way through
     if (G.verts[v].edges.some((x) => x !== e && s.roads[x] === p)) return true;
   }
   return false;
@@ -376,7 +384,7 @@ function rate(s, p, r) {
 // hexes the raccoon may go to
 function robberSpots(s) {
   const all = s.tiles.map((_, i) => i).filter((i) => i !== s.robber);
-  if (!s.friendly) return all;
+  if (!s.friendly || s.kids) return all;
   const ok = all.filter((i) => !geo(s).hexes[i].v.some((v) => s.houses[v] && s.houses[v].p !== s.turn && shownPoints(s, s.houses[v].p) <= 2));
   return ok.length ? ok : all;
 }
@@ -438,7 +446,7 @@ function checkWin(s) {
   const p = s.turn;
   if (points(s, p) >= s.target) {
     s.winner = p; s.phase = 'over';
-    log(s, `🏆 ${nm(s, p)} wins with ${points(s, p)} ⭐!`);
+    log(s, `🏆 ${nm(s, p)} wins with ${points(s, p)} ${s.kids ? '🏠' : '⭐'}!`);
     return true;
   }
   return false;
@@ -511,8 +519,8 @@ function apply(s, a) {
       log(s, `🎲 ${pl.name} rolled ${n}.`);
       s.lastGains = null; // what everyone got from the last roll, shown until the next one
       if (n === 7) { log(s, '🦝 A 7! The raccoon wakes up.'); afterSeven(s); return { ok: true }; }
-      if (s.kids && n === RAINBOW) log(s, '🌈 A rainbow! Everyone gets a card.');
-      const g = s.kids && n === RAINBOW ? rainbow(s) : produce(s, n);
+      if (s.kids && n === KID_RACCOON) { log(s, '🦝 A 6! Move the raccoon.'); startRobber(s, 'main'); return { ok: true }; }
+      const g = produce(s, n);
       s.gains = g; s.lastGains = g;
       g.forEach((h, i) => { if (count(h)) log(s, `${nm(s, i)} got ${fmt(h)}`); });
       s.phase = 'main';
@@ -535,6 +543,7 @@ function apply(s, a) {
       if (!robberSpots(s).includes(a.hex)) return err('The raccoon can’t go there.');
       s.robber = a.hex;
       log(s, `🦝 ${pl.name} moved the raccoon to a ${LAND[s.tiles[a.hex].res]}.`);
+      if (s.kids) { s.gains = raccoonGift(s); s.phase = s.after; s.after = null; return { ok: true }; }
       const vs = victims(s, a.hex);
       if (vs.length > 1) { s.phase = 'steal'; return { ok: true }; }
       if (vs.length === 1) steal(s, vs[0]);
@@ -569,7 +578,7 @@ function apply(s, a) {
       if (s.phase !== 'main') return err('not now');
       if (pl.left.house <= 0) return err('No houses left. Turn one into a castle!');
       if (!has(pl.hand, COST.house)) return err('You need 🌲 🧱 🌾 🐑 for a house.');
-      if (!canHouseAt(s, p, a.v)) return err('Houses go on your road, not next to another house.');
+      if (!canHouseAt(s, p, a.v)) return err(s.kids ? 'Houses go on your road.' : 'Houses go on your road, not next to another house.');
       pay(s, p, COST.house);
       s.houses[a.v] = { p, castle: false }; pl.left.house--;
       log(s, `🏠 ${pl.name} built a house.`);
@@ -726,18 +735,18 @@ function roadPlan(s, p) {
   for (const [v, b] of Object.entries(s.houses)) if (b.p === p) net.add(Number(v));
   const dist = new Map(), first = new Map(), q = [];
   for (const v of net) {
-    if (s.houses[v] && s.houses[v].p !== p) continue;
+    if (s.houses[v] && s.houses[v].p !== p && !s.kids) continue;
     dist.set(v, 0); q.push(v);
   }
   while (q.length) {
     const v = q.shift(), d = dist.get(v);
     if (d >= 3) continue;
-    if (d > 0 && s.houses[v]) continue;
+    if (d > 0 && s.houses[v] && !s.kids) continue;
     for (const e of G.verts[v].edges) {
       if (s.roads[e] != null) continue;
       const ed = G.edges[e], w = ed.a === v ? ed.b : ed.a;
       if (dist.has(w)) continue;
-      if (s.houses[w] && s.houses[w].p !== p) continue;
+      if (s.houses[w] && s.houses[w].p !== p && !s.kids) continue;
       dist.set(w, d + 1); first.set(w, d === 0 ? e : first.get(v)); q.push(w);
     }
   }
@@ -933,7 +942,7 @@ function botMove(s) {
 }
 
 const api = {
-  KID_RES, KID_CARDS, KID_TARGETS, RAINBOW, costOf, resOf, diceSum,
+  KID_RES, KID_CARDS, KID_TARGETS, KID_RACCOON, costOf, resOf, diceSum,
   RES, RES_EMOJI, RES_NAME, LAND, COST, CARDS, CARD_COUNTS, PIECES, COLORS, MAPS, MAP_KEYS, mapCells,
   geo, pips, newGame, apply, points, shownPoints, count, has, need, zero, fmt,
   houseSpots, roadSpots, castleSpots, robberSpots, victims, rate, roadLength, waitingFor,

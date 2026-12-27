@@ -105,13 +105,16 @@ for (const target of IB.KID_TARGETS) for (const n of [2, 3, 4]) {
     const s = IB.newGame({ seed: i * 31, kids: true, target, map: 'big', players: Array.from({ length: n }, (_, k) => ({ kind: 'bot', level: (i + k) % 2 ? 'easy' : 'smart' })) });
     assert.strictEqual(s.tiles.length, n === 4 ? 16 : 13); assert(s.tiles.every((t) => t.num >= 1 && t.num <= 5 && IB.KID_RES.includes(t.res)));
     assert.strictEqual(s.mapPick, 'big', 'the full game keeps its island choice');
+    assert.strictEqual(s.phase, 'roll'); for (let p = 0; p < n; p++) assert.strictEqual(IB.points(s, p), 2, 'starting houses are placed');
     for (let k = 0; k < 5000 && s.phase !== 'over'; k++) {
       const a = IB.botMove(s), before = s.players.map((p) => IB.count(p.hand)), turn = s.turn;
       const r = IB.apply(s, a); assert(r.ok, `${s.phase} ${JSON.stringify(a)} ${r.err}`);
-      assert(['setupHouse', 'setupRoad', 'roll', 'main', 'roads', 'over'].includes(s.phase), s.phase);
+      assert(['roll', 'robber', 'main', 'roads', 'over'].includes(s.phase), s.phase);
       s.players.forEach((p, j) => { if (j !== turn) assert(IB.count(p.hand) >= before[j], 'nobody loses cards on someone else’s turn'); assert.strictEqual(p.hand.stone, 0); });
       for (const res of IB.KID_RES) assert.strictEqual(s.bank[res] + s.players.reduce((t, p) => t + p.hand[res], 0), s.bankSize);
-      if (a.type === 'roll') { assert.strictEqual(s.dice.length, 1); if (s.dice[0] === IB.RAINBOW) assert(s.lastGains.every((g) => IB.count(g) === 1)); }
+      if (a.type === 'roll') { assert.strictEqual(s.dice.length, 1); assert.strictEqual(s.phase === 'robber', s.dice[0] === IB.KID_RACCOON); }
+      if (a.type === 'robber') assert.strictEqual(IB.count(s.gains[turn]), 2);
+      assert(Object.values(s.houses).every((h) => !h.castle));
     }
     if (s.phase === 'over') { w++; rr += s.round; by[s.winner]++; assert(s.longest == null && s.army == null); }
   }
