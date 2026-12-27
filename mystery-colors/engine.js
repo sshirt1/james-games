@@ -10,7 +10,7 @@ export function merge(a, b) {
   for (const x of [a, b]) {
     for (const k of Object.keys(x?.done || {})) if (/^\d{1,3}$/.test(k)) o.done[k] = 1;
     for (const [k, h] of Object.entries(x?.part || {})) {
-      if (!/^\d{1,3}$/.test(k) || !/^[0-9a-f]{1,200}$/.test(h)) continue;
+      if (!/^\d{1,3}$/.test(k) || !/^[0-9a-f]{1,600}$/.test(h)) continue;
       const p = o.part[k];
       o.part[k] = p ? [...(p.length > h.length ? p : h)].map((_, i) => (parseInt(p[i] || '0', 16) | parseInt(h[i] || '0', 16)).toString(16)).join('') : h;
     }

@@ -1,33 +1,37 @@
 // 🕰️ Tick Tock Shop: the screens. Questions, the shop and saves are in engine.js.
-import { CLOCK, MONEY, TOP, COINS, THINGS, question, say, usd, change, adjust, purse, guests, empty, merge } from './engine.js';
-import { $, box, toast, note, good, oops, tada, confetti, pick } from '../pinochle/js/kidkit.js';
+import { CLOCK, MONEY, TOP, COINS, THINGS, ROOMS, roomOf, QUICK, question, say, span, usd, change, record, medals, finished, summary, purse, guests, empty, merge } from './engine.js';
+import { $, esc, box, toast, note, good, oops, tada, confetti, pick } from '../pinochle/js/kidkit.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
 const save = smallSave({ game: 'tick_tock_shop', key: 'tickTockShop.v1', empty, merge, changed: () => { if (!G) menu(); } });
 let G = null, Q = null, coach = null, timer = 0; const D = () => save.data, PER_DAY = 8;
-const shop = (cls = '') => `<div class="shop ${cls}">${THINGS.map(([e], i) => (D().own[i] ? `<span>${e}</span>` : '')).join('') || '<span style="grid-column:1/-1;font-size:18px;align-self:center">Your shop is empty. Let’s fill it up!</span>'}</div>`;
+const best = () => { const o = Object.keys(D().own).map(Number); return o.length ? roomOf(D().room != null ? D().room * 12 : Math.max(...o)) : 0; }, M = ['▫️', '🥈', '🥇'];
+const shop = (cls = '', room = view ?? best()) => { const list = THINGS.map(([e], i) => (roomOf(i) === room && D().own[i] ? `<span>${e}</span>` : '')).join(''); return `<div class="shop r${room} ${cls}">${list || '<span style="grid-column:1/-1;font-size:18px;align-self:center">This room is empty. Let’s fill it up!</span>'}</div>`; };
+let view = null;   // the room being looked at
 
 function menu() {
-  G = Q = null; clearTimeout(timer); const d = D(), c = purse(d), nx = THINGS.map((t, i) => [t, i]).find(([, i]) => !d.own[i]);
-  $('start').hidden = false; $('start').innerHTML = `<div class="card"><h2>Tick Tock Shop</h2><p>Help your customers and build the best shop in town!</p><div style="display:grid;place-items:center">${shop()}</div>${nx ? `<p>🪙 ${c}${c >= nx[0][2] ? ` · You can buy the ${nx[0][0]}!` : ` · ${nx[0][2] - c} more for the ${nx[0][0]}`}</p><div class="pbar"><i style="width:${Math.min(100, (c / nx[0][2]) * 100)}%"></i></div>` : '<p>👑 Your shop has everything!</p>'}
+  G = Q = null; clearTimeout(timer); const d = D(), c = purse(d), nx = THINGS.map((t, i) => [t, i]).filter(([, i]) => !d.own[i]).sort((a, b) => a[0][2] - b[0][2])[0], room = view ?? best(), fin = [finished(d, 'clock'), finished(d, 'money')];
+  $('start').hidden = false; $('start').innerHTML = `<div class="card"><h2>Tick Tock Shop</h2><p>Help your customers and build the best shop in town!</p><div style="display:grid;place-items:center">${shop()}</div><div class="rooms">${ROOMS.map((n, i) => `<button data-room="${i}" class="${i === room ? 'on' : ''}">${n}<br><small>${THINGS.filter((_, k) => roomOf(k) === i && d.own[k]).length} of 12</small></button>`).join('')}</div>${nx ? `<p>🪙 ${c}${c >= nx[0][2] ? ` · You can buy the ${nx[0][0]}!` : ` · ${nx[0][2] - c} more for the ${nx[0][0]}`}</p><div class="pbar"><i style="width:${Math.min(100, (c / nx[0][2]) * 100)}%"></i></div>` : '<p>👑 Your shop has everything!</p>'}
     <button class="wide go" data-go="mix">▶️ Open the shop</button><div class="two"><button class="wide" data-go="clock">🕰️ Just clocks</button><button class="wide" data-go="money">🪙 Just money</button></div>
-    <button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>${save.user() ? '<p>☁️ Your shop is saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your shop</button>'}<a class="wide" href="../">🏠 All games</a></div>
-    <div class="card"><h3>🛍️ Decorate · 🪙 ${c}</h3><div class="store">${THINGS.map(([e, n, p], i) => `<button data-buy="${i}" class="${d.own[i] ? 'own' : ''}" ${d.own[i] || c < p ? 'disabled' : ''}><b>${e}</b>${n}<br>${d.own[i] ? '✅' : `🪙 ${p}`}</button>`).join('')}</div></div>
+    ${fin[0] || fin[1] ? '<button class="wide" style="background:#ffd43b" data-do="cert">🏅 Print my certificate</button>' : ''}<button class="wide" data-do="report">📈 My progress</button><button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>${save.user() ? '<p>☁️ Your shop is saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your shop</button>'}<a class="wide" href="../">🏠 All games</a></div>
+    <div class="card"><h3>🛍️ ${ROOMS[room]} · 🪙 ${c}</h3><div class="store">${THINGS.map(([e, n, p], i) => roomOf(i) !== room ? '' : `<button data-buy="${i}" class="${d.own[i] ? 'own' : ''}" ${d.own[i] || c < p ? 'disabled' : ''}><b>${e}</b>${n}<br>${d.own[i] ? '✅' : `🪙 ${p}`}</button>`).join('')}</div></div>
     <div class="card"><h3>🎚️ How tricky?</h3><p>It changes by itself as you play. You can also set it here.</p>${[['clock', '🕰️', CLOCK], ['money', '🪙', MONEY]].map(([k, e, L]) => `<div class="lvl"><button class="ic" data-lv="${k}:-1" aria-label="Easier" ${d[k] ? '' : 'disabled'}>➖</button><span>${e} <b>${d[k] + 1}. ${L[d[k]]}</b></span><button class="ic" data-lv="${k}:1" aria-label="Harder" ${d[k] < TOP ? '' : 'disabled'}>➕</button></div>`).join('')}</div>`;
 }
 $('start').onclick = async (e) => {
   const b = e.target.closest('button'); if (!b) return; const x = b.dataset, stay = () => { const y = $('start').scrollTop; menu(); $('start').scrollTop = y; };
+  if (x.room) { view = +x.room; stay(); }
+  if (x.do === 'report') report(); if (x.do === 'cert') cert();
   if (x.go) day(x.go);
   if (x.buy != null && purse(D()) >= THINGS[x.buy][2]) { const n = guests(D()).length; D().own[x.buy] = 1; save.put(); tada(); confetti(24); stay(); toast(guests(D()).length > n ? `${THINGS[x.buy][0]} It’s yours! A new customer is coming: ${guests(D()).at(-1)}` : `${THINGS[x.buy][0]} It’s yours!`, 2600); }
   if (x.lv) { const [k, n] = x.lv.split(':'); D()[k] = Math.min(TOP, Math.max(0, D()[k] + +n)); D().t = Date.now(); save.put(); stay(); }
   if (x.do === 'learn') learn(); if (x.do === 'sign' && await save.signIn('Your shop will be there on any device.')) menu();
-  if (x.do === 'how') box('<h2>❓ How to play</h2><p>Each day, 8 customers need help.</p><p>🕰️ The <b>short</b> hand shows the hour. The <b>long</b> hand shows the minutes.</p><p>🪙 Penny 1¢, nickel 5¢, dime 10¢, quarter 25¢.</p><p>Right on the first try earns the most coins. Spend them on things for your shop, and new customers will come!</p>', [['👍 Got it', null, 'go']]);
+  if (x.do === 'how') box('<h2>❓ How to play</h2><p>Each day, 8 customers need help.</p><p>🕰️ The <b>short</b> hand shows the hour. The <b>long</b> hand shows the minutes.</p><p>🪙 Penny 1¢, nickel 5¢, dime 10¢, quarter 25¢.</p><p>Right on the first try earns the most coins, and trickier levels pay more. Be right <b>and quick</b> to win a 🥇 for each level. Spend them on things for your shop, and new customers will come!</p>', [['👍 Got it', null, 'go']]);
 };
 
 // ---- a day at the shop ----
-function day(mode) { G = { mode, n: 0, len: PER_DAY, coins: 0, first: 0, streak: 0, run: { clock: 0, money: 0 }, last: '' }; $('start').hidden = true; window.jgUsage?.start(); ask(); }
+function day(mode) { G = { mode, n: 0, len: PER_DAY, coins: 0, first: 0, streak: 0, won: [], last: '' }; $('start').hidden = true; window.jgUsage?.start(); ask(); }
 function ask() {
   if (G.n >= G.len) return end(); const topic = G.mode === 'mix' ? (G.n % 2 ? 'money' : 'clock') : G.mode; let q = G.fixed ? G.fixed[G.n] : null; for (let i = 0; !q || (!G.fixed && i < 5 && q.kind === G.last); i++) q = question(topic, D()[topic]);
-  G.last = q.kind; let who; do who = pick(guests(D())); while (who === G.who); G.who = who; Q = { ...q, first: true, tray: [], set: q.kind === 'set' ? q.t : null }; draw(); note(740, .08); note(988, .14, .09); tips();
+  G.last = q.kind; let who; do who = pick(guests(D())); while (who === G.who); G.who = who; Q = { ...q, first: true, tray: [], set: q.kind === 'set' ? q.t : null, t0: performance.now(), off: 0 }; draw(); note(740, .08); note(988, .14, .09); tips();
 }
 function face(t, hands = true) {
   let s = `<svg class="clock" viewBox="0 0 200 200" role="img" aria-label="A clock"><circle cx="100" cy="100" r="95" fill="#e8590c"/><circle cx="100" cy="100" r="85" fill="#fffdf5"/>`;
@@ -40,6 +44,7 @@ const total = () => Q.tray.reduce((a, b) => a + b, 0), easy = () => D().money < 
 function draw() {
   let h = `${shop('mini')}<div class="guest"><i>${G.who}</i><div class="say">${Q.text}</div></div>`; const ops = (f) => `<div class="ops">${Q.opts.map((o) => `<button data-o="${o}">${f(o)}</button>`).join('')}</div>`;
   if (Q.kind === 'read' || Q.kind === 'later' || Q.kind === 'earlier') h += face(Q.t) + ops(say);
+  else if (Q.kind === 'between') h += `<div class="line pair">${face(Q.t)}<b>➡️</b>${face(Q.t2).replace(/id="[hm]h"/g, '')}</div>` + ops(span);
   else if (Q.kind === 'set') h += `<div id="ck">${face(Q.set)}</div><div class="line"><button class="btn" data-mv="-60">🔵 ➖ hour</button><button class="btn" data-mv="60">🔵 ➕ hour</button>${Q.step < 60 ? `<button class="btn" data-mv="${-Q.step}">🔴 ➖ ${Q.step} min</button><button class="btn" data-mv="${Q.step}">🔴 ➕ ${Q.step} min</button>` : ''}<button class="btn go" data-a="check">✅ Done</button></div>`;
   else if (Q.kind === 'count') h += `<div class="line">${Q.coins.map(flat).join('')}</div>${ops(usd)}`;
   else h += `<div class="tray" id="tray"></div><div class="line">${Q.kinds.map((v) => coin(v, `data-c="${v}"`)).join('')}</div><button class="btn go" data-a="check">✅ ${Q.kind === 'pay' ? 'Pay' : 'Give change'}</button>`;
@@ -62,20 +67,31 @@ $('play').addEventListener('click', (e) => {
 function wrong(v) {
   Q.first = false; Q.miss = (Q.miss || 0) + 1; oops(); $('play').querySelector('.say').classList.remove('shake'); void $('play').offsetWidth; $('play').querySelector('.say').classList.add('shake');
   if (Q.kind === 'set') toast(Q.miss > 1 ? `The clock says ${say(v)}. We want ${say(Q.ans)}.` : '🔵 Short hand: the hour. 🔴 Long hand: the minutes.', 3200);
-  else if (Q.kind === 'read') toast('🔵 Read the short hand first, then the 🔴 long one.', 2800); else if (Q.kind === 'later' || Q.kind === 'earlier') toast(Q.kind === 'later' ? 'Count forward around the clock.' : 'Count back around the clock.', 2600);
+  else if (Q.kind === 'read') toast('🔵 Read the short hand first, then the 🔴 long one.', 2800); else if (Q.kind === 'between') toast('Count the whole hours first, then the extra minutes.', 2800); else if (Q.kind === 'later' || Q.kind === 'earlier') toast(Q.kind === 'later' ? 'Count forward around the clock.' : 'Count back around the clock.', 2600);
   else if (Q.kind === 'count') toast('Start with the biggest coins, then keep adding.', 2600); else { Q.help = true; tray(); toast(Q.kind === 'change' ? `Count up from ${usd(Q.price)} to ${usd(Q.paid)}.` : v > Q.ans ? 'That’s a little too much.' : 'We need a little more.', 2800); }
   if (Q.miss === 3) { if (Q.kind === 'set') setTo(Q.ans); else if (Q.tray && !Q.opts) { Q.tray = change(Q.ans, Q.kinds); tray(); } toast('Here’s one way. Tap ✅ to go on!', 2800); }
 }
 function right() {
   Q.done = true; good(); const d = D(), ok = Q.first; G.n++; if (G.fixed) { tips(); timer = setTimeout(ask, 1100); return; }
-  G.streak = ok ? G.streak + 1 : 0; const pay = (ok ? 10 : 4) + (ok && G.streak >= 3 ? 5 : 0), was = d[Q.topic]; G.coins += pay; d.earned += pay; if (ok) G.first++;
-  [G.run[Q.topic], d[Q.topic]] = adjust(G.run[Q.topic], was, ok); if (d[Q.topic] !== was) d.t = Date.now(); save.put(); $('hud').textContent = `🪙 ${G.coins}`; $('play').querySelector('.guest i').classList.add('pop');
-  toast(d[Q.topic] > was ? `🎉 Level up: ${(Q.topic === 'clock' ? CLOCK : MONEY)[d[Q.topic]]}!` : `${pick(['Thank you!', 'Perfect!', 'You’re the best!', 'Just right!'])} +${pay} 🪙${G.streak >= 3 ? ' 🔥' : ''}`, 1500); timer = setTimeout(ask, 1250);
+  const lv = d[Q.topic], secs = (performance.now() - Q.t0 - Q.off) / 1000; G.streak = ok ? G.streak + 1 : 0; const pay = (ok ? 10 + lv * 2 : 4) + (ok && G.streak >= 3 ? 5 : 0); G.coins += pay; d.earned += pay; if (ok) G.first++;
+  const e = record(d, Q, ok, secs, Date.now()), name = (Q.topic === 'clock' ? CLOCK : MONEY)[lv]; if (e.medal) { G.won.push(`${M[e.medal]} ${name}`); confetti(20); } save.put(); $('hud').textContent = `🪙 ${G.coins}`; $('play').querySelector('.guest i').classList.add('pop');
+  toast(e.medal ? `${M[e.medal]} You finished ${name}!` : `${pick(['Thank you!', 'Perfect!', 'You’re the best!', 'Just right!'])} +${pay} 🪙${ok && secs <= QUICK[Q.kind] ? ' ⚡ Quick!' : ''}${G.streak >= 3 ? ' 🔥' : ''}`, e.medal ? 2200 : 1500); timer = setTimeout(ask, e.medal ? 2000 : 1250);
 }
+let hid = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) hid = performance.now(); else if (Q && hid) Q.off += performance.now() - hid; });   // time away doesn't count
 function end() {
-  const g = G; Q = null; if (g.fixed) return tips(); const d = D(), tip = g.first >= g.len ? 20 : 0; d.earned += tip; d.days++; const best = g.coins + tip > d.best; d.best = Math.max(d.best, g.coins + tip); save.put(); tada(); if (tip) confetti(); const c = purse(d), can = THINGS.findIndex(([, , p], i) => !d.own[i] && p <= c);
-  box(`<div style="font-size:52px">🌙</div><h2>The shop is closed!</h2><p style="font-size:24px">You earned 🪙 ${g.coins + tip}</p>${tip ? '<p>⭐ A perfect day! 20 bonus coins.</p>' : `<p>${g.first} of ${g.len} on the first try</p>`}${best && d.days > 1 ? '<p>🏆 Your best day yet!</p>' : ''}`, [...(can >= 0 ? [[`🛍️ Go shopping! ${THINGS[can][0]}`, () => { menu(); $('start').querySelector('.store').scrollIntoView({ block: 'center' }); }, 'go']] : []), ['▶️ Next day', () => day(g.mode), can >= 0 ? '' : 'go'], ['☰ Menu', menu]]);
+  const g = G; Q = null; if (g.fixed) return tips(); const d = D(), tip = g.first >= g.len ? 20 : 0; d.earned += tip; d.days++; const top = g.coins + tip > d.best, all = ['clock', 'money'].filter((k) => finished(d, k) && g.won.length); d.best = Math.max(d.best, g.coins + tip); save.put(); tada(); if (tip) confetti(); const c = purse(d), can = THINGS.findIndex(([, , p], i) => !d.own[i] && p <= c); view = null;
+  box(`<div style="font-size:52px">🌙</div><h2>The shop is closed!</h2><p style="font-size:24px">You earned 🪙 ${g.coins + tip}</p>${tip ? '<p>⭐ A perfect day! 20 bonus coins.</p>' : `<p>${g.first} of ${g.len} on the first try</p>`}${g.won.length ? `<p style="font-size:22px">${g.won.join('<br>')}</p>` : ''}${all.length ? '<p>🏅 You earned a certificate!</p>' : ''}${top && d.days > 1 ? '<p>🏆 Your best day yet!</p>' : ''}`, [...(all.length ? [['🏅 See my certificate', () => { menu(); cert(); }, 'go']] : []), ...(can >= 0 ? [[`🛍️ Go shopping! ${THINGS[can][0]}`, () => { view = roomOf(can); menu(); $('start').querySelector('.store').scrollIntoView({ block: 'center' }); }, 'go']] : []), ['▶️ Next day', () => day(g.mode), can >= 0 ? '' : 'go'], ['☰ Menu', menu]]);
 }
+// ---- 📈 progress and 🏅 certificates (names are typed here just to print, and never saved) ----
+const table = () => [['clock', '🕰️ Clocks', CLOCK], ['money', '🪙 Money', MONEY]].map(([k, n, L]) => `<table><tr><th>${n}</th><th></th><th>Right</th><th>Time</th></tr>${L.map((x, i) => { const s = summary(D(), k, i); return `<tr${D()[k] === i ? ' class="now"' : ''}><td>${i + 1}. ${x}</td><td>${M[medals(D(), k)[i]]}</td><td>${s ? s.right + '%' : '–'}</td><td>${s ? s.secs + ' sec' : '–'}</td></tr>`; }).join('')}</table>`).join('');
+const today = () => new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+function report() { box(`<h2>📈 My progress</h2><p>🥇 right and quick · 🥈 right</p>${table()}<p><small>From the last 10 answers at each level. “Right” means on the first try.</small></p>`, [['🖨️ Print this', () => named((n) => print(`<h1>Tick Tock Shop</h1><h2>${n ? `${n}’s progress` : 'Progress report'}</h2><p>${today()}</p>${table()}<p>🥇 right and quick · 🥈 right · from the last 10 answers at each level, on the first try</p>`))], ['👍 OK', null, 'go']]); }
+function named(go) { const d = box('<h2>🖨️ Whose name goes on it?</h2><input id="nm" maxlength="40" autocomplete="off" aria-label="Name" placeholder="Name (or leave it blank)">', [['🖨️ Print', () => go(esc($('nm').value.trim())), 'go'], ['↩️ Back', null]]); d.querySelector('#nm').focus(); }
+function cert() {
+  const c = finished(D(), 'clock'), m = finished(D(), 'money'); if (!c && !m) return; const both = c && m, gold = (c || 2) === 2 && (m || 2) === 2, what = both ? 'telling time and counting money' : c ? 'telling time' : 'counting money';
+  named((n) => print(`<div class="cert"><div class="big">${gold ? '🥇' : '🥈'}</div><p>This certificate is proudly given to</p><h1>${n || '______________________'}</h1><p>for finishing all ${both ? 16 : 8} levels of</p><h2>${what}</h2><p>and becoming a <b>${both ? 'Master Shopkeeper' : c ? 'Master Timekeeper' : 'Master Cashier'}</b>${gold ? ', right and quick' : ''}!</p><p class="big">${both ? '🕰️ 🪙' : c ? '🕰️' : '🪙'}</p><p>${today()} · Tick Tock Shop at James Games</p></div>`));
+}
+function print(html) { $('paper').innerHTML = html; setTimeout(() => window.print(), 150); }
 $('back').onclick = () => { if (G?.fixed) return coach.exit(); menu(); };
 // ---- 🎓 learn to play ----
 function learn() {
