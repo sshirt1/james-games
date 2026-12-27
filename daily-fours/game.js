@@ -53,7 +53,7 @@ function render() {
 }
 // Each word as big as its tile allows
 const pen = document.createElement('canvas').getContext('2d');
-function fit() { pen.font = `700 100px ${getComputedStyle(document.body).fontFamily}`; for (const b of $('grid').children) { const wide = Math.max(...b.dataset.w.split(' ').map((x) => pen.measureText(x).width)) / 100; b.style.fontSize = `${Math.min(25, (b.clientWidth - 9) / wide).toFixed(1)}px`; } }
+function fit() { pen.font = `700 100px ${getComputedStyle(document.body).fontFamily}`; for (const b of $('grid').children) { const wide = Math.max(...b.dataset.w.split(' ').map((x) => pen.measureText(x).width)) / 100; b.style.fontSize = `${Math.min(b.dataset.w.split(' ').length > 2 ? 18 : 25, (b.clientWidth - 9) / wide).toFixed(1)}px`; } }
 document.fonts?.ready.then(fit);
 addEventListener('resize', fit);
 $('grid').addEventListener('click', (e) => {
