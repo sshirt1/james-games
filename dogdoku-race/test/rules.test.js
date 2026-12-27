@@ -97,3 +97,33 @@ R.shiftClocks(S, 5000);
 assert.strictEqual(S.goAt, g0 + 5000); assert.strictEqual(S.endsAt, e0 + 5000);
 
 console.log('Sudogku Race rules: all tests passed');
+
+// 💤 someone drops out mid-puzzle (phone locked): when everyone here is done, wait up to a minute for them
+{
+  const S = R.newGame({ players: [{ name: 'A' }, { name: 'B' }], cfg: { diff: 'easy', time: 0 } });
+  const t0 = 1e6; R.startRound(S, t0, () => 0.3);
+  const pz = D.practicePuzzle(S.puz.diff, S.puz.seed);
+  R.progress(S, 1, { found: pz.dogs.slice(0, 2) }, S.goAt + 10, pz);
+  S.players[1].away = true;
+  R.progress(S, 0, { found: pz.dogs }, S.goAt + 1000, pz);
+  assert.strictEqual(R.shouldEnd(S, S.goAt + 1001, [0]), false, 'waits for the racer who dropped out');
+  assert.strictEqual(S.waitAway, S.goAt + 1001 + R.AWAY_WAIT_MS);
+  assert.strictEqual(R.shouldEnd(S, S.goAt + 30000, [0]), false);
+  S.players[1].away = false;   // back: keeps racing, no waiting clock
+  assert.strictEqual(R.shouldEnd(S, S.goAt + 31000, [0, 1]), false);
+  assert.strictEqual(S.waitAway, 0);
+  R.progress(S, 1, { found: pz.dogs }, S.goAt + 40000, pz);
+  assert.strictEqual(R.shouldEnd(S, S.goAt + 40001, [0, 1]), true, 'both finished');
+  R.endRound(S, S.goAt + 40001, pz.n);
+  assert.deepStrictEqual(S.last.results.map((r) => [r.seat, r.bones]), [[0, 3], [1, 2]], 'the late finisher still scores');
+  // they never come back: the puzzle ends after the wait, and they're marked as lost connection
+  R.startRound(S, t0 + 1e5, () => 0.6);
+  const pz2 = D.practicePuzzle(S.puz.diff, S.puz.seed);
+  S.players[1].away = true;
+  R.progress(S, 0, { found: pz2.dogs }, S.goAt + 1000, pz2);
+  assert.strictEqual(R.shouldEnd(S, S.goAt + 1001, [0]), false);
+  assert.strictEqual(R.shouldEnd(S, S.goAt + 1001 + R.AWAY_WAIT_MS, [0]), true);
+  R.endRound(S, S.goAt + 1001 + R.AWAY_WAIT_MS, pz2.n);
+  assert.strictEqual(S.last.results[1].away, true);
+}
+console.log('away-wait tests passed');
