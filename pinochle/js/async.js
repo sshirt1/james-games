@@ -63,13 +63,14 @@ export function notifyMove(id) {
 }
 
 // Call onChange() whenever a game changes (the other player moved). Uses live updates when the database has them,
-// and checks every 20 seconds too while the page is showing. Returns a function that stops watching.
-export function watchGames(onChange, gameId = null) {
+// and checks every 20 seconds too while the page is showing. live: false only checks (the home page), so someone just
+// looking around doesn't use up one of Supabase's 200 live connections. Returns a function that stops watching.
+export function watchGames(onChange, gameId = null, { live = true } = {}) {
   if (!sb) return () => {};
   let stopped = false, last = 0;
   const fire = () => { if (!stopped && Date.now() - last > 400) { last = Date.now(); onChange(); } };
   let ch = null;
-  try {
+  if (live) try {
     ch = sb.channel('jg-async-' + (gameId || 'mine') + '-' + Math.random().toString(36).slice(2, 8))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'jg_async_games', ...(gameId ? { filter: `id=eq.${gameId}` } : {}) }, fire)
       .subscribe();

@@ -214,7 +214,26 @@ async function load(keep) {
     return;
   }
   render(data);
+  sb.rpc('jg_live_summary', { p_tz: tz }).then(({ data: l }) => { if (my === loadNo && l) { lastLive = l; renderLive(); } });
   sb.rpc('jg_messages_summary').then(({ data: m }) => { if (my === loadNo && m) { lastMsgs = m; renderMessages(); } });
+}
+
+// 🟢 The most devices connected live at the same moment (stats/supabase/live.sql, pinochle/js/live.js).
+const LIMIT = 200, WARN = 100, HIGH = 150;
+let lastLive = null;
+function renderLive() {
+  const el = $('live'), l = lastLive;
+  if (!el || !l) return;
+  const when = (x) => (x ? new Date(x.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+  const top = n(l.month?.n), state = top >= HIGH ? ['🔴', 'Close to the limit. Time to move to a bigger plan.'] : top >= WARN ? ['🟡', 'Halfway to the limit. Start planning for a bigger plan.'] : ['🟢', 'Plenty of room.'];
+  el.innerHTML = `<h2>🟢 Connected at once</h2>${l.since ? `<p class="note" style="text-align:left">${state[0]} <b>${state[1]}</b></p>
+    <div class="tiles">
+      ${tile(n(l.now), 'right now', `<div class="vs">limit ${LIMIT}</div>`)}
+      ${tile(n(l.today), 'most today')}
+      ${tile(top, 'most, last 30 days', `<div class="vs">${esc(when(l.month))}</div>`)}
+      ${tile(n(l.ever?.n), 'most ever', `<div class="vs">${esc(when(l.ever))}</div>`)}
+    </div>` : '<p class="note">Nothing counted yet. This fills in once people play online games.</p>'}
+    <p class="note" style="margin-top:12px">Devices in an online game or waiting room at the same moment. Past ${LIMIT}, new players can’t connect on the free plan. You get a 🔔 alert and an Inbox note at ${WARN} and ${HIGH}, at most once a day each. A device counts for about 2 minutes after it leaves. Counts James Games only.</p>`;
 }
 
 // 📡 How much of Supabase's free allowance the online games use (stats/supabase/messages.sql, pinochle/js/meter.js).
@@ -302,6 +321,7 @@ function render(d) {
       ${tile(n(a.total), 'accounts in all', `<div class="chg ${n(a.newWeek) ? 'up' : ''}">${n(a.newWeek) ? '▲' : ''} ${n(a.newWeek)} new this week</div><div class="vs">${n(a.newMonth)} new in 30 days</div>`)}
     </div>
 
+    <div id="live"></div>
     <div id="messages"></div>
 
     ${seg}
@@ -345,7 +365,7 @@ function render(d) {
       <tbody>${(ch.places || []).map((x) => `<tr><td><span class="g">${placeName(x.tz)}</span></td>${cell(x.people)}</tr>`).join('') + (n(ch.placesUnknown) ? `<tr><td><span class="soft">Not known</span></td>${cell(ch.placesUnknown)}</tr>` : '')
         || '<tr><td colspan="2" class="z">Nobody yet.</td></tr>'}</tbody></table></div>
     <p class="note" style="margin-top:12px">From each device’s time zone setting, so it shows the area, not the exact place. No addresses are recorded. This counts every device on the whole site, whichever game types are picked above, so it adds up to the Devices numbers at the top. “Not known” devices were only seen before time zones were added in December 2026.</p>`;
-  renderMessages();
+  renderLive(); renderMessages();
 }
 
 // "Dec 18" for a day, "3 PM" for an hour of today
