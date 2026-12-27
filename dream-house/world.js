@@ -1,7 +1,7 @@
 // The 3D view: builds the rooms, lights them, moves the camera and finds what was tapped. It draws only when something changed.
 import * as THREE from '../dominoes/vendor/three.bundle.min.js';
 import * as D from './data.js';
-import { model, canvasTex, woodGrain, setNight } from './models.js';
+import { model, canvasTex, woodGrain, setNight, finished, sparkle, patternDraw, patternTex, ready, TIME, STAR } from './models.js';
 const { HALF, HIGH } = D, PI = Math.PI, GAP = 6.14;
 let seed = 11; const rnd = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
 
@@ -9,7 +9,16 @@ let seed = 11; const rnd = () => ((seed = (seed * 48271) % 2147483647) / 2147483
 const floorMats = new Map(), wallMats = new Map();
 function floorMat(i) {
   if (floorMats.has(i)) return floorMats.get(i);
-  const kind = D.FLOORS[i][0], S = 1024; let rough = 0.5;
+  const kind = D.FLOORS[i][0], S = 1024; let rough = 0.5; ready();
+  const special = {
+    glitpink: () => finished('glitter', '#ff6cb6'), glitgold: () => finished('glitter', '#f3b93a'), glitpurple: () => finished('glitter', '#9b5cf2'), galaxy: () => { const m = sparkle(new THREE.MeshStandardMaterial({ map: patternTex('galaxy', 2), roughness: 0.18 }), 0.8, 2); return m; },
+    disco: () => { const t = canvasTex(512, (g, s) => { g.fillStyle = '#120f1c'; g.fillRect(0, 0, s, s); const H = ['#ff3fae', '#35c6ff', '#fff14a', '#4dff6a', '#b45cff', '#ff8b26']; for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) { g.fillStyle = H[(x * 2 + y * 5 + (x * y) % 3) % 6]; g.fillRect(x * s / 6 + 4, y * s / 6 + 4, s / 6 - 8, s / 6 - 8); } }, { repeat: 1.5 }); return new THREE.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.42, roughness: 0.1 }); },
+    goldtile: () => { const t = canvasTex(512, (g, s) => { for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 215 + rnd() * 40 | 0; g.fillStyle = `rgb(${v},${v * 0.8 | 0},${v * 0.42 | 0})`; g.fillRect(x * 128, y * 128, 126, 126); g.fillStyle = '#7d5a20'; g.fillRect(x * 128 + 126, y * 128, 2, 128); g.fillRect(x * 128, y * 128 + 126, 128, 2); } }, { repeat: 2 }); return new THREE.MeshStandardMaterial({ map: t, metalness: 0.95, roughness: 0.2 }); },
+    ice: () => { const t = canvasTex(512, (g, s) => { g.fillStyle = '#cfeefb'; g.fillRect(0, 0, s, s); for (let k = 0; k < 40; k++) { g.strokeStyle = `rgba(255,255,255,${0.2 + rnd() * 0.5})`; g.lineWidth = 1 + rnd() * 3; let x = rnd() * s, y = rnd() * s; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 5; j++) { x += (rnd() - 0.5) * 130; y += (rnd() - 0.5) * 130; g.lineTo(x, y); } g.stroke(); } }, { repeat: 1.5 }); return sparkle(new THREE.MeshStandardMaterial({ map: t, roughness: 0.07, metalness: 0.12 }), 0.3, 1.5); },
+    water: () => { const t = canvasTex(512, (g, s) => { g.fillStyle = '#35b7d9'; g.fillRect(0, 0, s, s); g.strokeStyle = 'rgba(210,250,255,.55)'; for (let k = 0; k < 70; k++) { g.lineWidth = 2 + rnd() * 3; const x = rnd() * s, y = rnd() * s, r = 16 + rnd() * 34; g.beginPath(); for (let a = 0; a <= 6.4; a += 0.5) g.lineTo(x + Math.cos(a) * r * (0.8 + rnd() * 0.4), y + Math.sin(a) * r * (0.8 + rnd() * 0.4)); g.stroke(); } }, { repeat: 1.5 }); return sparkle(new THREE.MeshStandardMaterial({ map: t, roughness: 0.06 }), 0.35, 1.5); },
+    snow: () => sparkle(new THREE.MeshStandardMaterial({ color: '#f8fbff', roughness: 0.85 }), 0.4, 6),
+  }[kind];
+  if (special) { const m = special(); floorMats.set(i, m); return m; }
   const planks = (cols, dark) => (g) => { const h = S / 8; for (let y = 0; y < 8; y++) { let x = -rnd() * 400; while (x < S) { const w = 300 + rnd() * 260; woodGrain(g, x, y * h, w - 2, h - 2, cols[Math.floor(rnd() * cols.length)], dark); x += w; } } };
   const grain = (base, n, a) => (g) => { g.fillStyle = base; g.fillRect(0, 0, S, S); for (let k = 0; k < n; k++) { const v = rnd() < 0.5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},${rnd() * a})`; g.fillRect(rnd() * S, rnd() * S, 2 + rnd() * 3, 2 + rnd() * 3); } };
   const marble = (g, x, y, w, base) => { g.save(); g.beginPath(); g.rect(x, y, w, w); g.clip(); g.fillStyle = base; g.fillRect(x, y, w, w); for (let k = 0; k < 9; k++) { g.strokeStyle = `rgba(120,125,140,${0.05 + rnd() * 0.16})`; g.lineWidth = 1 + rnd() * 5; let a = x + rnd() * w, b = y; g.beginPath(); g.moveTo(a, b); while (b < y + w) { a += (rnd() - 0.45) * 60; b += 20 + rnd() * 40; g.lineTo(a, b); } g.stroke(); } g.restore(); };
@@ -18,16 +27,22 @@ function floorMat(i) {
     zigzag: (g) => { g.fillStyle = '#8a6238'; g.fillRect(0, 0, S, S); const w = 64, l = 256, C = ['#cda06b', '#c19159', '#d8ae7b', '#b98a52']; for (let y = -l; y < S + l; y += w * 1) { const row = y / w; for (let x = -l * 2 + ((row % 8) + 8) % 8 * w; x < S + l; x += l * 2) { woodGrain(g, x, y, l - 3, w - 3, C[(row * 7 + 100) % 4 | 0], '#5c3a18'); woodGrain(g, x + l, y - l + w, w - 3, l - 3, C[(row * 5 + 102) % 4 | 0], '#5c3a18', 'y'); } } },
     tile: (g) => { g.fillStyle = '#cfd3d6'; g.fillRect(0, 0, S, S); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) marble(g, x * 128 + 3, y * 128 + 3, 122, rnd() < 0.5 ? '#fbfbfa' : '#f5f6f6'); }, check: (g) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) marble(g, x * 128, y * 128, 127, (x + y) % 2 ? '#34373f' : '#f6f4ef'); }, marble: (g) => { for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) marble(g, x * 256, y * 256, 255, '#f4f1ec'); },
     carpet: grain('#dfd3c1', 60000, 0.13), blue: grain('#5a83b8', 60000, 0.13), pinkc: grain('#ecabc4', 60000, 0.12), sand: grain('#ecd6a4', 40000, 0.1), space: (g) => { grain('#8b8d9b', 40000, 0.13)(g); for (let k = 0; k < 26; k++) { const x = rnd() * S, y = rnd() * S, r = 14 + rnd() * 52; g.fillStyle = 'rgba(40,42,60,.28)'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.16)'; g.beginPath(); g.arc(x + r * 0.12, y + r * 0.14, r * 0.86, 0, 7); g.fill(); } },
+    rainbow: (g) => { const H = ['#ff7b8a', '#ffb066', '#ffe57a', '#86dd92', '#74c8ff', '#a692ff', '#ff9adc']; const h = S / 14; for (let y = 0; y < 14; y++) { let x = -rnd() * 300; while (x < S) { const w = 300 + rnd() * 260; woodGrain(g, x, y * h, w - 2, h - 2, H[y % 7], '#7a5a70'); x += w; } } },
+    candy: (g) => { g.fillStyle = '#ffe3f0'; g.fillRect(0, 0, S, S); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const X = x * 256 + 128, Y = y * 256 + 128, C = [['#ff5f9e', '#fff'], ['#49c7e8', '#fff'], ['#ffb938', '#fff'], ['#8fd45f', '#fff']][(x + y * 3) % 4]; for (let k = 0; k < 12; k++) { g.fillStyle = C[k % 2]; g.beginPath(); g.moveTo(X, Y); g.quadraticCurveTo(X + Math.cos(k * PI / 6 + 0.6) * 70, Y + Math.sin(k * PI / 6 + 0.6) * 70, X + Math.cos(k * PI / 6) * 108, Y + Math.sin(k * PI / 6) * 108); g.arc(X, Y, 108, k * PI / 6, (k + 1) * PI / 6); g.quadraticCurveTo(X + Math.cos((k + 1) * PI / 6 + 0.6) * 70, Y + Math.sin((k + 1) * PI / 6 + 0.6) * 70, X, Y); g.fill(); } } },
+    lava: (g) => { g.fillStyle = '#ff7a1c'; g.fillRect(0, 0, S, S); for (let k = 0; k < 120; k++) { const x = rnd() * S, y = rnd() * S, r = 30 + rnd() * 70, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(255,225,90,.6)'); q.addColorStop(1, 'rgba(255,90,10,0)'); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); } for (let k = 0; k < 85; k++) { const x = rnd() * S, y = rnd() * S; g.fillStyle = ['#33211f', '#42292a', '#281a1b'][k % 3]; g.beginPath(); const r = 30 + rnd() * 46; for (let a = 0; a < 6.28; a += 0.8) g.lineTo(x + Math.cos(a) * r * (0.7 + rnd() * 0.5), y + Math.sin(a) * r * (0.7 + rnd() * 0.5)); g.fill(); } },
+    cloud: (g) => { g.fillStyle = '#bfe4ff'; g.fillRect(0, 0, S, S); for (let k = 0; k < 170; k++) { const x = rnd() * S, y = rnd() * S, r = 30 + rnd() * 80, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(255,255,255,.8)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); } },
+    hearts: (g) => { g.save(); g.scale(4, 4); patternDraw('hearts')(g, 256); g.restore(); for (let k = 0; k < 30000; k++) { g.fillStyle = `rgba(${rnd() < 0.5 ? 0 : 255},${rnd() < 0.5 ? 0 : 255},120,${rnd() * 0.08})`; g.fillRect(rnd() * S, rnd() * S, 3, 3); } },
     grass: grass(S), stone: (g) => { grass(S)(g); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = ['#cbc6bb', '#bdb7ab', '#d5d1c7'][Math.floor(rnd() * 3)]; g.beginPath(); g.roundRect(x * 256 + 16, y * 256 + 16, 224, 224, 46); g.fill(); } },
   }[kind];
-  if (['carpet', 'blue', 'pinkc', 'grass', 'sand', 'space', 'stone'].includes(kind)) rough = 1; if (['tile', 'check', 'marble'].includes(kind)) rough = 0.16; if (kind === 'white' || kind === 'zigzag') rough = 0.42;
-  const m = new THREE.MeshStandardMaterial({ map: canvasTex(S, draw, { repeat: 2 }), roughness: rough }); m.map.anisotropy = 8; floorMats.set(i, m); return m;
+  if (['cloud', 'hearts'].includes(kind)) rough = 1; if (kind === 'candy') rough = 0.15; if (['carpet', 'blue', 'pinkc', 'grass', 'sand', 'space', 'stone'].includes(kind)) rough = 1; if (['tile', 'check', 'marble'].includes(kind)) rough = 0.16; if (kind === 'white' || kind === 'zigzag') rough = 0.42;
+  const m = new THREE.MeshStandardMaterial({ map: canvasTex(S, draw, { repeat: 2 }), roughness: rough }); m.map.anisotropy = 8; if (kind === 'lava') { m.emissive.set('#ff5a10'); m.emissiveMap = m.map; m.emissiveIntensity = 0.75; } floorMats.set(i, m); return m;
 }
 const grass = (S) => (g) => { g.fillStyle = '#79ad58'; g.fillRect(0, 0, S, S); for (let k = 0; k < 26000; k++) { g.strokeStyle = ['rgba(60,110,40,.28)', 'rgba(160,205,110,.3)', 'rgba(95,150,62,.35)'][k % 3]; const x = rnd() * S, y = rnd() * S; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd() * 6 - 3, y - 5 - rnd() * 7); g.stroke(); } };
 function wallMat([pat, c]) {
   const id = pat + c; if (wallMats.has(id)) return wallMats.get(id);
-  const S = 512, base = new THREE.Color(D.COLORS[c][1]), hex = (k, w) => '#' + base.clone().lerp(new THREE.Color(k > 0 ? '#ffffff' : '#1a1630'), Math.abs(k)).getHexString() + (w || '');
-  const soft = c === 4 || c === 3 ? hex(0.06) : hex(0.24), deep = c === 4 || c === 3 ? hex(0.2) : hex(0.04), pale = c === 4 || c === 3 ? hex(0.35) : hex(0.52);
+  ready(); const fin = D.finish(c), S = 512, base = new THREE.Color(D.COLORS[c][1]), hex = (k, w) => '#' + base.clone().lerp(new THREE.Color(k > 0 ? '#ffffff' : '#1a1630'), Math.abs(k)).getHexString() + (w || '');
+  const darkish = base.r * 0.3 + base.g * 0.59 + base.b * 0.11 < 0.09, keep = c > 13, soft = darkish ? hex(0.06) : hex(keep ? 0.1 : 0.24), deep = darkish ? hex(0.2) : hex(keep ? -0.1 : 0.04), pale = darkish ? hex(0.35) : hex(keep ? 0.42 : 0.52);
+  if (fin && !['metal', 'glitter', 'neon'].includes(fin) && pat === 'plain') { const m = finished(fin, D.COLORS[c][1], false, 1); if (m.map) { m.map = m.map.clone(); m.map.needsUpdate = true; m.map.repeat.set(1, 1); } m.side = THREE.FrontSide; wallMats.set(id, m); return m; }
   // the picture covers 1.4 m × 1.4 m (half a wall high)
   const draw = (g) => {
     g.fillStyle = soft; g.fillRect(0, 0, S, S);
@@ -38,9 +53,20 @@ function wallMat([pat, c]) {
     if (pat === 'tiles') { g.fillStyle = hex(0.8); g.fillRect(0, 0, S, S); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const b = new THREE.Color(soft).lerp(new THREE.Color(pale), rnd() * 0.5); g.fillStyle = '#' + b.getHexString(); g.beginPath(); g.roundRect(x * 64 + 2, y * 64 + 2, 60, 60, 5); g.fill(); } }
     if (pat === 'leaves') for (let k = 0; k < 46; k++) { g.save(); g.translate(rnd() * S, rnd() * S); g.rotate(rnd() * 7); g.fillStyle = [deep, pale, hex(-0.12)][k % 3]; const l = 26 + rnd() * 34; g.beginPath(); g.moveTo(0, -l); g.quadraticCurveTo(l * 0.6, 0, 0, l); g.quadraticCurveTo(-l * 0.6, 0, 0, -l); g.fill(); g.strokeStyle = soft; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -l); g.lineTo(0, l); g.stroke(); g.restore(); }
     if (pat === 'panels') { for (let x = 0; x < S; x += 64) { g.fillStyle = 'rgba(0,0,0,.13)'; g.fillRect(x, 0, 3, S); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(x + 3, 0, 3, S); } }
+    const H = ['#ff7b8a', '#ffb066', '#ffe57a', '#86dd92', '#74c8ff', '#a692ff', '#ff9adc'];
+    if (pat === 'hearts') for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.save(); g.translate(((x + (y % 2) / 2) * 128 + 64) % S, y * 128 + 64); const q = (x + y) % 2 ? 1.25 : 0.85; g.scale(q, q); g.fillStyle = (x + y) % 2 ? pale : deep; g.beginPath(); g.moveTo(0, 24); g.bezierCurveTo(-46, -8, -22, -38, 0, -14); g.bezierCurveTo(22, -38, 46, -8, 0, 24); g.fill(); g.restore(); }
+    if (pat === 'clouds') { const q = g.createLinearGradient(0, 0, 0, S); q.addColorStop(0, soft); q.addColorStop(0.5, pale); q.addColorStop(1, soft); g.fillStyle = q; g.fillRect(0, 0, S, S); g.fillStyle = 'rgba(255,255,255,.93)'; for (const [x, y, z] of [[110, 120, 1.1], [370, 210, 0.9], [170, 370, 0.95], [420, 440, 0.7]]) for (const [a, b, r] of [[-46, 10, 28], [-14, -10, 38], [28, -4, 32], [56, 12, 22]]) { g.beginPath(); g.arc(x + a * z, y + b * z, r * z, 0, 7); g.fill(); } }
+    if (pat === 'rainbow') H.concat(H).forEach((h, i) => { g.fillStyle = h; g.fillRect(0, i * S / 14, S, S / 14 + 1); });
+    if (pat === 'diamonds') for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) { const X = x * 128 + (y % 2 ? 64 : 0) + 64, Y = y * 64 + 32, d = [[X, Y - 64], [X + 64, Y], [X, Y + 64], [X - 64, Y]]; g.fillStyle = y % 2 ? pale : deep; for (const o of [0, S, -S]) { g.beginPath(); d.forEach(([a, b]) => g.lineTo(a + o, b)); g.fill(); } g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(X, Y - 64, 5, 0, 7); g.fill(); }
+    if (pat === 'zigzag') for (let y = -1; y < 9; y++) { g.strokeStyle = y % 2 ? pale : deep; g.lineWidth = 34; g.beginPath(); for (let x = -1; x <= 9; x++) g.lineTo(x * 64, y * 64 + (x % 2 ? 40 : 0)); g.stroke(); }
+    if (pat === 'checks') for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? pale : soft; g.fillRect(x * 64, y * 64, 64, 64); }
+    if (pat === 'confetti' || pat === 'sprinkles') for (let k = 0; k < 150; k++) { g.save(); g.translate(rnd() * S, rnd() * S); g.rotate(rnd() * 6.3); g.fillStyle = H[k % 7]; if (pat === 'sprinkles') { g.beginPath(); g.roundRect(-15, -4.5, 30, 9, 4.5); g.fill(); } else if (k % 3) g.fillRect(-8, -5, 16, 10); else { g.beginPath(); g.arc(0, 0, 7, 0, 7); g.fill(); } g.restore(); }
+    if (pat === 'galaxy') { g.save(); g.scale(2, 2); patternDraw('galaxy')(g, 256); g.restore(); }
+    if (pat === 'icecream') for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const X = ((x + (y % 2) / 2) * 128 + 64) % S, Y = y * 128 + 60; g.fillStyle = '#dca35c'; g.beginPath(); g.moveTo(X - 21, Y); g.lineTo(X + 21, Y); g.lineTo(X, Y + 50); g.fill(); g.fillStyle = H[(x * 2 + y * 3) % 7]; g.beginPath(); g.arc(X, Y - 8, 25, 0, 7); g.fill(); g.fillStyle = '#e8344f'; g.beginPath(); g.arc(X, Y - 34, 7, 0, 7); g.fill(); }
+    if (fin === 'metal') { const q = g.createLinearGradient(0, 0, S, S); [0, 0.5, 1].forEach((o) => q.addColorStop(o, 'rgba(255,255,255,0)')); for (const o of [0.2, 0.7]) { q.addColorStop(o, 'rgba(255,255,255,.55)'); q.addColorStop(o + 0.08, 'rgba(0,0,0,.1)'); } g.fillStyle = q; g.fillRect(0, 0, S, S); } // a shine running across the metal
     for (let k = 0; k < 2500; k++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${rnd() * 0.05})`; g.fillRect(rnd() * S, rnd() * S, 2, 2); }
   };
-  const m = new THREE.MeshStandardMaterial({ map: canvasTex(S, draw), roughness: pat === 'tiles' ? 0.22 : 0.9 }); wallMats.set(id, m); return m;
+  const m = new THREE.MeshStandardMaterial({ map: canvasTex(S, draw), roughness: pat === 'tiles' ? 0.22 : 0.9 }); if (fin === 'metal') { m.metalness = 0.55; m.roughness = 0.24; m.emissive.set('#ffffff'); m.emissiveMap = m.map; m.emissiveIntensity = 0.2; } if (fin === 'neon') { m.emissive.set('#ffffff'); m.emissiveMap = m.map; m.emissiveIntensity = 0.35; } if (/glitter/.test(fin || '') || pat === 'galaxy') { sparkle(m, 0.85, 1.4); m.metalness = 0.35; m.roughness = 0.45; } wallMats.set(id, m); return m;
 }
 const blobTex = () => canvasTex(128, (g, s) => { g.clearRect(0, 0, s, s); g.filter = 'blur(9px)'; g.fillStyle = 'rgba(15,8,25,.75)'; g.beginPath(); g.roundRect(20, 20, 88, 88, 14); g.fill(); });
 const ringTex = () => canvasTex(256, (g, s) => { g.clearRect(0, 0, s, s); g.shadowColor = '#ffb700'; g.shadowBlur = 16; g.strokeStyle = '#ffd43b'; g.lineWidth = 11; g.beginPath(); g.roundRect(24, 24, s - 48, s - 48, 26); g.stroke(); });
@@ -70,7 +96,7 @@ export class World {
     this.addMat = new THREE.MeshBasicMaterial({ map: addTex(), transparent: true, depthWrite: false, toneMapped: false }); this.trim = new THREE.MeshStandardMaterial({ color: '#fbfaf6', roughness: 0.45 }); this.outMat = new THREE.MeshStandardMaterial({ color: '#f3efe6', roughness: 0.85 });
     this.flat = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2);
     this.ring = new THREE.Mesh(this.flat, new THREE.MeshBasicMaterial({ map: this.tex.ring, transparent: true, depthWrite: false, depthTest: false, toneMapped: false })); this.ring.renderOrder = 5; this.ring.visible = false;
-    this.rooms = []; this.slots = []; this.house = null; this.focus = -1; this.mode = 'house'; this.night = false; this.locked = false;
+    this.still = matchMedia('(prefers-reduced-motion:reduce)').matches; this.touched = performance.now(); this.rooms = []; this.slots = []; this.house = null; this.focus = -1; this.mode = 'house'; this.night = false; this.locked = false;
     this.goal = { yaw: 0.55, pitch: 0.86, dist: 27, x: 0, y: 0, z: 0 }; this.now = { ...this.goal }; this.look = { yaw: 0, pitch: -0.05, x: 0, z: 1.6 };
     this.ground(); this.ray = new THREE.Raycaster(); this.dirty = 2; new ResizeObserver(() => this.size()).observe(canvas.parentElement); this.size(); this.setNight(false);
     const loop = () => { requestAnimationFrame(loop); this.tick(); }; requestAnimationFrame(loop);
@@ -82,7 +108,7 @@ export class World {
     for (const [x, z, k] of spots) { const t = model(k, 7), s = k === 'bush' ? 1.5 : 1.35 + ((x * 7 + z * 3) % 5) * 0.09; t.scale.setScalar(s); t.position.set(x, -0.06, z); t.rotation.y = x; g.add(t); const b = new THREE.Mesh(this.flat, this.lawnBlob ||= this.blobMat.clone()); this.lawnBlob.opacity = 0.3; b.scale.set(3.2 * s * 0.8, 1, 3.2 * s * 0.8); b.position.set(x, -0.04, z); g.add(b); }
     this.scene.add(g); this.scene.fog = new THREE.Fog('#cfe6f5', 42, 95);
   }
-  size() { const p = this.cv.parentElement, w = p.clientWidth || 300, h = p.clientHeight || 300; this.R.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); this.R.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.dirty = 2; if (this.mode !== 'walk') this.frameGoal(false); }
+  size() { const p = this.cv.parentElement, w = p.clientWidth || 300, h = p.clientHeight || 300; this.R.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); this.R.setSize(w, h, false); STAR.value = STAR.main = h * Math.min(devicePixelRatio || 1, 2) * 0.32; this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.dirty = 2; if (this.mode !== 'walk') this.frameGoal(false); }
   origin(at) { return [((at % 3) - 1) * GAP, (Math.floor(at / 3) - 1) * GAP]; }
 
   // ---- building ----
@@ -105,8 +131,8 @@ export class World {
     this.scene.add(g); for (const t of room.things) this.addThing(R, t); this.place(R); return R;
   }
   addThing(R, t) {
-    const o = model(t.k, t.c); o.userData.thing = t; o.traverse((m) => { m.userData.thing = t; }); R.things.set(t, o);
-    if (D.isWall(t.k)) { if (R.open) o.visible = false; else R.walls[t.w].hung.add(o); } else { R.group.add(o); if (!D.isFlat(t.k) && !['pool', 'fence'].includes(t.k)) { const b = new THREE.Mesh(this.flat, this.blobMat); const [, , w, d] = D.THINGS[t.k]; b.scale.set(w * 1.42 + 0.06, 1, d * 1.42 + 0.06); b.position.y = 0.024; b.userData.blob = true; o.add(b); } }
+    const o = model(t.k, t.c); o.userData.thing = t; o.userData.c = t.c; o.traverse((m) => { m.userData.thing = t; }); R.things.set(t, o);
+    if (D.isWall(t.k)) { if (R.open) o.visible = false; else R.walls[t.w].hung.add(o); } else { R.group.add(o); if (!D.isFlat(t.k) && !D.isHung(t.k) && !['pool', 'fence', 'pond'].includes(t.k)) { const b = new THREE.Mesh(this.flat, this.blobMat); const [, , w, d] = D.THINGS[t.k]; b.scale.set(w * 1.42 + 0.06, 1, d * 1.42 + 0.06); b.position.y = 0.024; b.userData.blob = true; o.add(b); } }
   }
   place(R) { // put every thing where its numbers say
     let flat = 0;
@@ -162,8 +188,13 @@ export class World {
       for (const k of ['yaw', 'pitch', 'dist', 'x', 'y', 'z']) { const d = g[k] - n[k]; if (Math.abs(d) > 0.0005) { n[k] += d * ease; moving = true; } }
       const c = Math.cos(n.pitch); this.cam.position.set(n.x + Math.sin(n.yaw) * c * n.dist, n.y + Math.sin(n.pitch) * n.dist, n.z + Math.cos(n.yaw) * c * n.dist); this.cam.lookAt(n.x, n.y, n.z);
     }
+    // twinkle: about 20 pictures a second, only inside a room, and only for a while after the last touch (to save battery)
+    if (this.mode !== 'house' && !this.still && t - (this.touched || t) < 40000 && t - (this.shown || 0) > 48 && this.shiny()) this.dirty = Math.max(this.dirty, 1); if (this.dirty) { TIME.value = (t / 1000) % 1000; this.shown = t; }
     if (moving) this.dirty = Math.max(this.dirty, 1); if (!this.dirty || document.hidden) return; this.dirty--; this.walls(); this.R.render(this.scene, this.cam);
   }
+
+  shiny() { const r = this.house?.rooms[this.focus]; if (!r) return false; const f = (c) => /glitter|metal|pearl|mermaid|galaxy/.test(D.finish(c) || ''); return f(r.wall[1]) || r.wall[0] === 'galaxy' || /glit|galaxy|ice|water|snow/.test(D.FLOORS[r.floor][0]) || r.things.some((t) => f(t.c)); }
+  wake() { this.touched = performance.now(); }
 
   // ---- tapping ----
   aim(px, py) { const r = this.cv.getBoundingClientRect(); this.cam.updateMatrixWorld(); this.ray.setFromCamera(new THREE.Vector2((px - r.left) / r.width * 2 - 1, -(py - r.top) / r.height * 2 + 1), this.cam); return this.ray; }
@@ -190,5 +221,5 @@ let TH = null; const pics = new Map();
 export function thumb(k, c) {
   const id = k + c; if (pics.has(id)) return pics.get(id);
   if (!TH) { const cv = document.createElement('canvas'); cv.width = cv.height = 176; const R = setup(cv, { alpha: true }); R.setPixelRatio(1); R.setSize(176, 176, false); const s = new THREE.Scene(); s.environment = studio(R); s.environmentIntensity = 0.75; const l = new THREE.DirectionalLight('#fff4e4', 2.4); l.position.set(3, 5, 4); s.add(l); TH = { R, s, cam: new THREE.PerspectiveCamera(24, 1, 0.1, 60), cv }; }
-  const o = model(k, c), [, , w, d, h] = D.THINGS[k], wall = D.isWall(k), v = new THREE.Vector3(wall ? 0.35 : 0.75, wall ? 0.15 : 0.62, 1).normalize(), R0 = Math.hypot(w, d, h) / 2; TH.s.add(o); TH.cam.position.copy(v).multiplyScalar(R0 / Math.sin(12 * PI / 180) * 0.92); if (!wall) TH.cam.position.y += h / 2; TH.cam.lookAt(0, wall ? 0 : h / 2, 0); TH.R.render(TH.s, TH.cam); const u = TH.cv.toDataURL('image/png'); TH.s.remove(o); pics.set(id, u); return u;
+  let [, , w, d, h] = D.THINGS[k]; const o = model(k, c), wall = D.isWall(k), hung = D.isHung(k); if (hung) h = 1.2; const v = new THREE.Vector3(wall ? 0.35 : 0.75, wall ? 0.15 : 0.62, 1).normalize(), R0 = Math.hypot(w, d, h) / 2; TH.s.add(o); TH.cam.position.copy(v).multiplyScalar(R0 / Math.sin(12 * PI / 180) * 0.92); if (!wall) TH.cam.position.y += hung ? 2.05 : h / 2; TH.cam.lookAt(0, wall ? 0 : hung ? 2.05 : h / 2, 0); STAR.value = 0; TH.R.render(TH.s, TH.cam); const u = TH.cv.toDataURL('image/png'); STAR.value = STAR.main || 90; TH.s.remove(o); pics.set(id, u); return u;
 }
