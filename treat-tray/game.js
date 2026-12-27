@@ -1,10 +1,13 @@
 // 🍪 Treat Tray: the screens. The puzzle rules are in engine.js, the 120 puzzles in levels.js.
 import { SHAPES, COLORS, BANDS, shapeOf, colorOf, matches, solve, solved } from './engine.js';
 import { LEVELS } from './levels.js';
+import { accounts, openSignIn } from '../pinochle/js/cloudlogin.js';
 const $ = (id) => document.getElementById(id), KEY = 'treatTray.v1', still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let S = null; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* */ }
 S = { done: {}, cur: null, ...(S || {}) };   // done: {level: 2 = no hints, 1 = with hints}; cur: the puzzle being played
-const save = () => { if (!P) try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
+const local = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
+const save = () => { if (P) return; S.dirty = (S.dirty || 0) + 1; local(); clearTimeout(sendT); sendT = setTimeout(send, 4000); };
+let sendT = 0, acct = null;
 let G = null, P = null, coach = null, sel = null, noting = false, past = [];
 
 // ---- the treats: a shape tells which biscuit, a color which icing. Each icing has its own topping too, so nobody needs to tell the colors apart. ----
@@ -122,7 +125,7 @@ function menu() {
   G = null; const next = S.cur ? S.cur.n : LEVELS.findIndex((_, i) => !S.done[i]), any = Object.keys(S.done).length || S.cur;
   document.body.classList.remove('prac'); $('start').hidden = false;
   $('start').innerHTML = `<div class="card"><div class="show">${[0, 4, 8].map((t) => treat(t)).join('')}</div><h2>Treat Tray</h2><p>Use the clues to work out where every treat goes!</p>
-    <button class="wide go" data-open="${next < 0 ? 0 : next}">▶️ ${S.cur ? 'Keep going' : any ? 'Next puzzle' : 'Play'}</button><button class="wide" id="how">❓ How to play</button><button class="wide learn" id="learn">🎓 Learn to play</button><a class="ic" style="margin-top:12px;font-size:18px" href="../">🏠 All games</a></div>
+    <button class="wide go" data-open="${next < 0 ? 0 : next}">▶️ ${S.cur ? 'Keep going' : any ? 'Next puzzle' : 'Play'}</button><button class="wide" id="how">❓ How to play</button><button class="wide learn" id="learn">🎓 Learn to play</button>${acct?.account.user ? `<p id="cloud" style="margin:18px 0 4px">☁️ Saved on ${esc(acct.account.user.name)}'s account</p>` : '<button class="wide" id="signin">🔑 Sign in to keep your stars</button>'}<a class="ic" style="margin-top:12px;font-size:18px" href="../">🏠 All games</a></div>
     ${BANDS.map((b, k) => { const ns = Array.from({ length: 24 }, (_, i) => k * 24 + i); return `<div class="card grp"><h3>${b.icon} ${b.name}<span>${ns.filter((n) => S.done[n]).length} of 24</span></h3><div class="nums">${ns.map((n) => `<button data-open="${n}" class="${S.done[n] === 2 ? 's' : S.done[n] ? 'd' : ''}" aria-label="Puzzle ${n + 1}${S.done[n] ? ', solved' : ''}">${n + 1}${S.done[n] === 2 ? '⭐' : S.done[n] ? '✓' : ''}</button>`).join('')}</div></div>`; }).join('')}`;
 }
 $('start').addEventListener('click', (e) => {
@@ -130,6 +133,7 @@ $('start').addEventListener('click', (e) => {
   if (b.dataset.open) { const n = +b.dataset.open; if (S.cur && S.cur.n !== n && S.cur.tray.some((t) => t != null)) ask(`<h2>Start puzzle ${n + 1}?</h2><p>You're in the middle of puzzle ${S.cur.n + 1}. Its tray will be emptied.</p><button class="wide go" data-v="k">Go back to puzzle ${S.cur.n + 1}</button><button class="wide" data-v="y">Start puzzle ${n + 1}</button>`, (v) => open(v === 'y' ? n : S.cur.n)); else open(n); }
   if (b.id === 'how') ask(`<h2>❓ How to play</h2><ol><li>Put all <b>9 treats</b> in the tray. There's one of each.</li><li>Each paper clue shows <b>part of the tray</b>. A small one can go anywhere it fits, but it never turns.</li><li>A biscuit with a <b>?</b> tells you only the shape. A blob of icing tells you only the color.</li><li>A clue gets a <b>✓</b> when your tray matches it.</li></ol><button class="wide go" data-v="x">👍 Got it</button>`);
   if (b.id === 'learn') practice();
+  if (b.id === 'signin') openSignIn('Your solved puzzles will be saved on your account, so you can play on any device.').then((ok) => { if (ok) connect(); });
 });
 
 // ---- 🎓 Learn to play: six treats are already in; three clues give the rest ----
@@ -147,3 +151,30 @@ function tip() {
   coach.show({ ...at, step: `${n + 2}/4`, point, key: n + (picked ? 'b' : 'a') + miss, title: ['A clear clue', 'Only a shape', 'A small clue'][n], body: miss + (picked ? '<p>Now tap its spot in the tray.</p>' : ['<p>The first clue shows a <b>lemon star</b> in the top corner. Tap the lemon star.</p>', '<p>A <b>?</b> means any color. This spot needs a <b>heart</b>, and only one heart is left!</p>', '<p>A small clue can go <b>anywhere it fits</b>. It says a cookie goes right under the <b>pink star</b>.</p>'][n]) });
 }
 menu();
+
+// ---- ☁️ progress on the account (supabase/treat_tray.sql). S.owner: whose progress this is (none until someone signs in). ----
+function esc(t) { return String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+const me = () => acct?.account.user?.id || null;
+async function rpc(fn, args) { const { data, error } = await acct.sb.rpc(fn, args); if (error) throw new Error(error.message); return data; }
+const best = (a, b) => { const o = { ...a }; for (const [k, v] of Object.entries(b || {})) if (LEVELS[k] && (v === 1 || v === 2)) o[k] = Math.max(o[k] || 0, v); return o; };
+const goodCur = (c) => (c && LEVELS[c.n] && Array.isArray(c.tray) && c.tray.length === 9 && c.tray.every((t) => t == null || (Number.isInteger(t) && t >= 0 && t < 9)) && Array.isArray(c.nt) && c.nt.length === 9 && c.nt.every((x) => Array.isArray(x) && x.length === 2) ? { n: c.n, tray: c.tray, nt: c.nt, hints: +c.hints || 0 } : null);
+async function send() {
+  clearTimeout(sendT); if (!me() || S.owner !== me() || !S.dirty) return; const was = S.dirty, mine = S;
+  try { await rpc('treat_tray_save', { p_done: S.done, p_cur: goodCur(S.cur) }); if (mine === S && S.dirty === was) { S.dirty = 0; local(); } } catch (e) { console.warn('save', e); sendT = setTimeout(send, 60000); }
+}
+async function connect() {
+  acct = await accounts(); const id = me(); if (!id) return; const start = () => !$('start').hidden;
+  if (S.owner && S.owner !== id) {   // someone else's progress on a shared iPad: put it aside until they're back
+    if (!start()) { menu(); }
+    try { localStorage.setItem(`${KEY}.${S.owner}`, JSON.stringify(S)); S = { done: {}, cur: null, ...JSON.parse(localStorage.getItem(`${KEY}.${id}`) || '{}') }; } catch (e) { S = { done: {}, cur: null }; }
+  }
+  S.owner = id; local(); if (start()) menu();
+  try {
+    const d = await rpc('treat_tray_load', {}); if (me() !== id) return;
+    const more = JSON.stringify(best(d?.done, S.done)) !== JSON.stringify(best({}, d?.done)); S.done = best(S.done, d?.done);
+    if (!S.cur && !S.dirty && d) S.cur = goodCur(d.cur); if (more || (S.cur && !d)) S.dirty = (S.dirty || 0) + 1;
+    local(); if (start()) menu(); send();
+  } catch (e) { console.warn('load', e); }
+}
+addEventListener('online', connect); document.addEventListener('visibilitychange', () => { if (document.hidden) send(); });
+connect();

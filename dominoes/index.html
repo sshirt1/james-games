@@ -148,6 +148,8 @@
   .bcard { position: relative; background: #f4f6fb; border-radius: 18px; padding: 8px; cursor: pointer; box-shadow: var(--shadow); }
   .bcard.on { outline: 4px solid var(--accent); }
   .bcard img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; display: block; background: #cfe9da; }
+  .bcard .noimg { aspect-ratio: 4 / 3; border-radius: 12px; background: #cfe9da; display: flex; align-items: center; justify-content: center; font-size: 54px; }
+  #cloudLine:empty { display: none; }
   .bname { font-weight: 800; font-size: 16px; margin: 6px 4px 0; }
   .bmeta { font-size: 13px; opacity: 0.65; margin: 0 4px 2px; }
   .bdel { position: absolute; top: 12px; right: 12px; padding: 6px 8px; border-radius: 12px; font-size: 16px; }
@@ -335,6 +337,8 @@
       <button class="big" id="saveNewBtn" style="display:none">➕ Save as a new one</button>
       <button class="big" data-close>Close</button>
     </div>
+    <p class="note" id="cloudLine" role="status"></p>
+    <button class="big" id="cloudBtn">🔑 Sign in to keep builds on every device</button>
     <div id="buildsGrid"></div>
   </div>
 </div>
@@ -379,6 +383,7 @@
   </div>
 </div>
 
+<script src="../pinochle/vendor/supabase.js"></script>
 <script type="module" src="./game.js"></script>
 <!-- styles the small game-name pill at the top of the ☰ menu (separate tag so the game still runs if it fails offline) -->
 <script type="module" src="../pinochle/js/gamename.js"></script>

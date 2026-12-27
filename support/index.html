@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Support James Games</title>
+<meta name="description" content="How to help cover the costs of running James Games. For grown-ups.">
+<link rel="icon" href="../icon-512.png">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;background:#fff4d6;color:#2b2540;font:500 19px/1.5 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;padding:calc(20px + env(safe-area-inset-top)) 18px 40px}
+main{max-width:560px;margin:0 auto}
+h1{font-size:34px;line-height:1.15;margin:26px 0 10px}
+h2{font-size:22px;margin:28px 0 6px}
+p{margin:0 0 14px}ul{margin:0 0 14px;padding-left:24px}li{margin:4px 0}
+.home{display:inline-flex;align-items:center;min-height:48px;padding:0 18px;border-radius:16px;background:#fff;color:inherit;text-decoration:none;font-weight:700}
+.go{display:flex;align-items:center;justify-content:center;min-height:64px;border-radius:20px;background:#1a7f4b;color:#fff;text-decoration:none;font-weight:800;font-size:21px;margin:22px 0 10px;padding:8px 18px;text-align:center}
+.small{font-size:16px}
+:focus-visible{outline:4px solid #7048e8;outline-offset:3px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <a class="home" href="../">🏠 All games</a>
+  <h1>💛 Support James Games</h1>
+  <p><b>This page is for grown-ups.</b> Kids, please ask one first!</p>
+  <p>James Games is free, with no ads, and I'd like to keep it that way. If you enjoy it and want to help with the costs, you can leave a tip.</p>
+  <a class="go" id="go" target="_blank" rel="noopener" hidden>☕ Leave a tip on Ko-fi</a>
+  <p id="soon">Tips aren't open yet. Please check back soon.</p>
+  <h2>What tips help pay for</h2>
+  <ul><li>The web address</li><li>Storage and online play, as more people join</li><li>The tools I use to build and fix the games, including an AI subscription</li></ul>
+  <h2>Good to know</h2>
+  <p>Every game stays free whether you tip or not, and tipping doesn't unlock anything.</p>
+  <p class="small">Payments happen on Ko-fi, not on this site. This isn't a charity, so tips aren't tax-deductible.</p>
+</main>
+<script src="./link.js"></script>
+<script>if (/^https:\/\/ko-fi\.com\/\w+$/.test(window.JG_SUPPORT || '')) { const a = document.getElementById('go'); a.href = window.JG_SUPPORT; a.hidden = false; document.getElementById('soon').hidden = true; }</script>
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>
