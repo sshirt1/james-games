@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Jam Room: free music maker for kids</title>
+<!-- seo: written by tools/seo.mjs -->
+<meta name="description" content="Tap to play a piano, guitar, drums and bells, record your own song and share it with a link. A free music maker for kids that plays right in the browser.">
+<meta name="apple-mobile-web-app-title" content="Jam Room">
+<link rel="canonical" href="https://jamesgames.online/jam-room/">
+<meta property="og:site_name" content="James Games">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Jam Room: free music maker for kids">
+<meta property="og:description" content="Tap to play a piano, guitar, drums and bells, record your own song and share it with a link. A free music maker for kids that plays right in the browser.">
+<meta property="og:url" content="https://jamesgames.online/jam-room/">
+<meta property="og:image" content="https://jamesgames.online/jam-room/thumb.jpg">
+<meta property="og:image:width" content="960">
+<meta property="og:image:height" content="600">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /seo -->
+<meta name="claude:search" content="Jam Room is a music maker for kids on James Games: tap to play a piano (two octaves on big screens, one at a time on phones), a guitar (six chords that strum with one tap, and strings to pluck or slide across), drums (eight pads) and bells. Switch instruments any time, turn on a backing beat, record up to 90 seconds, add more instruments on top, and share the song as a link that holds the whole song (nothing is stored for it). Follow-along lights teach seven traditional tunes on the piano. Up to 20 songs are saved on the player’s account. All sounds are made by the game itself. Has a practice round with a coach.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <header><a class="ic" href="../" aria-label="All games">🏠</a><button class="ic" id="back" aria-label="Menu">☰</button><h1 id="title">🎹 Jam Room</h1><button class="ic" id="share" aria-label="Share my song">📤</button><button class="ic" id="keep" aria-label="Save my song">💾</button></header>
+  <div id="tabs"></div>
+  <div id="stage"><div id="extra"></div><div id="inst"></div></div>
+  <div id="bar"><button class="act" id="rec"></button><button class="act" id="play"></button><button class="act" id="beat"></button><button class="act" id="clear"><span>🗑️</span>Clear</button></div>
+</div>
+<div id="start"></div>
+<dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script src="../pinochle/js/coach.js"></script>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

@@ -1,0 +1,151 @@
+// 🎹 Jam Room: the screens. Notes, tunes and song links are in engine.js; the sounds in sound.js.
+import { CHORDS, DRUMS, BEATS, TUNES, MAX_MS, MAX_NOTES, MAX_SONGS, clean, encode, decode, kindOf, empty, merge, list } from './engine.js';
+import { play as sound, wake, warm } from './sound.js';
+import { smallSave } from '../pinochle/js/smallsave.js';
+const $ = (id) => document.getElementById(id), HUE = ['#e03131', '#f76707', '#f59f00', '#37b24d', '#1098ad', '#1c7ed6', '#7048e8', '#e64980'];
+const KINDS = [['piano', '🎹', 'Piano'], ['guitar', '🎸', 'Guitar'], ['drums', '🥁', 'Drums'], ['bells', '🔔', 'Bells']];
+const WHITE = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24], NAMES = 'CDEFGAB';
+let kind = 'piano', oct = 0, chord = 0, beat = 'Off', beatT = 0, step = 0, tune = null, at = 0;
+let song = [], rec = null, playing = null, kept = true, practice = null, coach = null;   // rec = { t0, notes, over }
+const save = smallSave({ game: 'jam_room', key: 'jamRoom.v1', empty, merge, changed: () => { if (!$('start').hidden) menu(); } });
+function toast(t, ms = 1900) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), ms); }
+function box(html, btns) {
+  const d = $('dlg'); d.innerHTML = html + btns.map(([t, , c], k) => `<button class="wide ${c || ''}" data-k="${k}">${t}</button>`).join('');
+  d.onclick = (e) => { const k = e.target.closest('[data-k]')?.dataset.k; if (k != null) { d.close(); btns[k][1]?.(); } }; if (!d.open) d.showModal();
+}
+
+// ---- playing a sound (from a tap, a beat or a saved song) ----
+function lit(c) { for (const el of document.querySelectorAll(`#inst [data-c="${c}"]`)) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); clearTimeout(el.hitT); el.hitT = setTimeout(() => el.classList.remove('hit'), 170); }
+  if (c >= 40 && c < 50) document.querySelectorAll('#inst .str').forEach((s, i) => setTimeout(() => { s.classList.add('hit'); setTimeout(() => s.classList.remove('hit'), 350); }, i * 22)); }
+function hit(c, from = 'tap') {
+  sound(c); lit(c);
+  if (rec && from !== 'song') {
+    if (rec.t0 == null) { rec.t0 = performance.now(); if (rec.over.length) run(rec.over, false); }
+    const t = performance.now() - rec.t0; if (t < MAX_MS && rec.notes.length + rec.over.length < MAX_NOTES) rec.notes.push([t, c]); else stopRec('That’s as long as a song can be!');
+  }
+  if (from !== 'tap') return;
+  if (tune && c === tune[2][at]) { at++; if (at >= tune[2].length) { toast(`🎉 You played ${tune[1]}!`, 3000); at = 0; } marks(); }
+  if (practice) tips(c);
+}
+
+// ---- drawing the instruments ----
+const small = () => innerWidth < 760;
+function draw() {
+  $('tabs').innerHTML = KINDS.map(([k, e, n]) => `<button class="tab${k === kind ? ' on' : ''}" data-kind="${k}"><span>${e}</span>${n}</button>`).join('');
+  let h = '', x = '';
+  if (kind === 'piano') {
+    const from = small() ? oct * 7 : 0, ws = WHITE.slice(from, small() ? from + 8 : 15), w = 100 / ws.length;
+    h = `<div class="keys">${ws.map((c, i) => `<div class="wk" data-c="${c}" style="--k:${HUE[(from + i) % 7]}">${NAMES[(from + i) % 7]}</div>`).join('')}${ws.slice(0, -1).map((c, i) => (ws[i + 1] - c === 2 ? `<div class="bk" data-c="${c + 1}" style="left:${w * (i + 1) - w * .3}%;width:${w * .6}%"></div>` : '')).join('')}</div>`;
+    x = `${small() ? `<button class="chip" data-x="oct">${oct ? '◀️ Low keys' : 'High keys ▶️'}</button>` : ''}<button class="chip${tune ? ' on' : ''}" data-x="tune">${tune ? `${tune[0]} ${tune[1]} ✖️` : '💡 Follow a song'}</button>`;
+  } else if (kind === 'guitar') {
+    h = `<div class="gtr"><div class="chords">${CHORDS.map(([n], i) => `<div class="chord${i === chord ? ' on' : ''}" data-c="${40 + i}" style="--k:${HUE[i]}">${n}</div>`).join('')}</div><div class="strings">${[0, 1, 2, 3, 4, 5].map((s) => `<div class="str" data-c="${50 + chord * 6 + s}" style="--h:${7 - s}px"></div>`).join('')}</div></div>`;
+    x = '<span style="align-self:center">Tap a color to strum, or slide on the strings!</span>';
+  } else if (kind === 'drums') h = `<div class="drums">${DRUMS.map(([n, e], i) => `<div class="drum" data-c="${90 + i}" style="--k:${HUE[i]}"><b>${e}</b>${n}</div>`).join('')}</div>`;
+  else h = `<div class="bells">${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<div class="bell" data-c="${25 + i}" style="--k:${HUE[i]};height:${100 - i * 6}%">${NAMES[i % 7]}</div>`).join('')}</div>`;
+  $('extra').innerHTML = x; $('extra').hidden = !x; $('inst').innerHTML = h; marks(); bar();
+}
+function marks() { for (const el of document.querySelectorAll('#inst .next')) el.classList.remove('next'); if (kind !== 'piano') return; if (tune) document.querySelector(`#inst [data-c="${tune[2][at]}"]`)?.classList.add('next'); }
+function bar() {
+  $('rec').innerHTML = rec ? '<span>⏹️</span>Stop' : '<span>⏺️</span>Record'; $('rec').classList.toggle('on', !!rec);
+  $('play').innerHTML = playing && !rec ? '<span>⏹️</span>Stop' : '<span>▶️</span>Play'; $('play').disabled = !song.length || !!rec;
+  $('beat').innerHTML = `<span>🪩</span>${beat === 'Off' ? 'Beat' : beat}`; $('beat').style.background = beat === 'Off' ? '' : '#c2255c';
+  $('clear').disabled = !song.length || !!rec; $('share').hidden = $('keep').hidden = !song.length || !!rec;
+}
+$('tabs').onclick = (e) => { const k = e.target.closest('[data-kind]')?.dataset.kind; if (!k) return; kind = k; if (k !== 'piano') tune = null; warm(k); draw(); if (practice) tips('tab'); };
+$('extra').onclick = (e) => {
+  const x = e.target.closest('[data-x]')?.dataset.x;
+  if (x === 'oct') { oct = oct ? 0 : 1; if (oct) tune = null; draw(); }
+  if (x === 'tune') { if (tune) { tune = null; draw(); return; } box('<h2>💡 Follow a song</h2><p>Tap the key with the 👇</p>', [...TUNES.map((t) => [`${t[0]} ${t[1]}`, () => { tune = t; at = 0; oct = 0; draw(); }]), ['↩️ Back', null]]); }
+};
+// fingers: each one plays what it lands on, and sliding plays the next thing it reaches
+const fingers = new Map();
+function touch(e, down) {
+  const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('#inst [data-c]'), c = el ? +el.dataset.c : null;
+  if (c === fingers.get(e.pointerId)) return;
+  fingers.set(e.pointerId, c); if (c == null) return;
+  const k = c >= 40 && c < 50; if (k && !down) return;   // chords strum on a tap; sliding is for keys, strings, bells and drums
+  if (k && chord !== c - 40) { chord = c - 40; document.querySelectorAll('.chord').forEach((b, i) => b.classList.toggle('on', i === chord)); document.querySelectorAll('.str').forEach((s, i) => { s.dataset.c = 50 + chord * 6 + i; }); }
+  hit(c);
+}
+$('inst').addEventListener('pointerdown', (e) => { e.preventDefault(); wake(); fingers.delete(e.pointerId); try { e.target.releasePointerCapture?.(e.pointerId); } catch (x) { /* */ } touch(e, true); if (!fingers.has(e.pointerId)) fingers.set(e.pointerId, null); });
+addEventListener('pointermove', (e) => { if (fingers.has(e.pointerId)) touch(e, false); });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => fingers.delete(e.pointerId));
+$('inst').addEventListener('contextmenu', (e) => e.preventDefault());
+const KEYS = { piano: 'awsedftgyhujk', drums: 'asdfghjk', bells: 'asdfghjk', guitar: 'asdfgh' };   // with a real keyboard
+addEventListener('keydown', (e) => { if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !$('start').hidden || document.querySelector('dialog[open]')) return; const i = KEYS[kind].indexOf(e.key.toLowerCase()); if (i >= 0) hit({ piano: 0, drums: 90, bells: 25, guitar: 40 }[kind] + i); });
+let wasSmall = small(); addEventListener('resize', () => { if (small() !== wasSmall) { wasSmall = small(); draw(); } });
+
+// ---- beat, record, play ----
+function setBeat(b) { beat = b; clearInterval(beatT); step = 0; const B = BEATS[b]; if (B) { const go = () => { for (const c of B.steps[step]) hit(c, 'beat'); step = (step + 1) % 8; }; go(); beatT = setInterval(go, B.ms); } bar(); }
+$('beat').onclick = () => { const k = Object.keys(BEATS); setBeat(k[(k.indexOf(beat) + 1) % k.length]); };
+function run(notes, main = true) {
+  stopPlay(); const t0 = performance.now(), p = { i: 0 }; playing = p;
+  p.t = setInterval(() => { const now = performance.now() - t0; while (p.i < notes.length && notes[p.i][0] <= now) hit(notes[p.i++][1], 'song'); if (p.i >= notes.length) { stopPlay(); if (main) bar(); } }, 8); bar();
+}
+function stopPlay() { clearInterval(playing?.t); playing = null; }
+$('play').onclick = () => { if (playing) { stopPlay(); bar(); return; } setBeat('Off'); wake(); run(song); };
+function startRec(over) { stopPlay(); rec = { t0: null, notes: [], over }; tune = null; draw(); if (beat !== 'Off') setBeat(beat); toast(over.length ? '🎶 Play a note: your song starts too!' : '🎶 Play! It starts with your first note.', 2400); if (practice) tips('rec'); }
+function stopRec(why) {
+  const r = rec; rec = null; stopPlay(); if (beat !== 'Off') setBeat('Off');
+  if (r?.notes.length) { song = clean([...r.over, ...r.notes]); kept = false; toast(why || '👏 Got it! Tap ▶️ to hear it.'); } bar(); if (practice) tips('stop');
+}
+$('rec').onclick = () => {
+  if (rec) return stopRec(); wake();
+  if (!song.length || practice) return startRec([]);
+  box('<h2>⏺️ Record</h2>', [['➕ Add on top of my song', () => startRec(song), 'go'], ['🆕 Start a new song', () => (kept ? startRec([]) : sure(() => startRec([])))], ['↩️ Back', null]]);
+};
+const sure = (go) => box('<h2>Your song isn’t saved!</h2><p>Lose it and go on?</p>', [['💾 Save it first', () => { keep(); go(); }, 'go'], ['🗑️ Yes, lose it', go], ['↩️ Back', null]]);
+$('clear').onclick = () => { const go = () => { stopPlay(); song = []; kept = true; bar(); }; kept ? go() : sure(go); };
+function keep() {
+  const s = encode(song), old = list(save.data); if (old.some(([, v]) => v.s === s)) { kept = true; toast('💾 Already saved!'); return true; }
+  if (old.length >= MAX_SONGS) { toast(`You have ${MAX_SONGS} songs. Throw one away first.`, 3000); return false; }
+  save.data.songs['s' + Date.now().toString(36)] = { n: Math.max(0, ...old.map(([, v]) => v.n)) + 1, s, t: Date.now() }; save.put(); kept = true; toast('💾 Saved in ☰ My songs!'); return true;
+}
+$('keep').onclick = async () => { if (keep() && !save.user() && !practice) box('<h2>💾 Saved on this device</h2><p>Sign in to keep your songs on every device.</p>', [['🔑 Sign in', async () => { if (await save.signIn('Your songs will be there on any device.')) toast('☁️ Saved on your account!'); }, 'go'], ['Not now', null]]); };
+async function share(s) {
+  const url = new URL('./', location.href); url.search = ''; url.hash = 'song=' + s;
+  try { if (navigator.share) await navigator.share({ title: 'Jam Room', text: 'Listen to my song!', url: url.href }); else { await navigator.clipboard.writeText(url.href); toast('🔗 Link copied!'); } } catch (e) { if (e.name !== 'AbortError') toast('Couldn’t share just now.'); }
+}
+$('share').onclick = () => share(encode(song));
+
+// ---- start screen ----
+function enter() { wake(); warm(kind); $('start').hidden = true; window.jgUsage?.start(); draw(); }
+function menu() {
+  const L = list(save.data);
+  $('start').hidden = false; $('start').innerHTML = `<div class="card"><div style="font-size:54px">🎹🎸🥁</div><h2>Jam Room</h2><p>Tap to play anything you like, then record your own song!</p>
+    <button class="wide go" data-do="go">▶️ ${song.length ? 'Keep playing' : 'Play'}</button><button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
+    ${save.user() ? '<p>☁️ Your songs are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your songs</button>'}<a class="wide" href="../">🏠 All games</a></div>
+    ${L.length ? `<div class="card"><h3>🎵 My songs</h3>${L.map(([k, v]) => `<div class="song"><b>${icons(decode(v.s))} Song ${v.n}</b><button class="ic" data-open="${k}" aria-label="Open song ${v.n}">▶️</button><button class="ic" data-share="${k}" aria-label="Share song ${v.n}">📤</button><button class="ic" data-del="${k}" aria-label="Throw away song ${v.n}">🗑️</button></div>`).join('')}</div>` : ''}`;
+}
+const icons = (s) => KINDS.filter(([k]) => s.some(([, c]) => kindOf(c) === k)).map(([, e]) => e).join('');
+$('start').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset, v = save.data.songs[d.open || d.share || d.del];
+  if (d.do === 'go') enter();
+  if (d.do === 'learn') { if (kept) learn(); else sure(learn); }
+  if (d.do === 'sign' && await save.signIn('Your songs will be there on any device.')) menu();
+  if (d.do === 'how') box('<h2>❓ How to play</h2><p>🎹 Pick an instrument and tap. Slide to play lots of notes!</p><p>⏺️ Record, then ⏹️ Stop. ▶️ plays it back.</p><p>➕ Record again to add another instrument on top.</p><p>🪩 turns on a beat. 📤 sends your song to a friend.</p><p>No sound? Turn the volume up.</p>', [['👍 Got it', null, 'go']]);
+  if (d.open) { const go = () => { song = decode(v.s); kept = true; enter(); run(song); }; kept ? go() : sure(go); }
+  if (d.share) share(v.s);
+  if (d.del) box(`<h2>Throw away Song ${v.n}?</h2>`, [['Keep it', null, 'go'], ['🗑️ Throw away', () => { save.data.songs[d.del] = { x: Date.now() }; save.put(); menu(); }]]);
+};
+$('back').onclick = () => { if (practice) { coach.exit(); return; } if (rec) stopRec(); stopPlay(); setBeat('Off'); menu(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (rec) stopRec(); stopPlay(); if (beat !== 'Off') setBeat('Off'); bar(); } });
+addEventListener('beforeunload', (e) => { if (!kept && !practice) e.preventDefault(); });
+
+// ---- 🎓 learn to play ----
+function endLearn(go) { practice = null; if (rec) { rec = null; } stopPlay(); song = []; kept = true; coach.close(); go ? enter() : menu(); }
+function learn() { coach ||= new window.JGCoach({ name: '🎹 Jam Room', avoid: '#inst, #bar', onExit: () => endLearn() }); practice = { s: 0, n: 0 }; song = []; kept = true; kind = 'piano'; tune = null; oct = 0; $('start').hidden = true; warm('piano'); draw(); tips(); }
+function tips(did) {
+  const P = practice; if (typeof did === 'number') P.n++;
+  if (P.s === 0 && P.n >= 4) { P.s = 1; P.n = 0; } else if (P.s === 1 && did === 'tab' && kind === 'drums') { P.s = 2; P.n = 0; } else if (P.s === 2 && did === 'rec') { P.s = 3; P.n = 0; } else if (P.s === 3 && did === 'stop') P.s = P.n ? 4 : 2;
+  const T = [{ title: '🎹 Play the piano', body: '<p>Tap the keys! You can slide your finger too.</p>', point: '#inst' }, { title: '🥁 Try the drums', body: '<p>You can change instruments any time. Tap <b>Drums</b>.</p>', point: '[data-kind="drums"]' },
+    { title: '⏺️ Record a song', body: '<p>Tap <b>Record</b>. It starts with your first note.</p>', point: '#rec' }, { title: '🎶 Play the drums!', body: '<p>Play whatever you like, then tap <b>Stop</b>.</p>', point: P.n > 3 ? '#rec' : '#inst' }];
+  if (P.s < 4) coach.show({ key: P.s + (P.n > 3 ? 'b' : 'a'), ...T[P.s] });
+  else coach.done({ title: '🎉 You made a song!', body: '<p>Tap ▶️ to hear a song, or ⏺️ again to add another instrument on top. 📤 sends it to a friend.</p>', buttons: [['▶️ Play for real', () => endLearn(true)], ['🔁 Practice again', learn]] });
+}
+
+draw(); menu();
+// a song someone sent: it's all in the link
+function fromLink() { const s = decode(new URLSearchParams(location.hash.slice(1)).get('song') || ''); if (!location.hash) return; history.replaceState(null, '', location.pathname + location.search); if (!s) { toast('That song link didn’t work.'); return; }
+  box(`<div style="font-size:54px">🎁</div><h2>Someone sent you a song!</h2><p style="font-size:34px">${icons(s)}</p>`, [['▶️ Listen', () => { song = s; kept = true; enter(); run(song); }, 'go'], ['Not now', null]]); }
+fromLink(); addEventListener('hashchange', fromLink);
