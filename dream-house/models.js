@@ -2,6 +2,7 @@
 // stays quick to draw. Shapes are shared by every copy; only the 'main' materials change with the color picked.
 import * as THREE from '../dominoes/vendor/three.bundle.min.js';
 import { THINGS, COLORS } from './data.js';
+import more from './models-more.js';
 const PI = Math.PI;
 
 // ---- drawn textures (no image files) ----
@@ -27,6 +28,48 @@ function textures() {
     fur: canvasTex(128, (g, s) => { g.fillStyle = '#eee'; g.fillRect(0, 0, s, s); for (let i = 0; i < 1500; i++) { g.strokeStyle = `rgba(0,0,0,${rnd() * 0.14})`; const x = rnd() * s, y = rnd() * s; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd() * 3 - 1.5, y + 7); g.stroke(); } }, { repeat: 3 }),
   };
 }
+// ---- special finishes ----
+// Glitter: tiny flakes that each flash white at their own angle and moment, so it twinkles when the camera moves (and by
+// itself, when the world is animating). Flakes keep a steady size on the screen, near or far.
+export const TIME = { value: 1.3 };
+export function sparkle(m, power = 1, scale = 1) {
+  m.userData.spark = true; m.customProgramCacheKey = () => `spark${power}_${scale}`;
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uT = TIME;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSp = uv;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec2 vSp; uniform float uT;
+float spH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float spG(vec2 uv, float f, vec3 V, float cut){ vec2 g = uv * f, c = floor(g), q = fract(g) - .5; float a = spH(c), b = spH(c + 17.3); q += (vec2(a, b) - .5) * .5; float t = sin(a * 60. + uT * (1.2 + b * 2.5) + dot(V, vec3(a - .5, b - .5, a * b)) * 70.); return smoothstep(cut, 1., t) * smoothstep(.36, .0, length(q)); }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{ vec2 u = vSp * ${scale.toFixed(2)}; float w = max(length(dFdx(u)), length(dFdy(u))) + 1e-6, f = clamp(exp2(floor(log2(.36 / w))), 6., 420.); vec3 V = normalize(vViewPosition);
+diffuseColor.rgb *= .72 + .56 * spH(floor(u * f * 1.7)); float k = spG(u, f, V, .8) + spG(u + 3.7, f * .5, V, .965) * 1.1; totalEmissiveRadiance += (diffuseColor.rgb * .55 + .45) * k * ${(2.6 * power).toFixed(2)}; }`);
+  }; return m;
+}
+const HUES = ['#ff5a6e', '#ff9f43', '#ffe14d', '#5bd66f', '#3fb6ff', '#8a6cff', '#ff6fd0'];
+const pat = {
+  rainbow: (g, s) => { HUES.forEach((c, i) => { g.fillStyle = c; g.fillRect(0, i * s / 7, s, s / 7 + 1); }); }, rainbowsoft: (g, s) => { const q = g.createLinearGradient(0, 0, s, s); [...HUES, HUES[0]].forEach((c, i) => q.addColorStop(i / 7, c)); g.fillStyle = q; g.fillRect(0, 0, s, s); },
+  galaxy: (g, s) => { g.fillStyle = '#17123f'; g.fillRect(0, 0, s, s); for (let i = 0; i < 26; i++) { const x = rnd() * s, y = rnd() * s, r = 30 + rnd() * 70, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, ['rgba(214,60,190,.42)', 'rgba(70,110,255,.42)', 'rgba(130,60,230,.45)'][i % 3]); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, s, s); } g.fillStyle = '#fff'; for (let i = 0; i < 170; i++) { g.globalAlpha = 0.4 + rnd() * 0.6; const r = rnd() < 0.1 ? 2.2 : 0.9; g.beginPath(); g.arc(rnd() * s, rnd() * s, r, 0, 7); g.fill(); } g.globalAlpha = 1; },
+  mermaid: (g, s) => { g.fillStyle = '#1f9fa6'; g.fillRect(0, 0, s, s); const n = 8, r = s / n; for (let y = n; y >= -1; y--) for (let x = -1; x <= n; x++) { const X = x * r + (y & 1 ? r / 2 : 0) + r / 2, Y = y * r / 1, q = g.createRadialGradient(X, Y, 0, X, Y, r * 0.95); q.addColorStop(0, ['#b8fff0', '#d7c4ff', '#9fe8ff'][(x * 5 + y * 3 + 99) % 3]); q.addColorStop(0.8, ['#2bbfb3', '#8a74e0', '#2f9fd8'][(x * 5 + y * 3 + 99) % 3]); q.addColorStop(1, '#126a78'); g.fillStyle = q; g.beginPath(); g.arc(X, Y, r * 0.62, 0, 7); g.fill(); } },
+  hearts: (g, s) => { g.fillStyle = '#ffd3e4'; g.fillRect(0, 0, s, s); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.save(); g.translate((x + 0.5 + (y & 1 ? 0.5 : 0)) % 4 * s / 4, (y + 0.5) * s / 4); g.scale(s / 256, s / 256); g.fillStyle = ['#ff3d86', '#ff7eb2', '#e0246d'][(x + y) % 3]; g.beginPath(); g.moveTo(0, 17); g.bezierCurveTo(-32, -6, -15, -27, 0, -10); g.bezierCurveTo(15, -27, 32, -6, 0, 17); g.fill(); g.restore(); } },
+  leopard: (g, s) => { g.fillStyle = '#e6b567'; g.fillRect(0, 0, s, s); for (let i = 0; i < 46; i++) { const x = rnd() * s, y = rnd() * s, r = 8 + rnd() * 8; g.fillStyle = '#b27a35'; g.beginPath(); g.ellipse(x, y, r, r * 0.8, rnd() * 3, 0, 7); g.fill(); g.strokeStyle = '#3a2413'; g.lineWidth = 5; const a = rnd() * 6; g.beginPath(); g.arc(x, y, r, a, a + 2.1); g.stroke(); g.beginPath(); g.arc(x, y, r, a + 2.9, a + 4.9); g.stroke(); } },
+  zebra: (g, s) => { g.fillStyle = '#fafafa'; g.fillRect(0, 0, s, s); g.fillStyle = '#1d1d22'; for (let i = 0; i < 9; i++) { const y = i * s / 9, k = rnd() * 6; g.beginPath(); for (let x = 0; x <= s; x += 8) g.lineTo(x, y + Math.sin(x / s * 12.566 + i) * 11); for (let x = s; x >= 0; x -= 8) g.lineTo(x, y + Math.sin(x / s * 12.566 + i) * 11 + 12 + Math.sin(x / s * 18.85 + k) * 5); g.fill(); } },
+  cow: (g, s) => { g.fillStyle = '#fdfdfd'; g.fillRect(0, 0, s, s); g.fillStyle = '#26262c'; for (let i = 0; i < 11; i++) { const x = 30 + rnd() * (s - 60), y = 30 + rnd() * (s - 60); g.beginPath(); for (let a = 0; a < 6.3; a += 0.5) g.lineTo(x + Math.cos(a) * (12 + rnd() * 18), y + Math.sin(a) * (12 + rnd() * 16)); g.fill(); } }, checks: (g, s) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) & 1 ? '#22242b' : '#fff'; g.fillRect(x * s / 8, y * s / 8, s / 8, s / 8); } },
+  confetti: (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); for (let i = 0; i < 150; i++) { g.save(); g.translate(rnd() * s, rnd() * s); g.rotate(rnd() * 6); g.fillStyle = HUES[i % 7]; i % 3 ? g.fillRect(-6, -2.5, 12, 5) : (g.beginPath(), g.arc(0, 0, 4.5, 0, 7), g.fill()); g.restore(); } }, clouds: (g, s) => { g.fillStyle = '#86cbff'; g.fillRect(0, 0, s, s); g.fillStyle = '#fff'; for (const [x, y] of [[60, 60], [180, 100], [70, 170], [190, 215]]) for (const [a, b, r] of [[-22, 5, 14], [-4, -5, 19], [18, 4, 15]]) { g.beginPath(); g.arc(x + a, y + b, r, 0, 7); g.fill(); } },
+  camo: (g, s) => { g.fillStyle = '#7c8b4f'; g.fillRect(0, 0, s, s); for (let i = 0; i < 36; i++) { g.fillStyle = ['#4d5c34', '#a89f6b', '#3b3a2a'][i % 3]; const x = rnd() * s, y = rnd() * s; g.beginPath(); for (let a = 0; a < 6.3; a += 0.6) g.lineTo(x + Math.cos(a) * (10 + rnd() * 24), y + Math.sin(a) * (7 + rnd() * 16)); g.fill(); } },
+};
+const pats = {}; export const patternTex = (k, repeat = 1.4) => (pats[k + repeat] ||= canvasTex(256, pat[k], { repeat }));
+export const patternDraw = (k) => pat[k];
+// A material in a finish. soft: cushions and cloth, a little less shiny.
+export function finished(f, hex, soft, repeat = 1.4) {
+  if (f === 'metal') return std({ color: hex, metalness: 0.8, emissive: hex, emissiveIntensity: 0.22, roughness: soft ? 0.36 : 0.17, ...(soft ? { bumpMap: T.weave, bumpScale: 0.25 } : {}) });
+  if (f === 'glitter') return sparkle(std({ color: hex, metalness: 0.55, roughness: 0.38 })); if (f === 'rainbowglitter') return sparkle(std({ map: patternTex('rainbowsoft', 1), metalness: 0.45, roughness: 0.38 }));
+  if (f === 'neon') { const m = std({ color: hex, emissive: hex, emissiveIntensity: 0.55, roughness: 0.5 }); m.userData.day = 0.55; glowing.add(m); return m; }
+  if (f === 'pearl') return new THREE.MeshPhysicalMaterial({ color: hex, roughness: 0.22, metalness: 0.35, iridescence: 1, iridescenceIOR: 1.7, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 620, clearcoat: 0.6, clearcoatRoughness: 0.15 });
+  if (f === 'mermaid') return new THREE.MeshPhysicalMaterial({ map: patternTex('mermaid', 1.6), roughness: 0.25, metalness: 0.45, iridescence: 0.8, iridescenceIOR: 1.6 }); if (f === 'galaxy') return sparkle(std({ map: patternTex('galaxy', 0.8), roughness: 0.4, metalness: 0.2 }), 0.7, 0.6);
+  return std({ map: patternTex(f, f === 'rainbow' ? 1 : repeat), roughness: soft ? 0.9 : 0.45, ...(soft ? { bumpMap: T.weave, bumpScale: 0.4 } : {}) });
+}
+export const ready = () => { if (!T) textures(); };
 // ---- materials ----
 const cache = new Map();
 const std = (o) => new THREE.MeshStandardMaterial(o);
@@ -39,13 +82,27 @@ const FIXED = {
   water: () => std({ color: '#4fc0dd', roughness: 0.06, transparent: true, opacity: 0.86 }), glass: () => std({ color: '#d8f1fa', roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }), mirror: () => std({ color: '#dfe9f0', roughness: 0.04, metalness: 1 }), screen: () => std({ color: '#0d1420', roughness: 0.15, emissive: '#3d8fd1', emissiveIntensity: 0.55, emissiveMap: screenTex() }),
   fire: () => std({ color: '#ff9b3d', emissive: '#ff7a1a', emissiveIntensity: 1.6 }), bulb: () => std({ color: '#fff3d2', emissive: '#ffdc9a', emissiveIntensity: 0.35, roughness: 0.6 }), sky: () => new THREE.MeshBasicMaterial({ map: skyTex() }), sunset: () => std({ map: art(0), roughness: 0.8 }), shapes: () => std({ map: art(1), roughness: 0.8 }), rainbow: () => std({ map: art(2), roughness: 0.8 }), face: () => std({ map: art(3), roughness: 0.6 }), books: () => std({ map: art(4), roughness: 0.75 }),
 };
-const uv01 = new Set(['screen', 'sky', 'sunset', 'shapes', 'rainbow', 'face', 'books']);   // pictures: stretched once over the shape
+Object.assign(FIXED, {
+  choc: () => std({ color: '#5b3018', roughness: 0.3 }), cream: () => std({ color: '#fff4dc', roughness: 0.7 }), waffle: () => std({ color: '#e0a458', roughness: 0.8 }), mint: () => std({ color: '#a4ecd0', roughness: 0.5 }), felt: () => std({ color: '#1f8a55', map: T.cloth, roughness: 1 }), rubber: () => std({ color: '#1c1d22', roughness: 0.85 }), snow: () => sparkle(std({ color: '#fbfdff', roughness: 0.8 }), 0.35), chrome: () => std({ color: '#f2f5fa', metalness: 1, roughness: 0.08 }), jewel: () => std({ color: '#ff3d8b', metalness: 0.3, roughness: 0.05 }), jewel2: () => std({ color: '#33b8ff', metalness: 0.3, roughness: 0.05 }), rose: () => std({ color: '#eda896', metalness: 1, roughness: 0.22 }), cloth: () => std({ color: '#f7f2ff', map: T.cloth, roughness: 0.95, side: THREE.DoubleSide }),
+  rainbowm: () => finished('rainbow', '#fff', false), confetti: () => finished('confetti', '#fff', false), pearl: () => finished('pearl', '#f6e6ff', false), glitgold: () => finished('glitter', '#f5b82e'), glitpink: () => finished('glitter', '#ff62b0'), glitsilver: () => finished('glitter', '#cfd6e2'),
+  mirrorball: () => new THREE.MeshStandardMaterial({ color: '#f4f7ff', metalness: 1, roughness: 0.06, flatShading: true }), smoke: () => std({ color: '#ffffff', transparent: true, opacity: 0.55, roughness: 1 }), bubble: () => new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: 0.32, roughness: 0.03, metalness: 0.1, iridescence: 1, depthWrite: false }),
+  movie: () => std({ color: '#111', emissive: '#ffffff', emissiveMap: movieTex(), emissiveIntensity: 0.8, roughness: 0.4 }), stained: () => std({ map: stainedTex(), emissive: '#ffffff', emissiveMap: stainedTex(), emissiveIntensity: 0.45, roughness: 0.2 }), cards: () => std({ map: art(1), roughness: 0.6 }), lights9: () => std({ map: danceTex(), emissive: '#ffffff', emissiveMap: danceTex(), emissiveIntensity: 0.55, roughness: 0.15 }), dart: () => std({ map: dartTex(), roughness: 0.8 }), pizzat: () => std({ map: pizzaTex(), roughness: 0.7 }), earth: () => std({ map: earthTex(), roughness: 0.45 }),
+  neonpink: () => std({ color: '#ff3fae', emissive: '#ff3fae', emissiveIntensity: 0.7 }), neonblue: () => std({ color: '#35c6ff', emissive: '#35c6ff', emissiveIntensity: 0.7 }), neongreen: () => std({ color: '#4dff6a', emissive: '#4dff6a', emissiveIntensity: 0.6 }), neonyellow: () => std({ color: '#fff14a', emissive: '#ffe23a', emissiveIntensity: 0.6 }), neonpurple: () => std({ color: '#b45cff', emissive: '#b45cff', emissiveIntensity: 0.7 }), neonorange: () => std({ color: '#ff8b26', emissive: '#ff8b26', emissiveIntensity: 0.7 }), neonred: () => std({ color: '#ff4050', emissive: '#ff4050', emissiveIntensity: 0.7 }),
+});
+const once = (f) => { let t; return () => (t ||= f()); };
+const movieTex = once(() => canvasTex(256, (g, s) => { const q = g.createLinearGradient(0, 0, 0, s); q.addColorStop(0, '#241a5e'); q.addColorStop(1, '#ff7eb8'); g.fillStyle = q; g.fillRect(0, 0, s, s); g.fillStyle = '#fff6c8'; g.beginPath(); g.arc(196, 62, 26, 0, 7); g.fill(); g.fillStyle = '#fff'; for (let i = 0; i < 40; i++) g.fillRect(rnd() * s, rnd() * 130, 2, 2); g.fillStyle = '#3a2a86'; g.fillRect(70, 130, 116, 90); for (const x of [58, 112, 166]) { g.fillRect(x, 100, 32, 120); g.beginPath(); g.moveTo(x - 6, 100); g.lineTo(x + 16, 58); g.lineTo(x + 38, 100); g.fill(); } g.fillStyle = '#ffe27a'; for (const [x, y] of [[70, 118], [124, 118], [178, 118], [96, 160], [150, 160]]) g.fillRect(x - 5, y, 10, 15); g.fillStyle = '#5ac27a'; g.fillRect(0, 216, s, 40); }));
+const stainedTex = once(() => canvasTex(256, (g, s) => { g.fillStyle = '#2b2333'; g.fillRect(0, 0, s, s); const X = 128, Y = 110; for (let r = 0; r < 4; r++) for (let i = 0; i < 12; i++) { g.fillStyle = HUES[(i + r * 2) % 7]; g.beginPath(); const a = i * PI / 6 + 0.03, b = a + PI / 6 - 0.06, R = 34 + r * 48; g.arc(X, Y, R + 42, a, b); g.arc(X, Y, R + 4, b, a, true); g.fill(); } g.fillStyle = '#fff3b0'; g.beginPath(); g.arc(X, Y, 32, 0, 7); g.fill(); }));
+const danceTex = once(() => canvasTex(256, (g, s) => { g.fillStyle = '#16131f'; g.fillRect(0, 0, s, s); for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) { g.fillStyle = HUES[(x * 3 + y * 5) % 7]; g.fillRect(x * s / 6 + 3, y * s / 6 + 3, s / 6 - 6, s / 6 - 6); } }));
+const dartTex = once(() => canvasTex(256, (g, s) => { g.fillStyle = '#17181c'; g.fillRect(0, 0, s, s); for (const [r, A, B] of [[104, '#d63a3a', '#2f9e57'], [96, '#1d1d20', '#f0e4c8'], [62, '#d63a3a', '#2f9e57'], [54, '#1d1d20', '#f0e4c8']]) for (let i = 0; i < 20; i++) { g.fillStyle = i % 2 ? A : B; g.beginPath(); g.moveTo(128, 128); g.arc(128, 128, r, i * PI / 10, (i + 1) * PI / 10); g.fill(); } g.fillStyle = '#2f9e57'; g.beginPath(); g.arc(128, 128, 14, 0, 7); g.fill(); g.fillStyle = '#d63a3a'; g.beginPath(); g.arc(128, 128, 7, 0, 7); g.fill(); }));
+const pizzaTex = once(() => canvasTex(256, (g, s) => { g.fillStyle = '#d99a4e'; g.fillRect(0, 0, s, s); g.fillStyle = '#c8402c'; g.beginPath(); g.arc(128, 128, 112, 0, 7); g.fill(); g.fillStyle = '#ffd96b'; g.beginPath(); g.arc(128, 128, 104, 0, 7); g.fill(); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 24 + i * 8; g.fillStyle = '#4f9a4a'; g.beginPath(); g.arc(128 + Math.cos(a) * r, 128 + Math.sin(a) * r, 11, 0, 7); g.fill(); g.fillStyle = '#d4523c'; g.beginPath(); g.arc(128 - Math.cos(a + 0.6) * r, 128 - Math.sin(a + 0.6) * r, 13, 0, 7); g.fill(); } g.strokeStyle = '#b8773a'; g.lineWidth = 3; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(128 + Math.cos(i * PI / 4) * 120, 128 + Math.sin(i * PI / 4) * 120); g.lineTo(128 - Math.cos(i * PI / 4) * 120, 128 - Math.sin(i * PI / 4) * 120); g.stroke(); } }));
+const earthTex = once(() => canvasTex(256, (g, s) => { g.fillStyle = '#3c9be0'; g.fillRect(0, 0, s, s); g.fillStyle = '#62b764'; for (const [x, y, w, h] of [[50, 80, 26, 34], [68, 160, 17, 38], [140, 82, 26, 22], [146, 140, 22, 40], [196, 76, 40, 30], [216, 172, 18, 13]]) { g.beginPath(); for (let a = 0; a < 6.3; a += 0.4) g.lineTo(x + Math.cos(a) * w * (0.75 + rnd() * 0.4), y + Math.sin(a) * h * (0.75 + rnd() * 0.4)); g.fill(); } g.fillStyle = '#fff'; g.fillRect(0, 0, s, 12); g.fillRect(0, s - 14, s, 14); }));
+const uv01 = new Set(['movie', 'stained', 'cards', 'lights9', 'dart', 'pizzat', 'earth', 'screen', 'sky', 'sunset', 'shapes', 'rainbow', 'face', 'books']);   // pictures: stretched once over the shape
 export function material(key, c) {
   if (!T) textures(); const main = /^(soft|paint|fur|glow)$/.test(key), id = main ? key + c : key;
   if (!cache.has(id)) {
-    const hex = COLORS[c]?.[1]; let m;
-    if (key === 'soft') m = std({ color: hex, map: T.cloth, bumpMap: T.weave, bumpScale: 0.6, roughness: 0.95 }); else if (key === 'paint') m = c === 12 ? std({ color: hex, map: T.wood, roughness: 0.5 }) : std({ color: hex, roughness: 0.42 }); else if (key === 'fur') m = std({ color: hex, map: T.fur, roughness: 1 }); else if (key === 'glow') m = std({ color: hex, emissive: hex, emissiveIntensity: 0.6, roughness: 0.6 }); else m = FIXED[key]();
-    if (['bulb', 'glow', 'screen', 'fire'].includes(key)) { m.userData.day = m.emissiveIntensity; glowing.add(m); }
+    const hex = COLORS[c]?.[1], fin = main && COLORS[c]?.[2]; let m;
+    if (fin && !(key === 'glow' && fin !== 'neon')) { m = finished(fin, hex, key === 'soft' || key === 'fur'); if (night && m.userData.day) m.emissiveIntensity = m.userData.day * 3.2; } else if (key === 'soft') m = std({ color: hex, map: T.cloth, bumpMap: T.weave, bumpScale: 0.6, roughness: 0.95 }); else if (key === 'paint') m = c === 12 ? std({ color: hex, map: T.wood, roughness: 0.5 }) : std({ color: hex, roughness: 0.42 }); else if (key === 'fur') m = std({ color: hex, map: T.fur, roughness: 1 }); else if (key === 'glow') m = std({ color: hex, emissive: hex, emissiveIntensity: 0.6, roughness: 0.6 }); else m = FIXED[key]();
+    if (!fin && (['bulb', 'glow', 'screen', 'fire', 'fire2'].includes(key) || key.startsWith('neon'))) { m.userData.day = m.emissiveIntensity; glowing.add(m); }
     cache.set(id, m);
   }
   return cache.get(id);
@@ -64,7 +121,7 @@ function art(i) {
 }
 
 // ---- the building kit ---- y is always the bottom of the shape
-class Kit {
+export class Kit {
   constructor() { this.parts = new Map(); this.at = new THREE.Matrix4(); }
   put(mat, g, m) { m.premultiply(this.at); (this.parts.get(mat) || this.parts.set(mat, []).get(mat)).push([g, m]); return this; }
   mat4(x, y, z, o = {}) { return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0)), new THREE.Vector3(o.sx || 1, o.sy || 1, o.sz || 1)); }
@@ -73,6 +130,12 @@ class Kit {
   s(mat, r, x, y, z, o = {}) { return this.put(mat, new THREE.SphereGeometry(r, o.n || 18, o.n ? Math.ceil(o.n * 0.7) : 13), this.mat4(x, y, z, o)); }   // y is the middle
   t(mat, r, tube, x, y, z, o = {}) { return this.put(mat, new THREE.TorusGeometry(r, tube, 8, o.n || 26, o.arc || PI * 2), this.mat4(x, y, z, o)); }
   p(mat, w, h, x, y, z, o = {}) { return this.put(mat, new THREE.PlaneGeometry(w, h), this.mat4(x, y, z, o)); }   // y is the middle
+  // a flat shape with thickness; y is the middle. heart, star, or points [[x, y], …]
+  ex(mat, what, size, depth, x, y, z, o = {}) { const s = what === 'heart' ? heart(size) : what === 'star' ? star(size) : new THREE.Shape(what.map(([a, b]) => new THREE.Vector2(a * size, b * size))), e = o.e ?? Math.min(0.03, depth / 3, size / 8), g = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.001, depth - e * 2), bevelEnabled: e > 0.001, bevelThickness: e, bevelSize: e, bevelSegments: 2, curveSegments: 14 }); g.translate(0, 0, -depth / 2 + e); return this.put(mat, g, this.mat4(x, y, z, o)); }
+  // a round bar bent through points
+  tube(mat, pts, r, o = {}) { return this.put(mat, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), !!o.closed, 'catmullrom', o.t ?? 0.5), o.n || pts.length * 8, r, o.s || 8, !!o.closed), new THREE.Matrix4()); }
+  // a turned shape: [[radius, height], …]
+  lathe(mat, pts, x, y, z, o = {}) { return this.put(mat, new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), o.n || 26), this.mat4(x, y, z, o)); }
   legs(mat, w, d, h, r = 0.025, y = 0) { for (const x of [-1, 1]) for (const z of [-1, 1]) this.c(mat, r, r * 0.75, h, x * w / 2, y, z * d / 2, { n: 10 }); return this; }
   // join the shapes of each material into one
   done() {
@@ -89,6 +152,8 @@ class Kit {
     return out;
   }
 }
+const heart = (s) => { const h = new THREE.Shape(), q = (v) => v * s; h.moveTo(0, q(-0.48)); h.bezierCurveTo(q(-0.2), q(-0.3), q(-0.52), q(-0.08), q(-0.5), q(0.2)); h.bezierCurveTo(q(-0.48), q(0.5), q(-0.1), q(0.52), 0, q(0.24)); h.bezierCurveTo(q(0.1), q(0.52), q(0.48), q(0.5), q(0.5), q(0.2)); h.bezierCurveTo(q(0.52), q(-0.08), q(0.2), q(-0.3), 0, q(-0.48)); return h; };
+const star = (s, n = 5, k = 0.45) => { const h = new THREE.Shape(); for (let i = 0; i < n * 2; i++) { const a = PI / 2 + i * PI / n, r = (i % 2 ? k : 1) * s / 2; i ? h.lineTo(Math.cos(a) * r, Math.sin(a) * r) : h.moveTo(Math.cos(a) * r, Math.sin(a) * r); } h.closePath(); return h; };
 const drawers = (k, mat, knob, w, h, z, y0, rows, cols = 1) => { const cw = w / cols, rh = h / rows; for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const x = -w / 2 + cw * (c + 0.5), y = y0 + rh * r; k.b(mat, cw - 0.03, rh - 0.03, 0.025, x, y + 0.015, z, { r: 0.01 }); k.s(knob, 0.018, x, y + rh / 2, z + 0.03, { n: 8 }); } };
 const doors = (k, mat, knob, w, h, z, y0, n) => { const cw = w / n; for (let i = 0; i < n; i++) { const x = -w / 2 + cw * (i + 0.5); k.b(mat, cw - 0.025, h - 0.03, 0.025, x, y0 + 0.015, z, { r: 0.01 }); k.b(mat, cw - 0.16, h - 0.17, 0.012, x, y0 + 0.085, z + 0.015, { r: 0.006 }); k.c(knob, 0.009, 0.009, Math.min(0.16, h * 0.4), x + (i % 2 ? -1 : 1) * (cw / 2 - 0.05), y0 + h / 2 - 0.08, z + 0.04, { n: 8 }); } };
 const cushionSofa = (w, seats) => (k) => { k.legs('dark', w - 0.2, 0.7, 0.1, 0.03); k.b('soft', w, 0.26, 0.9, 0, 0.09, 0, { r: 0.07 }); const iw = w - 0.4; for (let i = 0; i < seats; i++) { const x = -iw / 2 + iw / seats * (i + 0.5); k.b('soft', iw / seats - 0.015, 0.17, 0.68, x, 0.32, 0.08, { r: 0.07 }); k.b('soft', iw / seats - 0.02, 0.44, 0.2, x, 0.42, -0.24, { r: 0.09, rx: -0.14 }); } k.b('soft', w, 0.72, 0.2, 0, 0.12, -0.37, { r: 0.09 }); for (const s of [-1, 1]) k.b('soft', 0.21, 0.5, 0.9, s * (w / 2 - 0.105), 0.11, 0, { r: 0.09 }); if (seats > 1) { k.b('linen', 0.38, 0.36, 0.13, -iw / 2 + 0.2, 0.5, -0.06, { r: 0.06, rx: -0.3, ry: 0.35 }); k.b('yellow', 0.34, 0.32, 0.12, iw / 2 - 0.2, 0.5, -0.05, { r: 0.055, rx: -0.3, ry: -0.35 }); } };
@@ -188,11 +253,22 @@ const MAKE = {
   lights: (k) => { const M = ['glow', 'bulb']; const at = (i) => { const x = -1.3 + i * 2.6 / 26, u = ((x + 1.3) % 0.8667) / 0.8667; return [x, 0.18 - Math.sin(u * PI) * 0.26]; }; for (let i = 0; i < 26; i++) { const [x, y] = at(i), [x2, y2] = at(i + 1), L = Math.hypot(x2 - x, y2 - y); k.c('black', 0.005, 0.005, L, (x + x2) / 2, (y + y2) / 2 - L / 2, 0.03, { rz: -Math.atan2(x2 - x, y2 - y), n: 4 }); if (i % 2) k.s(M[(i >> 1) % 2], 0.035, x, y - 0.045, 0.04, { sy: 1.3, n: 9 }); } },
   neon: (k) => { const p = []; for (let i = 0; i < 10; i++) { const a = PI / 2 + i * PI / 5, r = i % 2 ? 0.12 : 0.28; p.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0.04)); } k.put('glow', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p, true, 'catmullrom', 0.02), 100, 0.022, 8, true), new THREE.Matrix4()); },
 };
+Object.assign(MAKE, more({ PI, Kit, THREE, tree, pot, doors, drawers, frame, bedBase, counterBody, cushionSofa, heart, star }));
 const shapes = new Map();
 export function model(k, c) {
   if (!shapes.has(k)) { const kit = new Kit(); MAKE[k](kit); shapes.set(k, kit.done()); }
   const g = new THREE.Group();
-  for (const [mat, geo] of shapes.get(k)) { const m = new THREE.Mesh(geo, material(mat, c)); const thin = mat === 'glass' || mat === 'water' || mat === 'sky'; m.castShadow = !thin && mat !== 'bulb' && !THINGS[k][6]?.flat; m.receiveShadow = !thin; g.add(m); }
+  for (const [mat, geo] of shapes.get(k)) { if (mat === 'soft' || mat === 'paint' || mat === 'fur') twinkles(g, geo, COLORS[c]?.[2]); if (mat === 'mirrorball') twinkles(g, geo, 'ball'); const m = new THREE.Mesh(geo, material(mat, c)); const thin = ['glass', 'water', 'sky', 'bubble', 'smoke'].includes(mat); m.castShadow = !thin && mat !== 'bulb' && !THINGS[k][6]?.flat; m.receiveShadow = !thin; g.add(m); }
   return g;
+}
+// Little four-pointed star flashes on glittery and shiny things
+const starMat = once(() => new THREE.ShaderMaterial({ uniforms: { uT: TIME, uS: STAR }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: 'attribute float ph; uniform float uT, uS; varying float a; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_Position.z -= .0006 * gl_Position.w; float t = sin(uT * (.9 + fract(ph * 7.) * 1.3) + ph * 40.); a = smoothstep(.55, 1., t); gl_PointSize = uS * a * (.55 + fract(ph * 13.) * .8) / -p.z; }',
+  fragmentShader: 'varying float a; void main(){ vec2 q = abs(gl_PointCoord - .5) * 2.; float s = max(0., 1. - q.x * 9. - q.y * .9) + max(0., 1. - q.y * 9. - q.x * .9) + max(0., 1. - length(q) * 3.2); gl_FragColor = vec4(vec3(1., .98, .92), 1.) * min(1., s) * a; }' }));
+export const STAR = { value: 90 }; const starGeo = new Map();
+function twinkles(g, geo, f) {
+  const n = f === 'ball' ? 46 : /glitter/.test(f || '') ? 26 : f === 'metal' || f === 'pearl' || f === 'mermaid' ? 7 : 0; if (!n) return; const id = geo.uuid + n;
+  if (!starGeo.has(id)) { const p = geo.attributes.position, nn = geo.attributes.normal, P = [], H = []; for (let i = 0; i < n; i++) { const j = Math.floor(rnd() * p.count / 3) * 3, a = rnd(), b = rnd() * (1 - a), d = 1 - a - b, at = (q, m) => q.getComponent(j, m) * a + q.getComponent(j + 1, m) * b + q.getComponent(j + 2, m) * d; P.push(at(p, 0) + at(nn, 0) * 0.012, at(p, 1) + at(nn, 1) * 0.012, at(p, 2) + at(nn, 2) * 0.012); H.push(rnd()); } const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); s.setAttribute('ph', new THREE.Float32BufferAttribute(H, 1)); starGeo.set(id, s); }
+  const s = new THREE.Points(starGeo.get(id), starMat()); s.raycast = () => {}; s.userData.star = true; g.add(s);
 }
 export const madeAll = () => Object.keys(THINGS).filter((k) => !MAKE[k]);
