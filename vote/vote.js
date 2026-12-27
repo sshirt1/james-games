@@ -15,7 +15,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const NAME_KEY = 'vote.name';
 const FITS = window.JG_FITS || {};
-const fitOf = (g) => FITS[g === 'dogdoku-race' ? 'dogdoku' : g]?.on || [2, 8];
+const fitOf = (g) => FITS[{ 'dogdoku-race': 'dogdoku', 'cryptograms-race': 'cryptograms' }[g] || g]?.on || [2, 8];
 const GAME = Object.fromEntries(NIGHT_GAMES.map(([folder, label]) => [folder, { folder, emoji: label.split(' ')[0], name: label.split(' ').slice(1).join(' ') }]));
 const GO_SECS = 5;   // the winner shows this long before everyone goes
 

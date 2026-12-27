@@ -1,18 +1,22 @@
 // 🔐 Cryptograms: the screens. The rules and the save are in engine.js, the quotes in levels.js.
 import * as E from './engine.js';
 import { $, esc, box, toast, note, confetti } from '../pinochle/js/kidkit.js';
+import { tilesHTML, keysHTML, fitTiles, moreBelow, countText, codeMark, LESSON, PRACTICE } from './board.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
-const save = smallSave({ game: 'cryptograms', key: 'cryptograms.v1', empty: E.empty, merge: E.merge, changed: () => { if (!G) menu(true); } });
+const save = smallSave({ game: 'cryptograms', key: 'cryptograms.v1', empty: E.empty, merge: E.merge, changed: () => { if (!G && document.activeElement?.id !== 'raceCode') menu(true); } });
 const CUR = 'cryptograms.v1.cur';   // only says that a board is in the middle, so ✖ in the home page's Keep playing row can't delete any stars
 let G = null, P = null, coach = null; const D = () => save.data;
 const cur = (n) => { try { if (n) localStorage.setItem(CUR, JSON.stringify({ n })); else localStorage.removeItem(CUR); } catch (e) { /* private mode */ } };
 const ping = (f, d, w) => { if (!D().set.mute) note(f, d, w); };
-const mark = (c) => (D().set.nums ? E.AZ.indexOf(c) + 1 : c), row = (s) => '⭐'.repeat(s) + '☆'.repeat(3 - s);
+const mark = (c) => codeMark(c, D().set.nums), row = (s) => '⭐'.repeat(s) + '☆'.repeat(3 - s);
 const clock = (t) => (t >= 3600 ? `${Math.floor(t / 3600)} hr ${Math.floor(t / 60) % 60} min` : t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} sec` : `${t} sec`);
 const total = () => Object.values(D().done).reduce((a, d) => a + d.s, 0), many = () => Object.keys(D().done).length;
 
 // ---- start screen ----
 const inMiddle = () => Object.entries(D().part).filter(([, p]) => Object.keys(p.g).length || p.k.length).sort((a, b) => b[1].u - a[1].u)[0]?.[0];
+let code5 = '';
+$('start').addEventListener('input', (e) => { if (e.target.id === 'raceCode') code5 = e.target.value.toUpperCase(); });
+$('start').addEventListener('submit', (e) => { e.preventDefault(); const c = code5.replace(/[^A-Z0-9]/g, ''); if (c.length === 5) location.href = `../cryptograms-race/?join=${c}`; else toast('Type the 5-letter room code'); });
 function menu(stay) {
   const y = stay ? $('start').scrollTop : 0, was = stay && [...document.querySelectorAll('#start details')].map((d) => d.open);
   G = P = null; document.body.classList.remove('prac');
@@ -23,6 +27,7 @@ function menu(stay) {
     <button class="wide go" data-n="${up || 1}">${mid ? `▶️ Keep going: level ${mid}` : up ? `▶️ Play level ${up}` : '👑 All solved! Play again'}</button>
     <button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your stars are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your stars</button>'}<a class="wide" href="../">🏠 All games</a></div>
+    <div class="card"><h3>🏁 Race friends</h3><p>2 to 8 players, each on their own device. Everyone gets the same secret quote. Crack it first to win!</p><a class="wide go" href="../cryptograms-race/">🏁 Start a race</a><form class="join" id="join"><input id="raceCode" placeholder="Room code" aria-label="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" value="${esc(code5)}"><button>🔑 Join</button></form></div>
     ${E.GROUPS.map(([name, e], k) => { const L = Array.from({ length: E.SIZE }, (_, i) => k * E.SIZE + i + 1).filter((n) => n <= E.COUNT); return `<details class="card" ${(was ? was[k] : k === here) ? 'open' : ''}><summary>${e} ${name}<span>${L.filter((n) => d.done[n]).length} of ${L.length}</span></summary>
       <div class="lv">${L.map((n) => { const s = d.done[n]?.s, m = !!d.part[n]; return `<button data-n="${n}" class="${s ? 'd' : ''} ${m ? 'mid' : ''} ${n === up ? 'nx' : ''}" ${can.has(n) ? '' : 'disabled'} aria-label="Level ${n}${s ? `, ${s} star${s > 1 ? 's' : ''}` : can.has(n) ? '' : ', locked'}">${n}<small>${s ? '⭐'.repeat(s) : m ? '✏️' : can.has(n) ? '' : '🔒'}</small></button>`; }).join('')}</div></details>`; }).join('')}
     <div class="card"><h3>⚙️ Settings</h3><button class="sw" data-set="nums" role="switch" aria-checked="${!!d.set.nums}">🔢 Numbers for the code<b>${d.set.nums ? '✅ On' : 'Off'}</b></button><button class="sw" data-set="mute" role="switch" aria-checked="${!d.set.mute}">🔊 Sounds<b>${d.set.mute ? 'Off' : '✅ On'}</b></button></div>`;
@@ -56,21 +61,14 @@ function draw() {
   const { p, g } = G, c = code();
   $('title').textContent = P ? '🎓 Practice' : `Level ${G.n}`; const st = E.stars(G.h);
   $('stars').textContent = P ? '' : row(st); $('stars').setAttribute('aria-label', P ? '' : `Worth ${st} star${st > 1 ? 's' : ''} now`);
-  $('board').innerHTML = p.words.map((w) => `<span class="w">${w.map((t) => (t.p ? `<span class="p">${esc(t.p)}</span>` : `<button class="t ${t.c === c ? 'same' : ''} ${t.i === G.sel ? 'on' : ''} ${fixed(t.c) ? 'fix' : ''} ${G.bad.includes(t.c) ? 'bad' : ''}" data-i="${t.i}" style="--i:${t.i}" tabindex="-1" aria-label="Code ${mark(t.c)}${g[t.c] ? `, ${g[t.c]}` : ', empty'}"><b>${g[t.c] || ''}</b><i>${mark(t.c)}</i></button>`)).join('')}</span>`).join('');
+  $('board').innerHTML = tilesHTML(p, { g, sel: G.sel, fixed, bad: G.bad, nums: D().set.nums });
   $('by').innerHTML = P ? '' : E.groupOf(G.n) === E.GROUPS.length - 1 && !G.over ? 'Who said it? Solve it to find out!' : `<b>${esc(p.by)}</b> · ${esc(p.from)}`;
-  const used = Object.fromEntries(Object.entries(g).map(([x, a]) => [a, x]));
-  $('keys').innerHTML = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((r, k) => `<div>${[...r].map((l) => `<button data-l="${l}" class="${used[l] === c ? 'now' : used[l] ? 'used' : ''}" ${used[l] && fixed(used[l]) ? 'disabled' : ''}>${l}</button>`).join('')}${k === 2 ? '<button class="del" data-l="del" aria-label="Erase">⌫</button>' : ''}</div>`).join('');
-  const x = p.count[c]; $('msg').textContent = `${D().set.nums ? 'Number ' : ''}${mark(c)} is in this quote ${x === 1 ? 'once' : x === 2 ? 'twice' : `${x} times`}`;
+  $('keys').innerHTML = keysHTML(g, c, fixed); $('msg').textContent = countText(p, c, D().set.nums);
   $('undo').disabled = !!P || !G.undo.length || !!G.over; $('clear').disabled = !!P || !!G.over || !Object.keys(g).some((k) => !fixed(k)); $('check').disabled = $('hint').disabled = !!P || !!G.over;
   $('board').querySelector('.on')?.scrollIntoView({ block: 'nearest' }); more(); if (P) tip();
 }
-// The biggest tiles that fit without scrolling (long quotes on a phone scroll)
-function fit() {
-  if (!G) return; const b = $('board'), box = $('paper'), long = Math.max(...G.p.words.map((w) => w.length)), wide = b.clientWidth;
-  let s = Math.min(P ? 34 : 54, Math.floor(wide / long) - 2); const low = Math.min(s, 24);
-  for (; s > low; s--) { b.style.setProperty('--s', `${s}px`); if (box.scrollHeight <= box.clientHeight) break; } b.style.setProperty('--s', `${s}px`); more();
-}
-const more = () => { const x = $('paper'); $('more').hidden = !G || x.scrollHeight - x.clientHeight - x.scrollTop < 24; };
+function fit() { if (G) { fitTiles(G.p, $('board'), $('paper'), P ? 34 : 54); more(); } }
+const more = () => { $('more').hidden = !G || !moreBelow($('paper')); };
 $('paper').addEventListener('scroll', more, { passive: true });
 $('more').onclick = () => $('paper').scrollBy({ top: $('paper').clientHeight * .7, behavior: 'smooth' });
 addEventListener('resize', fit); document.fonts?.ready.then(fit);
@@ -130,16 +128,9 @@ function win() {
 }
 
 // ---- 🎓 Learn to play: a tiny code, one letter at a time ----
-const LESSON = [
-  ['A', 'One lonely letter', '<p>A word with just <b>one letter</b> is almost always <b>A</b> or <b>I</b>. This one is <b>A</b>. Watch it fill in everywhere!</p>'],
-  ['N', 'A word you know', '<p>A little word that starts with A, in the middle of a sentence. It’s <b>AND</b>! Type <b>N</b>.</p>'],
-  ['D', 'Finish the word', '<p>Now the <b>D</b>. Look: it’s in another word too!</p>'],
-  ['C', 'Use the clues', '<p>“A DOG AND A <b>_A_</b>.” What animal goes with a dog? Type <b>C</b>.</p>'],
-  ['T', 'Last one!', '<p>Type <b>T</b> to finish it.</p>'],
-];
 function learn() {
   coach ||= new window.JGCoach({ name: '🔐 Cryptograms', avoid: '#board, #keys', onExit: () => menu() });
-  const p = E.puzzle('A dog and a cat.', 'OG', E.cipher(12)); P = { intro: true, want: 'A' };
+  const p = E.puzzle(...PRACTICE, E.cipher(12)); P = { intro: true, want: 'A' };
   G = { p, n: 0, g: { ...p.given }, k: [], h: 0, t: 0, sel: 0, undo: [], bad: [] }; document.body.classList.add('prac'); begin();
 }
 function tip() {

@@ -12,6 +12,7 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   // (Dream House's 3D library, dominoes/vendor/three.bundle.min.js, is big: it's saved the first time someone plays)
   './dream-house/', './dream-house/index.html', './dream-house/style.css', './dream-house/data.js', './dream-house/models.js', './dream-house/models-more.js', './dream-house/world.js', './dream-house/game.js', './dream-house/thumb.jpg',
   './cryptograms/', './cryptograms/index.html', './cryptograms/style.css', './cryptograms/engine.js', './cryptograms/levels.js', './cryptograms/game.js', './cryptograms/thumb.jpg',
+  './cryptograms/board.js', './cryptograms-race/', './cryptograms-race/index.html', './cryptograms-race/style.css', './cryptograms-race/rules.js', './cryptograms-race/quotes.js', './cryptograms-race/game.js', './cryptograms-race/net.js', './cryptograms-race/thumb.jpg',
   './daily-fours/', './daily-fours/index.html', './daily-fours/style.css', './daily-fours/engine.js', './daily-fours/puzzles.js', './daily-fours/game.js', './daily-fours/thumb.jpg',
   './pinochle/js/kidkit.js', './pinochle/js/kidkit.css', './pinochle/js/smallsave.js',   // (Dragon Speller's photo reader is saved the first time it's used)
   './comet-keys/', './comet-keys/index.html', './comet-keys/style.css', './comet-keys/engine.js', './comet-keys/game.js', './comet-keys/thumb.jpg',
