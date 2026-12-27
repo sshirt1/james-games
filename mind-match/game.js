@@ -1101,64 +1101,74 @@ function renderModal() {
   $('overlay').classList.toggle('show', !!h);
 }
 
-/* ───────── the reveal: all at once, or one team / player at a time ───────── */
-const REVEAL_STEP = 3500;   // ms each team or player is on show before the next one appears
-// Duo shows one partner, then the other; otherwise one team (or one player) at a time.
-const revealUnits = () => (S.mode === 'duo' ? 2 : S.sides.length);
-const revealTime = () => (S.slow ? (revealUnits() - 1) * REVEAL_STEP + 1000 : 0);
+/* ───────── the reveal: all at once, or 🥁 one card at a time ───────── */
+// One by one: every card starts face down, then they flip one at a time, going around the players spot by spot
+// (everyone's 1st, then everyone's 2nd…), lowest score of the round first. A card lights up gold (or green) as soon
+// as the card it matches is showing too. Scores wait until every card is up.
+const revealOrder = () => S.sides.map((_, i) => i).sort((a, b) => S.last.sidePts[b] - S.last.sidePts[a] || a - b).reverse();
+function flipSeq() {
+  const L = S.last, seq = [], seats = revealOrder().flatMap((i) => S.sides[i]);
+  const most = Math.max(0, ...seats.map((k) => (L.picks[k] || []).length));
+  for (let j = 0; j < most; j++) for (const k of seats) if ((L.picks[k] || [])[j]) seq.push(`${k}:${j}`);
+  return seq;
+}
+// ms per flip: about a second each, quicker with lots of cards so the whole reveal stays under about 20 s
+const flipStep = (n) => Math.max(400, Math.min(1100, Math.floor(20000 / Math.max(1, n))));
+const revealTime = () => { if (!S.slow || !S.last) return 0; const n = flipSeq().length; return n * flipStep(n) + 1500; };
 let revealKey = '', revealStart = 0, revealTick = 0;
+// The set of cards showing ('seat:spot'), or null when all of them are.
 function revealShown() {
-  const n = revealUnits();
-  if (!S.slow) return n;
+  if (!S.slow) return null;
+  const seq = flipSeq(), step = flipStep(seq.length);
   const key = `${S.id}:${S.round}`;
   if (key !== revealKey) { revealKey = key; revealStart = Date.now(); }
-  const shown = Math.min(n, 1 + Math.floor((Date.now() - revealStart) / REVEAL_STEP));
+  const shown = Math.min(seq.length, 1 + Math.floor((Date.now() - revealStart) / step));
   clearTimeout(revealTick);
-  if (shown < n) revealTick = setTimeout(() => { render(); document.querySelector('.rvrow.new')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, REVEAL_STEP - ((Date.now() - revealStart) % REVEAL_STEP) + 30);
-  return shown;
+  if (shown >= seq.length) return null;
+  revealTick = setTimeout(() => { render(); document.querySelector('.pc.flipnew')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, step - ((Date.now() - revealStart) % step) + 30);
+  return { up: new Set(seq.slice(0, shown)), last: seq[shown - 1] };
 }
 
 function revealHTML() {
   const L = S.last, me = mySeat(), final = S.phase === 'over';
-  const units = revealUnits(), shown = revealShown(), all = shown >= units;
+  const flips = revealShown(), all = !flips;
+  const up = (k, j) => all || flips.up.has(`${k}:${j}`);
+  const back = (j) => `<div class="pc back"><span class="n">${j + 1}</span><span class="q">❓</span></div>`;
+  // one card: face down until its turn; the newest one flips in
+  const card = (k, j, id, o) => (up(k, j) ? cardHTML(id, { ...o, cls: `${o.cls || ''}${!all && flips.last === `${k}:${j}` ? ' flipnew' : ''}` }) : back(j));
   let h = `<h2>🎯 ${esc(L.topic)}</h2>`;
   const row = (k, cards) => `<div class="rvp"><span class="nm"><span class="av" style="font-size:18px">${pAvatar(S.players[k])}</span>${esc(nameOf(k))}</span><div class="cards">${cards}</div></div>`;
   const none = '<span class="soft">(didn’t pick)</span>';
   // Order: best score this round first; one by one, the best comes last.
-  const order = S.sides.map((_, i) => i).sort((a, b) => L.sidePts[b] - L.sidePts[a]);
-  if (S.slow) order.reverse();
+  const order = S.slow ? revealOrder() : S.sides.map((_, i) => i).sort((a, b) => L.sidePts[b] - L.sidePts[a]);
   h += '<div class="rv">';
-  for (const [pos, i] of order.entries()) {
+  for (const i of order) {
     const members = S.sides[i];
     const label0 = S.mode === 'duo' ? `🤝 ${esc(sideMembers(i))}` : S.mode === 'teams' ? `${TEAM_NAMES[i]} team · ${esc(sideMembers(i))}` : `<span class="av" style="font-size:20px">${pAvatar(S.players[members[0]])}</span> ${esc(sideName(i))}`;
-    if (S.mode !== 'duo' && pos >= shown) {
-      if (pos === shown) h += `<div class="rvrow wait" style="border-color:${sideColor(i)}"><div class="hd">🥁 Next: ${label0}…</div></div>`;
-      continue;
-    }
-    const isNew = S.slow && !all && (S.mode === 'duo' || pos === shown - 1);
     let body = '';
     if (S.mode !== 'everyone') {
       const [a, b] = members;
       const pa = L.picks[a], pb = L.picks[b];
-      const half = S.mode === 'duo' && !all;   // Duo, one by one: the first partner's picks, no matches marked yet
       const top = S.orderBonus ? E.compare(pa, pb).same : [];   // matched in order from the 1st spot
-      const cls = (id, mineP, other) => (!half && other.includes(id) ? (top.includes(id) ? 'same' : 'match') : '');
-      body = row(a, pa.length ? pa.map((id, j) => cardHTML(id, { n: j + 1, cls: cls(id, pa, pb) })).join('') : none)
-        + (half ? `<div class="rvp wait">🥁 Next: ${esc(nameOf(b))}…</div>` : row(b, pb.length ? pb.map((id, j) => cardHTML(id, { n: j + 1, cls: cls(id, pb, pa) })).join('') : none));
-      if (half) { h += `<div class="rvrow new" style="border-color:${sideColor(i)}"><div class="hd">${label0}</div>${body}</div>`; continue; }
+      // gold (or green) once the partner's matching card is showing too
+      const cls = (id, other, ok) => { const j = other.indexOf(id); return j >= 0 && up(ok, j) ? (top.includes(id) ? 'same' : 'match') : ''; };
+      body = row(a, pa.length ? pa.map((id, j) => card(a, j, id, { n: j + 1, cls: cls(id, pb, b) })).join('') : none)
+        + row(b, pb.length ? pb.map((id, j) => card(b, j, id, { n: j + 1, cls: cls(id, pa, a) })).join('') : none);
     } else {
       const k = members[0], p = L.picks[k];
       // Green when someone else matched this one AND every spot above it, in order.
       const sameSpot = (id, j) => S.orderBonus && L.picks.some((q, o) => o !== k && E.compare(p, q).same.length > j);
+      const seenElsewhere = (id) => L.picks.some((q, o) => o !== k && q.some((x, jj) => x === id && up(o, jj)));
       body = `<div class="rvp"><div class="cards">${p.length ? p.map((id, j) => {
         const others = (L.counts[id] || 1) - 1;
         // The badge shows the points this picture earned: 1 for each other player who picked it, +1 more with
         // each one it matched in order from the 1st spot (when the bonus is on).
         const pts = L.picks.reduce((t, q, o) => t + (o === k || !q.includes(id) ? 0 : 1 + (S.orderBonus && E.compare(p, q).same.length > j ? 1 : 0)), 0);
-        return cardHTML(id, { n: j + 1, cls: others ? (sameSpot(id, j) ? 'same' : 'match') : '', badge: pts ? `+${pts}` : '' });
+        const lit = others && (all || seenElsewhere(id));
+        return card(k, j, id, { n: j + 1, cls: lit ? (sameSpot(id, j) ? 'same' : 'match') : '', badge: all && pts ? `+${pts}` : '' });
       }).join('') : none}</div></div>`;
     }
-    h += `<div class="rvrow${isNew ? ' new' : ''}" style="border-color:${sideColor(i)}"><div class="hd">${label0}<span class="pts">+${L.sidePts[i]}</span></div>${body}</div>`;
+    h += `<div class="rvrow" style="border-color:${sideColor(i)}"><div class="hd">${label0}${all ? `<span class="pts">+${L.sidePts[i]}</span>` : ''}</div>${body}</div>`;
   }
   h += '</div>';
   // Scores wait until everyone is showing.
@@ -1220,7 +1230,7 @@ const CFG_HELP = {
   mode: 'How people play together.\n👥 Teams: teams of 2. Your team scores when you and your partner pick the same pictures. The host can tap a player’s team to change it.\n🙋 Everyone: no teams. You score a point for each picture you share with each other player.\n🤝 Duo: just 2 players on one team, trying to beat your best score.',
   picks: 'How many pictures each player picks every round. Picking 5 gives you more chances to match.',
   bonus: 'When this is On, matching in the same order from the top scores extra. Same picture in 1st place? +1 more. Same 2nd too? +1 more again. When it’s Off, only matching pictures count.',
-  slow: 'How the picks are shown at the end of a round. 🥁 One by one shows each team or player in turn. ⚡ All at once shows everybody straight away.',
+  slow: 'How the picks are shown at the end of a round. 🥁 One by one flips the cards over one at a time, going around everyone. ⚡ All at once shows everybody straight away.',
   end: 'How the game finishes. ⭐ At a score: the first to reach the points wins. 🔁 After rounds: play that many rounds, then the best score wins.',
   points: 'How many points you need to win. A bigger number makes a longer game.',
   rounds: 'How many rounds to play before the game ends. A bigger number makes a longer game.',
@@ -1236,7 +1246,8 @@ function lengthGuess(c, players) {
   const duo = c.mode === 'duo', everyone = c.mode === 'everyone', picks = c.picks === 3 ? 3 : 5;
   const n = Math.max(2, players), sides = duo ? 2 : everyone ? n : Math.max(2, Math.floor(n / 2));
   const pickSec = c.pickTime ? c.pickTime * 0.7 : picks === 5 ? 90 : 60;
-  const showSec = (c.slow !== false ? (sides - 1) * 3.5 + 1 : 0) + (c.nextTime || 20) + 2;
+  const flips = n * picks;   // 🥁 one by one: every card flips in turn (flipStep)
+  const showSec = (c.slow !== false ? flips * Math.max(0.4, Math.min(1.1, 20 / flips)) + 1.5 : 0) + (c.nextTime || 20) + 2;
   const roundMin = (pickSec + showSec) / 60;
   // A pair usually shares about 1.6 of 5 pictures (1 of 3); everyone scores with every other player; the leader gets a bit more.
   const pairPts = (picks === 5 ? 1.6 : 1) * (c.orderBonus ? 1.25 : 1);
