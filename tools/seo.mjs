@@ -20,6 +20,7 @@ const PAGES = {
   'charge-rush': ['free quick game for kids', 'Plug in the gadgets before their batteries run out! A free, quick tapping game for kids that plays right in the browser.'],
   'chinese-patience': ['free online card game', 'A free race to get rid of all your cards. Build up the shared piles and load cards onto the other players. Against the computer or online with friends.'],
   'cube-coach': ['learn to solve a color cube, step by step', 'Solve your real twisty color cube one easy turn at a time. A free guide for kids: match your cube to the picture, then follow the turns.'],
+  'daily-fours': ['free daily word puzzle', 'Sort 16 words into four secret groups. A free word puzzle with a new one every day, the same for everyone, and a result you can share without spoilers.'],
   dogdoku: ['free dog logic puzzle', 'Find the hidden dogs in this free logic puzzle. Climb the Dog Path on your own or race friends online.'],
   dominoes: ['build 3D domino runs free', 'Build giant 3D domino runs and knock them down. A free building game for kids that plays right in the browser.'],
   'doodle-telephone': ['free online drawing game with friends', 'Draw it, guess it, pass it on, and see how your word changed by the end. A free online drawing party game to play with friends.'],

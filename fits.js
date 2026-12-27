@@ -11,6 +11,7 @@ window.JG_FITS = {
   'charge-rush': { solo: 1, min: 5, age: 4 },
   'chinese-patience': { solo: 1, on: [2, 4], min: 20, age: 9 },
   'cube-coach': { solo: 1, min: 20, age: 6 },
+  'daily-fours': { solo: 1, min: 5, age: 8 },
   'dogdoku': { solo: 1, on: [2, 8], min: 5, age: 6 },   // 🏁 the race is inside Sudogku
   'dominoes': { solo: 1, min: 10, age: 4 },
   'doodle-telephone': { on: [3, 16], min: 20, age: 7 },
