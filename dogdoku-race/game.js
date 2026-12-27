@@ -196,7 +196,7 @@ const backup = new BackupHost({
   playing: () => !!S && !practice && S.phase !== 'over',
   state: () => S,
   people: () => S.players.map((p, k) => ({ seat: k, name: p.name, here: !p.away && !p.out })).filter((p) => p.seat !== NET.seat),
-  clocks: ['endsAt', 'goAt'],
+  clocks: ['endsAt', 'goAt', 'waitAway'],
   ready: (st, k) => { Object.assign(st.players[k], { token: myToken, out: false, away: false }); st.code = NET.code; st.hostSeat = k; },
   host: (st, h) => hostGame(st, null, h),
   join: (code) => { localStorage.removeItem(ONLINE_KEY); leaveOnline(true); S = null; ui = null; return joinGame(code); },
@@ -282,11 +282,13 @@ function pump() {
 function saveHost() { if (isHost() && S && !practice) store(ONLINE_KEY, S); }
 function hostTick() {
   if (!isHost() || !S || S.phase !== 'play' || holding()) return;
-  if (R.shouldEnd(S, now(), playing())) endRound();
+  const was = S.waitAway || 0;
+  if (R.shouldEnd(S, now(), playing())) endRound(S.endsAt && now() >= S.endsAt ? 'time' : 'done');
+  else if ((S.waitAway || 0) !== was) pump();   // started or stopped waiting for a 💤 racer: tell everyone
 }
-function endRound() {
+function endRound(why = 'done') {
   if (!isHost() || !S || S.phase !== 'play') return;
-  R.endRound(S, now(), puzzle()?.n || 0);
+  R.endRound(S, now(), puzzle()?.n || 0, why);
   lastRoundEnd = now();
   pump();
 }
@@ -306,7 +308,7 @@ function handle(seat, msg) {
       if (!host) return 'Only the host can add time.';
       if (S.phase === 'play' && S.endsAt) { S.endsAt = Math.max(S.endsAt, now()) + 60000; pump(); }
       return null;
-    case 'endNow': if (!host) return 'Only the host can end the puzzle.'; endRound(); return null;
+    case 'endNow': if (!host) return 'Only the host can end the puzzle.'; endRound('host'); return null;
     case 'next':
       if (!host) return 'Only the host can start the next puzzle.';
       if (S.phase === 'results') { R.startRound(S, now()); pump(); }
@@ -1084,7 +1086,9 @@ function updatePlay() {
   const heartTxt = watching() ? '<span class="pill">👀 Watching</span>' : S.cfg.wrong === 'any' ? '<span class="pill">🐱 Wrong taps freeze you</span>' : `<div class="hearts">${Array.from({ length: S.cfg.wrong === 'out' ? 1 : R.HEARTS }, (_, i) => `<span class="${i < lives ? '' : 'gone'}">❤️</span>`).join('')}</div>`;
   let banner = '';
   const pr = myProg();
-  if (S.phase === 'play') {
+  if (S.phase === 'play' && S.waitAway && R.awayRacing(S).length) {
+    banner = `⏳ Waiting up to a minute for <b>${esc(R.awayRacing(S).map(nameOf).join(' & '))}</b> to come back and finish…${isHost() ? ' (or tap ⏹️ End puzzle)' : ''}`;
+  } else if (S.phase === 'play') {
     if (watching()) banner = '👀 You’re watching. Can you spot the dogs too?';
     else if (following()) banner = `👀 You’re following <b>${esc(S.players[follow].name)}</b>’s board${R.finished(S.prog[follow]) ? (S.prog[follow].doneMs != null ? ': all done! 🎉' : ': out of this puzzle 🙀') : ''}. Tap a racer to switch.`;
     else if (pr?.doneMs != null) banner = `🎉 You finished in ${fmtTime(pr.doneMs)}! Watch the others…`;
@@ -1296,7 +1300,7 @@ function modalContent() {
 function resultRows(results, n) {
   return results.map((r) => {
     const p = S.players[r.seat];
-    const what = r.ms != null ? `🏁 ${fmtTime(r.ms)}` : r.out ? `🙀 out · ${r.found} of ${n} dogs` : `🐶 ${r.found} of ${n} dogs`;
+    const what = r.ms != null ? `🏁 ${fmtTime(r.ms)}` : r.out ? `🙀 out · ${r.found} of ${n} dogs` : `${r.away ? '💤 lost connection · ' : ''}🐶 ${r.found} of ${n} dogs`;
     const extra = [r.hints ? `👃 ${r.hints}` : '', r.bad && S.cfg.wrong !== 'out' ? `🐱 ${r.bad}` : ''].filter(Boolean).join(' · ');
     const place = r.ms != null ? placeIcon(results.filter((x) => x.ms != null && x.ms < r.ms).length + 1) : '🐾';
     return `<div class="res${r.first ? ' win' : ''}"><span class="pl">${place}</span><span class="av" data-vid="m${r.seat}">${avatarHTML(p.userId, p.emoji || '🙂')}</span>
@@ -1310,9 +1314,16 @@ function standingsRows() {
       <span class="nm">${esc(nameOf(x.seat))}<small>${p.firsts ? `🥇 first ${p.firsts}×` : ''}${p.firsts && p.solved ? ' · ' : ''}${p.solved ? `🏁 finished ${p.solved}` : ''}</small></span><span class="bn">${p.bones} 🦴</span></div>`;
   }).join('');
 }
+// Why a puzzle ended before everyone finished, so nobody wonders why their race stopped.
+function whyEnded(last) {
+  if (!last || last.results.every((r) => r.ms != null || r.out)) return '';
+  const t = { time: '⏰ Time ran out before everyone finished.', host: '⏹️ The host ended this puzzle early.' }[last.why]
+    || (last.results.some((r) => r.away) ? '💤 Someone lost connection and didn’t come back in time.' : '');
+  return t ? `<p class="soft14">${t}</p>` : '';
+}
 function resultsHTML() {
   const last = S.last; if (!last) return '';
-  return `${NAME_TAG}<h2>🏁 Puzzle ${last.round} of ${S.cfg.rounds}</h2>
+  return `${NAME_TAG}<h2>🏁 Puzzle ${last.round} of ${S.cfg.rounds}</h2>${whyEnded(last)}
     <div class="results">${resultRows(last.results, last.n)}</div>
     <h3>🦴 Bones so far</h3><div class="results">${standingsRows()}</div>
     <div class="row">${isHost() ? `<button class="btn huge green" data-a="next">▶️ Next puzzle (${S.round + 1} of ${S.cfg.rounds})</button>` : '<p class="soft">⏳ Waiting for the host to start the next puzzle…</p>'}</div>
@@ -1323,7 +1334,7 @@ function overHTML() {
   const title = w.length > 1 ? `🤝 ${esc(w.map(nameOf).join(' & '))} tie!` : w[0] === me ? '🏆 You win!' : `🏆 ${esc(nameOf(w[0]))} wins!`;
   return `${NAME_TAG}<h2>${title}</h2>
     <div class="dancers">${['beagle', 'corgi', 'dalmatian', 'pug'].filter((id) => BREED_BY_ID[id]).map((id) => dogSVG(id, { cls: 'dance happy' })).join('')}</div>
-    ${S.last ? `<h3>Last puzzle</h3><div class="results">${resultRows(S.last.results, S.last.n)}</div>` : ''}
+    ${S.last ? `<h3>Last puzzle</h3>${whyEnded(S.last)}<div class="results">${resultRows(S.last.results, S.last.n)}</div>` : ''}
     <h3>🦴 Final bones</h3><div class="results">${standingsRows()}</div>
     ${watching() ? '' : reportNote()}
     ${watching() ? '' : friendButton(S.players)}
@@ -1573,4 +1584,4 @@ if (q.get('host') && savedOnline && savedOnline.code === q.get('host') && savedO
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
 verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__dr = { get practice() { return practice; }, get S() { return S; }, get L() { return L; }, NET, act, puzzle, get ui() { return ui; }, watching };
+window.__dr = { get practice() { return practice; }, get S() { return S; }, get L() { return L; }, NET, act, puzzle, get ui() { return ui; }, watching, handle, send, HS };

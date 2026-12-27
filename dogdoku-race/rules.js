@@ -6,7 +6,9 @@
 //  - Each device checks its own taps (so dogs pop up at once) and sends what it found to the host.
 //  - The host stamps the finishing time when the last dog arrives. First to find every dog gets 3 🦴 bones,
 //    second 2, everyone else who finishes 1. Not finishing (time ran out, or out of ❤️) scores 0.
-//  - A puzzle ends when everyone still playing has finished or is out, when the time runs out, or when the host ends it.
+//  - Finishing first doesn't end the puzzle: everyone keeps racing until they've all finished or are out, the time
+//    runs out, or the host ends it. A racer whose phone dropped out of the room (💤: screen locked, another app) is
+//    waited for up to AWAY_WAIT_MS to come back and finish; their dogs found so far are kept.
 //  - After the last puzzle, the most 🦴 wins (then most 🥇 firsts; still tied = a shared win).
 (function (root) {
   'use strict';
@@ -25,6 +27,7 @@
   const COUNTDOWN_MS = 4000; // 3, 2, 1, Go!
   const BONES = [3, 2];      // 1st and 2nd to finish; anyone else who finishes gets 1
   const MAX_PLAYERS = 8;
+  const AWAY_WAIT_MS = 60000; // everyone here is done, but someone who dropped out hasn't finished: wait this long for them
 
   function cleanCfg(c) {
     const out = { ...DEFAULT_CFG };
@@ -52,7 +55,7 @@
     S.goAt = now + COUNTDOWN_MS;
     S.endsAt = S.cfg.time ? S.goAt + S.cfg.time * 1000 : 0;
     S.phase = 'play';
-    S.last = null;
+    S.last = null; S.waitAway = 0;
     return S;
   }
 
@@ -87,11 +90,19 @@
     return changed;
   }
 
+  // Racers who dropped out of the room (💤 away, not taken out) and haven't finished this puzzle.
+  const awayRacing = (S) => S.players.map((_, k) => k).filter((k) => S.players[k].away && !S.players[k].out && !finished(S.prog[k]));
+
   // Should the puzzle end now? playing: the seats still in the game (not away, not taken out).
+  // When everyone here is done but a 💤 racer isn't, it sets S.waitAway (when to stop waiting) and says no until then;
+  // it clears it again when that racer is back and racing. The host sends S.waitAway out so everyone sees the wait.
   function shouldEnd(S, now, playing) {
     if (S.phase !== 'play' || now < S.goAt) return false;
     if (S.endsAt && now >= S.endsAt) return true;
-    return playing.length > 0 && playing.every((k) => finished(S.prog[k]));
+    if (!(playing.length > 0 && playing.every((k) => finished(S.prog[k])))) { S.waitAway = 0; return false; }
+    if (!awayRacing(S).length) return true;
+    if (!S.waitAway) S.waitAway = now + AWAY_WAIT_MS;
+    return now >= S.waitAway;
   }
 
   // The order a puzzle finished in: finishers by time, then everyone else by dogs found (fewer wrong taps first).
@@ -106,7 +117,8 @@
   }
 
   // End the puzzle: hand out 🦴 bones and add up everyone's totals. n: the puzzle's size (dogs per puzzle).
-  function endRound(S, now = Date.now(), n = 0) {
+  // why: 'done' (everyone finished or is out), 'time' (the clock ran out) or 'host' (⏹️ End puzzle).
+  function endRound(S, now = Date.now(), n = 0, why = 'done') {
     if (S.phase !== 'play') return S;
     const order = roundOrder(S);
     let fi = 0;
@@ -118,9 +130,9 @@
       p.bones += bones; p.dogs += pr.found.length;
       if (first) p.firsts++;
       if (done) { p.solved++; p.best = p.best == null ? pr.doneMs : Math.min(p.best, pr.doneMs); }
-      return { seat: k, ms: done ? pr.doneMs : null, found: pr.found.length, bad: pr.bad.length, hints: pr.hints, out: pr.outMs != null, bones, first };
+      return { seat: k, ms: done ? pr.doneMs : null, found: pr.found.length, bad: pr.bad.length, hints: pr.hints, out: pr.outMs != null, away: !done && !!p.away, bones, first };
     });
-    S.last = { round: S.round, diff: S.puz.diff, n, results };
+    S.last = { round: S.round, diff: S.puz.diff, n, results, why }; S.waitAway = 0;
     if (S.round >= S.cfg.rounds) {
       S.phase = 'over'; S.endedAt = now;
       const st = standings(S);
@@ -146,10 +158,11 @@
     if (!(d > 0)) return;
     if (S.goAt) S.goAt += d;
     if (S.endsAt) S.endsAt += d;
+    if (S.waitAway) S.waitAway += d;
   }
 
-  const api = { DIFFS, CHOICES, DEFAULT_CFG, HEARTS, FREEZE_MS, COUNTDOWN_MS, BONES, MAX_PLAYERS,
-    cleanCfg, newGame, startRound, livesLeft, finished, progress, shouldEnd, roundOrder, endRound, standings, shiftClocks };
+  const api = { DIFFS, CHOICES, DEFAULT_CFG, HEARTS, FREEZE_MS, COUNTDOWN_MS, BONES, MAX_PLAYERS, AWAY_WAIT_MS,
+    cleanCfg, newGame, startRound, livesLeft, finished, progress, shouldEnd, awayRacing, roundOrder, endRound, standings, shiftClocks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DogRace = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
