@@ -2,7 +2,7 @@
 import * as E from './engine.js';
 import { CubeView, HOME_VIEW } from './cube3d.js';
 import { quickest, readCube } from './quick.js';
-import { ORDER, sample, guess, toCube, fromCube } from './scan.js';
+import { ORDER, find, readSide, repair, suspects, toCube, fromCube } from './scan.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'cubeCoach.v1', SET = 'cubeCoach.v1.set';
@@ -119,9 +119,9 @@ const btn = (act, html, cls = '') => `<button data-act="${act}" class="${cls}">$
 const backBtn = () => (P ? '' : btn('back', '↩️ Back', 'wee'));
 function render() {
   $('start').hidden = true;
-  $('title').textContent = G.phase === 'win' ? '🧩 Cube Coach' : ['setup', 'mids', 'where', 'how', 'cam', 'fix', 'seen', 'pace'].includes(G.phase) ? '🧩 Cube Coach' : G.quick ? '⚡ Quickest way' : `${G.stage}. ${stepName(G.stage)}`;
+  $('title').textContent = G.phase === 'win' ? '🧩 Cube Coach' : ['setup', 'mids', 'where', 'how', 'cam', 'peek', 'fix', 'seen', 'pace'].includes(G.phase) ? '🧩 Cube Coach' : G.quick ? '⚡ Quickest way' : `${G.stage}. ${stepName(G.stage)}`;
   $('steps').innerHTML = [1, 2, 3, 4, 5, 6].map((s) => `<i class="${G.phase === 'win' || (G.quick ? G.qi / G.q.length >= s / 6 : s < G.stage) ? 'done' : !G.quick && s === G.stage ? 'now' : ''}"></i>`).join('');
-  const ph = G.phase, wide = ph === 'where' || ph === 'shape' || ph === 'fix'; camera(ph === 'cam');
+  const ph = G.phase, wide = ph === 'where' || ph === 'shape' || ph === 'fix'; camera(ph === 'cam', ph === 'peek'); drawShot(ph === 'peek');
   $('main').classList.toggle('wide', wide);
   stepAt = performance.now(); if (ph !== 'confirm') { look = 'front'; dragged = false; } renderLook();   // stay where they tapped until they say yes
   $('mine').hidden = !P; document.body.classList.toggle('prac', !!P);
@@ -138,20 +138,30 @@ function render() {
     h = `<h2>What color is the middle square ${where}?</h2><p class="hold">Keep holding it the same way.</p><div class="cols">${Object.keys(PAINT).filter((c) => !used.includes(c)).map((c) => `<button data-mid="${c}" style="background:${PAINT[c]};color:${DARK.has(c) ? '#fff' : '#2b2140'}">${c}</button>`).join('')}</div><div class="row">${backBtn()}</div>`;
   } else if (ph === 'how') {
     h = `<h2>Show me your cube!</h2><p>Take a picture of each side and I'll work out all the turns. Or answer a few questions instead.</p>
-      <div class="row">${btn('cam', '📷 Take 6 pictures', 'go')}</div><div class="row">${btn('where', '👆 Answer questions')}</div><p class="hold">The pictures stay on this device. They're never saved or sent.</p><div class="row">${backBtn()}</div>`;
+      <div class="row">${btn('cam', '📷 Take 6 pictures', 'go')}</div><div class="row">${btn('where', '👆 Answer questions')}</div><p class="hold">The pictures stay on this device. They're never saved or sent.</p><p class="hold">💡 Pictures work best in the daytime by a window. If it's dark or your cube is very shiny, questions are easier.</p><div class="row">${backBtn()}</div>`;
   } else if (ph === 'cam') {
     const f = G.scan[0], n = 6 - G.scan.length + 1; scene.col = E.known(1);
     const up = { U: `${chip('F')} middle on the <b>bottom</b>`, D: `${chip('F')} middle on <b>top</b>` }[f] || `${chip('U')} middle on <b>top</b>`;
-    h = `<h2>Side ${n} of 6: show me the ${chip(f)} middle</h2><p>Keep the ${up}. Fill the square with the whole side, in good light.</p>
+    h = `<h2>Side ${n} of 6: show me the ${chip(f)} middle</h2><p>Keep the ${up}. Point the camera <b>straight</b> at the side so it fills the 9 boxes.</p>
       <div class="row">${btn('snap', '📷 Take it', 'go')}${btn('flip', '🔄 Other camera', 'wee')}</div><div class="row">${backBtn()}${btn('where', '👆 Questions instead', 'wee')}</div>`;
+  } else if (ph === 'peek') {
+    const p = G.peek, f = p.f, again = (cls) => btn('retake', '📷 Take it again', cls), quit = btn('where', '👆 Questions instead', (G.miss || 0) > 1 ? '' : 'wee');
+    if (p.pick != null) {
+      h = `<h2>What color is the pink square?</h2><p>${p.ask.includes(p.pick) ? `I'm not sure${p.ask.length > 1 ? ` about ${p.ask.length} of them` : ''}. Look at your real cube.` : 'Look at your real cube, then tap the right color.'}</p>
+      <div class="cols six">${ORDER.map((c) => `<button data-is="${c}" style="background:${PAINT[name(c)]};color:${DARK.has(name(c)) ? '#fff' : '#2b2140'}">${name(c)}</button>`).join('')}</div><div class="row">${again('wee')}${quit}${backBtn()}</div>`;
+    } else if (p.tip) {
+      const [t, why] = { dark: ['It\'s too dark to see', 'Turn on a light or go by a window, then try again.'], shiny: ['Your cube is too shiny there', 'Tilt it a little so the light doesn\'t bounce off it.'], line: ['The squares didn\'t line up', 'Point the camera straight at the side, and fill the 9 boxes with it.'], many: ['I can\'t tell these colors apart', 'Try again with more light, like by a window.'], other: [`Is that the ${p.other ? chip(p.other) : ''} side?`, `I need the side with the ${chip(f)} middle.`] }[p.tip];
+      h = `<h2>${t}</h2><p>${why}</p><div class="row">${again('go')}${btn('useIt', '👉 Use it anyway')}</div><div class="row">${quit}${backBtn()}</div>`;
+    } else h = `<h2>Did I get the colors right?</h2><p>Look at your real cube. <b>Tap any dot that's wrong</b> to change it.</p>
+      <div class="row">${btn('peekOk', '👍 All right!', 'go')}${again('')}</div><div class="row">${quit}${backBtn()}</div>`;
   } else if (ph === 'seen') {
-    h = `<h2>Is this your cube?</h2><p>Look all around it. Hold yours with ${chip('U')} on top and ${chip('F')} in front.</p>
+    h = `<h2>Is this your cube?</h2>${G.note ? `<p>🔧 ${G.note === 'turned' ? 'One picture was turned, so I turned it back.' : 'Some colors didn\'t fit, so I fixed them. Please check!'}</p>` : ''}<p>Look all around it. Hold yours with ${chip('U')} on top and ${chip('F')} in front.</p>
       <div class="row">${btn('pace', '👍 Yes, that\'s it!', 'go')}${btn('fix', '🎨 Fix a square')}</div><div class="row">${btn('cam', '📷 Start the pictures again', 'wee')}</div>`;
   } else if (ph === 'fix') {
-    const sides = G.sides, count = {}; for (const f of ORDER) for (const c of sides[f]) count[c] = (count[c] || 0) + 1; const bad = readCube(toCube(sides)).bad;
+    const sides = G.sides, count = {}; for (const f of ORDER) for (const c of sides[f]) count[c] = (count[c] || 0) + 1; const bad = readCube(toCube(sides)).bad, odd = bad ? suspects(sides, G.shots, paints()) : new Set();
     const say2 = !bad ? 'That looks like a real cube now!' : bad === 'count' ? 'There should be <b>9 of each color</b>. Pick a color, then tap the squares that are wrong.' : 'Almost! The colors add up, but some squares are mixed up. Check the ones that look alike, such as red and orange.';
-    h = `<h2>Fix the colors</h2><p>${say2}</p><div class="cols pal">${ORDER.map((c) => `<button data-brush="${c}" aria-pressed="${G.brush === c}" style="background:${PAINT[name(c)]};color:${DARK.has(name(c)) ? '#fff' : '#2b2140'}">${count[c] || 0}</button>`).join('')}</div>
-      <div class="net">${ORDER.map((f) => `<div><div class="side">${sides[f].map((c, i) => `<button data-sq="${f}${i}" ${i === 4 ? 'disabled' : ''} style="background:${PAINT[name(c)]}" aria-label="${name(c)}"></button>`).join('')}</div><small>${chip(f)} side<br>${f === 'U' ? `${name('F')} at the bottom` : f === 'D' ? `${name('F')} on top` : `${name('U')} on top`}</small><button class="wee" data-re="${f}">📷 Again</button></div>`).join('')}</div>
+    h = `<h2>Fix the colors</h2><p>${say2}${odd.size ? ' Look at the <b>pink</b> ones first.' : ''}</p><div class="cols pal">${ORDER.map((c) => `<button data-brush="${c}" aria-pressed="${G.brush === c}" style="background:${PAINT[name(c)]};color:${DARK.has(name(c)) ? '#fff' : '#2b2140'}">${count[c] || 0}</button>`).join('')}</div>
+      <div class="net">${ORDER.map((f) => `<div><div class="side">${sides[f].map((c, i) => `<button data-sq="${f}${i}" class="${odd.has(f + i) ? 'odd' : ''}" ${i === 4 ? 'disabled' : ''} style="background:${PAINT[name(c)]}" aria-label="${name(c)}"></button>`).join('')}</div><small>${chip(f)} side<br>${f === 'U' ? `${name('F')} at the bottom` : f === 'D' ? `${name('F')} on top` : `${name('U')} on top`}</small><button class="wee" data-re="${f}">📷 Again</button></div>`).join('')}</div>
       <div class="row">${btn('seen', bad ? '🔍 Not ready yet' : '👍 Done', bad ? '' : 'go')}</div><div class="row">${btn('where', '👆 Answer questions instead', 'wee')}${backBtn()}</div>`;
   } else if (ph === 'pace') {
     h = `<h2>How do you want to solve it?</h2><div class="row">${btn('quick', '⚡ Quickest way<br><small>about 20 turns</small>', 'go')}${btn('teach', '🎓 Teach me the steps<br><small>about 100 turns, 6 steps to learn</small>')}</div><div class="row">${backBtn()}</div>`;
@@ -267,11 +277,20 @@ $('cv').addEventListener('pointerup', (e) => {
 const ACT = {
   back: () => back(),
   setupOk: () => step(() => { G.phase = 'how'; }),
-  cam: () => step(() => { G.phase = 'cam'; G.scan = ORDER.slice(); G.shots = {}; G.quick = false; }),
+  cam: () => step(() => { G.phase = 'cam'; G.scan = ORDER.slice(); G.shots = {}; G.sides = {}; G.peek = null; G.miss = 0; G.quick = false; }),
   flip: () => { facing = facing === 'user' ? 'environment' : 'user'; camera(false); camera(true); },
   snap: () => snapSide(),
-  fix: () => step(() => { G.sides = fromCube(G.col); G.brush = 'U'; G.phase = 'fix'; }),
-  seen: () => { const col = toCube(G.sides); if (readCube(col).bad) { render(); return; } step(() => { G.col = col; G.phase = 'seen'; }); },
+  retake: () => step(() => { G.phase = 'cam'; G.peek = null; G.miss = (G.miss || 0) + 1; }),
+  useIt: () => step(() => { G.peek = { ...G.peek, tip: null, pick: G.peek.ask[0] ?? null }; }),
+  peekOk: () => {
+    const last = ORDER.every((f) => f === G.peek.f || G.sides?.[f]); step(() => {
+      const { f, px, got } = G.peek; G.shots = { ...G.shots, [f]: px }; G.sides = { ...G.sides, [f]: got }; G.peek = null; G.miss = 0; G.scan = ORDER.filter((k) => !G.sides[k]); if (!last) { G.phase = 'cam'; return; }
+      G.brush = 'U'; G.note = null; let col = toCube(G.sides); if (readCube(col).bad) { const fix = repair(G.sides, G.shots, paints()); if (!fix) { G.phase = 'fix'; return; } G.sides = fix.sides; if (fix.shots) G.shots = fix.shots; G.note = fix.why; col = toCube(G.sides); }
+      G.col = col; G.phase = 'seen';
+    });
+  },
+  fix: () => step(() => { G.sides = fromCube(G.col); G.note = null; G.brush = 'U'; G.phase = 'fix'; }),
+  seen: () => { const col = toCube(G.sides); if (readCube(col).bad) { render(); return; } step(() => { G.col = col; G.note = null; G.phase = 'seen'; }); },
   pace: () => step(() => { G.phase = 'pace'; }),
   quick: () => { $('panel').innerHTML = '<h2>🤔 Thinking…</h2><p>I\'m finding the quickest way.</p>'; setTimeout(() => { const m = quickest(G.col); step(() => { G.quick = true; G.stage = 1; if (m?.length) doMoves(m, 'check'); else if (m) win(); else G.phase = 'oops'; }); }, 60); },
   teach: () => step(() => { G.quick = false; G.stage = 1; G.phase = 'intro'; }),
@@ -302,6 +321,7 @@ $('panel').addEventListener('click', (e) => {
   if (d.act) ACT[d.act]();
   else if (d.brush) { G.brush = d.brush; render(); }
   else if (d.sq) step(() => { G.sides = { ...G.sides, [d.sq[0]]: G.sides[d.sq[0]].map((c, i) => (i === +d.sq[1] ? G.brush : c)) }; });
+  else if (d.is) step(() => { const p = G.peek, ask = p.ask.filter((i) => i !== p.pick); G.peek = { ...p, got: p.got.map((c, i) => (i === p.pick ? d.is : c)), ask, pick: ask[0] ?? null }; });
   else if (d.re) step(() => { G.scan = [d.re]; G.phase = 'cam'; });
   else if (d.stage) step(() => { G.stage = +d.stage; G.col = E.known(G.stage, 'F'); G.phase = G.stage === 1 ? 'intro' : 'hold'; if (G.stage === 1) G.col = E.known(1); });
   else if (d.mid) step(() => { G.scheme[E.FACES[G.mid]] = d.mid; if (++G.mid >= 6) G.phase = 'how'; });
@@ -311,26 +331,42 @@ $('panel').addEventListener('click', (e) => {
   });
 });
 
-// ---- 📷 the camera ---- shown in a square with a guide; one still is read for its nine colors and thrown away
-let stream = null, facing = 'environment', want = false;
-async function camera(on) {
-  want = on; $('cam').hidden = !on; $('cv').style.visibility = on ? 'hidden' : ''; if (!on) { stream?.getTracks().forEach((t) => t.stop()); stream = null; $('vid').srcObject = null; return; }
-  if (stream) return; $('camMsg').hidden = true;
+// ---- 📷 the camera ---- shown in a square with a guide. Each picture is read right away and shown with the colors it saw;
+// it only lives in the page's memory (the #shotCv canvas), and the next one replaces it.
+let stream = null, facing = 'environment', want = false, hintT = 0;
+async function camera(on, keep = false) {   // keep: hide it, but leave it running for the next picture
+  want = on || (keep && !!stream); $('cam').hidden = !on; $('cv').style.visibility = on || keep ? 'hidden' : ''; clearInterval(hintT); $('hint').textContent = '';
+  if (!want) { stream?.getTracks().forEach((t) => t.stop()); stream = null; $('vid').srcObject = null; return; }
+  if (!on) return; hintT = setInterval(hint, 600); $('camMsg').hidden = true; if (stream) { $('vid').play().catch(() => {}); return; }
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('none'); const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 960 } } });
     if (!want || stream) { s.getTracks().forEach((t) => t.stop()); return; } stream = s; $('vid').srcObject = s; $('vid').style.transform = facing === 'user' ? 'scaleX(-1)' : ''; await $('vid').play().catch(() => {});
   } catch (e) { if (!want) return; $('camMsg').hidden = false; $('camMsg').textContent = e.name === 'NotAllowedError' ? 'The camera is turned off for this site. Ask a grown-up to allow it, or answer questions instead.' : 'I can\'t find a camera here. You can answer questions instead.'; }
 }
 const BOX = 0.72;   // the guide's part of the square (the same as .guide in index.html)
-function snapSide() {
-  const v = $('vid'); if (!stream || !v.videoWidth) return; const w = v.videoWidth, h = v.videoHeight, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(v, 0, 0);
-  const size = Math.min(w, h) * BOX, px = sample(g.getImageData(0, 0, w, h), [(w - size) / 2, (h - size) / 2, size]).map((q) => q.map(Math.round));
-  $('cam').classList.remove('flash'); void $('cam').offsetWidth; $('cam').classList.add('flash');
-  step(() => {
-    const f = G.scan[0], one = G.scan.length === 1 && G.sides && Object.keys(G.shots).length === 6; G.shots = { ...G.shots, [f]: px }; G.scan = G.scan.slice(1); if (G.scan.length) return;
-    const all = guess(G.shots, paints()); G.sides = one ? { ...G.sides, [f]: all[f] } : all; G.brush = 'U'; const col = toCube(G.sides); if (readCube(col).bad) G.phase = 'fix'; else { G.col = col; G.phase = 'seen'; }
-  });
+// Copy the square part of the video that's on the screen into a canvas and read it
+function look9(c) {
+  const v = $('vid'); if (!stream || !v.videoWidth) return null; const s = Math.min(v.videoWidth, v.videoHeight), n = c.width, g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, n, n);
+  const f = G.scan[0], m = find(g.getImageData(0, 0, n, n), [n * (1 - BOX) / 2, n * (1 - BOX) / 2, n * BOX]), a = readSide(f, m, Object.fromEntries(E.FACES.map((k) => [k, name(k)])), G.shots, G.sides || {});
+  return { f, px: m.px, at: m.at.map((p) => p.map((x) => +(x / n).toFixed(3))), light: m.light, ...a, tip: m.tip === 'dark' || m.tip === 'line' ? m.tip : a.other ? 'other' : m.tip || (a.ask.length > 5 ? 'many' : null) };
 }
+const small = document.createElement('canvas'); small.width = small.height = 240;
+function hint() {   // what to do better, while they're still aiming
+  if (G?.phase !== 'cam' || document.hidden) return; const p = look9(small); if (!p) return;
+  const [t, ok] = p.light < 60 ? ['💡 Too dark! Find more light'] : p.tip === 'shiny' ? ['✨ Too shiny! Tilt it a little'] : p.tip === 'other' ? [`🔄 I need the ${name(p.f)} middle`] : p.tip ? ['🔍 Fill the 9 boxes'] : ['✅ Looks good!', true];
+  if ($('hint').textContent !== t) $('hint').textContent = t; $('hint').classList.toggle('ok', !!ok);
+}
+function snapSide() {
+  const p = look9($('shotCv')); if (!p) return; shown = p.px.join();
+  step(() => { G.phase = 'peek'; G.peek = { ...p, pick: p.tip ? null : p.ask[0] ?? null }; });
+}
+let shown = '';   // which reading the picture on #shotCv belongs to
+function drawShot(on) {
+  $('shot').hidden = !on; if (!on) { $('dotsOn').innerHTML = ''; return; } const p = G.peek, id = p.px.join();
+  if (shown !== id) { shown = id; const c = $('shotCv'), g = c.getContext('2d'), n = c.width; g.fillStyle = '#17151f'; g.fillRect(0, 0, n, n); p.at.forEach(([x, y], i) => { g.fillStyle = `rgb(${p.px[i]})`; g.fillRect((x - 0.11) * n, (y - 0.11) * n, 0.22 * n, 0.22 * n); }); }   // the picture itself is gone (Back, or the page was opened again): show the colors it had
+  $('dotsOn').innerHTML = p.tip ? '' : p.at.map(([x, y], i) => { const q = i === p.pick || p.ask.includes(i), c = p.got[i]; return `<button data-dot="${i}" ${i === 4 ? 'disabled' : ''} class="${q ? 'q' : ''} ${i === p.pick ? 'now' : ''}" style="left:${x * 100}%;top:${y * 100}%" aria-label="${q ? 'not sure' : name(c)}"><b style="background:${PAINT[name(c)]};color:${DARK.has(name(c)) ? '#fff' : '#2b2140'}">${q ? '?' : settings.abc ? LETTER[name(c)] : ''}</b></button>`; }).join('');
+}
+$('dotsOn').addEventListener('click', (e) => { const b = e.target.closest('[data-dot]'); if (b && G?.phase === 'peek') step(() => { G.peek = { ...G.peek, pick: +b.dataset.dot }; }); });
 
 // ---- 🔊 read to me ----
 function say() {
@@ -348,13 +384,13 @@ $('abc').onclick = () => { settings.abc = !settings.abc; saveSettings(); drawTop
 // ---- keep the screen on while their hands are full ----
 let wake = null;
 async function stayOn() { try { if (!wake && document.visibilityState === 'visible') { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) { /* not supported */ } }
-document.addEventListener('visibilitychange', () => { if (G?.phase === 'cam' && $('start').hidden) camera(!document.hidden); if (G && $('start').hidden) stayOn(); if (document.hidden) { try { speechSynthesis.cancel(); } catch (e) { /* */ } } });
+document.addEventListener('visibilitychange', () => { if (G?.phase === 'cam' && $('start').hidden) camera(!document.hidden); else if (G?.phase === 'peek' && document.hidden) { stream?.getTracks().forEach((t) => t.stop()); stream = null; } if (G && $('start').hidden) stayOn(); if (document.hidden) { try { speechSynthesis.cancel(); } catch (e) { /* */ } } });
 
 // ---- start screen ----
 function openStart() {
   try { speechSynthesis.cancel(); } catch (e) { /* */ }
   const s = read(KEY); scene = null;
-  camera(false); $('start').hidden = false; $('steps').innerHTML = ''; $('title').textContent = '🧩 Cube Coach'; $('look').innerHTML = ''; $('mine').hidden = true; document.body.classList.remove('prac');
+  camera(false); drawShot(false); $('start').hidden = false; $('steps').innerHTML = ''; $('title').textContent = '🧩 Cube Coach'; $('look').innerHTML = ''; $('mine').hidden = true; document.body.classList.remove('prac');
   $('startBtns').innerHTML = s?.g ? `<button class="big" id="keep">▶️ Keep going</button><button class="soft" id="fresh">🆕 Start a new cube</button>` : '<button class="big" id="fresh">▶️ Solve my cube</button>';
   if ($('keep')) $('keep').onclick = () => { G = unpack(s.g); hist = s.hist || []; stayOn(); render(); };
   $('fresh').onclick = () => { if (s?.g) sure(() => newCube()); else newCube(); };

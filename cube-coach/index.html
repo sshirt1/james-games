@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Cube Coach</title>
-<meta name="claude:search" content="Cube Coach is a kids' helper on James Games for solving a real twisty color cube (a Rubik's Cube) you're holding in your hands. Instead of typing in all 54 squares, it asks about one piece at a time (tap where the white and green piece is), then shows a 3D cube with a big arrow for each turn to copy. Six steps: white plus, white side, middle row, yellow plus, match the sides, last corners. Or take 6 pictures of the cube and it finds a quick way of about 20 turns (the pictures never leave the device). You can start from any step by picking the picture that looks like your cube. Reads aloud, saves your place, works for cubes with other colors, and has a 🎓 practice round with a pretend cube.">
+<meta name="claude:search" content="Cube Coach is a kids' helper on James Games for solving a real twisty color cube (a Rubik's Cube) you're holding in your hands. Instead of typing in all 54 squares, it asks about one piece at a time (tap where the white and green piece is), then shows a 3D cube with a big arrow for each turn to copy. Six steps: white plus, white side, middle row, yellow plus, match the sides, last corners. Or take 6 pictures of the cube (it shows the colors it saw after each one and asks about any it isn't sure of) and it finds a quick way of about 20 turns (the pictures never leave the device). You can start from any step by picking the picture that looks like your cube. Reads aloud, saves your place, works for cubes with other colors, and has a 🎓 practice round with a pretend cube.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -33,6 +33,12 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 .prac #cv{left:min(38%,215px);width:calc(100% - min(38%,215px))}
 #spot{position:absolute;pointer-events:none}
 #stage{container-type:size}#cam{position:absolute;inset:0;margin:auto;width:min(100cqw - 20px,100cqh - 10px);height:min(100cqw - 20px,100cqh - 10px);border-radius:24px;overflow:hidden;background:#17151f}
+#shot{position:absolute;inset:0;margin:auto;width:min(100cqw - 20px,100cqh - 10px);height:min(100cqw - 20px,100cqh - 10px)}#shot canvas{width:100%;height:100%;display:block;border-radius:24px;background:#17151f}
+#dotsOn button{position:absolute;width:19%;height:19%;min-width:44px;min-height:44px;transform:translate(-50%,-50%);background:none;padding:0;display:grid;place-items:center;border-radius:50%}
+#dotsOn b{width:58%;height:58%;border-radius:50%;border:4px solid #fff;box-shadow:0 0 0 2px #17151f,0 2px 8px rgba(0,0,0,.6);display:grid;place-items:center;font-size:16px}
+#dotsOn .q b{width:88%;height:88%;border-radius:14px;border:5px dashed #fff;background:none!important;color:#fff!important;font-size:30px;text-shadow:0 0 6px #000,0 0 3px #000}#dotsOn .now b{border:6px solid #ff4fb0;box-shadow:0 0 0 3px #fff;animation:pul 1s infinite alternate}@keyframes pul{to{transform:scale(1.12)}}
+#hint{position:absolute;left:50%;top:10px;transform:translateX(-50%);margin:0;padding:6px 16px;border-radius:99px;background:#fff;font-weight:700;font-size:17px;white-space:nowrap;box-shadow:0 2px 10px rgba(0,0,0,.4)}#hint.ok{background:#b2f2bb}#hint:empty{display:none}
+.side .odd{outline:4px solid #ff4fb0;outline-offset:-1px;box-shadow:inset 0 0 0 3px #fff}
 #cam video{width:100%;height:100%;object-fit:cover;display:block}
 .guide{position:absolute;inset:14%;display:grid;grid-template-columns:repeat(3,1fr);border-radius:14px;box-shadow:0 0 0 5px #fff,0 0 0 999px rgba(20,15,40,.45)}.guide i{border:2px solid rgba(255,255,255,.75)}
 #camMsg{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:24px;text-align:center;color:#fff;background:#17151f;font-weight:600}
@@ -61,6 +67,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 .who{display:flex;gap:14px;align-items:center}.who>div:last-child{flex:1}
 .cols{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
 .cols button{flex:1 1 72px;max-width:170px;min-height:72px;font-weight:700;box-shadow:inset 0 0 0 3px rgba(0,0,0,.25),0 4px 0 rgba(0,0,0,.18)}
+.cols.six{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px}.six button{max-width:none;min-height:54px;padding:4px}.six+.row{margin-top:8px;flex-wrap:nowrap}.six+.row button{flex:1 1 auto;padding:4px;min-height:48px;font-size:16px}
 .pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin-top:12px}
 .pics button{padding:6px 8px 10px;background:#ece8f8;font-weight:700;font-size:17px;line-height:1.15}
 .pics canvas{width:100%;aspect-ratio:1.15;display:block;pointer-events:none}
@@ -89,7 +96,7 @@ dialog button{width:100%;font-weight:700;margin-top:10px;background:#ece8f8}
   #panel h2{font-size:32px}.wide #panel{width:min(980px,100%);flex:none;max-height:100%}
   .pics{grid-template-columns:repeat(3,1fr)}.pics.four{grid-template-columns:repeat(4,1fr)}body{font-size:21px}#mine{width:210px}
 }
-@media(prefers-reduced-motion:reduce){.conf{display:none}}
+@media(prefers-reduced-motion:reduce){.conf{display:none}#dotsOn .now b{animation:none}}
 </style>
 </head>
 <body>
@@ -105,7 +112,8 @@ dialog button{width:100%;font-weight:700;margin-top:10px;background:#ece8f8}
   <main id="main">
     <div id="stage">
       <canvas id="cv" role="img" aria-label="A 3D picture of the cube"></canvas>
-      <div id="cam" hidden><video id="vid" playsinline muted></video><div class="guide"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p id="camMsg" hidden></p></div>
+      <div id="cam" hidden><video id="vid" playsinline muted></video><div class="guide"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p id="hint" role="status"></p><p id="camMsg" hidden></p></div>
+      <div id="shot" hidden><canvas id="shotCv" width="600" height="600" role="img" aria-label="The picture you took"></canvas><div id="dotsOn"></div></div>
       <div id="spot"></div>
       <div id="mine" hidden><canvas id="mineCv"></canvas>Pretend cube</div>
       <div id="look"></div>
