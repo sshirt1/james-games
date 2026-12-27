@@ -24,7 +24,7 @@ window.JG_FITS = {
   'germ-patrol': { on: [2, 4], min: 40, age: 8 },
   'hearts': { solo: 1, on: [2, 4], min: 30, age: 9 },
   'if-you-were': { on: [2, 10], min: 12, age: 6 },
-  'island-builders': { solo: 1, on: [2, 4], pass: [2, 4], min: 45, age: 8 },
+  'island-builders': { solo: 1, on: [2, 4], pass: [2, 4], min: 45, age: 6 },   // 6 with 🌈 Little Builders, its easier mode
   'letter-dash': { on: [2, 8], pass: [2, 8], min: 10, age: 7 },
   'letter-lists': { solo: 1, on: [2, 8], min: 12, age: 7 },
   'mind-match': { on: [2, 8], min: 15, age: 6 },

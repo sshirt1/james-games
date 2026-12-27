@@ -22,7 +22,8 @@ import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/r
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 import { Rematch } from '../pinochle/js/rematch.js';
-const { RES, RES_EMOJI, COST, CARDS } = IB;
+const { RES, RES_EMOJI, CARDS } = IB;
+const KIDS_NAME = '🌈 Little Builders';   // the easier game for younger kids (S.kids, opts.kids; rules in engine.js)
 const GAME_LABEL = '🏝️ Island Builders';
 const KEY = 'islandBuilders.v1', ONLINE_KEY = 'islandBuilders.online.v1', SETUP_KEY = 'islandBuilders.setup';
 const NAME_KEY = 'islandBuilders.name', TOKEN_KEY = 'islandBuilders.token';
@@ -45,9 +46,11 @@ function setupOpts() {
     { name: 'You', kind: 'human', level: 'smart' }, { name: BOT_NAMES[0], kind: 'bot', level: 'easy' },
     { name: BOT_NAMES[1], kind: 'bot', level: 'easy' }, { name: BOT_NAMES[2], kind: 'bot', level: 'easy' }] };
 }
-// the choices that make a game: points to win, friendly raccoon, which island, wild numbers
+// the choices that make a game: points to win, friendly raccoon, which island, wild numbers,
+// and kids: 🌈 Little Builders instead of the full game
 function gameOpts(o) {
-  return { target: [8, 10, 12].includes(o.target) ? o.target : 10, friendly: o.friendly !== false,
+  const kids = !!o.kids, targets = kids ? IB.KID_TARGETS : [8, 10, 12];
+  return { kids, target: targets.includes(o.target) ? o.target : kids ? targets[0] : 10, friendly: o.friendly !== false,
     map: IB.MAPS[o.map] ? o.map : 'classic', wild: !!o.wild };
 }
 const OPTS = setupOpts();
@@ -278,7 +281,7 @@ function applyAction(seat, a) {
   switch (a.type) {
     case 'offer': {
       if (!local && seat !== S.turn) return 'Wait for your turn.';
-      if (S.phase !== 'main') return 'Not now.';
+      if (S.phase !== 'main' || S.kids) return 'Not now.';
       const give = cleanHand(a.give), get = cleanHand(a.get);
       if (!IB.count(give) || !IB.count(get)) return 'Pick cards on both sides.';
       if (!IB.has(S.players[S.turn].hand, give)) return 'You don’t have those cards.';
@@ -411,17 +414,19 @@ const dieHTML = (n, cls) => `<div class="die ${cls || ''}" aria-label="${n}">${[
 let fxTimer = 0;
 function rollFx() {
   const box = $('rollFx'); if (!box || !S.dice) return;
-  const n = S.dice[0] + S.dice[1], g = S.lastGains;
-  let h = `<div class="rfDice">${dieHTML(S.dice[0], 'lg roll')}${dieHTML(S.dice[1], 'lg roll')}<div class="rfTot${n === 7 ? ' seven' : ''}">${n}</div></div>`;
-  if (n === 7) h += '<div class="rfLine">🦝 The raccoon wakes up!</div>';
+  const n = IB.diceSum(S), g = S.lastGains, rac = S.kids && n === IB.KID_RACCOON;
+  let h = `<div class="rfDice">${S.dice.map((d) => dieHTML(d, 'lg roll')).join('')}<div class="rfTot${n === 7 ? ' seven' : ''}">${rac ? '🦝' : n}</div></div>`;
+  if (rac) h += '<div class="rfLine">🦝 Move the raccoon, get 2 cards!</div>';
+  else if (n === 7) h += '<div class="rfLine">🦝 The raccoon wakes up!</div>';
   else {
     const lines = g ? S.players.map((o, i) => (IB.count(g[i]) ? `<div class="rfLine"><span class="dot" style="background:${o.color}"></span>${nm(i)} <b>+${IB.fmt(g[i])}</b></div>` : '')).join('') : '';
     h += lines || '<div class="rfLine soft">Nobody gets anything.</div>';
   }
   box.innerHTML = h; box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
-  clearTimeout(fxTimer); fxTimer = setTimeout(() => box.classList.remove('show'), 3200);
+  clearTimeout(fxTimer); fxTimer = setTimeout(() => box.classList.remove('show'), rac ? 1500 : 3200);   // sooner when a tile must be picked
 }
 
+const KID_SURPRISE = { roads: 'A free road! Tap where it goes.', plenty: 'You got 2 cards!' };
 /* ───────── what just happened (dice, cards gained, steals) ───────── */
 function effects() {
   if (!S || S.seq === seenSeq) return;
@@ -430,7 +435,7 @@ function effects() {
   const ev = S.ev, m = me();
   if (first || !ev) return;
   if (ev.type === 'roll' && S.dice) {
-    const n = S.dice[0] + S.dice[1];
+    const n = IB.diceSum(S);
     hot = n === 7 ? null : n; rolling = true;
     clearTimeout(hotTimer); hotTimer = setTimeout(() => { hot = null; render(); }, 2400);
     setTimeout(() => { rolling = false; }, 600);
@@ -446,7 +451,7 @@ function effects() {
     if (st.from === m) toast(`🦝 ${nm(st.to)} took ${st.r ? 'your ' + RES_EMOJI[st.r] : 'a card'}!`, 2800);
     else if (st.to === m) toast(`🦝 You took ${st.r ? RES_EMOJI[st.r] : 'a card'} from ${nm(st.from)}!`, 2800);
   }
-  if (ev.type === 'buyCard' && ev.seat === m && ev.card) { const c = CARDS[ev.card]; toast(`🎁 You got ${c.emoji} ${c.name}!`, 2800); }
+  if (ev.type === 'buyCard' && ev.seat === m && ev.card) { const c = CARDS[ev.card]; toast(S.kids ? `${c.emoji} ${KID_SURPRISE[ev.card]}${ev.gains && ev.gains[m] ? ' ' + IB.fmt(ev.gains[m]) : ''}` : `🎁 You got ${c.emoji} ${c.name}!`, 2800); }
   if (online() && canAct() && (ev.type === 'end' || ev.type === 'setupRoad')) ding();
 }
 
@@ -583,7 +588,7 @@ function viewFor(seat) {
     if (k === seat) return;
     const n = IB.count(p.hand);
     p.hand = { ...zero(), wood: n }; p.hidden = true;
-    p.cards = p.cards.map((c) => ({ t: '?', r: c.r }));
+    if (!S.kids) p.cards = p.cards.map((c) => ({ t: '?', r: c.r }));
   });
   if (v.ev) {
     if (v.ev.seat !== seat) v.ev.card = null;
@@ -799,6 +804,7 @@ function statsSeat() {
   return k >= 0 ? k : null;
 }
 function maybeReport() {
+  if (S?.kids) return;   // 🌈 the easier game is just for fun, so its quick wins don't fill the Leaderboard or medals
   if (practice || !S || S.phase !== 'over' || !S.id || !account.user || !sb || watching()) return;   // 👀 watchers don't count
   if (statsSeat() == null) return;
   const done = loadJSON(DONE_KEY) || [];
@@ -855,6 +861,7 @@ async function flushPending() {
   try { localStorage.setItem(PENDING_KEY, JSON.stringify(keep)); } catch (e) { /* */ }
 }
 function reportNote() {
+  if (S?.kids) return '<p class="soft" style="font-size:14px">🌈 Little Builders is just for fun, so it isn’t in the stats.</p>';
   if (!account.user) return account.enabled ? '<p class="soft" style="font-size:14px">🔑 Sign in from the start screen to keep stats for your games.</p>' : '';
   if (statsSeat() == null) return '';
   return { sending: '<p class="soft" style="font-size:14px">📊 Saving to your stats…</p>', sent: '<p class="soft" style="font-size:14px">📊 Saved to your stats!</p>', later: '<p class="soft" style="font-size:14px">📊 Couldn’t save to your stats right now. It will try again later.</p>' }[lastReport] || '';
@@ -944,8 +951,8 @@ function boardSVG() {
       else h += `<text class="emo" x="${x}" y="${y - 42}" font-size="50">${tl.icon}</text>`;
     }
     if (t.num) {
-      const red = t.num === 6 || t.num === 8, pp = IB.pips(t.num);
-      h += `<circle class="tok" cx="${x}" cy="${y + 26}" r="34"/><text class="tnum${red ? ' red' : ''}" x="${x}" y="${y + 20}">${t.num}</text>`;
+      const red = t.num === 6 || t.num === 8, pp = S.kids ? 0 : IB.pips(t.num);
+      h += `<circle class="tok" cx="${x}" cy="${y + 26}" r="34"/><text class="tnum${red ? ' red' : ''}" x="${x}" y="${y + (S.kids ? 27 : 20)}">${t.num}</text>`;
       for (let k = 0; k < pp; k++) h += `<circle class="pip${red ? ' red' : ''}" cx="${x + (k - (pp - 1) / 2) * 9}" cy="${y + 45}" r="3.4"/>`;
     }
     if (rob) h += `<polygon class="dim" points="${poly(hx, 0.985)}"/><circle cx="${x}" cy="${y - 40}" r="34" fill="rgba(0,0,0,.45)"/><text class="emo" x="${x}" y="${y - 38}" font-size="52">🦝</text>`;
@@ -1038,12 +1045,17 @@ const P_INTRO = [
   { title: '🏝️ Welcome to Island Builders!', body: '<p>Each land tile makes something: 🌲 wood, 🧱 brick, 🌾 wheat, 🐑 wool or 🪨 stone.</p><p>Build houses next to tiles, and when the dice roll a tile’s number, its houses get that card!</p>' },
   { title: '⭐ Points', body: '<p>A 🏠 house is 1 ⭐ and a 🏰 castle is 2 ⭐. In a real game the first to 10 ⭐ wins.</p><p>Let’s practice against <b>Sunny</b> 🤖. First everyone places 2 houses, each with a road.</p>' },
 ];
-function startPractice() {
+const P_INTRO_KIDS = [
+  { title: '🌈 Welcome to Little Builders!', body: '<p>Each tile makes a card: 🌲 wood, 🧱 brick, 🌾 wheat or 🐑 wool.</p><p>Roll a tile’s number, and the houses next to it get its card!</p>' },
+  { title: '🏠 Build houses', body: '<p>You already have 2 houses. In a real game, the first to 7 wins!</p><p>Let’s practice with <b>Sunny</b> 🤖. You’re red.</p>' },
+];
+const pIntro = () => (S?.kids ? P_INTRO_KIDS : P_INTRO);
+function startPractice(kids) {
   if (online()) return;
   clearTimeout(botTimer);
   practice = { intro: 0, saved: !online() && S && S.phase !== 'over' ? S : null };
   const players = [{ name: 'You', kind: 'human', level: 'smart', userId: null, color: IB.COLORS[0] }, { name: 'Sunny', kind: 'bot', level: 'easy', userId: null, color: IB.COLORS[1] }];
-  S = IB.newGame({ players, target: 10, friendly: true, map: 'classic', wild: false, seed: 20241 });
+  S = IB.newGame({ players, target: 10, friendly: true, map: 'classic', wild: false, kids: !!kids, seed: 20241 });
   Object.assign(S, { id: 'practice', startedAt: Date.now(), seq: 0, ev: null, offer: null });
   seenSeq = 0; resetLocal(); ui = null; overSeen = null;
   pump();
@@ -1051,11 +1063,12 @@ function startPractice() {
 function endPractice(then) {
   if (!practice) return;
   clearTimeout(botTimer);
-  const sv = practice.saved; practice = null;
+  const sv = practice.saved, kids = !!S?.kids; practice = null;
+  if (then === 'play') { if (!!OPTS.kids !== kids) OPTS.target = 0; OPTS.kids = kids; Object.assign(OPTS, gameOpts(OPTS)); saveOpts(); }
   coach.close();
   S = sv; resetLocal(); ui = then === 'play' ? 'setup' : 'menu';
   render();
-  if (then === 'again') startPractice();
+  if (then === 'again') startPractice(kids);
 }
 // The best free spot for a house: the most dots under the numbers, and (for the 2nd house) wood and brick.
 function pBestSpot() {
@@ -1073,11 +1086,12 @@ function pBestSpot() {
 function pDice() {
   const G = IB.geo(S), nums = new Set();
   for (const [v, b] of Object.entries(S.houses)) if (b.p === 0) for (const h of G.verts[v].hexes) if (S.tiles[h].num && h !== S.robber) nums.add(S.tiles[h].num);
+  if (S.kids) return [[...nums][0] || 1];
   const n = [6, 8, 5, 9, 4, 10, 3, 11, 2, 12].find((x) => nums.has(x)) || 6;
   const a = Math.max(1, n - 6); return [a, n - a];
 }
 function pStep() {
-  if (practice.intro < P_INTRO.length) return 'intro';
+  if (practice.intro < pIntro().length) return 'intro';
   if (S.phase === 'over' || (S.round >= 2 && S.turn === 0)) return 'done';
   if (S.turn !== 0) return 'wait';
   if (S.phase === 'setupHouse') return 'house';
@@ -1096,7 +1110,7 @@ function practiceAllows(a, v) {
 }
 function practiceTip() {
   const i = practice.intro;
-  if (i < P_INTRO.length) return { ...P_INTRO[i], step: `${i + 1}/${P_INTRO.length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
+  if (i < pIntro().length) return { ...pIntro()[i], step: `${i + 1}/${pIntro().length}`, next: () => { practice.intro++; render(); }, back: i ? () => { practice.intro--; render(); } : null };
   const ok = pick ? (window.matchMedia('(max-width: 700px)').matches ? '[data-a="ok"]' : '#board [data-ok]') : null;
   switch (pStep()) {
     case 'house': {
@@ -1104,7 +1118,7 @@ function practiceTip() {
       if (pick) return { title: '✅ Build it', point: ok, body: '<p>Tap the ✓ to build your house here.</p>' };
       return { title: second ? '🏠 Your 2nd house' : '🏠 Your first house', point: `#board [data-vert="${v}"]`,
         body: second ? '<p>This spot touches 🌲 wood and 🧱 brick, which you need for roads. Tap it!</p><p>Your 2nd house also gives you one card from each tile it touches.</p>'
-          : '<p>Houses go on the corners where tiles meet. Big numbers with more dots (like 6 and 8) are rolled more often.</p><p>Tap the glowing corner.</p>' };
+          : S.kids ? '<p>Houses go on the corners where tiles meet. Tap the glowing corner.</p>' : '<p>Houses go on the corners where tiles meet. Big numbers with more dots (like 6 and 8) are rolled more often.</p><p>Tap the glowing corner.</p>' };
     }
     case 'road1': {
       if (pick) return { title: '✅ Build it', point: ok, body: '<p>Tap the ✓ to build the road.</p>' };
@@ -1116,10 +1130,10 @@ function practiceTip() {
     case 'build':
       if (pick) return { title: '✅ Build it', point: ok, body: '<p>Tap the ✓ to build.</p>' };
       if (mode === 'road') { const e = IB.roadSpots(S, 0)[0]; return { title: '🛤️ Pick a spot', point: `#board [data-edge="${e}"]`, body: '<p>Tap a circle to put your new road there.</p>' }; }
-      return { title: '🛠️ Build a road', point: '[data-a="mode"][data-v="road"]', body: '<p>A road costs 🌲 + 🧱, and you have them! Tap <b>Road</b>.</p><p>A 🏠 house costs 🌲🧱🌾🐑, and a 🏰 castle 🌾🌾🪨🪨🪨 (it replaces a house).</p>' };
-    case 'end': return { title: '✅ Done', point: '[data-a="end"]', body: '<p>Nothing else to build now. Tap <b>Done</b> to end your turn. You can also 🔄 <b>Trade</b> cards with others first.</p>' };
+      return { title: '🛠️ Build a road', point: '[data-a="mode"][data-v="road"]', body: `<p>A road costs 🌲 + 🧱, and you have them! Tap <b>Road</b>.</p>${S.kids ? '<p>A 🏠 house costs 🌲🧱🌾🐑.</p>' : `<p>A 🏠 house costs 🌲🧱🌾🐑, and a 🏰 castle ${costHTML(IB.costOf(S).castle)} (it replaces a house).</p>`}` };
+    case 'end': return { title: '✅ Done', point: '[data-a="end"]', body: S.kids ? '<p>Tap <b>Done</b> to end your turn. You can 🔄 <b>Swap</b> 2 matching cards for 1 you want first.</p>' : '<p>Nothing else to build now. Tap <b>Done</b> to end your turn. You can also 🔄 <b>Trade</b> cards with others first.</p>' };
     case 'done': return { title: '🎉 That’s how it works!', where: 'top',
-      body: '<p>Roll, collect, build, and grow your island! A 7 wakes the 🦝 raccoon, who blocks a tile and takes a card.</p><p>The longest road and the most 🛡️ rangers earn 2 ⭐ extra.</p>',
+      body: S.kids ? '<p>Roll, collect and build! Roll a 6 to move the 🦝 raccoon and get 2 cards. Nobody can take your cards.</p><p>A 🎁 surprise can be 2 cards or a free road.</p>' : '<p>Roll, collect, build, and grow your island! A 7 wakes the 🦝 raccoon, who blocks a tile and takes a card.</p><p>The longest road and the most 🛡️ rangers earn 2 ⭐ extra.</p>',
       buttons: [['▶️ Play for real', () => endPractice('play')], ['🔁 Practice again', () => endPractice('again')]] };
     default: return { title: '…', body: '' };
   }
@@ -1143,14 +1157,14 @@ function statusText() {
       if (!mine) return `🔨 ${who}${away}is building…`;
       if (mode && pick) return `${{ road: '🛤️', house: '🏠', castle: '🏰' }[mode]} Not built yet! Tap ✅ Build here`;
       if (mode) return { road: '🛤️ Tap where the road goes', house: '🏠 Tap where the house goes', castle: '🏰 Tap a house to make it a castle' }[mode];
-      return `🔨 ${who}build, trade, then ✅ Done`;
+      return `🔨 ${who}build, ${S.kids ? 'swap' : 'trade'}, then ✅ Done`;
     case 'over': return `🏆 ${nm(S.winner)} wins!`;
   }
   return '';
 }
 function costHTML(c) { return Object.entries(c).map(([r, n]) => RES_EMOJI[r].repeat(n)).join(''); }
 function sideHTML() {
-  const p = S.turn, act = canAct(), pl = S.players[p], v = needCover() ? null : me();
+  const p = S.turn, act = canAct(), pl = S.players[p], v = needCover() ? null : me(), COST = IB.costOf(S);
   wantAvatars(S.players.map((x) => x.userId));
   let h = '<div class="box"><div class="plrs">';
   S.players.forEach((o, i) => {
@@ -1158,13 +1172,13 @@ function sideHTML() {
     const tag = o.sub ? ' <small class="soft">🤖 for now</small>' : o.kind === 'bot' ? ` <small class="soft">${o.level === 'easy' ? '🐣' : '🦉'}</small>` : '';
     h += `<div class="plr${i === p && S.phase !== 'over' ? ' turn' : ''}"><div class="face" data-vid="${i}" style="border-color:${o.color};background:${o.color}">${faceHTML(i)}</div>
       <div class="pn">${esc(o.name)}${tag}${online() ? mediaTags(o) : ''}${S.lastGains && S.lastGains[i] && IB.count(S.lastGains[i]) && S.phase !== 'over' ? `<span class="gain">+${IB.fmt(S.lastGains[i])}</span>` : ''}</div>
-      <div class="st"><span class="vp">⭐${vp}</span><span title="cards">🃏${IB.count(o.hand)}</span>${o.cards.length ? `<span title="surprise cards">🎁${o.cards.length}</span>` : ''}
+      <div class="st"><span class="vp">${S.kids ? '🏠' : '⭐'}${vp}</span><span title="cards">🃏${IB.count(o.hand)}</span>${o.cards.length ? `<span title="surprise cards">🎁${o.cards.length}</span>` : ''}
       ${S.longest === i ? '<span class="badge">🛤️+2</span>' : ''}${S.army === i ? '<span class="badge">🛡️+2</span>' : ''}</div></div>`;
   });
-  h += `</div><div class="soft" style="text-align:center;font-size:14px;margin-top:4px">First to ${S.target} ⭐ wins</div></div>`;
+  h += `</div><div class="soft" style="text-align:center;font-size:14px;margin-top:4px">First to ${S.target} ${S.kids ? '🏠' : '⭐'} wins</div></div>`;
 
   h += '<div class="box"><div class="srow">';
-  if (S.dice) h += `<div class="dice">${dieHTML(S.dice[0], rolling ? 'roll' : '')}${dieHTML(S.dice[1], rolling ? 'roll' : '')}<div class="tot${S.dice[0] + S.dice[1] === 7 ? ' seven' : ''}">${S.dice[0] + S.dice[1]}</div></div>`;
+  if (S.dice) h += `<div class="dice">${S.dice.map((d) => dieHTML(d, rolling ? 'roll' : '')).join('')}<div class="tot${IB.diceSum(S) === 7 ? ' seven' : ''}">${S.kids && IB.diceSum(S) === IB.KID_RACCOON ? '🦝' : IB.diceSum(S)}</div></div>`;
   h += `<div class="prompt">${statusText()}</div></div>`;
   if (act) {
     if (S.phase === 'roll') h += `<div class="acts" style="margin-top:6px"><button class="act go wide" data-a="roll"><span class="e">🎲</span>Roll</button></div>`;
@@ -1185,16 +1199,16 @@ function sideHTML() {
     h += '<div class="box"><div class="acts">';
     h += `<button class="act${mode === 'road' ? ' on' : ''}" data-a="mode" data-v="road" ${dis.road ? 'disabled' : ''}><span class="e">🛤️</span>Road<small>${costHTML(COST.road)}</small></button>`;
     h += `<button class="act${mode === 'house' ? ' on' : ''}" data-a="mode" data-v="house" ${dis.house ? 'disabled' : ''}><span class="e">🏠</span>House<small>${costHTML(COST.house)}</small></button>`;
-    h += `<button class="act${mode === 'castle' ? ' on' : ''}" data-a="mode" data-v="castle" ${dis.castle ? 'disabled' : ''}><span class="e">🏰</span>Castle<small>${costHTML(COST.castle)}</small></button>`;
+    if (!S.kids) h += `<button class="act${mode === 'castle' ? ' on' : ''}" data-a="mode" data-v="castle" ${dis.castle ? 'disabled' : ''}><span class="e">🏰</span>Castle<small>${costHTML(COST.castle)}</small></button>`;
     h += `<button class="act" data-a="buy" ${dis.card ? 'disabled' : ''}><span class="e">🎁</span>Surprise<small>${costHTML(COST.card)}</small></button>`;
-    h += `<button class="act" data-a="trade" ${IB.count(pl.hand) ? '' : 'disabled'}><span class="e">🔄</span>Trade</button>`;
-    h += `<button class="act green" data-a="end"><span class="e">✅</span>Done</button>`;
+    h += `<button class="act" data-a="trade" ${IB.count(pl.hand) ? '' : 'disabled'}><span class="e">🔄</span>${S.kids ? 'Swap' : 'Trade'}</button>`;
+    h += `<button class="act green" data-a="end"${S.kids ? ' style="grid-column:span 2"' : ''}><span class="e">✅</span>Done</button>`;
     h += '</div></div>';
   }
   if (v != null && S.players[v]) {
     const hand = S.players[v].hand;
-    h += `<div class="box"><h3><span>${humans().length > 1 && !online() ? nm(v) + '’s' : 'Your'} cards (${IB.count(hand)})</span></h3><div class="hand">`;
-    for (const r of RES) h += `<div class="card${hand[r] ? '' : ' zero'}${flash && flash[r] ? ' plus' : ''}"><span class="e">${RES_EMOJI[r]}</span><b>${hand[r]}</b></div>`;
+    h += `<div class="box"><h3><span>${humans().length > 1 && !online() ? nm(v) + '’s' : 'Your'} cards (${IB.count(hand)})</span></h3><div class="hand"${S.kids ? ' style="grid-template-columns:repeat(4,minmax(0,1fr))"' : ''}>`;
+    for (const r of IB.resOf(S)) h += `<div class="card${hand[r] ? '' : ' zero'}${flash && flash[r] ? ' plus' : ''}"><span class="e">${RES_EMOJI[r]}</span><b>${hand[r]}</b></div>`;
     h += '</div>';
     const cards = S.players[v].cards;
     if (cards.length) {
@@ -1218,7 +1232,7 @@ function sideHTML() {
 
 /* ════════════ pop-ups ════════════ */
 function resPicker(a, opts) {
-  return '<div class="pickrow">' + RES.map((r) => {
+  return '<div class="pickrow">' + IB.resOf(S).map((r) => {
     const o = opts(r);
     return `<button class="pk${o.on ? ' on' : ''}" data-a="${a}" data-v="${r}" ${o.dis ? 'disabled' : ''}><span class="e">${RES_EMOJI[r]}</span>${o.label != null ? o.label : ''}${o.small ? `<small>${o.small}</small>` : ''}</button>`;
   }).join('') + '</div>';
@@ -1254,15 +1268,16 @@ function modalHTML(k) {
       let h = `<div style="font-size:64px">🏝️</div><h2 class="title">Island Builders</h2><p class="soft">Build roads, houses and castles. Trade and grow your island!</p>${accountHTML()}`;
       if (saved) h += `<button class="big green" data-a="continue" style="margin-top:10px">▶️ Keep playing<small>Round ${saved.round || 1} · ${saved.players.map((p) => esc(p.name)).join(', ')}</small></button>`;
       h += `<div class="menugrid"><button class="big go" data-a="newgame">🤖 Play here<small>Computers, or pass the iPad</small></button>
+        <button class="big" data-a="newgame" data-v="kids" style="background:#c2255c;box-shadow:0 5px 0 #8a1a41">${KIDS_NAME}<small>Easier and quicker, for younger kids</small></button>
         <button class="big" data-a="go" data-v="online">🌐 Play online<small>Everyone on their own device</small></button>
         <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
-        <button class="big" data-a="help">❓ How to play<small>Quick rules</small></button>
+        <button class="big" data-a="help" style="grid-column:1/-1;margin:0">❓ How to play<small>Quick rules</small></button>
         <button class="big learn" data-a="learn" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>A practice game with a coach</small></button></div>`;
       h += `<div class="row"><a class="btn small gray" href="../">🏠 All games</a></div>`;
       return h;
     }
     case 'setup': {
-      let h = '<h2>🤖 Play here</h2>';
+      let h = `<h2>${OPTS.kids ? KIDS_NAME : '🤖 Play here'}</h2>`;
       h += `<div class="opt"><span class="ol">👥 Players</span>${[2, 3, 4].map((n) => `<button class="chip${OPTS.n === n ? ' on' : ''}" data-a="setN" data-v="${n}">${n}</button>`).join('')}</div>`;
       for (let i = 0; i < OPTS.n; i++) {
         const s = OPTS.seats[i];
@@ -1273,7 +1288,8 @@ function modalHTML(k) {
           ${s.kind === 'bot' ? `<button class="chip${s.level === 'easy' ? ' on' : ''}" data-a="lvl" data-v="${i}:easy">🐣 Easy</button><button class="chip${s.level === 'smart' ? ' on' : ''}" data-a="lvl" data-v="${i}:smart">🦉 Smart</button>` : ''}</div>`;
       }
       h += optionsHTML(OPTS, true, 'opt');
-      if (account.user) h += `<p class="soft" style="font-size:15px">📊 This game counts in ${esc(account.user.name)}’s stats (the first 😀 person).</p>`;
+      if (OPTS.kids) h += '<div class="row"><button class="btn small" data-a="learn" data-v="kids" style="background:#7048e8;box-shadow:0 5px 0 #4c2fb0">🎓 Learn to play</button><button class="btn small gray" data-a="help">❓ How to play</button></div>';
+      if (account.user && !OPTS.kids) h += `<p class="soft" style="font-size:15px">📊 This game counts in ${esc(account.user.name)}’s stats (the first 😀 person).</p>`;
       h += `<div class="row"><button class="btn gray" data-a="go" data-v="menu">⬅️ Back</button><button class="btn go" data-a="start">🏝️ Start!</button></div>`;
       return h;
     }
@@ -1322,8 +1338,8 @@ function modalHTML(k) {
         const b = Object.values(S.houses).filter((x) => x.p === i);
         return { i, pts: IB.points(S, i), houses: b.filter((x) => !x.castle).length, castles: b.filter((x) => x.castle).length, stars: o.cards.filter((c) => c.t === 'star').length };
       }).sort((a, b) => b.pts - a.pts);
-      let h = `<div style="font-size:64px">🏆</div><h2>${w === me() ? 'You win!' : nm(w) + ' wins!'}</h2><table class="score"><tr><th></th><th>⭐</th><th>🏠</th><th>🏰</th><th>🛤️</th><th>🛡️</th><th>🌟</th></tr>`;
-      for (const r of rows) h += `<tr><td style="text-align:left;font-weight:800">${faceHTML(r.i)} ${nm(r.i)}</td><td><b>${r.pts}</b></td><td>${r.houses}</td><td>${r.castles}</td><td>${S.longest === r.i ? '+2' : ''}</td><td>${S.army === r.i ? '+2' : ''}</td><td>${r.stars || ''}</td></tr>`;
+      let h = `<div style="font-size:64px">🏆</div><h2>${w === me() ? 'You win!' : nm(w) + ' wins!'}</h2><table class="score"><tr><th></th>${S.kids ? '<th>🏠</th>' : '<th>⭐</th><th>🏠</th><th>🏰</th><th>🛤️</th><th>🛡️</th><th>🌟</th>'}</tr>`;
+      for (const r of rows) h += `<tr><td style="text-align:left;font-weight:800">${faceHTML(r.i)} ${nm(r.i)}</td><td><b>${r.pts}</b></td>${S.kids ? '' : `<td>${r.houses}</td><td>${r.castles}</td><td>${S.longest === r.i ? '+2' : ''}</td><td>${S.army === r.i ? '+2' : ''}</td><td>${r.stars || ''}</td>`}</tr>`;
       h += `</table>${watching() ? '' : reportNote()}`;
       if (!watching()) h += friendButton(S.players);   // 👥 ask the other players to be friends
       if (NET.mode === 'client') h += again.html(esc) + '<div class="row"><button class="btn gray" data-a="seeIsland">🗺️ See island</button><button class="btn gray" data-a="askLeave">🚪 Leave</button></div>';
@@ -1344,6 +1360,8 @@ function mapPic(key) {
 }
 // What each choice means, for the pop-up when someone taps it (in the waiting room and when setting up).
 const OPT_HELP = {
+  kids: '🏝️ Full game: five kinds of card, two dice, trading, surprise cards and the raccoon.\n🌈 Little Builders: an easier, quicker game for younger kids. One die, four kinds of card, a small island, and nobody ever loses a card. Your first houses are already placed. Roll a 6 to move the raccoon and get 2 cards. The first to 7 houses wins!',
+  kidTarget: 'How many houses you need to win. Everyone starts with 2. 7 is the usual game, 5 is a quick one.',
   map: 'Which island you build on this game. Each one has a different shape. On islands with sea between them, roads can’t cross the water, so pick your first houses well!',
   wild: 'Fair: the red 6 and 8 tiles (the numbers rolled most) are kept apart, so nobody gets all the best spots.\nWild: the numbers go anywhere, so red 6s and 8s can sit side by side.',
   target: 'How many ⭐ points you need to win. Houses are worth 1 ⭐ and castles 2 ⭐. 8 is a quick game, 12 is a long one.',
@@ -1351,13 +1369,20 @@ const OPT_HELP = {
   turnTime: 'How long each player gets for a turn. When the time runs out, the computer finishes that turn for them, so nobody is left waiting. “∞ None” means there is no time limit.',
 };
 function optionsHTML(o, editable, a) {
-  const m = IB.MAPS[o.map] || IB.MAPS.classic;
+  const m = IB.MAPS[o.map] || IB.MAPS.classic, k = !!o.kids, tg = gameOpts(o).target;
+  if (!editable && k) return settingsList([
+    { label: '🎮 Game', value: KIDS_NAME, text: OPT_HELP.kids },
+    { label: '🏠 Houses to win', value: `${tg}`, text: OPT_HELP.kidTarget }]);
+  const which = `<div class="opt"><span class="ol">${tip('🎮 Game', OPT_HELP.kids)}</span><button class="chip${k ? '' : ' on'}" data-a="${a}" data-v="kids:0">🏝️ Full game</button><button class="chip${k ? ' on' : ''}" data-a="${a}" data-v="kids:1">${KIDS_NAME}</button>
+      ${k ? '<span class="soft" style="font-size:15px;width:100%">One die, a small island, and nobody loses cards.</span>' : ''}</div>`;
+  if (k) return `${which}<div class="opt"><span class="ol">${tip('🏠 Houses to win', OPT_HELP.kidTarget)}</span>${IB.KID_TARGETS.map((n) => `<button class="chip${tg === n ? ' on' : ''}" data-a="${a}" data-v="target:${n}">${n}${n === 5 ? ' (quick)' : ''}</button>`).join('')}</div>`;
   if (!editable) return settingsList([
+    { label: '🎮 Game', value: '🏝️ Full game', text: OPT_HELP.kids },
     { label: '🗺️ Island', value: `${m.emoji} ${esc(m.name)}`, text: `${OPT_HELP.map}\n${m.emoji} ${m.name}: ${m.text}` },
     { label: '🔢 Numbers', value: o.wild ? '🎰 Wild' : 'Fair', text: OPT_HELP.wild },
     { label: '⭐ Points to win', value: `${o.target}`, text: OPT_HELP.target },
     { label: '🦝 Friendly raccoon', value: o.friendly ? 'On' : 'Off', text: OPT_HELP.friendly }]);
-  return `<div class="opt"><span class="ol">${tip('🗺️ Island', OPT_HELP.map)}</span><div class="maps">${IB.MAP_KEYS.map((k) => `<button class="mapc${o.map === k ? ' on' : ''}" data-a="${a}" data-v="map:${k}" aria-label="${IB.MAPS[k].name}">${mapPic(k)}<span>${IB.MAPS[k].name}</span></button>`).join('')}</div>
+  return `${which}<div class="opt"><span class="ol">${tip('🗺️ Island', OPT_HELP.map)}</span><div class="maps">${IB.MAP_KEYS.map((k) => `<button class="mapc${o.map === k ? ' on' : ''}" data-a="${a}" data-v="map:${k}" aria-label="${IB.MAPS[k].name}">${mapPic(k)}<span>${IB.MAPS[k].name}</span></button>`).join('')}</div>
       <span class="soft" style="font-size:15px;width:100%">${m.emoji} ${m.text}</span></div>
     <div class="opt"><span class="ol">${tip('🔢 Numbers', OPT_HELP.wild)}</span><button class="chip${o.wild ? '' : ' on'}" data-a="${a}" data-v="wild:0">Fair</button><button class="chip${o.wild ? ' on' : ''}" data-a="${a}" data-v="wild:1">🎰 Wild</button>
       <span class="soft" style="font-size:15px">Wild: the red 6s and 8s can sit side by side.</span></div>
@@ -1396,15 +1421,15 @@ function turnTimeHTML(host) {
 // ⏱ How long a game takes (pinochle/js/gametime.js learns from real games and fixes this guess).
 // From computer games: about points to win × (1.3 + 4.4 ÷ players) rounds. A person's turn takes about 25 seconds
 // (less with a short turn timer), a computer's about 3. Plus placing the first 2 houses and roads.
-function lengthGuess(target, players, people, turnTime) {
+function lengthGuess(target, players, people, turnTime, kids) {
   const bots = Math.max(0, players - people);
   const humanSec = turnTime ? Math.min(25, turnTime * 0.5) : 25;
-  const rounds = target * (1.3 + 4.4 / Math.max(2, players));
+  const rounds = kids ? target * (0.5 + 1.9 / Math.max(2, players)) : target * (1.3 + 4.4 / Math.max(2, players));
   const sec = rounds * (people * humanSec + bots * 3) + 2 * (people * 20 + bots * 1.5);
   return {
     minutes: sec / 60, players,
-    key: `target=${target}|people=${people}|turn=${turnTime || 0}`,
-    how: `About ${Math.round(rounds)} rounds to reach ${target} ⭐ with ${players} players (${people} ${people === 1 ? 'person' : 'people'}). A person's turn takes about ${Math.round(humanSec)} seconds and a computer's about 3.`,
+    key: `${kids ? 'kids=1|' : ''}target=${target}|people=${people}|turn=${turnTime || 0}`,
+    how: `About ${Math.round(rounds)} rounds to reach ${target} ${kids ? 'houses' : '⭐'} with ${players} players (${people} ${people === 1 ? 'person' : 'people'}). A person's turn takes about ${Math.round(humanSec)} seconds and a computer's about 3.`,
   };
 }
 function lobbyHTML() {
@@ -1422,7 +1447,7 @@ function lobbyHTML() {
     ${media}
     ${watchLobbyHTML()}
     ${lobbyHelpButton()}${inviteButton(NET.code)}
-    ${timeEstimate('island-builders', lengthGuess(NET.opts.target, Math.max(2, L.length), L.filter((x) => !x.bot).length, NET.turnTime || 0))}
+    ${timeEstimate('island-builders', lengthGuess(NET.opts.target, Math.max(2, L.length), L.filter((x) => !x.bot).length, NET.turnTime || 0, NET.opts.kids))}
     ${optionsHTML(NET.opts, host, 'onlineOpt')}
     ${turnTimeHTML(host)}
     ${L.length < MAX ? `<p class="soft">Room for ${MAX - L.length} more.</p>` : '<p class="soft">The room is full.</p>'}
@@ -1460,6 +1485,9 @@ function tradeHTML() {
   h += resPicker('bg', (r) => { const n = IB.rate(S, p, r); return { on: T.bg === r, dis: pl.hand[r] < n, label: n + '×', small: n < 4 ? '⛵' : '' }; });
   h += '<div class="lbl">Get 1</div>' + resPicker('bget', (r) => ({ dis: !T.bg || r === T.bg || S.bank[r] < 1 }));
   h += '</div>';
+  if (S.kids) return `<h2>🔄 Swap</h2><p>Give <b>2</b> that match, get <b>1</b> you want!</p><div class="tsec"><div class="lbl">Give 2</div>${
+    resPicker('bg', (r) => ({ on: T.bg === r, dis: pl.hand[r] < 2, label: pl.hand[r] }))}<div class="lbl">Get 1</div>${
+    resPicker('bget', (r) => ({ dis: !T.bg || r === T.bg || S.bank[r] < 1 }))}</div><div class="row"><button class="btn" data-a="close">✅ Done swapping</button></div>`;
   const others = S.players.map((_, i) => i).filter((i) => i !== p);
   h += '<div class="tsec"><h3>🤝 With players</h3><div class="lbl">I give</div>';
   h += resPicker('tg', (r) => ({ dis: pl.hand[r] - T.give[r] <= 0, label: T.give[r] || '', on: T.give[r] > 0 }));
@@ -1481,9 +1509,27 @@ function tradeHTML() {
   h += '</div><div class="row"><button class="btn" data-a="close">✅ Done trading</button></div>';
   return h;
 }
+function kidsHelpHTML() {
+  const COST = IB.costOf({ kids: true }), target = S?.kids ? S.target : NET.lobby ? gameOpts(NET.opts).target : gameOpts({ ...OPTS, kids: true }).target;
+  return `<div class="help"><h2 style="text-align:center">${KIDS_NAME}</h2>
+  <p>The first to <b>${target} 🏠</b> wins!</p>
+  <h3>1. Start</h3><p>You already have 2 houses and 2 roads.</p>
+  <h3>2. Roll 🎲</h3><p>Is your house next to that number? You get that tile’s card!</p>
+  <p>🦝 <b>Roll a 6:</b> put the raccoon on a tile and get 2 cards. That tile gives no cards until the raccoon moves.</p>
+  <h3>3. Build 🔨</h3><div class="costs">
+    <b>🛤️ Road</b><span>${costHTML(COST.road)}</span>
+    <b>🏠 House</b><span>${costHTML(COST.house)} · at a corner your road touches</span>
+    <b>🎁 Surprise</b><span>${costHTML(COST.card)} · 2 cards or a free road</span></div>
+  <h3>🔄 Swap</h3><p>Give 2 cards that match. Get 1 you want.</p>
+  <p>💛 Nobody can take your cards.</p>
+  <div class="row"><button class="btn" data-a="close">👍 Got it</button></div></div>`;
+}
 function helpHTML() {
+  // from the start screen: the full rules. Otherwise the rules of the game being set up or played.
+  if (uiBack !== 'menu' && (uiBack === 'setup' ? OPTS.kids : S ? S.kids : NET.lobby && NET.opts.kids)) return kidsHelpHTML();
+  const COST = IB.COST;
   return `<div class="help"><h2 style="text-align:center">❓ How to play</h2>
-  <p>🏝️ Build on the island. Every <b>house</b> is worth 1 ⭐ and every <b>castle</b> is worth 2 ⭐. The first to <b>${S ? S.target : NET.lobby ? NET.opts.target : 10} ⭐</b> wins!</p>
+  <p>🏝️ Build on the island. Every <b>house</b> is worth 1 ⭐ and every <b>castle</b> is worth 2 ⭐. The first to <b>${S && !S.kids ? S.target : NET.lobby ? NET.opts.target : 10} ⭐</b> wins!</p>
   <p>🗺️ Pick a different island for each game: Classic, Lagoon, Big, Long, Twins, Many, 🎲 a brand-new Random shape, or 🔀 Shuffle for a surprise. On islands with sea between them, roads can’t cross the water, so pick your first houses well!</p>
   <h3>1. Start</h3><p>Everyone puts down 2 houses, each with a road. Your second house gives you your first cards.</p>
   <h3>2. Roll 🎲</h3><p>Each tile has a number. When the dice show that number, every house touching the tile gets its card (castles get 2).</p>
@@ -1498,13 +1544,14 @@ function helpHTML() {
   <h3>🔄 Trade</h3><p>Trade 4 of the same card to the bank for 1 you want. Houses on a harbor ⛵ trade cheaper: 3:1, or 2:1 for that card. You can also trade with the other players.</p>
   <h3>🦝 The raccoon</h3><p>Roll a 7 and the raccoon wakes up! Anyone with more than 7 cards gives half back. Then move the raccoon to a tile: it stops that tile giving cards, and you take a card from someone who lives there.</p>
   <h3>⭐ Bonus points</h3><p>🛤️ <b>Longest Road</b> (5 or more in a row): +2 ⭐. 🛡️ <b>Biggest Ranger Team</b> (3 or more Rangers played): +2 ⭐.</p>
+  <h3>🌈 Little Builders</h3><p>An easier, quicker game for younger kids: one die, four kinds of card, a small island, and nobody loses cards. Pick it on the start screen, or in the waiting room online.</p>
   <h3>🌐 Online</h3><p>One person taps 🏠 Start a room and shares the code. Everyone else taps 🔑 Join on their own device. The host can add computers, pick a time for each turn, and take out someone who is stuck with 👥.</p>
   <div class="row"><button class="btn" data-a="close">👍 Got it</button></div></div>`;
 }
 
 /* ════════════ input ════════════ */
 async function act(a, v) {
-  if (a === 'learn') { startPractice(); return; }
+  if (a === 'learn') { startPractice(v === 'kids'); return; }
   if (practice && !practiceAllows(a, v)) return;
   const n = +v;
   switch (a) {
@@ -1566,7 +1613,7 @@ async function act(a, v) {
       if (v === 'menu' && online() && ui !== 'online') { ui = 'confirmLeave'; render(); return; }
       ui = v; NET.msg = ''; render(); return;
     case 'continue': if (!S) { S = savedGame(); seenSeq = S?.seq ?? null; } ui = null; viewer = null; pump(); return;
-    case 'newgame': ui = savedGame() || (S && !online() && S.phase !== 'over') ? 'confirmNew' : 'setup'; render(); return;
+    case 'newgame': if (OPTS.kids !== (v === 'kids')) { OPTS.kids = v === 'kids'; OPTS.target = 0; } Object.assign(OPTS, gameOpts(OPTS)); saveOpts(); ui = savedGame() || (S && !online() && S.phase !== 'over') ? 'confirmNew' : 'setup'; render(); return;
     case 'setN': OPTS.n = n; saveOpts(); render(); return;
     case 'kind': {
       const [i, k] = v.split(':'), s = OPTS.seats[i]; s.kind = k;
@@ -1579,7 +1626,9 @@ async function act(a, v) {
       const [k, x] = v.split(':');
       const o = a === 'opt' ? OPTS : NET.opts;
       if (a === 'onlineOpt' && NET.mode !== 'host') return;
-      o[k] = k === 'friendly' || k === 'wild' ? x === '1' : k === 'map' ? (IB.MAPS[x] ? x : 'classic') : +x;
+      o[k] = k === 'friendly' || k === 'wild' || k === 'kids' ? x === '1' : k === 'map' ? (IB.MAPS[x] ? x : 'classic') : +x;
+      if (k === 'kids') o.target = 0;
+      Object.assign(o, gameOpts(o));   // each game has its own points to win
       if (a === 'opt') { saveOpts(); render(); } else { Object.assign(OPTS, gameOpts(NET.opts)); saveOpts(); pump(); }
       return;
     }
@@ -1683,7 +1732,7 @@ function render() {
   if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
   // (players who left and were taken over by the computer still count as people: they started the game)
-  if (NET.mode === 'host' && S?.phase === 'over') logGameLength('island-builders', S.id, lengthGuess(S.target, S.players.length, S.players.filter((p) => p.kind === 'human' || p.sub).length, S.turnTime || 0), S.startedAt, { skip: !!S.resumed });
+  if (NET.mode === 'host' && S?.phase === 'over') logGameLength('island-builders', S.id, lengthGuess(S.target, S.players.length, S.players.filter((p) => p.kind === 'human' || p.sub).length, S.turnTime || 0, S.kids), S.startedAt, { skip: !!S.resumed });
   // a spot picked earlier is forgotten once the turn is over (time ran out, say)
   if ((pick || mode) && !canAct()) { pick = null; mode = null; }
   layout();
