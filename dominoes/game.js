@@ -3,6 +3,8 @@
 import * as THREE from './vendor/three.bundle.min.js';
 // 🎓 Learn to play: a coached first build (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
+import { makeCloud, NOW } from './cloud.js';
+import { accounts, openSignIn } from '../pinochle/js/cloudlogin.js';
 
 // ---------------------------------------------------------------- constants
 const H = 1, W = 0.5, T = 0.16;     // domino height, width, thickness (1 unit is about 5 cm)
@@ -676,7 +678,7 @@ let saveTimer = 0;
 function scheduleSave() {
   clearTimeout(saveTimer);
   if (practice) return;   // 🎓 the practice build is never saved
-  saveTimer = setTimeout(() => { try { localStorage.setItem(SAVE_KEY, serialize()); } catch (e) { /* storage full */ } }, 600);
+  saveTimer = setTimeout(() => { try { localStorage.setItem(SAVE_KEY, serialize()); } catch (e) { /* storage full */ } nowChanged(); }, 600);
 }
 
 // ---------------------------------------------------------------- toppling simulation
@@ -1464,7 +1466,7 @@ function askNewBuild() {
 }
 function newBuild() {
   snapshot(); pieces.clear(); endId = null; currentSlot = null; resetSimState(); rebuildInstances();
-  clearTimeout(saveTimer); try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+  clearTimeout(saveTimer); try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ } nowChanged();
   closeSheets(); setMode('build');
   showHint('Fresh start! Tap to build ✨ (↩️ Undo brings it back)', 3000);
 }
@@ -1713,7 +1715,7 @@ async function renderBuilds() {
   $('#saveNewBtn').style.display = currentSlot && list.some((b) => b.id === currentSlot) ? '' : 'none';
   grid.innerHTML = list.length ? list.map((b) => `
     <div class="bcard${b.id === currentSlot ? ' on' : ''}" data-id="${b.id}">
-      <img src="${b.thumb}" alt="">
+      ${b.thumb ? `<img src="${b.thumb}" alt="">` : '<div class="noimg">🁫</div>'}
       <div class="bname">${b.id === currentSlot ? '⭐ ' : ''}${b.name.replace(/[<>&"]/g, '')}</div>
       <div class="bmeta">${b.count} dominoes</div>
       <button class="bdel" data-del="${b.id}" aria-label="Delete">🗑️</button>
@@ -1727,8 +1729,10 @@ async function renderBuilds() {
   });
   for (const d of $$('#buildsGrid .bdel')) d.addEventListener('click', async () => {
     if (!d.dataset.armed) { d.dataset.armed = '1'; d.textContent = 'Sure?'; d.classList.add('armed'); return; }
+    const b = list.find((x) => x.id === d.dataset.del);
     await store.del(d.dataset.del).catch(() => {});
     if (currentSlot === d.dataset.del) currentSlot = null;
+    if (b?.owner) { gone.add({ id: b.id, owner: b.owner, t: Math.max(Date.now(), b.t) }); syncBuilds(); }
     renderBuilds();
   });
 }
@@ -1736,24 +1740,98 @@ async function saveBuild(asNew) {
   if (!pieces.size) { showHint('Build something first! 🔨', 2000); return; }
   let list = [];
   try { list = await store.all(); } catch (e) { showHint('Saving is not available in this browser 😕', 2500); return; }
-  const old = !asNew && list.find((b) => b.id === currentSlot);
+  const found = !asNew && list.find((b) => b.id === currentSlot), old = found && (!found.owner || !me() || found.owner === me()) ? found : null;   // never over someone else's
   const nums = list.map((b) => +(/(\d+)$/.exec(b.name) || [0, 0])[1]);
   const rec = {
     id: old ? old.id : 'b' + Date.now(),
     name: old ? old.name : `Build ${Math.max(0, ...nums) + 1}`,
-    t: Date.now(), count: dominoMesh.count, thumb: capture(360, true, 0.75), data: serialize(),
+    t: Math.max(Date.now(), old ? old.t + 1 : 0), count: dominoMesh.count, thumb: capture(360, true, 0.75), data: serialize(),
+    ...(me() || old?.owner ? { owner: me() || old.owner } : {}),
   };
   try { await store.put(rec); } catch (e) { showHint('Could not save 😕', 2000); return; }
   currentSlot = rec.id; sfx.blip();
   showHint(`Saved: ${rec.name} 💾`, 2200);
-  renderBuilds();
+  renderBuilds(); syncBuilds();
   return true;
 }
+
+// ---------------------------------------------------------------- ☁️ builds on the account (cloud.js)
+// The device's copy always comes first; signed in, My builds and the build being worked on are matched with the account.
+const NOW_KEY = 'dominoRally.now', GONE_KEY = 'dominoRally.gone';   // whose the current build is and which version; builds deleted here but not on the account yet
+const getJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+const setJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } };
+const gone = {
+  all: () => getJSON(GONE_KEY, []), add: (g) => setJSON(GONE_KEY, [...gone.all(), g].slice(-100)),
+  drop: (g) => setJSON(GONE_KEY, gone.all().filter((x) => x.id !== g.id || x.owner !== g.owner)),
+};
+let acct = null, cloudState = 'off', syncing = null, again = false, nowTimer = 0, edits = 0;   // cloudState: off | busy | ok | full | wait
+function me() { return acct?.account.user?.id || null; }
+const cloud = makeCloud({ store, gone, call: async (fn, args) => { const { data, error } = await acct.sb.rpc(fn, args); if (error) throw new Error(error.message); return data; } });
+function showCloud() {
+  const el = $('#cloudLine'); if (!el) return;
+  const on = me(); $('#cloudBtn').style.display = on ? 'none' : '';
+  el.textContent = !on ? '' : { busy: '☁️ Saving to your account…', ok: `☁️ Saved on ${acct.account.user.name}'s account`, full: '😕 Your account is full. Delete a build to save more. New ones stay on this device.', wait: '💾 Saved on this device. It goes to your account when you\'re online.' }[cloudState] || '';
+}
+async function syncBuilds() {
+  if (!me()) { showCloud(); return null; }
+  if (syncing) { again = true; return syncing; }
+  cloudState = 'busy'; showCloud();
+  syncing = (async () => {
+    let out = null;
+    try {
+      do { again = false; out = await cloud.sync(me()); } while (again && me());
+      cloudState = out.full ? 'full' : out.failed ? 'wait' : 'ok';
+      if (out.changed && $('#buildsSheet').classList.contains('open')) renderBuilds();
+    } catch (e) { console.warn('builds', e); cloudState = 'wait'; }
+    syncing = null; showCloud(); return out;
+  })();
+  return syncing;
+}
+function nowChanged() {
+  if (practice) return;
+  edits++; setJSON(NOW_KEY, { ...getJSON(NOW_KEY, {}), dirty: edits + 1 });
+  clearTimeout(nowTimer); nowTimer = setTimeout(pushNow, 15000);
+}
+async function pushNow() {
+  clearTimeout(nowTimer);
+  const m = getJSON(NOW_KEY, {}); if (!me() || !m.dirty || practice || !nowReady) return;
+  const owner = me(), t = Math.max(Date.now(), (m.t || 0) + 1);
+  try {
+    if (pieces.size) await cloud.save({ id: NOW, name: '', t, count: dominoMesh.count, thumb: '', data: serialize() }); else await cloud.remove(NOW, t);
+    setJSON(NOW_KEY, { owner, t, dirty: getJSON(NOW_KEY, {}).dirty === m.dirty ? 0 : edits + 1 });
+  } catch (e) { console.warn('build', e); if (!/full|bad build/.test(e.message)) nowTimer = setTimeout(pushNow, 60000); }
+}
+// Keep a build in 💾 My builds, so choosing one never throws the other away.
+async function keepBuild(data, count, owner) {
+  const list = await store.all(), nums = list.map((b) => +(/(\d+)$/.exec(b.name) || [0, 0])[1]);
+  await store.put({ id: 'b' + Date.now(), name: `Build ${Math.max(0, ...nums) + 1}`, t: Date.now(), count, thumb: '', data, owner });
+}
+let nowReady = false;
+async function matchNow(list) {
+  const id = me(), m = getJSON(NOW_KEY, {}), r = list.find((x) => x.id === NOW && !x.gone), same = m.owner === id;
+  if (!r) { if (pieces.size && (!m.owner || same)) setJSON(NOW_KEY, { ...m, dirty: m.dirty || edits + 1 }); else if (!same) setJSON(NOW_KEY, { owner: id, t: 0, dirty: m.dirty && edits ? m.dirty : 0 }); nowReady = true; return pushNow(); }
+  if (same && m.t >= r.t) { if (!pieces.size) setJSON(NOW_KEY, { ...m, dirty: m.dirty || edits + 1 }); nowReady = true; return pushNow(); }   // cleared here (or with ✖ on the home page)
+  const b = await cloud.get(NOW); if (!b || me() !== id) return undefined;
+  if (practice) { await keepBuild(b.data, b.count, id); } else if (pieces.size && serialize() === b.data) { setJSON(NOW_KEY, { owner: id, t: r.t, dirty: 0 }); nowReady = true; return undefined; } else if (!pieces.size || (m.owner && !m.dirty && !edits)) {
+    load(b.data); currentSlot = null; frameAll(); updateCount(); try { localStorage.setItem(SAVE_KEY, b.data); } catch (e) { /* storage full */ }
+    setJSON(NOW_KEY, { owner: id, t: r.t, dirty: 0 }); nowReady = true; showHint('Here\'s the build from your account ☁️', 3000); return undefined;
+  } else await keepBuild(b.data, b.count, id);
+  setJSON(NOW_KEY, { owner: id, t: r.t, dirty: edits + 1 }); nowReady = true;
+  showHint('Other build kept: 💾 My builds', 4000); await pushNow(); return syncBuilds();
+}
+async function connect() {
+  acct = await accounts(); showCloud(); if (!me()) return;
+  const out = await syncBuilds(); if (!out) return;
+  try { await matchNow(out.list); } catch (e) { console.warn('build', e); }
+}
+$('#cloudBtn').addEventListener('click', async () => { sfx.blip(); if (await openSignIn('Your builds will be saved on your account, so you can open them on any device.')) { await connect(); renderBuilds(); } });
+addEventListener('online', () => { if (me()) connect(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pushNow(); });
 $('#photoBtn').addEventListener('click', () => { sfx.unlock(); takePhoto(); });
 $('#menuPhotoBtn').addEventListener('click', () => { closeSheets(); takePhoto(); });
 $('#finPhoto').addEventListener('click', () => takePhoto());
 $('#photoSave').addEventListener('click', () => savePhoto());
-$('#buildsBtn').addEventListener('click', () => { closeSheets(); openSheet('#buildsSheet'); renderBuilds(); });
+$('#buildsBtn').addEventListener('click', () => { closeSheets(); openSheet('#buildsSheet'); renderBuilds(); showCloud(); if (me()) syncBuilds(); });
 $('#saveBtn').addEventListener('click', () => saveBuild(false));
 $('#saveNewBtn').addEventListener('click', () => saveBuild(true));
 
@@ -2038,9 +2116,10 @@ if (saved) {
 }
 updateCount();
 requestAnimationFrame(frame);
+connect();
 
 // handy for testing in a browser console
-window.__domino = { get practice() { return practice; }, refreshRoom() { occDirty = true; }, pieces, buildExample, setMode, placeRow, placeStunt, launchStarter, setReal, saveBuild, takePhoto, get simTime() { return simTime; }, get fallen() { return fallen; }, cam, director, perf, findSpot, get camFly() { return camFly; }, get endId() { return endId; }, endMarker };
+window.__domino = { get practice() { return practice; }, refreshRoom() { occDirty = true; }, pieces, buildExample, setMode, placeRow, placeStunt, launchStarter, setReal, saveBuild, takePhoto, store, syncBuilds, pushNow, newBuild, get cloudState() { return cloudState; }, get simTime() { return simTime; }, get fallen() { return fallen; }, cam, director, perf, findSpot, get camFly() { return camFly; }, get endId() { return endId; }, endMarker };
 
 // works offline and from the Home Screen when served as a website
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
