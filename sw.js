@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v154';   // also the site's version: pinochle/js/update.js compares it with the server's
+const CACHE = PREFIX + 'v155';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/update.js',
@@ -11,6 +11,7 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   './casino/', './casino/index.html', './casino/engine.js', './casino/game.js', './casino/net.js', './casino/thumb.jpg',
   // (Dream House's 3D library, dominoes/vendor/three.bundle.min.js, is big: it's saved the first time someone plays)
   './dream-house/', './dream-house/index.html', './dream-house/style.css', './dream-house/data.js', './dream-house/models.js', './dream-house/models-more.js', './dream-house/world.js', './dream-house/game.js', './dream-house/thumb.jpg',
+  './cryptograms/', './cryptograms/index.html', './cryptograms/style.css', './cryptograms/engine.js', './cryptograms/levels.js', './cryptograms/game.js', './cryptograms/thumb.jpg',
   './daily-fours/', './daily-fours/index.html', './daily-fours/style.css', './daily-fours/engine.js', './daily-fours/puzzles.js', './daily-fours/game.js', './daily-fours/thumb.jpg',
   './pinochle/js/kidkit.js', './pinochle/js/kidkit.css', './pinochle/js/smallsave.js',   // (Dragon Speller's photo reader is saved the first time it's used)
   './comet-keys/', './comet-keys/index.html', './comet-keys/style.css', './comet-keys/engine.js', './comet-keys/game.js', './comet-keys/thumb.jpg',
