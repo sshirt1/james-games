@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Firework Night</title>
+<!-- seo: written by tools/seo.mjs -->
+<!-- /seo -->
+<meta name="claude:search" content="Firework Night is a one-player kids' fireworks toy on James Games. Tap the night sky to launch realistic fireworks with glow, smoke, echoing booms and reflections in the water: balls, willows, palms, rings, hearts, stars, smiley faces, cats, butterflies, letters and more, in ten colors and three sizes, over a lake, a city or a fair. It has a grand finale button, ready-made shows, and a recorder: play a show back, add to it, keep it on a James Games account, or share it as a link that anyone can watch.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../pinochle/js/kidkit.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="sky" aria-label="The night sky. Tap to set off a firework."></canvas>
+<div id="app">
+  <header><a class="ic" href="../" aria-label="All games">🏠</a><button class="ic" id="menu" aria-label="Menu">☰</button><h1 id="title"></h1><button class="ic" id="place" aria-label="Change the place">🏞️</button><button class="ic" id="mute" aria-label="Sound">🔊</button></header>
+  <div id="tools">
+    <div id="kinds" class="strip"></div>
+    <div id="cols" class="strip"></div>
+    <div id="acts"><button id="rec"></button><button id="play"></button><button id="fin"><span>💥</span>Finale!</button></div>
+  </div>
+</div>
+<button id="stop" hidden>⏹️ Stop</button>
+<div id="start"></div>
+<dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script src="../pinochle/js/coach.js"></script>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+/* On top of ../pinochle/js/kidkit.css */
+:root{color-scheme:dark;--bg:#070a1c;--ink:#f3f1ff;--card:rgba(24,26,60,.86);--soft:rgba(120,130,200,.28)}
+:focus-visible{outline:4px solid #ffd43b;outline-offset:1px}
+#sky{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+#app{position:relative;pointer-events:none;justify-content:space-between}#app header>*,#tools{pointer-events:auto}#app h1{pointer-events:none;font-size:20px;text-shadow:0 1px 6px #000}
+.ic{background:rgba(24,26,60,.72)}
+#tools{width:100%;max-width:900px;margin:0 auto;display:grid;gap:8px;background:rgba(12,14,38,.62);border-radius:24px;padding:9px}
+.strip{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x;border-radius:15px}.strip::-webkit-scrollbar{display:none}
+.strip button{flex:none;border-radius:16px;background:var(--soft)}
+#kinds button{width:70px;height:62px;padding:3px 0 0;font-size:26px;line-height:1.1}#kinds small{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden}
+.strip button[aria-pressed=true]{background:#ffd43b;color:#2b2140}
+#cols button{width:46px;height:46px;padding:0;display:grid;place-items:center;font-size:22px}#cols i{width:28px;height:28px;border-radius:50%;box-shadow:0 0 10px 1px var(--c);background:var(--c)}#cols .sz{margin-left:0;width:52px}#cols .gap{flex:none;width:2px;background:var(--soft);margin:6px 3px}
+#cols .s0 i{width:12px;height:12px}#cols .s1 i{width:20px;height:20px}#cols .s2 i{width:32px;height:32px}#cols .sz i{background:currentColor;box-shadow:none}
+#acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#acts button{min-height:56px;border-radius:17px;padding:4px;font-size:18px;font-weight:700;background:#33408f}#acts button span{margin-right:6px}#acts button:disabled{opacity:.45}
+#acts #fin{background:#d9480f}#acts #rec.on{background:#c92a2a;animation:rec 1.2s infinite}@keyframes rec{50%{background:#f03e3e}}
+#stop{position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));z-index:2;min-height:50px;padding:0 18px;border-radius:16px;background:rgba(24,26,60,.6);font-weight:700}
+.show #app{opacity:0;pointer-events:none;visibility:hidden}
+#start{background:linear-gradient(rgba(5,7,24,.25),rgba(5,7,24,.6))}#start .card{backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);border:1px solid rgba(160,170,255,.22);max-width:560px}#start .card h2{font-size:40px;text-shadow:0 0 22px #ff8a5c,0 0 50px #ffd43b}
+.row{display:flex;align-items:center;gap:8px;margin-top:8px;padding:6px 6px 6px 14px;border-radius:18px;background:var(--soft);text-align:left}.row b{flex:1;min-width:0}.row small{display:block;font-weight:600;opacity:.85}
+dialog{color-scheme:light}.abc{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:7px;margin:10px 0}.abc button{height:52px;border-radius:14px;background:#eeeaf8;font-size:24px;font-weight:700}
+.pls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.pls button{min-height:92px;border-radius:18px;background:#eeeaf8;font-size:17px;font-weight:700}.pls span{display:block;font-size:40px}.pls [aria-pressed=true]{background:#ffd43b}
+@media(max-height:560px){#tools{gap:5px;padding:6px}#kinds button{height:48px;font-size:21px;width:62px}#kinds small{font-size:11px}#cols button{height:40px}#acts button{min-height:44px;font-size:16px}}
+@media(max-width:420px){#acts button{font-size:16px}#kinds button{width:64px}}
+@media(prefers-reduced-motion:reduce){#acts #rec.on{animation:none}}
+body:has(#start:not([hidden])) #app{visibility:hidden}
