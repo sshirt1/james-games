@@ -8,6 +8,7 @@
 //
 // Load ../vendor/supabase.js (a classic script) before importing this, like account.js needs.
 import { account, supabaseClient as sb } from './account.js';
+import { takeSpot } from './live.js';
 
 const ROOT = new URL('../../', import.meta.url);   // the site's home folder (it lives under a sub-path)
 
@@ -70,11 +71,13 @@ export function watchGames(onChange, gameId = null, { live = true } = {}) {
   let stopped = false, last = 0;
   const fire = () => { if (!stopped && Date.now() - last > 400) { last = Date.now(); onChange(); } };
   let ch = null;
-  if (live) try {
+  // 🎟️ no spot left on a full site: the 20-second check below does the job
+  if (live) takeSpot(sb).then(() => {
+    if (stopped) return;
     ch = sb.channel('jg-async-' + (gameId || 'mine') + '-' + Math.random().toString(36).slice(2, 8))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'jg_async_games', ...(gameId ? { filter: `id=eq.${gameId}` } : {}) }, fire)
       .subscribe();
-  } catch (e) { ch = null; }
+  }).catch(() => {});
   const timer = setInterval(() => { if (document.visibilityState === 'visible') fire(); }, 20000);
   const vis = () => { if (document.visibilityState === 'visible') fire(); };
   document.addEventListener('visibilitychange', vis);

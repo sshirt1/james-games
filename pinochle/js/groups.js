@@ -93,6 +93,14 @@ export async function cancelNight(id) {
   await rpc('jg_night_cancel', { p_id: id });
   await Promise.race([push({ action: 'night_cancel', id }), new Promise((ok) => setTimeout(ok, 6000))]);
 }
+// 🎟️ Site owners only: hold some of the site's live connections for a game night (stats/supabase/spots.sql). Null for everyone else.
+export async function spotsInfo() {
+  try {
+    if (!account.user || (await sb.rpc('jg_am_owner')).data !== true) return null;
+    return (await sb.rpc('jg_spots_info')).data || null;
+  } catch (e) { return null; }
+}
+export const holdForNight = (id, n) => rpc('jg_spots_night', { p_night: id, p_n: n });
 export const moveNight = (id, startsAt) => rpc('jg_night_move', { p_id: id, p_starts: new Date(startsAt).toISOString(), p_tz: myTimeZone() });
 // Ask for the ⏰ reminders that are due (game_nights_cron.sql does it every 5 minutes; this is a back-up). Safe to call often.
 let dueAt = 0;
