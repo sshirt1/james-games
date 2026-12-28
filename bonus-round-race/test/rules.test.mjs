@@ -7,9 +7,10 @@ assert.deepEqual(S.cfg, { diff: 'easy', rounds: 3, clock: 20, pick: 20 });
 const right = (k) => { const p = more(S.puz.q); return Object.fromEntries(blanks(p, S.prog[k].picks).map((i) => [i, p.cells[i]])); };
 // round 1: A picks, everyone locks, two solve it
 R.startRound(S, 1000); assert.equal(S.phase, 'cat'); assert.equal(S.picker, 0); assert.equal(S.puz.opts.length, 3); assert.equal(R.due(S, 2000), ''); assert.equal(R.due(S, 21000), 'cat');
-assert.ok(!R.pickCat(S, 5)); assert.ok(R.pickCat(S, 1, 2000)); assert.equal(S.phase, 'letters');
+assert.ok(!R.pickCat(S, 5)); assert.ok(R.pickCat(S, 1, 2000)); assert.equal(S.phase, 'letters'); assert.equal(S.endsAt, 32000);
+{ const N = R.newGame({ players: [{ name: 'A' }, { name: 'B' }], cfg: { pick: 0 }, now: 0 }); R.startRound(N, 0); assert.equal(N.endsAt, 0); R.pickCat(N, 0, 0); assert.equal(N.endsAt, 30000); }   // letters are never unlimited
 assert.ok(!R.lockLetters(S, 0, 'CD')); assert.ok(R.lockLetters(S, 0, 'GHPO')); assert.ok(!R.lockLetters(S, 0, 'CDMA')); assert.ok(R.lockLetters(S, 1, 'B', true)); assert.equal(S.prog[1].picks, 'BCDA'); assert.equal(R.due(S, 3000), '');
-S.players[2].away = true; assert.equal(R.due(S, 3000), 'letters', 'nobody waits for a player who is gone'); S.players[2].away = false; assert.equal(R.due(S, 22000), ''); assert.equal(R.due(S, 23600), 'letters');
+S.players[2].away = true; assert.equal(R.due(S, 3000), 'letters', 'nobody waits for a player who is gone'); S.players[2].away = false; assert.equal(R.due(S, 32000), ''); assert.equal(R.due(S, 33600), 'letters');
 R.startSolving(S, 10000); assert.equal(S.prog[2].picks, 'CDMA'); const go = S.goAt; assert.equal(go, 10000 + R.COUNTDOWN_MS); assert.equal(S.endsAt, go + 20000);
 assert.ok(!R.answer(S, 1, { g: right(1) }, go - 1)); assert.ok(!R.answer(S, 1, { g: {} }, go + 10)); assert.ok(R.answer(S, 1, { g: right(1), ms: 5000 }, go + 5400)); assert.equal(S.prog[1].doneMs, 5000);
 assert.ok(R.answer(S, 0, { g: right(0), ms: 10 }, go + 9000)); assert.equal(S.prog[0].doneMs, 6500, 'nobody can claim a time that doesn’t fit'); assert.equal(R.due(S, go + 20500), '');

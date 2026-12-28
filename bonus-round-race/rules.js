@@ -1,11 +1,12 @@
 // 🏁 Bonus Round Race rules: whose turn it is to pick, who scores what, and when things move on. No DOM and no network
 // (test: node bonus-round-race/test/rules.test.mjs).
 //  - Each round has 4 steps (S.phase): 'cat' (one player, taking turns, picks 1 of 3 categories for everyone), 'letters' (everyone
-//    picks their own 3 consonants and a vowel), 'play' (after a 3-2-1 count, all race to type the same answer) and 'results'.
+//    has 30 seconds to pick their own 3 consonants and a vowel), 'play' (after a 3-2-1 count, all race to type the same answer) and 'results'.
 //  - First to solve it gets 3 ⭐, second 2, anyone else who solves it 1. Not solving scores 0. It's over once all have solved it or time is up.
 //  - After the last round, the most ⭐ wins (then most 🥇 firsts; still tied = a shared win).
 //  - Nobody is waited for forever: when a step's time runs out, or the player who picks has dropped out, the computer picks.
-import { CLOCKS, DIFFS, REVEAL_MS, choices, more, cleanPicks, autoPick, allPicked, solved } from '../bonus-round/engine.js';
+import { CLOCKS, DIFFS, REVEAL_MS, PICK_MS, choices, more, cleanPicks, autoPick, allPicked, solved } from '../bonus-round/engine.js';
+// pick: time to pick a category (0 = no limit). Picking letters is always PICK_MS.
 export const CHOICES = { diff: [...DIFFS, 'mix'], rounds: [3, 5, 7], clock: CLOCKS, pick: [20, 40, 0] };
 export const DEFAULT_CFG = { diff: 'easy', rounds: 5, clock: 30, pick: 40 };
 export const COUNTDOWN_MS = 3000 + REVEAL_MS, MAX_PLAYERS = 8, POINTS = [3, 2], GRACE_MS = 1500;   // GRACE: an answer typed in time may arrive a little late
@@ -34,7 +35,7 @@ export function startRound(S, now = Date.now(), R = Math.random, seen = []) {
 }
 export function pickCat(S, i, now = Date.now()) {
   const q = S.puz?.opts[i]; if (S.phase !== 'cat' || q == null) return false;
-  S.puz.q = q; S.used = [...S.used, q].slice(-60); S.phase = 'letters'; S.endsAt = S.cfg.pick ? now + S.cfg.pick * 1000 : 0; return true;
+  S.puz.q = q; S.used = [...S.used, q].slice(-60); S.phase = 'letters'; S.endsAt = now + PICK_MS; return true;
 }
 // A player's letters, once they tap Show. (auto: time ran out on their device, so fewer than 4 is fine.)
 export function lockLetters(S, seat, picks, auto = false) {

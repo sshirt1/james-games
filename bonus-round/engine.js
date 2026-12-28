@@ -3,7 +3,7 @@
 //  - Those letters show too, the clock starts, and you type the rest. Try as many answers as you like until time runs out.
 import { LEVELS, MORE } from './puzzles.js';
 export const GIVEN = 'RSTLNE', VOWELS = 'AEIOU', NEED = { c: 3, v: 1 }, SIZE = 50, COUNT = LEVELS.length;
-export const CLOCKS = [20, 30, 45], REVEAL_MS = 1500, PICK_MS = 45000;
+export const CLOCKS = [20, 30, 45], REVEAL_MS = 1500, PICK_MS = 30000;   // PICK: always the same time to look at the board and pick 4 letters
 // Puzzles hold a category's number: only add at the end.
 export const CATS = [['Phrase', '💬'], ['Food & Drink', '🍕'], ['Around the House', '🏠'], ['What Are You Doing?', '🏃'], ['Place', '📍'], ['Living Things', '🐾'], ['People', '🧑'], ['Things', '📦'], ['Event', '🎉'], ['Fun & Games', '🎲'], ['Rhyme Time', '🎵'], ['On the Map', '🗺️'], ['Out in Nature', '🌳'], ['At School', '🎒'], ['Things to Wear', '👕']];
 export const GROUPS = [['Warm-Up', '🐣'], ['Contestant', '🙋'], ['Quick Thinker', '💡'], ['Letter Catcher', '🧲'], ['Crowd Favorite', '👏'], ['Smooth Talker', '😎'], ['Puzzle Pro', '🧩'], ['Lightning Round', '⚡'], ['Big Winner', '💰'], ['Champion', '👑']];
