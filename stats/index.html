@@ -58,6 +58,9 @@ h2{margin:26px 0 12px;font-size:clamp(24px,4vw,34px)}
 .board{background:var(--card);color:var(--dark);border-radius:24px;overflow:hidden;box-shadow:0 8px 0 rgba(0,0,0,.22)}
 .row{display:grid;grid-template-columns:56px 1fr 92px 92px 140px;align-items:center;gap:8px;padding:12px 16px;border-top:2px solid #eef1f7}
 .row:first-child{border-top:0}
+.more{display:block;font:inherit;font-size:15px;font-weight:700;color:var(--soft);background:none;border:0;padding:0 12px 0 0;min-height:44px;text-align:left;white-space:nowrap;cursor:pointer}
+.more i{display:inline-block;font-style:normal;transition:transform .15s}.more[aria-expanded=true] i{transform:rotate(180deg)}
+.row small[hidden]{display:none}
 .row.head{background:#eef1f7;font-weight:800;font-size:15px;color:var(--soft);padding:10px 16px}
 .row.head .n{font-size:15px}
 .row.me{background:#fff7d6}
@@ -375,6 +378,12 @@ function awards(onlyMine) {
   }).join('');
 }
 
+// Whose wins in each game are showing in the list (closed until tapped; kept while the page redraws)
+const opened = new Set();
+addEventListener('click', (e) => {
+  const b = e.target.closest('[data-more]'); if (!b) return; const id = b.dataset.more, on = !opened.has(id);
+  if (on) opened.add(id); else opened.delete(id); b.setAttribute('aria-expanded', on); b.nextElementSibling.hidden = !on;
+});
 function board() {
   const g = view.game;
   const rows = players
@@ -392,7 +401,7 @@ function board() {
       : '';
     return `<div class="row${r.p.id === me ? ' me' : ''}">
       <div class="rank">${medal[i] || i + 1}</div>
-      <div class="name"><a href="../profile/${r.p.id === me ? '' : `?u=${esc(r.p.id)}`}" title="See ${esc(r.p.name)}’s profile">${avatarHTML(r.p.id, '', '1.6em')} ${esc(r.p.name)}</a>${r.p.id === me ? ' ⭐' : ''}${detail ? `<small>${detail}</small>` : ''}</div>
+      <div class="name"><a href="../profile/${r.p.id === me ? '' : `?u=${esc(r.p.id)}`}" title="See ${esc(r.p.name)}’s profile">${avatarHTML(r.p.id, '', '1.6em')} ${esc(r.p.name)}</a>${r.p.id === me ? ' ⭐' : ''}${detail ? `<button class="more" data-more="${esc(r.p.id)}" aria-expanded="${opened.has(r.p.id)}">🎲 Each game <i>▾</i></button><small${opened.has(r.p.id) ? '' : ' hidden'}>${detail}</small>` : ''}</div>
       <div class="n">${r.wins}</div>
       <div class="n">${r.games}</div>
       <div class="wp"><div class="pct">${rateTxt(r.pct)}</div>${r.pct == null ? '' : `<div class="bar"><i style="width:${r.pct.toFixed(1)}%"></i></div>`}</div>
