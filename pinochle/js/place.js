@@ -11,9 +11,9 @@ export function placeText(r, what = 'level') {
   if (!r) return '';
   const all = r.players === 1 ? '1 player' : `${r.players} players`;
   if (!r.place) return r.players ? `🏅 ${all} so far. Solve your first ${what} to get a place!` : `🏅 Nobody has solved a ${what} yet. Be the first!`;
-  if (r.players === 1) return '🥇 You’re the first player here!';
+  if (r.players === 1) return `🥇 You’re in <b>1st place</b>! Nobody else has solved a ${what} yet.`;
   const at = `${['🥇', '🥈', '🥉'][r.place - 1] || '🏅'} You’re ${r.tied ? 'tied for' : 'in'} <b>${ordinal(r.place)} place</b> of ${all}.`;
-  return r.place === 1 ? (r.tied ? at : `${at} Further than anyone!`) : `${at}<br>🏃 The next player is ${r.next === 1 ? 'just ' : ''}<b>${r.next} ${what}${r.next === 1 ? '' : 's'}</b> ahead. ${r.next === 1 ? 'Catch them!' : 'Can you catch up?'}`;
+  return r.place === 1 ? (r.tied ? at : `${at}${r.lead ? `<br>🚀 You’re <b>${r.lead} ${what}${r.lead === 1 ? '' : 's'}</b> ahead of the next player${r.lead === 1 ? '. Keep going!' : '!'}` : ' Further than anyone!'}`) : `${at}<br>🏃 The next player is ${r.next === 1 ? 'just ' : ''}<b>${r.next} ${what}${r.next === 1 ? '' : 's'}</b> ahead. ${r.next === 1 ? 'Catch them!' : 'Can you catch up?'}`;
 }
 export function placeHTML(game, solved, what = 'level') {
   const key = `${game}:${solved}`, had = got.get(key); if (!had || Date.now() - had.at > FRESH) fetchPlace(game, solved, what, key);

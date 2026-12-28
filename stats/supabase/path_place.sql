@@ -12,15 +12,16 @@ create or replace function public.jg_path_levels(p_game text) returns table (pla
 $$;
 
 -- p_mine: the levels this device knows are solved (the account's copy arrives a few seconds after a win).
--- { n: my levels, place (null until 1 level is solved), players, tied: others with just as many, next: levels to reach the next player ahead }
+-- { n: my levels, place (null until 1 level is solved), players, tied: others with just as many, next: levels to reach the next player ahead,
+-- lead: how far in front of the closest player behind, only for someone alone in first place }
 create or replace function public.jg_path_place(p_game text, p_mine int default 0) returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare me uuid := auth.uid(); mine int; r record;
 begin
   if me is null then raise exception 'not signed in'; end if;
   select greatest(least(greatest(coalesce(p_mine, 0), 0), 9999), coalesce((select max(n) from public.jg_path_levels(p_game) where player_id = me), 0)) into mine;
-  select count(*) as others, count(*) filter (where n > mine) as ahead, count(*) filter (where n = mine) as tied, min(n) filter (where n > mine) - mine as next
+  select count(*) as others, count(*) filter (where n > mine) as ahead, count(*) filter (where n = mine) as tied, min(n) filter (where n > mine) - mine as next, mine - max(n) as lead
     into r from public.jg_path_levels(p_game) where player_id <> me and n > 0;
-  return jsonb_build_object('n', mine, 'place', case when mine > 0 then r.ahead + 1 end, 'players', r.others + (mine > 0)::int, 'tied', r.tied, 'next', r.next);
+  return jsonb_build_object('n', mine, 'place', case when mine > 0 then r.ahead + 1 end, 'players', r.others + (mine > 0)::int, 'tied', r.tied, 'next', r.next, 'lead', case when r.ahead + r.tied = 0 then r.lead end);
 end $$;
 revoke all on function public.jg_path_levels(text), public.jg_path_place(text, int) from public, anon, authenticated;
 grant execute on function public.jg_path_place(text, int) to authenticated;
