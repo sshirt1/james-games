@@ -1,4 +1,4 @@
-// 📬 Challenges: a take-your-time puzzle duel between two friends, shared by Cryptograms and Calc Quest (on top of async.js).
+// 📬 Challenges: a take-your-time puzzle duel between two friends, shared by Cryptograms, Calc Quest and Bonus Round (on top of async.js).
 // Both get the same puzzle. You solve it against the clock, then it goes to your friend; when they finish, whoever was
 // quicker wins the round, and they start the next puzzle before it comes back to you. Most rounds won wins.
 //
@@ -10,7 +10,9 @@
 // A game makes one:
 //   const duel = new Duel({ game: 'cryptograms', label: '🔐 Cryptograms',      // its folder, and the name in lists
 //     options: [['diff', 'How hard?', { easy: '🐣 Easy', … }, 'easy'], …],      // what the challenger picks
-//     puzzle: (o, seen, n) => z,       // a new puzzle for these choices. seen: [mine, theirs], whatever seen() gives; n: round number, from 0
+//     puzzle: (o, seen, n, id) => z,   // a new puzzle for these choices. seen: [mine, theirs], whatever seen() gives; n: round number, from 0.
+//                                      // It can be a promise (to ask the player something first); null means not now. id: this round's own text, for a seed
+//     failed: '🏳️ gave up',            // optional: what a round without a time says
 //     seen: () => '…',                 // optional, short text: the puzzles I've had
 //     play: (z, { t0, name, round, rounds }) => {},   // show it, with a clock from t0. Then call duel.finish(ms) or duel.finish(-1)
 //     stop: () => {},                  // leave the play screen (back to the start screen under the duel's own screens)
@@ -25,7 +27,7 @@ import { avatarHTML, wantAvatars, onAvatars } from './avatar.js';
 const ROUNDS = { 3: '3', 5: '5', 7: '7' };
 export const TOP = 24 * 3600 * 1000;
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-export const clock = (ms) => { if (ms == null) return ''; if (ms < 0) return '🏳️ gave up'; const s = ms / 1000; return s < 60 ? `${s.toFixed(1)} sec` : s < 3600 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : `${Math.floor(s / 3600)} hr ${Math.floor(s / 60) % 60} min`; };
+export const clock = (ms, failed = '🏳️ gave up') => { if (ms == null) return ''; if (ms < 0) return failed; const s = ms / 1000; return s < 60 ? `${s.toFixed(1)} sec` : s < 3600 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : `${Math.floor(s / 3600)} hr ${Math.floor(s / 60) % 60} min`; };
 // Who won a round: 0, 1, -1 for a tie, null while someone hasn't finished
 export function roundWinner(r) { const [a, b] = r.t; if (a == null || b == null) return null; if (a === b) return -1; if (a < 0) return 1; if (b < 0) return 0; return a < b ? 0 : 1; }
 export function score(S) { const s = [0, 0]; for (const r of S.r) { const w = roundWinner(r); if (w >= 0 && w != null) s[w]++; } return s; }
@@ -59,6 +61,7 @@ export class Duel {
   get me() { return account.user?.id || null; }
   get PEND() { return `duel.${this.c.game}.pending`; }
   seat(row = this.row) { return row.players.findIndex((p) => p.id === this.me); }
+  time(ms) { return clock(ms, this.c.failed); }
   redraw() { for (const e of document.querySelectorAll('[data-duel]')) e.innerHTML = this.card(); if (!this.el.hidden) this.draw(); }
 
   // ---- the box on the start screen
@@ -96,11 +99,11 @@ export class Duel {
     const last = [...S.r].reverse().find((x) => roundWinner(x) != null), w = last && roundWinner(last), i = last && S.r.indexOf(last) + 1; wantAvatars(g.players.map((p) => p.id));
     let head, body = '';
     if (done) { const won = g.winners?.includes(this.me), tie = g.winners?.length > 1; head = tie ? '🤝 It’s a tie!' : won ? '🏆 You won!' : `${n} won this time`; if (S.quit != null) body = `<p>${S.quit === k ? 'You' : n} ended the challenge.</p>`; }
-    else if (!my) { head = `⏳ ${n}’s turn`; body = `<p>${r?.t[k] != null && r.t[1 - k] == null ? `You finished in <b>${clock(r.t[k])}</b>. ` : ''}We’ll show who won as soon as they finish.</p>`; }
+    else if (!my) { head = `⏳ ${n}’s turn`; body = `<p>${r?.t[k] != null && r.t[1 - k] == null ? r.t[k] < 0 ? `You ${this.time(-1)}. ` : `You finished in <b>${this.time(r.t[k])}</b>. ` : ''}We’ll show who won as soon as they finish.</p>`; }
     else if (r && r.t[k] == null) { head = r.s[k] ? '⏱️ Your clock is running!' : r.t[1 - k] != null ? `Can you beat ${n}?` : `Round ${S.r.length} of ${+S.o.rounds}`; body = r.s[k] ? '' : `<p>${r.t[1 - k] != null ? `${n} has finished this puzzle. Now it’s your turn!` : 'You go first on this one.'} The clock starts when you tap Start and <b>keeps going</b> even if you leave, so pick a good time.</p>`; }
     else { head = `Round ${S.r.length + 1} of ${+S.o.rounds}`; body = '<p>You go first on this one. The clock <b>keeps going</b> once you start, even if you leave.</p>'; }
-    const res = last && (done || last === r || my) ? `<p style="font-size:21px"><b>Round ${i}: ${w < 0 ? '🤝 a tie!' : w === k ? '🎉 you won!' : `${n} won`}</b><br>You ${clock(last.t[k])} · ${n} ${clock(last.t[1 - k])}</p>${this.c.about?.(last.z) || ''}` : '';
-    const cell = (x, j) => { const a = roundWinner(x); return `<span class="${a === j ? 'won' : ''}">${j === k ? clock(x.t[j]) || (x.s[j] ? '⏱️ playing' : '·') : x.t[j] != null ? (x.t[k] != null ? clock(x.t[j]) : '✅ done') : x.s[j] ? '⏱️ playing' : '·'}</span>`; };
+    const res = last && (done || last === r || my) ? `<p style="font-size:21px"><b>Round ${i}: ${w < 0 ? '🤝 a tie!' : w === k ? '🎉 you won!' : `${n} won`}</b><br>You ${this.time(last.t[k])} · ${n} ${this.time(last.t[1 - k])}</p>${this.c.about?.(last.z) || ''}` : '';
+    const cell = (x, j) => { const a = roundWinner(x); return `<span class="${a === j ? 'won' : ''}">${j === k ? this.time(x.t[j]) || (x.s[j] ? '⏱️ playing' : '·') : x.t[j] != null ? (x.t[k] != null ? this.time(x.t[j]) : '✅ done') : x.s[j] ? '⏱️ playing' : '·'}</span>`; };
     return `<h2>${head}</h2>${err}<div class="du-vs"><div><span class="du-av">${avatarHTML(this.me, '🙂')}</span>You</div><strong>${s[k]}–${s[1 - k]}</strong><div><span class="du-av">${avatarHTML(them.id, '🙂')}</span>${n}</div></div>${res}${body}
       ${my ? `<button class="wide go" data-du="play" ${this.busy ? 'disabled' : ''}>${this.busy ? '⏳ One moment…' : r && r.t[k] == null && r.s[k] ? '▶️ Keep going' : '▶️ Start'}</button>` : ''}
       ${done ? `<button class="wide go" data-du="again">🔁 Play ${n} again</button>` : ''}
@@ -145,7 +148,7 @@ export class Duel {
   // Start (or go on with) my puzzle. The start time goes to the database first, then the puzzle shows.
   async play() {
     const k = this.seat(), S = structuredClone(this.row.state); let r = S.r[S.r.length - 1];
-    if (!r || (r.t[0] != null && r.t[1] != null)) { S.sn[k] = this.c.seen?.() || ''; newRound(S, this.c.puzzle(S.o, [S.sn[k], S.sn[1 - k]], S.r.length)); r = S.r[S.r.length - 1]; }
+    if (!r || (r.t[0] != null && r.t[1] != null)) { S.sn[k] = this.c.seen?.() || ''; const id = this.row.id, z = await this.c.puzzle(S.o, [S.sn[k], S.sn[1 - k]], S.r.length, `${id}.${S.r.length}`); if (!z || this.row?.id !== id) return; newRound(S, z); r = S.r[S.r.length - 1]; }
     if (!r.s[k]) { r.s[k] = Date.now(); if (!await this.move({ state: S, turn: this.me, summary: `${account.user.name} is solving round ${S.r.length}` })) return; r = this.row.state.r[S.r.length - 1]; }
     this.el.hidden = true; this.playing = { id: this.row.id, n: S.r.length - 1 };
     this.c.play(r.z, { t0: Math.min(Date.now(), r.s[k]), name: this.row.players[1 - k].name, round: S.r.length, rounds: S.o.rounds });

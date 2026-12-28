@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v162';   // also the site's version: pinochle/js/update.js compares it with the server's
+const CACHE = PREFIX + 'v163';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/update.js',
@@ -13,6 +13,8 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   './dream-house/', './dream-house/index.html', './dream-house/style.css', './dream-house/data.js', './dream-house/prices.js', './dream-house/models.js', './dream-house/models-more.js', './dream-house/things2.js', './dream-house/models-more2.js', './dream-house/models-more3.js', './dream-house/world.js', './dream-house/game.js', './dream-house/thumb.jpg',
   './cryptograms/', './cryptograms/index.html', './cryptograms/style.css', './cryptograms/engine.js', './cryptograms/levels.js', './cryptograms/game.js', './cryptograms/thumb.jpg',
   './cryptograms/board.js', './cryptograms-race/', './cryptograms-race/index.html', './cryptograms-race/style.css', './cryptograms-race/rules.js', './cryptograms-race/quotes.js', './cryptograms-race/game.js', './cryptograms-race/net.js', './cryptograms-race/thumb.jpg',
+  './bonus-round/', './bonus-round/index.html', './bonus-round/style.css', './bonus-round/engine.js', './bonus-round/puzzles.js', './bonus-round/board.js', './bonus-round/game.js', './bonus-round/thumb.jpg',
+  './bonus-round-race/', './bonus-round-race/index.html', './bonus-round-race/style.css', './bonus-round-race/rules.js', './bonus-round-race/game.js', './bonus-round-race/net.js', './bonus-round-race/thumb.jpg',
   './calc-quest/', './calc-quest/index.html', './calc-quest/style.css', './calc-quest/engine.js', './calc-quest/levels.js', './calc-quest/pad.js', './calc-quest/game.js', './calc-quest/thumb.jpg',
   './calc-quest-race/', './calc-quest-race/index.html', './calc-quest-race/style.css', './calc-quest-race/rules.js', './calc-quest-race/game.js', './calc-quest-race/net.js', './calc-quest-race/thumb.jpg',
   './firework-night/', './firework-night/index.html', './firework-night/style.css', './firework-night/engine.js', './firework-night/sky.js', './firework-night/places.js', './firework-night/game.js', './firework-night/thumb.jpg',

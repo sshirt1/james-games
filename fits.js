@@ -5,6 +5,7 @@
 // A new game needs a line here, or the picker leaves it out.
 window.JG_FITS = {
   'bingo': { on: [2, 190], min: 15, age: 5 },
+  'bonus-round': { solo: 1, on: [2, 8], min: 5, age: 8 },   // 🏁 the live game is inside Bonus Round
   'brain-wager': { solo: 1, on: [2, 12], min: 15, age: 9 },
   'calc-quest': { solo: 1, on: [2, 8], min: 5, age: 8 },   // 🏁 the race is inside Calc Quest
   'capture-the-flag': { solo: 1, on: [2, 4], min: 25, age: 8 },
