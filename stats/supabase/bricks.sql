@@ -2,16 +2,18 @@
 -- The database works out every Brick by itself, when a game's result, a medal or the daily puzzle is saved. The page can
 -- only ask how many there are (jg_bricks) and spend them (dream-house/supabase/my_house.sql).
 -- How much things pay is in jg_brick_rules: change a number there and it counts from then on (raise, don't cut).
--- Bricks can't be bought, sold or given away. Players' own devices report game results, so the daily limit is also what
+-- Bricks can't be bought or sold, and nobody can give away their own: a 🎁 gift to a friend is new Bricks, with its own limits
+-- (the end of this file). Players' own devices report game results, so the daily limit is also what
 -- keeps made-up results from being worth much.
--- Needs pinochle.sql, usage.sql (jg_am_owner) and medals.sql, and every game's tables. Safe to run again: run it again
+-- Needs pinochle.sql, usage.sql (jg_am_owner), friends.sql (jg_is_friend) and medals.sql, and every game's tables. Safe to run again: run it again
 -- after adding a game with a results table, so the new game pays Bricks too.
 create table if not exists public.jg_brick_rules (key text primary key, n int not null check (n >= 0), note text not null);
 insert into public.jg_brick_rules (key, n, note) values
   ('gift', 300, 'a new account''s first Bricks'), ('cap', 100, 'the most in a day, not counting medals'),
   ('visit', 5, 'first visit of the day'), ('daily', 15, 'solving the daily puzzle'), ('daily_try', 5, 'finishing it without solving it'),
   ('game', 5, 'finishing a game'), ('win', 5, 'more for winning it'), ('min_seconds', 45, 'a shorter game doesn''t count'),
-  ('medal1', 5, 'bronze medal'), ('medal2', 10, 'silver medal'), ('medal3', 20, 'gold medal'), ('medal4', 40, 'diamond medal')
+  ('medal1', 5, 'bronze medal'), ('medal2', 10, 'silver medal'), ('medal3', 20, 'gold medal'), ('medal4', 40, 'diamond medal'),
+  ('friend', 5, 'a friend''s gift'), ('friend_cap', 50, 'the most gift Bricks collected in a day, on top of the rest'), ('friend_hours', 24, 'how long a gift waits')
 on conflict (key) do nothing;
 
 create table if not exists public.jg_bricks (
@@ -27,7 +29,7 @@ create table if not exists public.jg_brick_log (
   id bigint generated always as identity primary key,
   player_id uuid not null references public.pinochle_players (id) on delete cascade,
   day date not null,
-  kind text not null,                 -- gift, visit, daily, game, win, medal, spend
+  kind text not null,                 -- gift (the welcome one), visit, daily, game, win, medal, friend (a friend's gift), spend
   n int not null,
   ref text not null,
   items jsonb,                        -- what was bought
@@ -38,7 +40,21 @@ create index if not exists jg_brick_log_day on public.jg_brick_log (day);
 create table if not exists public.jg_brick_days (day date not null, kind text not null, n int not null, times int not null, primary key (day, kind));
 alter table public.jg_brick_rules enable row level security; alter table public.jg_bricks enable row level security;
 alter table public.jg_brick_log enable row level security; alter table public.jg_brick_days enable row level security;
-revoke all on public.jg_brick_rules, public.jg_bricks, public.jg_brick_log, public.jg_brick_days from anon, authenticated;
+-- 🎁 Gifts from friends, kept 60 days, and the last day each player finished a game (only then can they send one)
+create table if not exists public.jg_brick_gifts (
+  id uuid primary key default gen_random_uuid(),
+  from_id uuid not null references public.pinochle_players (id) on delete cascade,
+  to_id uuid not null references public.pinochle_players (id) on delete cascade,
+  day date not null, n int not null,
+  created_at timestamptz not null default now(),
+  collected_at timestamptz,
+  pushed_at timestamptz,              -- when jg-push sent a notification for it
+  unique (from_id, to_id, day)
+);
+create index if not exists jg_brick_gifts_to on public.jg_brick_gifts (to_id, created_at desc);
+create table if not exists public.jg_brick_played (player_id uuid primary key references public.pinochle_players (id) on delete cascade, day date not null);
+alter table public.jg_brick_gifts enable row level security; alter table public.jg_brick_played enable row level security;
+revoke all on public.jg_brick_rules, public.jg_bricks, public.jg_brick_log, public.jg_brick_days, public.jg_brick_gifts, public.jg_brick_played from anon, authenticated;
 
 create or replace function public.jg_brick_today() returns date language sql stable set search_path = '' as $$ select (now() at time zone 'America/Chicago')::date $$;
 create or replace function public.jg_brick_rule(k text) returns int language sql stable security definer set search_path = '' as $$ select coalesce((select n from public.jg_brick_rules where key = k), 0) $$;
@@ -65,6 +81,11 @@ begin
   return a;
 end $$;
 
+-- This player finished a game today
+create or replace function public.jg_brick_play(p uuid) returns void language sql security definer set search_path = '' as $$
+  insert into public.jg_brick_played (player_id, day) values (p, public.jg_brick_today()) on conflict (player_id) do update set day = excluded.day where public.jg_brick_played.day <> excluded.day
+$$;
+
 -- ---------------------------------------------------------------- 🎮 games
 -- Runs at the end of saving a game's result, once for each player. tg_argv: the game's key, and its table of games ('' when
 -- each row stands alone). Winning pays more only when there was somebody to beat.
@@ -77,12 +98,13 @@ begin
     if tg_argv[1] <> '' then
       execute format('select to_jsonb(x) from public.%I x where x.id = $1', tg_argv[1]) into g using j ->> 'game_id'; r := r || (j ->> 'game_id');
       secs := extract(epoch from (g ->> 'ended_at')::timestamptz - (g ->> 'started_at')::timestamptz);
+      if g is not null then perform public.jg_brick_play(new.player_id); end if;
       if g is null or secs < public.jg_brick_rule('min_seconds') then return null; end if;
       won := coalesce((j ->> 'won')::boolean, (j ->> 'place')::int = 1, (j ->> 'team')::int = (g ->> 'winner_team')::int, (g ->> 'won')::boolean, (j ->> 'firsts')::int > 0, false) and coalesce((g ->> 'players')::int, 4) > 1;
     else
       if tg_argv[0] = 'sudogku' and not ((j ->> 'won')::boolean and (j ->> 'counted')::boolean and coalesce((j ->> 'seconds')::int, 0) >= 20) then return null; end if;
       if tg_argv[0] = 'letterdash' and coalesce((j ->> 'score')::int, 0) <= 0 then return null; end if;
-      won := false; r := r || (j ->> 'id');
+      perform public.jg_brick_play(new.player_id); won := false; r := r || (j ->> 'id');
     end if;
     perform public.jg_give_bricks(new.player_id, 'game', public.jg_brick_rule('game'), r);
     if won then perform public.jg_give_bricks(new.player_id, 'win', public.jg_brick_rule('win'), 'w' || r); end if;
@@ -112,6 +134,7 @@ begin
   begin
     if new.game not in ('cryptograms', 'calc-quest', 'bonus-round') or new.status <> 'done' or old.status = 'done' or new.state ? 'quit' or jsonb_array_length(new.state -> 'r') < 2 then return null; end if;
     foreach p in array new.players loop
+      perform public.jg_brick_play(p);
       perform public.jg_give_bricks(p, 'game', public.jg_brick_rule('game'), 'a:' || new.id);
       if cardinality(new.winners) = 1 and new.winners[1] = p then perform public.jg_give_bricks(p, 'win', public.jg_brick_rule('win'), 'wa:' || new.id); end if;
     end loop;
@@ -125,8 +148,25 @@ declare r record;
 begin
   begin
     for r in select key, value::int as v from jsonb_each_text(new.days) where tg_op = 'INSERT' or not (old.days ? key) loop
+      perform public.jg_brick_play(new.player_id);
       perform public.jg_give_bricks(new.player_id, 'daily', public.jg_brick_rule(case when r.v >= 0 then 'daily' else 'daily_try' end), 'd:' || r.key);
     end loop;
+  exception when others then null;
+  end;
+  return null;
+end $$;
+-- 🧩 One-player games that only keep a small save: a newly finished level or picture pays nothing (nothing checks it), but it
+-- counts as finishing a game today, for sending gifts
+create or replace function public.jg_brick_solo() returns trigger language plpgsql security definer set search_path = '' as $$
+declare a jsonb; b jsonb; k text;
+begin
+  begin
+    if tg_table_name = 'treat_tray_saves' then a := to_jsonb(new) -> 'done'; if tg_op = 'UPDATE' then b := to_jsonb(old) -> 'done'; end if;
+    else
+      k := case when new.game in ('bonus_round', 'cryptograms', 'calc_quest', 'mystery_colors') then 'done' when new.game = 'comet_keys' then 'lv' when new.game = 'tick_tock_shop' then 'days' when new.game = 'dragon_speller' then 'warm' end;
+      if k is null then return null; end if; a := new.data -> k; if tg_op = 'UPDATE' then b := old.data -> k; end if;
+    end if;
+    if a is not null and a not in ('{}'::jsonb, '0'::jsonb, 'null'::jsonb) and a is distinct from b then perform public.jg_brick_play(new.owner); end if;
   exception when others then null;
   end;
   return null;
@@ -145,6 +185,10 @@ do $$ begin
     drop trigger if exists jg_bricks on public.jg_async_games; create trigger jg_bricks after update of status on public.jg_async_games for each row execute function public.jg_brick_duel(); end if;
   if to_regclass('public.daily_fours_progress') is not null then
     drop trigger if exists jg_bricks on public.daily_fours_progress; create trigger jg_bricks after insert or update of days on public.daily_fours_progress for each row execute function public.jg_brick_daily(); end if;
+  if to_regclass('public.jg_small_saves') is not null then
+    drop trigger if exists jg_bricks on public.jg_small_saves; create trigger jg_bricks after insert or update of data on public.jg_small_saves for each row execute function public.jg_brick_solo(); end if;
+  if to_regclass('public.treat_tray_saves') is not null then
+    drop trigger if exists jg_bricks on public.treat_tray_saves; create trigger jg_bricks after insert or update of done on public.treat_tray_saves for each row execute function public.jg_brick_solo(); end if;
   drop trigger if exists jg_bricks on public.jg_medals; create trigger jg_bricks after insert on public.jg_medals for each row execute function public.jg_brick_medal();
 end $$;
 
@@ -153,6 +197,7 @@ end $$;
 create or replace function public.jg_brick_tidy() returns void language plpgsql security definer set search_path = '' as $$
 begin
   if not pg_try_advisory_xact_lock(760226) then return; end if;
+  delete from public.jg_brick_gifts where day < public.jg_brick_today() - 60;
   with gone as (delete from public.jg_brick_log where day < public.jg_brick_today() - 60 and kind not in ('gift', 'medal') returning day, kind, n)
   insert into public.jg_brick_days (day, kind, n, times) select day, kind, sum(n), count(*) from gone group by day, kind
   on conflict (day, kind) do update set n = public.jg_brick_days.n + excluded.n, times = public.jg_brick_days.times + excluded.times;
@@ -168,6 +213,51 @@ begin
     || case when p_log then jsonb_build_object('rules', (select jsonb_object_agg(key, n) from public.jg_brick_rules),
       'log', (select coalesce(jsonb_agg(x order by (x ->> 'id')::bigint desc), '[]'::jsonb) from (select jsonb_build_object('id', id, 'kind', kind, 'n', n, 'ref', ref, 'at', at) x from public.jg_brick_log where player_id = me order by id desc limit 25) q)) else '{}'::jsonb end;
 end $$;
+-- ---------------------------------------------------------------- 🎁 gifts from friends (pinochle/js/gifts.js)
+-- Once a day to each friend, after finishing any game that day. It costs the sender nothing. The friend has to come and collect it
+-- within a day or it's gone, so nobody's Bricks grow while they're away. Up to 50 a day.
+-- → { n, cap, played: did I finish a game today, sent: [who I sent one today], got: collected today,
+--     waiting: [{ id, from, name, n, until }], back: [{ id, from, name }] gifts from the past day I haven't answered }
+create or replace function public.jg_gifts() returns jsonb language sql stable security definer set search_path = '' as $$
+  select case when auth.uid() is null then null else jsonb_build_object('n', public.jg_brick_rule('friend'), 'cap', public.jg_brick_rule('friend_cap'),
+    'played', exists (select 1 from public.jg_brick_played where player_id = auth.uid() and day = public.jg_brick_today()),
+    'sent', (select coalesce(jsonb_agg(to_id), '[]'::jsonb) from public.jg_brick_gifts where from_id = auth.uid() and day = public.jg_brick_today()),
+    'got', (select coalesce(sum(n), 0) from public.jg_brick_log where player_id = auth.uid() and day = public.jg_brick_today() and kind = 'friend'),
+    'waiting', (select coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'from', g.from_id, 'name', p.name, 'n', g.n, 'until', g.created_at + make_interval(hours => public.jg_brick_rule('friend_hours'))) order by g.created_at), '[]'::jsonb)
+      from public.jg_brick_gifts g join public.pinochle_players p on p.id = g.from_id where g.to_id = auth.uid() and g.collected_at is null and g.created_at > now() - make_interval(hours => public.jg_brick_rule('friend_hours'))),
+    'back', (select coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'from', g.from_id, 'name', p.name) order by g.collected_at desc), '[]'::jsonb)
+      from public.jg_brick_gifts g join public.pinochle_players p on p.id = g.from_id where g.to_id = auth.uid() and g.collected_at > now() - interval '1 day' and public.jg_is_friend(g.from_id, g.to_id)
+        and not exists (select 1 from public.jg_brick_gifts x where x.from_id = g.to_id and x.to_id = g.from_id and (x.created_at > g.created_at or x.day = public.jg_brick_today()))
+        and not exists (select 1 from public.jg_brick_gifts y where y.from_id = g.from_id and y.to_id = g.to_id and y.collected_at > g.collected_at))) end
+$$;
+-- → the gift's id, for the notification
+create or replace function public.jg_gift_send(p_to uuid) returns uuid language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid(); t date := public.jg_brick_today(); a int := public.jg_brick_rule('friend'); who text; g uuid;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if p_to is null or p_to = me or not public.jg_is_friend(me, p_to) then raise exception 'You can only send Bricks to friends.'; end if;
+  if not exists (select 1 from public.jg_brick_played where player_id = me and day = t) then raise exception 'Finish any game today first. Then you can send Bricks!'; end if;
+  select name into who from public.pinochle_players where id = p_to;
+  perform pg_advisory_xact_lock(760227, hashtext(p_to::text));
+  if exists (select 1 from public.jg_brick_gifts where from_id = me and to_id = p_to and day = t) then raise exception 'You already sent % Bricks today. You can again tomorrow!', who; end if;
+  if (select coalesce(sum(n), 0) from public.jg_brick_gifts where to_id = p_to and day = t) + a > public.jg_brick_rule('friend_cap') then raise exception '% already got lots of gifts today. Try again tomorrow!', who; end if;
+  insert into public.jg_brick_gifts (from_id, to_id, day, n) values (me, p_to, t, a) returning id into g;
+  return g;
+end $$;
+-- Collect everything that's waiting, oldest first, up to the day's limit. → { got, names, bricks }
+create or replace function public.jg_gift_collect() returns jsonb language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid(); g record; room int; got int := 0; a int; names text[] := '{}';
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  perform public.jg_brick_wallet(me);   -- also keeps two devices from collecting at the same moment
+  room := public.jg_brick_rule('friend_cap') - (select coalesce(sum(n), 0) from public.jg_brick_log where player_id = me and day = public.jg_brick_today() and kind = 'friend');
+  for g in select x.id, x.n, p.name from public.jg_brick_gifts x join public.pinochle_players p on p.id = x.from_id where x.to_id = me and x.collected_at is null and x.created_at > now() - make_interval(hours => public.jg_brick_rule('friend_hours')) order by x.created_at loop
+    exit when g.n > room;
+    a := public.jg_give_bricks(me, 'friend', g.n, 'f:' || g.id, false); update public.jg_brick_gifts set collected_at = now() where id = g.id;
+    room := room - a; got := got + a; names := names || g.name;
+  end loop;
+  return jsonb_build_object('got', got, 'names', to_jsonb(names), 'bricks', public.jg_bricks());
+end $$;
 -- 📈 For the owner's Usage page: no names
 create or replace function public.jg_bricks_admin() returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -176,10 +266,13 @@ begin
     'wallets', (select count(*) from public.jg_bricks), 'held', (select coalesce(sum(balance), 0) from public.jg_bricks), 'earned', (select coalesce(sum(earned), 0) from public.jg_bricks),
     'middle', (select coalesce(percentile_disc(.5) within group (order by balance), 0) from public.jg_bricks), 'most', (select coalesce(max(balance), 0) from public.jg_bricks), 'cap', public.jg_brick_rule('cap'),
     'capped', (select count(*) from (select 1 from public.jg_brick_log where day > public.jg_brick_today() - 7 and kind in ('visit', 'daily', 'game', 'win') group by player_id, day having sum(n) >= public.jg_brick_rule('cap')) x),
-    'active', (select count(*) from (select 1 from public.jg_brick_log where day > public.jg_brick_today() - 7 and kind <> 'gift' group by player_id, day) x),
+    'active', (select count(*) from (select 1 from public.jg_brick_log where day > public.jg_brick_today() - 7 and kind not in ('gift', 'friend') group by player_id, day) x),
+    'gifts', (select jsonb_build_object('sent', count(*), 'got', count(collected_at), 'gone', count(*) filter (where collected_at is null and created_at <= now() - make_interval(hours => public.jg_brick_rule('friend_hours'))), 'cap', public.jg_brick_rule('friend_cap'),
+      'full', (select count(*) from (select 1 from public.jg_brick_gifts where day > public.jg_brick_today() - 30 group by to_id, day having sum(n) >= public.jg_brick_rule('friend_cap')) x),
+      'days', (select count(*) from (select 1 from public.jg_brick_gifts where day > public.jg_brick_today() - 30 group by to_id, day) x)) from public.jg_brick_gifts where day > public.jg_brick_today() - 30),
     'days', (select coalesce(jsonb_agg(x order by x ->> 'day'), '[]'::jsonb) from (select jsonb_build_object('day', day, 'in', sum(n) filter (where n > 0 and kind <> 'gift'), 'gift', sum(n) filter (where kind = 'gift'), 'out', -sum(n) filter (where kind = 'spend')) x from public.jg_brick_log where day > public.jg_brick_today() - 30 group by day) q),
     'kinds', (select coalesce(jsonb_object_agg(kind, n), '{}'::jsonb) from (select kind, sum(n) n from public.jg_brick_log where day > public.jg_brick_today() - 30 group by kind) q),
     'top', (select coalesce(jsonb_agg(jsonb_build_array(k, n) order by n desc), '[]'::jsonb) from (select e.key k, sum(e.value::int) n from public.jg_brick_log l, jsonb_each_text(l.items) e where l.kind = 'spend' group by e.key order by 2 desc limit 12) q));
 end $$;
-revoke all on function public.jg_brick_today(), public.jg_brick_rule(text), public.jg_brick_wallet(uuid), public.jg_give_bricks(uuid, text, int, text, boolean), public.jg_brick_game(), public.jg_brick_duel(), public.jg_brick_daily(), public.jg_brick_medal(), public.jg_brick_tidy(), public.jg_bricks(boolean, boolean), public.jg_bricks_admin() from public, anon, authenticated;
-grant execute on function public.jg_bricks(boolean, boolean), public.jg_bricks_admin() to authenticated;
+revoke all on function public.jg_brick_today(), public.jg_brick_rule(text), public.jg_brick_wallet(uuid), public.jg_give_bricks(uuid, text, int, text, boolean), public.jg_brick_game(), public.jg_brick_duel(), public.jg_brick_daily(), public.jg_brick_medal(), public.jg_brick_tidy(), public.jg_brick_play(uuid), public.jg_brick_solo(), public.jg_gifts(), public.jg_gift_send(uuid), public.jg_gift_collect(), public.jg_bricks(boolean, boolean), public.jg_bricks_admin() from public, anon, authenticated;
+grant execute on function public.jg_gifts(), public.jg_gift_send(uuid), public.jg_gift_collect(), public.jg_bricks(boolean, boolean), public.jg_bricks_admin() to authenticated;

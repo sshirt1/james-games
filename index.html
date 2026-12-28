@@ -133,6 +133,8 @@ section.turns{background:rgba(64,192,87,.18);outline:3px solid rgba(105,219,124,
 .titem .w b{display:block;font-size:21px}
 .titem .w span{display:block;font-size:15px;color:#4a5878;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .titem .go{background:#2f9e44;color:#fff;font-weight:800;border-radius:16px;padding:10px 14px;font-size:18px;white-space:nowrap}
+.titem.gift .go{border:0;font-family:inherit;min-height:52px;cursor:pointer}.titem.gift .w{overflow-wrap:anywhere}.titem.gift .w span{white-space:normal}
+@media (max-width:520px){.titem.gift.back{min-height:68px;gap:10px}.titem.gift.back .e,.titem.gift.back .w span{display:none}}
 .titem.wait{background:rgba(255,255,255,.75)}
 .titem.wait .go{background:#adb5bd}
 /* the list boxes at the top fold up: tap the heading (foldBoxes below) */
@@ -285,6 +287,7 @@ body.signedin .signtop{display:none}
 <button class="fbbtn fbtop" data-feedback aria-label="Feedback: report a problem or send an idea">💬<span class="t"> Feedback</span></button>
 <button class="fbbtn fbtop signtop" data-acct="signin">👤 Sign in</button>
 <section class="turns" id="invites" hidden></section>
+<section class="turns" id="gifts" hidden></section>
 <section class="turns" id="nights" hidden></section>
 <section class="turns" id="quizzes" hidden></section>
 <section class="turns" id="inprog" hidden></section>
@@ -885,6 +888,7 @@ async function startTurns() {
   const esc0 = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // these don't wait for the 🔔 Your move list (its notification check can take a while)
   startInvites(account, esc0).catch(() => {});
+  import('./pinochle/js/gifts.js').then((G) => G.giftBox(document.getElementById('gifts'))).catch(() => {});   // 🎁 Bricks from friends
   startNights(account, esc0).catch(() => {});
   startQuizzes(account, esc0).catch(() => {});
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1063,7 +1067,7 @@ async function startInvites(account, esc) {
 // a folded box shows how many rows it has. A list with more than FOLD_SHOW rows shows the first few and a "Show all" button.
 // The boxes redraw themselves often, so this runs again after every redraw (a MutationObserver) instead of inside each one.
 (() => {
-  const BOXES = ['invites', 'nights', 'quizzes', 'inprog', 'turns'], FOLD_SHOW = 3, KEY = 'jamesGames.fold.';
+  const BOXES = ['invites', 'gifts', 'nights', 'quizzes', 'inprog', 'turns'], FOLD_SHOW = 3, KEY = 'jamesGames.fold.';
   const showAll = {};   // box id → true once "Show all" is tapped (until the page is reloaded)
   const folded = (id) => { try { return localStorage.getItem(KEY + id) === '1'; } catch (e) { return false; } };
   function enhance(box) {

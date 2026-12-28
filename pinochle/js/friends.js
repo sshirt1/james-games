@@ -9,6 +9,7 @@
 import { account, supabaseClient as sb, verify } from './account.js';
 import { avatarHTML, rememberAvatar, onAvatars } from './avatar.js';
 import { notifications } from './async.js';
+import { giftState, sendGift } from './gifts.js';
 
 // The games' names, for invites ("Ann invited you to play 🃏 Yaniv").
 export const GAME_LABELS = {
@@ -91,6 +92,8 @@ a.fr-b{display:inline-flex;align-items:center;text-decoration:none}
 .fr-b.no{background:#868e96;box-shadow:0 3px 0 #5c636a}
 .fr-b.red{background:#e03131;box-shadow:0 3px 0 #a51d1d}
 .fr-b[disabled]{opacity:.5}
+a.fr-nm{color:inherit;text-decoration:none}
+@media (max-width:480px){.fr-who{display:none!important}}
 .fr-big{display:block;width:100%;min-height:60px;font-size:20px;margin-top:12px}
 .fr-add{display:flex;gap:8px}
 .fr-add input{flex:1;min-width:0;font:inherit;font-size:19px;padding:0 12px;min-height:52px;border-radius:14px;border:2px solid #c5cde0}
@@ -128,10 +131,10 @@ const nameList = (names) => (names.length <= 2 ? names.join(' and ') : `${names.
 async function load() {
   const v = view;
   try {
-    const [lists, met, push, groups] = await Promise.all([friendsList(), v.kind === 'friends' ? playedWith().catch(() => []) : [], notifications.status().catch(() => 'off'),
-      v.kind === 'invite' ? import('./groups.js').then((m) => m.myGroups()).catch(() => []) : []]);
+    const [lists, met, push, groups, gifts] = await Promise.all([friendsList(), v.kind === 'friends' ? playedWith().catch(() => []) : [], notifications.status().catch(() => 'off'),
+      v.kind === 'invite' ? import('./groups.js').then((m) => m.myGroups()).catch(() => []) : [], v.kind === 'friends' ? giftState().catch(() => null) : null]);
     if (view !== v) return;
-    Object.assign(v, { lists, met, push, loading: false, groups: (groups || []).filter((g) => g.status === 'member' && g.count > 1) });
+    Object.assign(v, { lists, met, push, gifts, loading: false, groups: (groups || []).filter((g) => g.status === 'member' && g.count > 1) });
   } catch (e) { if (view === v) Object.assign(v, { loading: false, msg: e.message, bad: true }); }
   draw();
 }
@@ -172,8 +175,10 @@ function friendsHTML(v) {
       <button class="fr-b go" data-fr="add" data-id="${esc(p.id)}">➕ Add</button></div>`).join('');
   }
   h += `<h3>⭐ Your friends${L.friends.length ? ` (${L.friends.length})` : ''}</h3>`;
-  h += L.friends.length ? L.friends.map((p) => `<div class="fr-row">${face(p)}<span class="fr-nm">${esc(p.name)}</span>
-      ${v.confirm === p.id ? '' : `<a class="fr-b" href="${esc(profileUrl(p.id))}" aria-label="${esc(p.name)}’s profile">👤</a>`}
+  if (v.gifts && L.friends.length) h += `<p class="fr-soft">🎁 Send each friend ${v.gifts.n} Bricks a day! It doesn’t cost you any.${v.gifts.played ? '' : ' <b>Finish any game today first.</b>'}</p>`;
+  h += L.friends.length ? L.friends.map((p) => `<div class="fr-row">${face(p)}<a class="fr-nm" href="${esc(profileUrl(p.id))}">${esc(p.name)}</a>
+      ${v.confirm === p.id || !v.gifts ? '' : v.gifts.sent.includes(p.id) ? '<span class="fr-soft">✅ Sent</span>' : `<button class="fr-b go" data-fr="gift" data-id="${esc(p.id)}" aria-label="Send ${esc(p.name)} ${v.gifts.n} Bricks"${v.busy ? ' disabled' : ''}>🎁 ${v.gifts.n}</button>`}
+      ${v.confirm === p.id ? '' : `<a class="fr-b fr-who" href="${esc(profileUrl(p.id))}" aria-label="${esc(p.name)}’s profile">👤</a>`}
       ${v.confirm === p.id ? `<button class="fr-b red" data-fr="remove" data-id="${esc(p.id)}">🗑️ Remove</button><button class="fr-b no" data-fr="keep">↩️ Keep</button>`
         : `<button class="fr-b no" data-fr="askRemove" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">🗑️</button>`}</div>`).join('')
     : '<p class="fr-soft">No friends yet. Ask someone above!</p>';
@@ -232,6 +237,7 @@ async function act(fn, ok) {
   try { const m = await fn(); v.msg = m || ok || ''; v.bad = false; } catch (e) { v.msg = e.message; v.bad = true; }
   v.busy = false;
   if (view === v) await load();
+  if (view === v && v.bad) box.scrollTop = 0;   // the message is at the top
 }
 function onTap(a, id) {
   const v = view; if (!v && a !== 'close') return;
@@ -250,6 +256,7 @@ function onTap(a, id) {
     case 'yes': act(() => answerFriend(id, true), `🎉 You and ${nameOf(id)} are friends now!`); return;
     case 'no': act(() => answerFriend(id, false), ''); return;
     case 'cancel': act(() => removeFriend(id), ''); return;
+    case 'gift': act(async () => { await sendGift(id); dispatchEvent(new Event('jg-gift')); return `🎁 Sent ${v.gifts.n} Bricks to ${nameOf(id)}! They have a day to collect them.`; }); return;
     case 'askRemove': v.confirm = id; draw(); return;
     case 'keep': v.confirm = null; draw(); return;
     case 'remove': v.confirm = null; act(() => removeFriend(id), `${nameOf(id)} isn’t on your friends list any more.`); return;
