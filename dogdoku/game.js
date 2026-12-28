@@ -5,6 +5,7 @@ import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinoc
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { BREEDS, BREED_BY_ID, dogSVG } from './dogs.js';
 import { usageStart } from '../pinochle/js/usage.js';
+import { placeHTML } from '../pinochle/js/place.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 🎓 Learn to play: a coached puzzle (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
@@ -242,10 +243,6 @@ function render() {
   const v = $('view');
   if (screen === 'play' && G) { v.innerHTML = playHTML(); drawBoard(); if (G.mode === 'lesson') coach.show(lessonTip()); return; }
   coach.close();
-  if (screen === 'menu' && account.user && !levelInfo.has(progress.level)) {
-    const L = progress.level;
-    fetchLevelInfo(L).then((i) => { if (i && screen === 'menu' && progress.level === L) render(); });
-  }
   v.innerHTML = `<div class="wrap">${screen === 'book' ? bookHTML() : screen === 'badges' ? badgesHTML() : menuHTML()}</div>`;
 }
 
@@ -553,6 +550,7 @@ function winLevel() {
       const n = G.solvedBefore + 1;
       extra = `<div class="big1">${n === 1 ? `🥇 You're the first player to beat Level ${G.level}!` : `🏅 You're the ${ordinal(n)} player to beat Level ${G.level}!`}</div>` + extra;
     }
+    extra = rankLine() + extra;
     levelInfo.delete(G.level); levelInfo.delete(progress.level);
   } else if (mode === 'practice') { noteSeen(); store(playKey('practice'), null); }
   const dancers = P.dogs.map((i, k) => dogSVG(breedAt(i).id, { cls: 'dance happy' }).replace('<svg ', `<svg style="--dd:${k * 0.08}s" `)).join('');
@@ -673,6 +671,7 @@ function pathCard() {
   const note = serverState === 'missing' ? '<p class="note">💾 Your Dog Path is saved on this device. (Grown-ups: run <code>dogdoku/supabase/dogdoku.sql</code> in Supabase to save it to the account.)</p>' : '';
   return `<div class="card"><h2>🐾 Dog Path</h2>
     <div class="trail">${trail}</div>
+    ${rankLine()}
     <button class="btn huge" data-a="path">${going ? '▶ Keep going: ' : '▶ Play '}Level ${L}</button>
     <div class="chips">
       <span class="chip">🔥 Streak <b>${progress.streak}</b> <small>(best ${progress.bestStreak})</small></span>
@@ -681,7 +680,7 @@ function pathCard() {
     </div>
     ${goals.length ? `<p class="soft" style="margin:0">${goals.map(esc).join('<br>')}</p>` : ''}
     ${L > 1 ? `<div class="row" style="margin-top:10px"><button class="btn small gray" data-a="replayPick">🔁 Replay a level</button></div>` : ''}
-    ${rankLine()}${note}</div>`;
+    ${note}</div>`;
 }
 const form = { signName: '', pin: '', showSignIn: false, msg: '', raceCode: '' };
 function accountHTML() {
@@ -833,12 +832,7 @@ async function showLevelInfo() {
   el.textContent = levelInfoText(L, info); el.hidden = false;
 }
 const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
-function rankLine() {
-  const info = levelInfo.get(progress.level);
-  if (!info || !info.players) return '';
-  const place = info.solved + 1;
-  return `<p class="note" style="background:#e7f5ff">🏆 You're <b>#${place}</b> of ${Math.max(info.players, place)} on the Dog Path${place === 1 ? ' — the furthest of anyone!' : `. ${info.solved} player${info.solved === 1 ? ' is' : 's are'} further along.`}</p>`;
-}
+const rankLine = () => (account.user ? placeHTML('dogdoku', progress.level - 1).replace('<p ', '<p class="note" style="background:#e7f5ff" ') : '');
 
 /* ───────── the account: send results, fetch progress ───────── */
 const missingFn = (e) => /PGRST202|could not find the function|does not exist|schema cache/i.test(`${e?.code} ${e?.message}`);

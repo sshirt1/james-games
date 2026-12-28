@@ -2,6 +2,7 @@
 import { WORLDS, KINDS, SHIPS, keysOf, wordsFor, makeLevel, starsFor, testText, wpm, compare, WHO, ADULT, times, newPace, total, open, empty, merge } from './engine.js';
 import { $, box, toast, note, good, oops, tada, confetti, pick } from '../pinochle/js/kidkit.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
+import { placeHTML } from '../pinochle/js/place.js';
 const save = smallSave({ game: 'comet_keys', key: 'cometKeys.v1', empty, merge, changed: () => { if (!G) menu(); } });
 let G = null, raf = 0, coach = null;
 const ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm,.'], FING = { '#ffa8a8': 'qaz', '#ffd8a8': 'wsx', '#ffec99': 'edc', '#b2f2bb': 'rfvtgb', '#99e9f2': 'yhnujm', '#a5d8ff': 'ik,', '#d0bfff': 'ol.', '#fcc2d7': 'p' };
@@ -9,7 +10,7 @@ const color = (c) => Object.entries(FING).find(([, s]) => s.includes(c))[0];
 
 function menu() {
   cancelAnimationFrame(raf); G = null; const d = save.data, T = total(d), next = [...Array(30).keys()].find((i) => !d.lv[i] && open(d, i)), ship = SHIPS.find(([, n]) => n > T);
-  $('start').hidden = false; $('start').innerHTML = `<div class="card"><div style="font-size:54px">${SHIPS[d.ship][0]}</div><h2>Comet Keys</h2><p>Type to catch comets and rescue your space friends!</p>
+  $('start').hidden = false; $('start').innerHTML = `<div class="card"><div style="font-size:54px">${SHIPS[d.ship][0]}</div><h2>Comet Keys</h2><p>Type to catch comets and rescue your space friends!</p>${placeHTML('comet_keys', Object.keys(d.lv).length)}
     <button class="wide go" data-lv="${next ?? 29}">▶️ ${T ? 'Keep flying' : 'Play'}</button>${T ? `<button class="wide" data-do="shower">🌠 Star Shower<br><small>How long can you last?${d.best ? ` Your best: ${d.best}` : ''}</small></button>` : ''}
     <button class="wide" data-do="test">⏱️ Typing test<br><small>${d.tests.length ? `Last time: ${d.tests.at(-1)[1]} words a minute · Best: ${Math.max(...d.tests.map((x) => x[1]))}` : 'One minute: how fast can you type?'}</small></button>
     <button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
@@ -90,7 +91,7 @@ function finish(won) {
   const s = g.kind === 'race' ? (g.clock <= g.limit ? (acc >= .93 ? 3 : 2) : 1) : starsFor(acc, g.hearts, g.max), old = d.lv[g.id], pal = g.id % 5 === 4 && !old ? WORLDS[g.w].pal : null;
   d.lv[g.id] = { s: Math.max(s, old?.s || 0), b: Math.max(g.score, old?.b || 0) }; save.put(); const T = total(d), ship = SHIPS.find(([, n]) => n > before && n <= T), nx = SHIPS.find(([, n]) => n > T); tada(); if (s === 3 || pal || ship) confetti();
   box(`<div style="font-size:52px">${'⭐'.repeat(s)}</div><h2>${s === 3 ? 'Perfect flying!' : 'You did it!'}</h2>${pal ? `<p style="font-size:24px">You rescued <b>${pal[0]} ${pal[1]}</b>!</p>` : ''}${ship ? `<p style="font-size:24px">🎁 New ship: ${ship[0]}</p>` : ''}
-    <p>${g.score} points${old && g.score > old.b ? ' · 🏆 your best!' : ''} · ${Math.round(acc * 100)}% right${g.kind === 'race' || g.kind === 'boss' ? ` · ⌨️ ${wpm(g.hits, g.clock)} words a minute` : ''}</p>${g.kind === 'race' ? `<p>${g.clock <= g.limit ? '🏁 You beat the storm!' : '🌩️ The storm got there first. Race again?'}</p>` : ''}${nx && !ship ? `<p>${nx[1] - T} more ⭐ for ${nx[0]}</p>` : ''}`,
+    <p>${g.score} points${old && g.score > old.b ? ' · 🏆 your best!' : ''} · ${Math.round(acc * 100)}% right${g.kind === 'race' || g.kind === 'boss' ? ` · ⌨️ ${wpm(g.hits, g.clock)} words a minute` : ''}</p>${g.kind === 'race' ? `<p>${g.clock <= g.limit ? '🏁 You beat the storm!' : '🌩️ The storm got there first. Race again?'}</p>` : ''}${nx && !ship ? `<p>${nx[1] - T} more ⭐ for ${nx[0]}</p>` : ''}${placeHTML('comet_keys', Object.keys(d.lv).length)}`,
   [...(g.id < 29 ? [['▶️ Next', () => begin(makeLevel(g.id + 1, d.miss)), 'go']] : []), ['🔁 Again', () => begin(makeLevel(g.id, d.miss))], ['☰ All levels', menu]]);
 }
 // ---- ⏱️ typing test ----
