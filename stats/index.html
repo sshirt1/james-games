@@ -132,7 +132,7 @@ footer{text-align:center;opacity:.6;font-size:14px;margin-top:30px}
     <button class="btn avme" id="myAv" aria-label="My avatar" title="Change my avatar" hidden></button>
     <button class="btn" id="refresh" aria-label="Refresh"><span class="big">🔄</span></button>
   </header>
-  <p class="note">Card &amp; board games, Sudogku, Sudogku Race, Franchise Frenzy and Letter Dash played while signed in. Computer players don't count.</p>
+  <p class="note">Card &amp; board games, Sudogku, Sudogku Race, Bonus Round, Franchise Frenzy and Letter Dash played while signed in. Computer players don't count.</p>
   <div id="out"><div class="msg">⏳ Loading…</div></div>
   <footer id="foot"></footer>
 </div>
@@ -168,6 +168,11 @@ const GAMES = [
   // Sudogku Race: wins are races won (most 🦴); firsts are puzzles finished first.
   { key: 'dogdokurace', fn: 'dogdoku_race_leaderboard', name: 'Sudogku Race', emoji: '🏁', color: '#3f8cff',
     extras: [['firsts', '🥇 Puzzles finished first'], ['solved', '🏁 Puzzles finished'], ['dogs', '🐶 Dogs found']] },
+  // Bonus Round: wins are levels solved and challenges won; a game is a try at a level or a finished challenge.
+  { key: 'bonusround', fn: 'bonus_round_leaderboard', name: 'Bonus Round', emoji: '🎁', color: '#12395b',
+    extras: [['level', '🎁 Levels solved'], ['stars', '⭐ Stars'], ['perfects', '🎯 Solved on the first try'], ['duelWins', '📬 Challenges won']] },
+  { key: 'bonusroundrace', fn: 'bonus_round_race_leaderboard', name: 'Bonus Round Race', emoji: '🏁', color: '#b7791f',
+    extras: [['firsts', '🥇 Puzzles solved first'], ['solved', '🏁 Puzzles solved'], ['stars', '⭐ Stars']] },
   // Franchise Frenzy: wins are seasons won (levels finished); ranked by level.
   { key: 'franchisefrenzy', fn: 'franchise_frenzy_leaderboard', name: 'Franchise Frenzy', emoji: '🏟️', color: '#f08c00',
     extras: [['level', '🏟️ Level'], ['athletes', '🧑‍🤝‍🧑 Star athletes'], ['events', '🎉 Events played']] },
@@ -335,6 +340,7 @@ function awardList() {
     { ico: '🧩', what: 'Longest Daily Fours streak', c: '#17586b', t: T(G('dailyfours'), 'bestStreak', (p) => num(p.dailyfours?.bestStreak)), fmt: (v) => `${v} days in a row` },
     { ico: '🔥', what: 'Longest Sudogku win streak', c: '#ff8a3d', t: T(G('dogdoku'), 'bestStreak', (p) => num(p.dogdoku?.bestStreak)), fmt: (v) => `${v} levels in a row` },
     { ico: '⭐', what: 'Longest Sudogku perfect streak', c: '#ff8a3d', t: T(G('dogdoku'), 'bestPerfect', (p) => num(p.dogdoku?.bestPerfect)), fmt: (v) => `${v} perfect in a row` },
+    { ico: '🎁', what: 'Most Bonus Round levels', c: '#12395b', t: T(G('bonusround'), 'level', (p) => num(p.bonusround?.level)), fmt: (v) => `${v} levels solved` },
     { ico: '🔤', what: 'Most letters tapped (Letter Dash)', c: '#ff5c8a', t: T(G('letterdash'), 'letters', (p) => num(p.letterdash?.letters)), fmt: (v) => `${v} letters` },
     { ico: '🙋', what: 'Best Letter Dash solo score', c: '#ff5c8a', t: T(G('letterdash'), 'bestSolo', (p) => num(p.letterdash?.bestSolo)), fmt: (v) => `${v} letters in one go` },
     { ico: '🏟️', what: 'Highest Franchise Frenzy level', c: '#f08c00', t: T(G('franchisefrenzy'), 'level', (p) => num(p.franchisefrenzy?.level)), fmt: (v) => `level ${v}` },

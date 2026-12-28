@@ -202,6 +202,7 @@ import { medals, loadMedals, medalDisc } from '../stats/medals.js';
 // it has an online waiting room (so "Play together" can invite a friend), and Word Garden starts a take-your-time game.
 const GAMES = [
   { key: 'bingo', folder: 'bingo', name: 'Bingo', emoji: '🎱', color: '#6741d9', online: true },
+  { key: 'bonus_round_race', folder: 'bonus-round-race', name: 'Bonus Round Race', emoji: '🏁', color: '#b7791f', online: true },
   { key: 'brain_wager', folder: 'brain-wager', name: 'Brain Wager', emoji: '💡', color: '#1c7ed6', online: true },
   { key: 'capture_the_flag', folder: 'capture-the-flag', name: 'Capture the Flag', emoji: '🚩', color: '#2f9e44', online: true },
   { key: 'casino', folder: 'casino', name: 'Casino', emoji: '♦️', color: '#14774a', online: true },
@@ -431,8 +432,9 @@ function showcaseHTML() {
 // medal games use the Leaderboard's keys (stats/index.html GAMES); map them to this page's keys
 const MEDAL_GAME = { chinesepatience: 'chinese_patience', ctf: 'capture_the_flag', familygame: 'family_game', letterlists: 'letter_lists', gemhunt: 'gem_hunt',
   mindmatch: 'mind_match', drawguess: 'draw_guess', twotruths: 'two_truths', islandbuilders: 'island_builders', mindmeter: 'mind_meter', echocave: 'echo_cave', ifyouwere: 'if_you_were', secretagents: 'secret_agents', filltheblank: 'fill_the_blank', germpatrol: 'germ_patrol',
-  letterdash: 'letter_dash', doodletelephone: 'doodle_telephone', wordgarden: 'word_garden', wordshake: 'word_shake', dogdokurace: 'dogdoku_race', franchisefrenzy: 'franchise_frenzy', brainwager: 'brain_wager', dailyfours: 'daily_fours' };
+  letterdash: 'letter_dash', doodletelephone: 'doodle_telephone', wordgarden: 'word_garden', wordshake: 'word_shake', dogdokurace: 'dogdoku_race', franchisefrenzy: 'franchise_frenzy', brainwager: 'brain_wager', dailyfours: 'daily_fours', bonusround: 'bonus_round', bonusroundrace: 'bonus_round_race' };
 const GAME_OF_MEDAL = (k) => MEDAL_GAME[k] || k;
+byKey.set('bonus_round', { key: 'bonus_round', folder: 'bonus-round', name: 'Bonus Round', emoji: '🎁', color: '#12395b' });
 byKey.set('daily_fours', { key: 'daily_fours', folder: 'daily-fours', name: 'Daily Fours', emoji: '🧩', color: '#17586b' });
 byKey.set('franchise_frenzy', { key: 'franchise_frenzy', folder: 'franchise-frenzy', name: 'Franchise Frenzy', emoji: '🏟️', color: '#f08c00' });
 

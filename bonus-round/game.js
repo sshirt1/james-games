@@ -3,6 +3,7 @@ import * as E from './engine.js';
 import { $, esc, box, toast, note, confetti } from '../pinochle/js/kidkit.js';
 import { tilesHTML, pickKeysHTML, typeKeysHTML, rackHTML, pickText, fitTiles, PRACTICE, LESSON_PICK, LESSON_TYPE } from './board.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
+import { placeHTML } from '../pinochle/js/place.js';
 import { accounts } from '../pinochle/js/cloudlogin.js';
 const save = smallSave({ game: 'bonus_round', key: 'bonusRound.v1', empty: E.empty, merge: E.merge, changed: () => { if (!G && !$('dlg').open && document.activeElement?.id !== 'raceCode') menu(true); } });
 // G: the puzzle on the screen. phase: 'pick' (choosing letters), 'show' (they turn over), 'solve' (the clock runs), 'over'
@@ -22,7 +23,7 @@ function menu(stay) {
   const d = D(), can = E.opened(d.done), up = E.nextUp(d.done), here = E.groupOf(up || 1);
   $('start').hidden = false;
   $('start').innerHTML = `<div class="card">${sign('h2', 'Bonus Round')}
-    <p>Pick a category, pick your letters, then beat the clock!</p>${many() ? `<p><b>${many()} of ${E.COUNT}</b> solved · ⭐ <b>${total()}</b></p>` : ''}
+    <p>Pick a category, pick your letters, then beat the clock!</p>${many() ? `<p><b>${many()} of ${E.COUNT}</b> solved · ⭐ <b>${total()}</b></p>` : ''}${placeHTML('bonus_round', many())}
     <button class="wide go" data-n="${up || 1}">${up ? `▶️ Play level ${up}` : '👑 All solved! Play again'}</button>
     <button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your stars are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your stars</button>'}<a class="wide" href="../">🏠 All games</a></div>
@@ -137,7 +138,7 @@ function win() {
   setTimeout(() => {
     if (G !== me) return; const up = E.nextUp(D().done), btns = [up ? [`▶️ Level ${up}`, () => choose(up), 'go'] : ['👑 You solved them all!', () => menu(), 'go']];
     if (best < 3) btns.push(['🔁 Another category for more ⭐', () => choose(me.n)]); if (!save.user()) btns.push(['🔑 Sign in to keep your stars', signIn]); btns.push(['☰ All levels', () => menu()]);
-    box(`<div class="big" role="img" aria-label="${s} star${s > 1 ? 's' : ''}">${row(s)}</div><p class="q">${esc(G.p.text)}</p><p>Solved in <b>${secs(t)}</b>${was ? ` · best ${secs(D().done[me.n].t)}` : ''}</p>`, btns);
+    box(`<div class="big" role="img" aria-label="${s} star${s > 1 ? 's' : ''}">${row(s)}</div><p class="q">${esc(G.p.text)}</p><p>Solved in <b>${secs(t)}</b>${was ? ` · best ${secs(D().done[me.n].t)}` : ''}</p>${placeHTML('bonus_round', many())}`, btns);
   }, 1500);
 }
 function lose() {

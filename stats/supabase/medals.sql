@@ -52,7 +52,7 @@ with games (game, fn, title) as (values
   ('germpatrol', 'germ_patrol_leaderboard', 'Germ Patrol'), ('letterdash', 'letter_dash_leaderboard', 'Letter Dash'),
   ('doodletelephone', 'doodle_telephone_leaderboard', 'Doodle Telephone'),
   ('wordgarden', 'word_garden_leaderboard', 'Word Garden'), ('wordshake', 'word_shake_leaderboard', 'Word Shake'),
-  ('dogdokurace', 'dogdoku_race_leaderboard', 'Sudogku Race'), ('brainwager', 'brain_wager_leaderboard', 'Brain Wager'),
+  ('dogdokurace', 'dogdoku_race_leaderboard', 'Sudogku Race'), ('bonusroundrace', 'bonus_round_race_leaderboard', 'Bonus Round Race'), ('brainwager', 'brain_wager_leaderboard', 'Brain Wager'),
   ('ifyouwere', 'if_you_were_leaderboard', 'If You Were…'), ('filltheblank', 'fill_the_blank_leaderboard', 'Fill the Blank'), ('secretagents', 'secret_agents_leaderboard', 'Secret Agents'),
   ('spades', 'spades_leaderboard', 'Spades'), ('hearts', 'hearts_leaderboard', 'Hearts')),
 common (field, min, name, ico, need, tier, sort) as (values
@@ -188,6 +188,24 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('dogdokurace', 'solved', 20, 'Race Regular', '🏁', 'Finish 20 Sudogku Race puzzles', 1, 22),
   ('dogdokurace', 'solved', 100, 'Marathon Mutt', '🐕‍🦺', 'Finish 100 Sudogku Race puzzles', 3, 23),
   ('dogdokurace', 'dogs', 250, 'Dog Spotter', '🔭', 'Find 250 dogs in Sudogku Race', 2, 24),
+  -- Bonus Round (bonus-round/supabase/bonus_round.sql): levels solved, solved on the first try, challenges won
+  ('bonusround', 'level', 1, 'Puzzle Opener', '🎁', 'Solve a level of Bonus Round', 1, 1),
+  ('bonusround', 'level', 10, 'Phrase Finder', '🎁', 'Solve 10 levels of Bonus Round', 1, 2),
+  ('bonusround', 'level', 50, 'Letter Picker', '🎁', 'Solve 50 levels of Bonus Round', 2, 3),
+  ('bonusround', 'level', 150, 'Puzzle Pro', '🎁', 'Solve 150 levels of Bonus Round', 3, 4),
+  ('bonusround', 'level', 300, 'Phrase Master', '🎁', 'Solve 300 levels of Bonus Round', 3, 5),
+  ('bonusround', 'level', 500, 'Grand Prize', '🎁', 'Solve all 500 levels of Bonus Round', 4, 6),
+  ('bonusround', 'perfects', 10, 'First Try', '⭐', 'Solve 10 levels of Bonus Round on the first try', 1, 7),
+  ('bonusround', 'perfects', 50, 'Lucky Letters', '⭐', 'Solve 50 levels of Bonus Round on the first try', 2, 8),
+  ('bonusround', 'perfects', 200, 'Mind Over Letters', '⭐', 'Solve 200 levels of Bonus Round on the first try', 4, 9),
+  ('bonusround', 'duelWins', 1, 'Challenge Won', '📬', 'Win a Bonus Round challenge', 1, 10),
+  ('bonusround', 'duelWins', 10, 'Tough to Beat', '📬', 'Win 10 Bonus Round challenges', 2, 11),
+  ('bonusround', 'duelWins', 25, 'Challenge Champ', '📬', 'Win 25 Bonus Round challenges', 3, 12),
+  -- Bonus Round Race: puzzles solved first, puzzles solved
+  ('bonusroundrace', 'firsts', 5, 'Fast Fingers', '⚡', 'Solve 5 Bonus Round Race puzzles first', 1, 20),
+  ('bonusroundrace', 'firsts', 25, 'Lightning Letters', '🌩️', 'Solve 25 Bonus Round Race puzzles first', 3, 21),
+  ('bonusroundrace', 'solved', 20, 'Beat the Clock', '⏱️', 'Solve 20 Bonus Round Race puzzles', 1, 22),
+  ('bonusroundrace', 'solved', 100, 'Phrase Machine', '🤖', 'Solve 100 Bonus Round Race puzzles', 3, 23),
   -- Sudogku (the Dog Path)
   ('dogdoku', 'bestStreak', 3, 'Good Pup', '🔥', 'Win 3 levels in a row', 1, 1),
   ('dogdoku', 'bestStreak', 5, 'Fetch Fan', '🔥', 'Win 5 levels in a row', 1, 2),
@@ -263,7 +281,7 @@ special (game, field, min, name, ico, need, tier, sort) as (values
 all_defs as (
   select g.game, g.fn, c.field, c.min, c.name, c.ico, format(c.need, g.title) as need, c.tier, c.sort from games g cross join common c
   union all
-  select s.game, coalesce(g.fn, case s.game when 'franchisefrenzy' then 'franchise_frenzy_leaderboard' when 'dailyfours' then 'daily_fours_leaderboard' else 'dogdoku_leaderboard' end), s.field, s.min, s.name, s.ico, s.need, s.tier, s.sort
+  select s.game, coalesce(g.fn, case s.game when 'franchisefrenzy' then 'franchise_frenzy_leaderboard' when 'dailyfours' then 'daily_fours_leaderboard' when 'bonusround' then 'bonus_round_leaderboard' else 'dogdoku_leaderboard' end), s.field, s.min, s.name, s.ico, s.need, s.tier, s.sort
   from special s left join games g on g.game = s.game)
 insert into public.jg_medal_defs (id, game, fn, field, min, name, ico, need, tier, sort)
 select game || '.' || field || '.' || min, game, fn, field, min, name, ico, need, tier, sort from all_defs
@@ -336,7 +354,7 @@ begin
     ('bingo', 'bingo_game_players'), ('mindmeter', 'mind_meter_game_players'), ('echocave', 'echo_cave_game_players'),
     ('germpatrol', 'germ_patrol_game_players'), ('letterdash', 'letter_dash_game_players'), ('letterdash', 'letter_dash_solo'),
     ('doodletelephone', 'doodle_telephone_game_players'), ('wordgarden', 'word_garden_game_players'), ('wordshake', 'word_shake_game_players'),
-    ('dogdokurace', 'dogdoku_race_game_players'), ('brainwager', 'brain_wager_game_players'), ('ifyouwere', 'if_you_were_game_players'), ('filltheblank', 'fill_the_blank_game_players'), ('secretagents', 'secret_agents_game_players'),
+    ('dogdokurace', 'dogdoku_race_game_players'), ('bonusroundrace', 'bonus_round_race_game_players'), ('brainwager', 'brain_wager_game_players'), ('ifyouwere', 'if_you_were_game_players'), ('filltheblank', 'fill_the_blank_game_players'), ('secretagents', 'secret_agents_game_players'),
     ('spades', 'spades_game_players'), ('hearts', 'hearts_game_players'),
     ('dogdoku', 'dogdoku_progress'), ('dailyfours', 'daily_fours_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
   loop

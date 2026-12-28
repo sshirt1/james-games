@@ -3,6 +3,7 @@ import * as E from './engine.js';
 import { Board, screenHTML, keysHTML, helpList, why, show } from './pad.js';
 import { $, esc, box, toast, note, confetti } from '../pinochle/js/kidkit.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
+import { placeHTML } from '../pinochle/js/place.js';
 import { accounts } from '../pinochle/js/cloudlogin.js';
 const save = smallSave({ game: 'calc_quest', key: 'calcQuest.v1', empty: E.empty, merge: E.merge, changed: () => { if (!G && document.activeElement?.id !== 'raceCode') menu(true); } });
 let G = null, P = null, coach = null, duel = null, duelClock = null; const D = () => save.data;
@@ -18,7 +19,7 @@ function menu(stay) {
   const d = D(), can = E.opened(d.done), up = E.nextUp(d.done), here = E.groupOf(up || 1);
   $('start').hidden = false;
   $('start').innerHTML = `<div class="card"><div style="font-size:54px;line-height:1.2">🧮</div><h2>Calc Quest</h2>
-    <p>This calculator is missing most of its keys! Can you still get to the goal?</p>${many() ? `<p><b>${many()} of ${E.COUNT}</b> solved · ⭐ <b>${total()}</b></p>` : ''}
+    <p>This calculator is missing most of its keys! Can you still get to the goal?</p>${many() ? `<p><b>${many()} of ${E.COUNT}</b> solved · ⭐ <b>${total()}</b></p>` : ''}${placeHTML('calc_quest', many())}
     <button class="wide go" data-n="${up || 1}">${up ? `▶️ Play level ${up}` : '👑 All solved! Play again'}</button>
     <button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your stars are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your stars</button>'}<a class="wide" href="../">🏠 All games</a></div>
@@ -70,7 +71,7 @@ function win() {
   setTimeout(() => {
     if (G !== me) return; const btns = [up && many() < E.COUNT ? [`▶️ Level ${up}`, () => open(up), 'go'] : ['👑 You solved them all!', () => menu(), 'go']];
     if (s < 3) btns.push(['🔁 Try again for ⭐⭐⭐', () => open(me.n)]); if (!save.user()) btns.push(['🔑 Sign in to keep your stars', signIn]); btns.push(['☰ All levels', () => menu()]);
-    box(`<div class="big" role="img" aria-label="${s} star${s > 1 ? 's' : ''}">${row(s)}</div><h2>${show(me.b.st.v)}! You got it!</h2><p>Solved in ${clock(t)}${was ? ` · best ${clock(D().done[me.n].t)}` : ''}</p>`, btns);
+    box(`<div class="big" role="img" aria-label="${s} star${s > 1 ? 's' : ''}">${row(s)}</div><h2>${show(me.b.st.v)}! You got it!</h2><p>Solved in ${clock(t)}${was ? ` · best ${clock(D().done[me.n].t)}` : ''}</p>${placeHTML('calc_quest', many())}`, btns);
   }, 1100);
 }
 

@@ -3,6 +3,7 @@ import * as E from './engine.js';
 import { $, esc, box, toast, note, confetti } from '../pinochle/js/kidkit.js';
 import { tilesHTML, keysHTML, fitTiles, moreBelow, countText, codeMark, LESSON, PRACTICE } from './board.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
+import { placeHTML } from '../pinochle/js/place.js';
 import { accounts } from '../pinochle/js/cloudlogin.js';
 const save = smallSave({ game: 'cryptograms', key: 'cryptograms.v1', empty: E.empty, merge: E.merge, changed: () => { if (!G && document.activeElement?.id !== 'raceCode') menu(true); } });
 const CUR = 'cryptograms.v1.cur';   // only says that a board is in the middle, so ✖ in the home page's Keep playing row can't delete any stars
@@ -24,7 +25,7 @@ function menu(stay) {
   const d = D(), mid = +inMiddle() || 0, can = E.opened(d.done).add(mid), up = mid || E.nextUp(d.done), key = E.cipher(5), here = E.groupOf(up || 1);
   $('start').hidden = false;
   $('start').innerHTML = `<div class="card"><h2 class="logo" aria-label="Cryptograms">${[...'CRYPTOGRAMS'].map((c) => `<span aria-hidden="true"><b>${c}</b><i>${key[c]}</i></span>`).join('')}</h2>
-    <p>Crack the secret code to read a famous quote!</p>${many() ? `<p><b>${many()} of ${E.COUNT}</b> solved · ⭐ <b>${total()}</b></p>` : ''}
+    <p>Crack the secret code to read a famous quote!</p>${many() ? `<p><b>${many()} of ${E.COUNT}</b> solved · ⭐ <b>${total()}</b></p>` : ''}${placeHTML('cryptograms', many())}
     <button class="wide go" data-n="${up || 1}">${mid ? `▶️ Keep going: level ${mid}` : up ? `▶️ Play level ${up}` : '👑 All solved! Play again'}</button>
     <button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your stars are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your stars</button>'}<a class="wide" href="../">🏠 All games</a></div>
@@ -130,7 +131,7 @@ function win() {
     if (G !== me) return;
     const btns = [up && many() < E.COUNT ? [`▶️ Level ${up}`, () => open(up), 'go'] : ['👑 You solved them all!', () => menu(), 'go']];
     if (s < 3) btns.push(['🔁 Try again for ⭐⭐⭐', () => open(me.n)]); if (!save.user()) btns.push(['🔑 Sign in to keep your stars', signIn]); btns.push(['☰ All levels', () => menu()]);
-    box(`<div class="big" role="img" aria-label="${s} star${s > 1 ? 's' : ''}">${row(s)}</div><p class="q">“${esc(G.p.quote)}”<small><b>${esc(G.p.by)}</b><br>${esc(G.p.from)}</small></p><p>Solved in ${clock(t)}${first ? '' : ` · best ${clock(D().done[G.n].t)}`}</p>`, btns);
+    box(`<div class="big" role="img" aria-label="${s} star${s > 1 ? 's' : ''}">${row(s)}</div><p class="q">“${esc(G.p.quote)}”<small><b>${esc(G.p.by)}</b><br>${esc(G.p.from)}</small></p><p>Solved in ${clock(t)}${first ? '' : ` · best ${clock(D().done[G.n].t)}`}</p>${placeHTML('cryptograms', many())}`, btns);
   }, 1500);
 }
 
