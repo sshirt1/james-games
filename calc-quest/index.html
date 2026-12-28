@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Calc Quest: free calculator number puzzles</title>
+<!-- seo: written by tools/seo.mjs -->
+<meta name="description" content="Reach the goal number on a calculator with only a few odd keys and a few presses. 360 free number puzzles from easy to very tricky, with hints. Play solo, race friends online or challenge a friend to beat your time.">
+<meta name="apple-mobile-web-app-title" content="Calc Quest">
+<link rel="canonical" href="https://jamesgames.online/calc-quest/">
+<meta property="og:site_name" content="James Games">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Calc Quest: free calculator number puzzles">
+<meta property="og:description" content="Reach the goal number on a calculator with only a few odd keys and a few presses. 360 free number puzzles from easy to very tricky, with hints. Play solo, race friends online or challenge a friend to beat your time.">
+<meta property="og:url" content="https://jamesgames.online/calc-quest/">
+<meta property="og:image" content="https://jamesgames.online/calc-quest/thumb.jpg">
+<meta property="og:image:width" content="960">
+<meta property="og:image:height" content="600">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /seo -->
+<meta name="claude:search" content="Calc Quest is a number puzzle on James Games played on a broken calculator: get from the starting number to the goal in only a few presses, using just the odd keys you are given, like plus 3, put a 5 on the end, chop off the last digit, turn it backwards, or every 10 turns into 3. 360 levels in 12 groups add new keys and grow from 2 keys to 7. It has hints, up to 3 stars a level, live races for 2 to 8 players, and turn-based challenges where a friend tries to beat your time. Progress is saved on the player's James Games account.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../pinochle/js/kidkit.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <a class="ic" href="../" aria-label="All games">🏠</a>
+    <button class="ic" id="menu" aria-label="Pick a level">☰</button>
+    <h1 id="title">Calc Quest</h1>
+    <span id="stars" role="img"></span>
+    <button class="ic" id="help" aria-label="What the keys do">❓</button>
+  </header>
+  <main id="calc"><div id="screen"></div><div id="pad" style="display:contents"></div><div id="acts"><button id="undo">↩️ Undo</button><button id="clear">🧹 Restart</button><button id="hint">💡 Hint</button></div></main>
+  <p id="msg" role="status"></p>
+</div>
+<div id="start"></div>
+<dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script src="../pinochle/js/coach.js"></script>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v155';   // also the site's version: pinochle/js/update.js compares it with the server's
+const CACHE = PREFIX + 'v156';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/update.js',
@@ -13,6 +13,9 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   './dream-house/', './dream-house/index.html', './dream-house/style.css', './dream-house/data.js', './dream-house/models.js', './dream-house/models-more.js', './dream-house/world.js', './dream-house/game.js', './dream-house/thumb.jpg',
   './cryptograms/', './cryptograms/index.html', './cryptograms/style.css', './cryptograms/engine.js', './cryptograms/levels.js', './cryptograms/game.js', './cryptograms/thumb.jpg',
   './cryptograms/board.js', './cryptograms-race/', './cryptograms-race/index.html', './cryptograms-race/style.css', './cryptograms-race/rules.js', './cryptograms-race/quotes.js', './cryptograms-race/game.js', './cryptograms-race/net.js', './cryptograms-race/thumb.jpg',
+  './calc-quest/', './calc-quest/index.html', './calc-quest/style.css', './calc-quest/engine.js', './calc-quest/levels.js', './calc-quest/pad.js', './calc-quest/game.js', './calc-quest/thumb.jpg',
+  './calc-quest-race/', './calc-quest-race/index.html', './calc-quest-race/style.css', './calc-quest-race/rules.js', './calc-quest-race/game.js', './calc-quest-race/net.js', './calc-quest-race/thumb.jpg',
+  './firework-night/', './firework-night/index.html', './firework-night/style.css', './firework-night/engine.js', './firework-night/sky.js', './firework-night/game.js', './firework-night/thumb.jpg',
   './daily-fours/', './daily-fours/index.html', './daily-fours/style.css', './daily-fours/engine.js', './daily-fours/puzzles.js', './daily-fours/game.js', './daily-fours/thumb.jpg',
   './pinochle/js/kidkit.js', './pinochle/js/kidkit.css', './pinochle/js/smallsave.js',   // (Dragon Speller's photo reader is saved the first time it's used)
   './comet-keys/', './comet-keys/index.html', './comet-keys/style.css', './comet-keys/engine.js', './comet-keys/game.js', './comet-keys/thumb.jpg',
@@ -54,7 +57,7 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   './two-truths/', './two-truths/index.html', './two-truths/engine.js', './two-truths/game.js', './two-truths/net.js', './two-truths/thumb.jpg',
   // shared with Pinochle: online play and accounts (Tile Tycoon, Yaniv, Casino, Chinese Patience, Island Builders, Mind Match, Capture the Flag, Letter Lists, Gem Hunt, Two Truths, Draw & Guess, Doodle Telephone, the Family Game, Mind Meter, Bingo, Germ Patrol, Sudogku and Pocket Pet load these)
   './pinochle/vendor/peerjs.min.js', './pinochle/vendor/supabase.js', './pinochle/js/account.js', './pinochle/js/live.js', './pinochle/js/cloudlogin.js', './pinochle/js/config.js',
-  './pinochle/js/avatar.js', './pinochle/js/media.js', './pinochle/js/hosttools.js', './pinochle/js/async.js', './pinochle/js/pause.js',
+  './pinochle/js/avatar.js', './pinochle/js/media.js', './pinochle/js/hosttools.js', './pinochle/js/async.js', './pinochle/js/duel.js', './pinochle/js/pause.js',
   './pinochle/js/lobbyhelp.js', './pinochle/js/roomcode.js', './pinochle/js/rooms.js', './pinochle/js/roomlist.js', './pinochle/js/relay.js', './pinochle/js/direct.js', './pinochle/js/backup.js', './pinochle/js/errlog.js', './pinochle/js/meter.js', './pinochle/js/gamename.js', './pinochle/js/friends.js', './pinochle/js/gametime.js', './pinochle/js/groups.js', './pinochle/js/watch.js',
   './pinochle/js/reactions.js', './pinochle/js/chat.js', './pinochle/js/playersfold.js', './pinochle/js/topmenu.js', './pinochle/js/rematch.js', './pinochle/js/coach.js',
   // 🏘️ groups and 📅 game nights

@@ -19,7 +19,7 @@ $$;
 create or replace function public.jg_small_save(p_game text, p_data jsonb) returns void language plpgsql security definer set search_path = '' as $$
 begin
   if auth.uid() is null or not exists (select 1 from public.pinochle_players where id = auth.uid()) then raise exception 'not signed in'; end if;
-  if p_game is null or p_game not in ('mystery_colors', 'jam_room', 'comet_keys', 'dragon_speller', 'tick_tock_shop', 'cryptograms') then raise exception 'unknown game'; end if;
+  if p_game is null or p_game not in ('mystery_colors', 'jam_room', 'comet_keys', 'dragon_speller', 'tick_tock_shop', 'cryptograms', 'firework_night', 'calc_quest') then raise exception 'unknown game'; end if;
   if jsonb_typeof(p_data) is distinct from 'object' or length(p_data::text) > 60000 then raise exception 'bad save'; end if;
   insert into public.jg_small_saves (owner, game, data) values (auth.uid(), p_game, p_data)
   on conflict (owner, game) do update set data = excluded.data, updated_at = now();

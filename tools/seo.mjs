@@ -15,18 +15,20 @@ const HOME = ['James Games: free online games to play solo or with friends',
 const PAGES = {
   bingo: ['free online bingo with friends', 'Play free online bingo together. Start a room, share the code, and everyone marks their own card while the calls are read aloud. Great for small groups and big parties.'],
   'brain-wager': ['free online trivia with friends', 'A free trivia game where you bet on how sure you are. Play live with friends, take your time with a quiz, or run a tournament.'],
+  'calc-quest': ['free calculator number puzzles', 'Reach the goal number on a calculator with only a few odd keys and a few presses. 360 free number puzzles from easy to very tricky, with hints. Play solo, race friends online or challenge a friend to beat your time.'],
   'capture-the-flag': ['free online strategy board game', 'Hide your flag and your army of animals, then sneak across the board to grab the other side’s flag. A free strategy board game to play online.'],
   casino: ['free online card game', 'Play the classic card game Casino free: take table cards that match or add up to yours and build big piles. Against the computer or online with friends.'],
   'charge-rush': ['free quick game for kids', 'Plug in the gadgets before their batteries run out! A free, quick tapping game for kids that plays right in the browser.'],
   'chinese-patience': ['free online card game', 'A free race to get rid of all your cards. Build up the shared piles and load cards onto the other players. Against the computer or online with friends.'],
   'cube-coach': ['learn to solve a color cube, step by step', 'Solve your real twisty color cube one easy turn at a time. A free guide for kids: match your cube to the picture, then follow the turns.'],
-  cryptograms: ['free secret code word puzzles', 'Crack the secret code! 500 free cryptogram puzzles with famous lines, movie quotes and old sayings, from easy ones with letters filled in to tricky ones with none, with hints when you want them. Play solo or race friends online.'],
+  cryptograms: ['free secret code word puzzles', 'Crack the secret code! 500 free cryptogram puzzles with famous lines, movie quotes and old sayings, from easy ones with letters filled in to tricky ones with none, with hints when you want them. Play solo, race friends online or challenge a friend to beat your time.'],
   'daily-fours': ['free daily word puzzle', 'Sort 16 words into four secret groups. A free word puzzle with a new one every day, the same for everyone, and a result you can share without spoilers.'],
   dogdoku: ['free dog logic puzzle', 'Find the hidden dogs in this free logic puzzle. Climb the Dog Path on your own or race friends online.'],
   dominoes: ['build 3D domino runs free', 'Build giant 3D domino runs and knock them down. A free building game for kids that plays right in the browser.'],
   'doodle-telephone': ['free online drawing game with friends', 'Draw it, guess it, pass it on, and see how your word changed by the end. A free online drawing party game to play with friends.'],
   'draw-guess': ['free online drawing and guessing game', 'Draw a secret word while everyone races to guess it. A free online drawing game to play with friends, with teams too.'],
   'dream-house': ['free 3D house decorating game', 'Build and decorate a 3D dream house room by room, then share it with a link. A free decorating game that plays right in the browser.'],
+  'firework-night': ['free fireworks show maker', 'Tap the night sky to set off realistic fireworks: hearts, smiley faces, golden willows and a grand finale. Record your own show and share it with a link. A free fireworks game for kids that plays right in the browser.'],
   'echo-cave': ['free online word clue game', 'Give a one-word clue, but if two clues match they echo away! A free online team word game to play with friends.'],
   'family-game': ['free online party question game', 'Answer funny, open-ended questions, then vote for the best answer. A free online party game to play with friends.'],
   'fill-the-blank': ['free online party word game', 'Everyone sees the same clue and secretly writes one word to finish it. Try to match another player! A free online party word game.'],
@@ -60,6 +62,7 @@ const PAGES = {
 const OTHER = { support: ['Support James Games', 'How to help cover the costs of running James Games. For grown-ups.'] };
 // Never in search results. They still get a preview for texted links. [title, description]
 const PRIVATE = {
+  'calc-quest-race': ['Calc Quest Race · James Games', 'Race friends online to reach every goal number first!'],
   'cryptograms-race': ['Cryptogram Race · James Games', 'Race friends online to crack the same secret quote first!'],
   'dogdoku-race': ['Sudogku Race · James Games', 'Race friends online to find the hidden dogs first!'],
   groups: ['Groups · James Games', 'Make a group to play with and invite people to join it.'],
@@ -118,7 +121,7 @@ for (const g of shown) {
 }
 for (const [f, [title, desc]] of Object.entries(OTHER)) save(`${f}/index.html`, put(`${f}/index.html`, { path: `${f}/`, title, desc, img: OG }));
 for (const [f, [title, desc]] of Object.entries(PRIVATE)) {
-  const race = { 'dogdoku-race': 'Sudogku Race', 'cryptograms-race': 'Cryptogram Race' }[f];
+  const race = { 'dogdoku-race': 'Sudogku Race', 'cryptograms-race': 'Cryptogram Race', 'calc-quest-race': 'Calc Quest Race' }[f];
   save(`${f}/index.html`, put(`${f}/index.html`, { path: `${f}/`, title, desc, img: race ? thumb(f) : OG, app: race || '', hide: true }));
 }
 const urls = ['', ...shown.map((g) => `${g.folder}/`), ...Object.keys(OTHER).map((f) => `${f}/`)];

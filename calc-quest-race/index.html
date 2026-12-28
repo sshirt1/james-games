@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Calc Quest Race · James Games</title>
+<!-- seo: written by tools/seo.mjs -->
+<meta name="description" content="Race friends online to reach every goal number first!">
+<meta name="apple-mobile-web-app-title" content="Calc Quest Race">
+<meta name="robots" content="noindex">
+<meta property="og:site_name" content="James Games">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Calc Quest Race · James Games">
+<meta property="og:description" content="Race friends online to reach every goal number first!">
+<meta property="og:url" content="https://jamesgames.online/calc-quest-race/">
+<meta property="og:image" content="https://jamesgames.online/calc-quest-race/thumb.jpg">
+<meta property="og:image:width" content="960">
+<meta property="og:image:height" content="600">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /seo -->
+<meta name="claude:search" content="Calc Quest Race is the online race version of Calc Quest on James Games, for 2 to 8 players, each on their own device. Everyone gets the same broken-calculator number puzzles after a 3-2-1 count, and races to reach every goal number in a few presses. First gets 3 stars, second 2, anyone else who finishes 1. The host picks easy, medium, hard or mixed puzzles, how many, hints and a time limit. Room codes, a share link, late joining, a watch mode and a practice race.">
+<link rel="icon" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../icon-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../calc-quest/style.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <a class="icon" href="../" aria-label="All games">🏠</a>
+    <button class="icon" id="menuBtn" aria-label="Menu">☰</button>
+    <h1 id="title">🏁 Calc Quest Race</h1>
+    <button class="icon" id="micBtn" aria-label="Microphone" style="display:none">🔇</button>
+    <button class="icon" id="camBtn" aria-label="Camera" style="display:none">🚫</button>
+    <button class="icon" id="helpBtn" aria-label="How to play">❓</button>
+  </header>
+  <div id="view"></div>
+</div>
+<div id="ov"></div>
+<div id="toast" role="status"></div>
+<div id="audio" hidden></div>
+<script src="../pinochle/vendor/peerjs.min.js"></script>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

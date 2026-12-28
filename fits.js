@@ -6,6 +6,7 @@
 window.JG_FITS = {
   'bingo': { on: [2, 190], min: 15, age: 5 },
   'brain-wager': { solo: 1, on: [2, 12], min: 15, age: 9 },
+  'calc-quest': { solo: 1, on: [2, 8], min: 5, age: 8 },   // 🏁 the race is inside Calc Quest
   'capture-the-flag': { solo: 1, on: [2, 4], min: 25, age: 8 },
   'casino': { solo: 1, on: [2, 4], min: 20, age: 8 },
   'charge-rush': { solo: 1, min: 5, age: 4 },
@@ -21,6 +22,7 @@ window.JG_FITS = {
   'echo-cave': { on: [3, 10], min: 15, age: 7 },
   'family-game': { on: [2, 10], min: 20, age: 6 },
   'fill-the-blank': { on: [3, 12], min: 12, age: 6 },
+  'firework-night': { solo: 1, min: 5, age: 4 },
   'franchise-frenzy': { solo: 1, min: 5, age: 6 },
   'gem-hunt': { solo: 1, on: [2, 8], min: 10, age: 6 },
   'germ-patrol': { on: [2, 4], min: 40, age: 8 },
