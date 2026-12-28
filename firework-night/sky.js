@@ -1,7 +1,9 @@
 // 🎆 Firework Night's sky: the sparks, smoke, glow, water and sounds. fire([t, x, y, kind, color, size]) sets one off.
 // Sparks fly like real ones: shot out fast, slowed by the air, then falling. They're drawn into two see-through layers
 // that fade by themselves, one fast (short streaks) and one slowly (the long gold tails of a willow), then blurred for glow.
-import { K, L0, LETTERS, KINDS, COLORS, RAINBOW, PICTURES, finale, rng } from './engine.js';
+import { K, L0, isLetter, isFinale, LETTERS, KINDS, COLORS, RAINBOW, PICTURES, finale } from './engine.js';
+import { paintScene } from './places.js';
+import { loud } from '../pinochle/js/loud.js';
 const TAU = Math.PI * 2, R = Math.random, rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), GOLD = '#ffb347', WHITE = '#fff6e6';
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -14,13 +16,13 @@ function letterPoints(ch) {
   for (let b = 3; b < 120; b += 7) for (let a = 3; a < 120; a += 7) if (on(a, b)) P.push([(a - 60) / 46, (b - 60) / 46, on(a - 7, b) && on(a + 7, b) && on(a, b - 7) && on(a, b + 7) ? 1 : 0]);
   return (letterCache[ch] = P);
 }
-const picCache = {}, picture = (k) => (k >= L0 ? letterPoints(LETTERS[k - L0]) : (picCache[k] ||= PICTURES[KINDS[k][0]]()));
+const picCache = {}, picture = (k) => (isLetter(k) ? letterPoints(LETTERS[k - L0]) : (picCache[k] ||= PICTURES[KINDS[k][0]]()));
 
 // ---- sounds: everything is made here, no sound files ----
 export class Sound {
   constructor() { this.on = true; this.last = []; }
   wake() {
-    try {
+    loud(); try {
       if (!this.ac) {
         const a = this.ac = new (window.AudioContext || window.webkitAudioContext)(), sr = a.sampleRate; this.out = a.createDynamicsCompressor(); this.out.threshold.value = -16; this.out.ratio.value = 8; this.vol = a.createGain(); this.vol.gain.value = .9; this.out.connect(this.vol).connect(a.destination);
         this.noise = a.createBuffer(1, sr * 2, sr); const n = this.noise.getChannelData(0); for (let i = 0; i < n.length; i++) n[i] = R() * 2 - 1;
@@ -47,65 +49,49 @@ export class Sound {
   crackle(n, over, pan, v = .16) { for (let i = 0; i < n; i++) this.hiss({ at: .12 + (R() + R()) * over / 2, d: .012 + R() * .03, v: v * (.4 + R()), type: 'bandpass', f0: 2200 + R() * 4200, q: 1, pan, wet: .12 }); }
 }
 
-// ---- the places ----
-function paintScene(k, W, H, ground, seed = 3) {
-  const back = cv(W, H), front = cv(W, H), b = back.getContext('2d'), f = front.getContext('2d'), r = rng(seed + k), u = Math.min(W, H);
-  const sky = b.createLinearGradient(0, 0, 0, ground); sky.addColorStop(0, '#03040f'); sky.addColorStop(.55, '#0a1030'); sky.addColorStop(1, ['#23305c', '#3a2c55', '#2d2757'][k]); b.fillStyle = sky; b.fillRect(0, 0, W, ground);
-  for (let i = 0; i < W * ground / 4200; i++) { b.globalAlpha = .2 + r() * .7; b.fillStyle = ['#fff', '#cfe0ff', '#ffe9cf'][Math.floor(r() * 3)]; const s = r() ** 5 * 1.6 + .5; b.beginPath(); b.arc(r() * W, r() ** 1.3 * ground, s, 0, TAU); b.fill(); } b.globalAlpha = 1;
-  const wat = b.createLinearGradient(0, ground, 0, H); wat.addColorStop(0, '#1a2447'); wat.addColorStop(1, '#050816'); b.fillStyle = wat; b.fillRect(0, ground, W, H - ground);
-  const hill = (base, amp, col, n) => { f.fillStyle = col; f.beginPath(); f.moveTo(0, ground + 1); const p = [r() * 9, r() * 9, r() * 9]; for (let x = 0; x <= W + 8; x += 8) { const a = (x / W) * n; f.lineTo(x, ground - base - amp * (.5 + .3 * Math.sin(a + p[0]) + .2 * Math.sin(a * 2.7 + p[1]) + .08 * Math.sin(a * 7 + p[2]))); } f.lineTo(W, ground + 1); f.fill(); };
-  const lamp = (x, y, c, s = 1.6) => { f.fillStyle = c; f.fillRect(x - s / 2, y - s / 2, s, s); b.globalAlpha = .2; b.fillStyle = c; b.fillRect(x - s / 2, ground + 2, s, (H - ground) * (.2 + r() * .35)); b.globalAlpha = 1; };
-  if (k === 0) {
-    hill(u * .02, u * .11, '#0e1530', 5); hill(0, u * .06, '#080d20', 9);
-    for (let x = 0; x < W; x += u * .012 + r() * u * .035) { const h = u * (.02 + r() * .05), w = h * .42; f.fillStyle = '#04070f'; for (let j = 0; j < 3; j++) { const y = ground - h * (.12 + j * .28); f.beginPath(); f.moveTo(x - w * (.6 - j * .14), y); f.lineTo(x, y - h * .42); f.lineTo(x + w * (.6 - j * .14), y); f.fill(); } f.fillRect(x - 1, ground - h * .15, 2, h * .15); }
-    for (let i = 0; i < 5; i++) lamp(W * (.1 + r() * .8), ground - 4 - r() * u * .02, '#ffcf7a', 2);
-  } else if (k === 1) {
-    for (const [col, lo, hi, lit] of [['#141a38', .05, .17, .12], ['#080b1a', .02, .11, .3]]) for (let x = -10; x < W;) {
-      const w = u * (.03 + r() * .06), h = u * (lo + r() ** 1.6 * hi), y = ground - h; f.fillStyle = col; f.fillRect(x, y, w, h + 1); if (r() < .25) f.fillRect(x + w / 2 - 1, y - u * .03, 2, u * .03); if (r() < .2) { f.beginPath(); f.moveTo(x, y); f.lineTo(x + w / 2, y - w * .5); f.lineTo(x + w, y); f.fill(); }
-      const s = Math.max(1.6, u * .0032); for (let a = x + s * 2; a < x + w - s * 2; a += s * 3) for (let c = y + s * 2.5; c < ground - s * 3; c += s * 3.6) if (r() < lit) { f.globalAlpha = .35 + r() * .5; f.fillStyle = r() < .8 ? '#ffd98a' : '#bcd8ff'; f.fillRect(a, c, s, s * 1.3); } f.globalAlpha = 1; x += w + (r() < .3 ? u * .012 : 1); }
-    for (let i = 0; i < 16; i++) lamp(W * r(), ground - 3, ['#ffcf7a', '#ff9f6b', '#bcd8ff'][i % 3], 2);
-  } else {
-    hill(0, u * .035, '#090c1e', 7); const cx = W * .78, rr = u * .13, cy = ground - rr * 1.2; f.strokeStyle = '#1a1f3d'; f.lineWidth = Math.max(1.5, u * .003); for (const s of [-1, 1]) { f.beginPath(); f.moveTo(cx, cy); f.lineTo(cx + s * rr * .55, ground); f.stroke(); }
-    f.beginPath(); f.arc(cx, cy, rr, 0, TAU); f.stroke(); f.beginPath(); f.arc(cx, cy, rr * .9, 0, TAU); f.stroke(); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, x = cx + rr * Math.cos(a), y = cy + rr * Math.sin(a); f.beginPath(); f.moveTo(cx, cy); f.lineTo(x, y); f.stroke(); f.fillStyle = '#0b0f22'; f.beginPath(); f.arc(x, y + rr * .07, rr * .075, 0, TAU); f.fill(); for (let j = 1; j < 6; j++) { f.fillStyle = COLORS[(i + j) % 8][1]; f.globalAlpha = .75; f.fillRect(cx + (x - cx) * j / 5 - 1, cy + (y - cy) * j / 5 - 1, 2.4, 2.4); } f.globalAlpha = 1; }
-    for (let i = 0, x = W * .03; x < W * .6; i++) { const w = u * (.09 + r() * .05), h = u * (.05 + r() * .025); for (let j = 0; j < 6; j++) { f.fillStyle = j % 2 ? '#141735' : ['#3a1730', '#173a35', '#33270f'][i % 3]; f.beginPath(); f.moveTo(x + w * j / 6, ground); f.lineTo(x + w * (j + 1) / 6, ground); f.lineTo(x + w * (.5 + (j + 1 - 3) * .1), ground - h * .55); f.lineTo(x + w / 2, ground - h); f.lineTo(x + w * (.5 + (j - 3) * .1), ground - h * .55); f.fill(); } for (let j = 0; j < 7; j++) lamp(x + w * j / 6, ground - h * .5 + Math.sin(j / 6 * Math.PI) * h * .1, COLORS[(i + j) % 8][1], 2); x += w + u * (.02 + r() * .05); }
-  }
-  const mist = f.createLinearGradient(0, ground - u * .02, 0, ground + u * .012); mist.addColorStop(0, 'rgba(120,140,200,0)'); mist.addColorStop(.7, 'rgba(120,140,200,.16)'); mist.addColorStop(1, 'rgba(120,140,200,0)'); f.fillStyle = mist; f.fillRect(0, ground - u * .02, W, u * .032);
-  return { back, front };
-}
-
 export class Sky {
-  constructor(canvas, sound) { this.c = canvas; this.x = canvas.getContext('2d', { alpha: false }); this.snd = sound; this.t = 0; this.P = []; this.S = []; this.smoke = []; this.flash = []; this.em = []; this.queue = []; this.q = 1; this.slow = 0; this.scene = 0; this.puffs = {}; this.size(); }
+  constructor(canvas, sound) { this.c = canvas; this.x = canvas.getContext('2d', { alpha: false }); this.snd = sound; this.t = 0; this.P = []; this.S = []; this.smoke = []; this.flash = []; this.em = []; this.queue = []; this.todo = []; this.q = 1; this.slow = 0; this.scene = 0; this.puffs = {}; this.size(); }
   size() {
     const d = Math.min(devicePixelRatio || 1, 1.5), w = this.c.clientWidth || innerWidth, h = this.c.clientHeight || innerHeight; this.d = d; this.W = this.c.width = Math.round(w * d); this.H = this.c.height = Math.round(h * d);
-    this.u = Math.min(this.W, this.H * 1.15); this.ground = Math.round(this.H * .85); this.fast = cv(this.W, this.ground); this.long = cv(this.W, this.ground); this.mid = cv(this.W / 2.4, this.ground / 2.4); this.mx = this.mid.getContext('2d', { alpha: false }); this.small = cv(this.W / 5.5, this.ground / 5.5); this.tiny = cv(this.W / 16, this.ground / 16);
+    this.u = Math.min(this.W, this.H * 1.15); this.ground = Math.round(this.H * .77); this.fast = cv(this.W, this.ground); this.long = cv(this.W, this.ground); this.mid = cv(this.W / 2.4, this.ground / 2.4); this.mx = this.mid.getContext('2d', { alpha: false }); this.small = cv(this.W / 5.5, this.ground / 5.5); this.tiny = cv(this.W / 16, this.ground / 16);
     this.fx = this.fast.getContext('2d', { alpha: false }); this.lx = this.long.getContext('2d', { alpha: false }); this.sx = this.small.getContext('2d'); this.tx = this.tiny.getContext('2d'); for (const x of [this.fx, this.lx]) x.lineCap = 'round'; this.setScene(this.scene);
   }
   setScene(k) { this.scene = k; Object.assign(this, paintScene(k, this.W, this.H, this.ground)); }
-  get busy() { return this.queue.length || this.S.length || this.P.length || this.em.length; }
-  clear() { this.queue = []; this.S = []; this.em = []; this.P = []; this.snd.stop(); }
+  get busy() { return this.queue.length || this.todo.length || this.S.length || this.P.length || this.em.length; }
+  clear() { this.queue = []; this.todo = []; this.S = []; this.em = []; this.P = []; this.snd.stop(); }
   at(ms, ev) { this.queue.push([this.t + ms, ev]); this.queue.sort((a, b) => a[0] - b[0]); }
+
+  later(ms, f) { this.todo.push([this.t + ms, f]); }
 
   // ---- setting one off
   fire([, x, y, k, c, s]) {
-    if (k === K.finale) { for (const e of finale(x, y, c)) this.at(e[0], e); return; }
+    if (isFinale(k)) { for (const e of finale(x, y, c, k)) this.at(e[0], e); return; }
     const X = x * this.W, G = this.ground, pan = x * 1.6 - .8;
     if (k === K.fountain) { this.em.push({ x: X, t: 0, life: 4.2, s, c, n: 0 }); this.snd.hiss({ d: 4.2, v: .06, type: 'highpass', f0: 2500, f1: 3500, pan, attack: .4, wet: .1 }); return; }
     if (k === K.comets) { for (let i = -2; i <= 2; i++) { const up = this.H * (.42 + s * .1) * (1 - Math.abs(i) * .06); this.shell(X, G, X + i * this.u * .11, G - up, .85, { comet: 1, c: c === RAINBOW ? i + 3 : c, s }); } this.snd.lift(pan); return; }
-    const Y = Math.max(Math.min(y, .74) * this.H, k >= L0 || PICTURES[KINDS[k]?.[0]] ? this.u * [.125, .19, .285][s] * .95 : 0), dist = (G - Y) / this.H; this.shell(X + (R() - .5) * this.u * .12, G, X, Y, .62 + dist * .55, { k, c, s }); this.snd.lift(pan, k === K.bees || k === K.swirl);
+    const pick = (i) => (c === RAINBOW ? ((i % 8) + 8) % 8 : c);
+    if (k === K.mine) { this.flash.push({ x: X, y: G, c: this.col(c)[1], r: this.u * .3, t: 0, v: .5 }); const up = this.H * [.24, .36, .48][s]; for (let i = 0; i < [60, 95, 140][s] * this.q; i++) { const q = this.col(c), a = (R() + R() - 1) * .42, v = up * (.45 + R() * .75); this.spark(X, G - 2, Math.sin(a) * v, -Math.cos(a) * v, { c: q[1], c2: i % 3 ? q[2] : WHITE, w: 1.7, k: 2.1, g: .3, life: 1.5 + R() * .9, tw: .35, long: i % 2, hot: .12 }); } this.snd.boom(s, pan); this.later(900, () => this.snd.crackle(18, .7, pan, .1)); return; }
+    if (k === K.candle) { this.em.push({ x: X, t: 0, life: 5.2, s: 0, c: 0, n: 0, q: .45 }); for (let i = 0; i < 8; i++) this.later(200 + i * 620, () => { this.shell(X, G, X + (R() - .5) * this.u * .08, G - this.H * ([.3, .4, .5][s] + R() * .08), .7, { k: 'mini', c: pick(i), s: 0, ball: 1 }); this.snd.hiss({ d: .18, v: .22, f0: 600, f1: 140, pan, wet: .3 }); }); return; }
+    if (k === K.rapid) { const n = 9 + s * 3; for (let i = 0; i < n; i++) this.later(i * 120, () => { const a = (i / (n - 1) - .5) * 1.25, L = this.H * [.36, .46, .56][s]; this.shell(X, G, X + Math.sin(a) * L * .75, G - Math.cos(a) * L, .62, { k: 'mini', c: pick(i), s: 0, ball: 1 }); this.snd.hiss({ d: .13, v: .2, f0: 900, f1: 160, pan, wet: .3 }); }); return; }
+    if (k === K.waterfall) { const w = this.u * [.22, .34, .46][s], top = Math.min(Math.max(.16, y) * this.H, G - this.H * .24); this.em.push({ type: 'fall', x: X, y: top, w, t: 0, life: 5.6, s, c, n: 0 }); this.snd.hiss({ d: 5.6, v: .085, type: 'highpass', f0: 1800, f1: 2600, pan, attack: .8, wet: .25 }); return; }
+    if (k === K.pinwheel) { const top = Math.min(Math.max(.2, y) * this.H, G - this.u * .12); this.em.push({ type: 'wheel', x: X, y: top, t: 0, life: 5, s, c, n: 0, a: 0 }); this.snd.hiss({ d: 5, v: .07, type: 'bandpass', f0: 1200, f1: 2600, q: 2, pan, attack: .5, wet: .2 }); return; }
+    const Y = Math.max(Math.min(y * this.H, G - this.H * .11), isLetter(k) || PICTURES[KINDS[k]?.[0]] ? this.u * [.125, .19, .285][s] * .95 : 0), dist = (G - Y) / this.H; this.shell(X + (R() - .5) * this.u * .12, G, X, Y, .62 + dist * .55, { k, c, s }); this.snd.lift(pan, k === K.bees || k === K.swirl);
   }
   shell(x0, y0, x1, y1, T, o) { this.S.push({ x0, y0, x1, y1, T, t: 0, x: x0, y: y0, ...o }); }
   col(c, i = R()) { return c === RAINBOW ? COLORS[Math.floor(i * 8) % 8] : COLORS[c]; }
   add(p) { if (this.P.length < 5200) this.P.push(p); }
   // one spark: a direction and speed (vx, vy as how far it gets, in pixels), k: how fast the air slows it, g: how hard it falls
-  spark(x, y, vx, vy, o) { const k = o.k || 2.3; this.add({ x, y, px: x, py: y, vx: vx * k, vy: vy * k, k, g: (o.g ?? .16) * this.u, age: -(o.wait || 0), life: o.life || 1.8, c: o.c, c2: o.c2 || o.c, w: (o.w || 1.5) * this.d, long: o.long, tw: o.tw || 0, hot: o.hot ?? .22, end: o.end, curl: o.curl }); }
+  spark(x, y, vx, vy, o) { const k = o.k || 2.3; this.add({ x, y, px: x, py: y, vx: vx * k, vy: vy * k, k, g: (o.g ?? .16) * this.u, age: -(o.wait || 0), life: o.life || 1.8, c: o.c, c2: o.c2 || o.c, w: (o.w || 1.5) * this.d, long: o.long, tw: o.tw || 0, hot: o.hot ?? .22, end: o.end, curl: o.curl, wig: o.wig, blink: o.blink }); }
   ball(x, y, rad, n, o, shell = .78) { n = Math.round(n * this.q); for (let i = 0; i < n; i++) { const z = 1 - 2 * (i + .5) / n, a = i * 2.39996 + R() * .3, q = Math.sqrt(1 - z * z), s = rad * (shell + R() * (1.04 - shell)), v = typeof o === 'function' ? o(i, n) : o; this.spark(x, y, q * Math.cos(a) * s, (q * Math.sin(a) * .97 + z * .12) * s, { ...v, life: (v.life || 1.8) * (.8 + R() * .35) }); } }
+  mini(x, y, c, rad, n = 26) { const C = this.col(c); this.ball(x, y, rad, n, { c: C[1], c2: C[2], w: 1.7, life: 1 }); this.flash.push({ x, y, c: C[1], r: rad * 3, t: 0, v: .2 }); this.snd.hiss({ at: .05, d: .22, v: .16, f0: 2200, f1: 200, pan: x / this.W * 1.6 - .8, wet: .5 }); }
   burst(x, y, k, c, s) {
+    if (k === 'mini') { this.mini(x, y, c, this.u * .055); return; }
     const rad = this.u * [.125, .19, .285][s], n = [.62, 1, 1.6][s], C = this.col(c), pan = x / this.W * 1.6 - .8, life = [.85, 1, 1.25][s]; let crack = 0;
     this.flash.push({ x, y, c: C[1], r: rad * 3.4, t: 0, v: [.3, .42, .6][s] }); for (let i = 0; i < 3 + s; i++) this.smoke.push({ x: x + (R() - .5) * rad, y: y + (R() - .5) * rad, r: rad * (.35 + R() * .3), t: 0, life: 3.5 + R() * 2, c: C[1] }); if (this.smoke.length > 46) this.smoke.splice(0, this.smoke.length - 46);
     const name = KINDS[k]?.[0], two = () => { const q = this.col(c); return { c: q[1], c2: R() < .5 ? q[2] : q[1] }; };
-    if (k >= L0 || PICTURES[name]) {
-      const pts = picture(k), tilt = (R() - .5) * .22, ca = Math.cos(tilt), sa = Math.sin(tilt), S = rad * (k >= L0 ? .82 : 1.02), w = [2.8, 3.8, 5][s];
-      for (const [a, b, q] of pts) { const j = 1 + (R() - .5) * .03, col = typeof q === 'string' ? q : c === RAINBOW ? COLORS[Math.floor((Math.atan2(b, a) / TAU + .5) * 8) % 8][1] : k >= L0 ? C[1] : C[1 + q]; this.spark(x, y, (a * ca - b * sa) * S * j, (a * sa + b * ca) * S * j, { c: col, w, k: 3, g: .045, life: 2.5 * life * (.94 + R() * .1), hot: .1, tw: R() < .25 ? .5 : 0 }); }
+    if (isLetter(k) || PICTURES[name]) {
+      const pts = picture(k), tilt = (R() - .5) * .22, ca = Math.cos(tilt), sa = Math.sin(tilt), S = rad * (isLetter(k) ? .82 : 1.02), w = [2.8, 3.8, 5][s];
+      for (const [a, b, q] of pts) { const j = 1 + (R() - .5) * .03, col = typeof q === 'string' ? q : c === RAINBOW ? COLORS[Math.floor((Math.atan2(b, a) / TAU + .5) * 8) % 8][1] : isLetter(k) ? C[1] : C[1 + q]; this.spark(x, y, (a * ca - b * sa) * S * j, (a * sa + b * ca) * S * j, { c: col, w, k: 3, g: .045, life: 2.5 * life * (.94 + R() * .1), hot: .1, tw: R() < .25 ? .5 : 0 }); }
       this.ball(x, y, rad * .25, 14, { c: WHITE, life: .5, w: 1 });
     } else if (name === 'ball') this.ball(x, y, rad, 120 * n, () => ({ ...two(), w: 1.9 }));
     else if (name === 'flower') { this.ball(x, y, rad * 1.08, 110 * n, () => ({ ...two(), long: 1, w: 1.25, life: 2.1 * life })); this.ball(x, y, rad * .4, 34 * n, { c: C[2], life: 1.3, w: 1.8 }, .5); }
@@ -118,25 +104,38 @@ export class Sky {
     else if (name === 'jelly') { this.ball(x, y, rad, 100 * n, () => ({ ...two(), w: 1.9, g: .06, k: 2.8, life: 2.3 * life }), .92); const lo = this.P.length; for (let i = this.P.length - 1; i >= Math.max(0, lo - 100 * n * this.q); i--) if (this.P[i].vy > 0) this.P[i].vy *= .12; for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) this.spark(x, y, (i - 4) / 4 * rad * .72 + Math.sin(j * .9 + i) * rad * .05, rad * (.1 + j * .15), { c: C[2], w: 2.3, k: 2.8, g: .1, life: (1.9 + j * .1) * life, tw: .4 }); }
     else if (name === 'swirl') { for (let j = 0; j < 3; j++) { const q = c === RAINBOW ? COLORS[[1, 4, 6][j]] : j === 1 ? [0, C[2], C[1]] : C; for (let i = 0; i < 34 * n; i++) { const v = i / (34 * n), a = j / 3 * TAU + v * 4.6; this.spark(x, y, Math.cos(a) * rad * 1.15 * v, Math.sin(a) * rad * 1.15 * v, { c: q[1], c2: q[2], w: 3.2, k: 2.8, g: .05, life: (1.7 + v * .7) * life }); } } }
     else if (name === 'bees') { this.ball(x, y, rad * .85, 42 * n, () => ({ ...two(), long: 1, w: 1.5, life: 2.4 * life, k: 1.1, g: .1, curl: (R() < .5 ? -1 : 1) * (2.2 + R() * 3) }), .4); this.snd.hiss({ at: .2, d: 1.7, v: .05, type: 'bandpass', f0: 2600, f1: 1700, q: 6, pan, attack: .3 }); }
-    else if (name === 'double') { this.ball(x, y, rad * 1.12, 90 * n, () => ({ ...two(), w: 1.8 })); const e = c === RAINBOW ? COLORS[R() < .5 ? 0 : 8] : COLORS[c === 8 ? 5 : 8], o = this.ball; o.call(this, x, y, rad * .55, 60 * n, () => ({ c: e[1], c2: C[1], wait: .28, w: 2, life: 1.9 * life })); setTimeout(() => this.snd.boom(0, pan), 280); }
-    this.snd.boom(s, pan); if (crack) setTimeout(() => this.snd.crackle(crack, .8, pan), name === 'crackle' ? 850 : 650);
+    else if (name === 'double') { this.ball(x, y, rad * 1.12, 90 * n, () => ({ ...two(), w: 1.8 })); const e = c === RAINBOW ? COLORS[R() < .5 ? 0 : 8] : COLORS[c === 8 ? 5 : 8], o = this.ball; o.call(this, x, y, rad * .55, 60 * n, () => ({ c: e[1], c2: C[1], wait: .28, w: 2, life: 1.9 * life })); this.later(280, () => this.snd.boom(0, pan)); }
+    else if (name === 'spider') this.ball(x, y, rad * 1.5, 34 * n, () => ({ ...two(), long: 1, w: 1.7, k: 5, g: .5, life: 1.9 * life, hot: .35 }), .75);
+    else if (name === 'strobe') { this.ball(x, y, rad * 1.05, 75 * n, () => ({ c: c === 0 ? '#ffe9b8' : C[1], c2: WHITE, w: 2.7, k: 3, g: .09, life: 3.6 * life, blink: 1 + R() * 6, hot: 0 }), .3); crack = 26; }
+    else if (name === 'horsetail') { for (let i = 0; i < 90 * n * this.q; i++) { const a = -Math.PI / 2 + (R() + R() - 1) * .85, v = rad * (.45 + R() * .55); this.spark(x, y, Math.cos(a) * v * .95, Math.sin(a) * v, { c: C[1], c2: C[2], long: 1, w: 1.3, life: (2.4 + R() * 1.4) * life, k: 1.6, g: .36, tw: .3, hot: .08 }); } }
+    else if (name === 'dahlia') this.ball(x, y, rad * 1.2, 46 * n, () => ({ ...two(), w: 3.4, k: 2.1, life: 1.9 * life, hot: .3 }), .94);
+    else if (name === 'pistil') { const e = c === RAINBOW ? COLORS[8] : COLORS[c === 0 ? 5 : c === 8 ? 1 : 0], o = c === RAINBOW ? COLORS[Math.floor(R() * 8)] : C; this.ball(x, y, rad * 1.1, 85 * n, { c: o[1], c2: o[2], w: 1.9 }, .92); this.ball(x, y, rad * .66, 40 * n, { c: WHITE, c2: o[2], w: 1.7 }, .9); this.ball(x, y, rad * .32, 34 * n, { c: e[1], w: 2.2 }, .7); }
+    else if (name === 'brocade') { this.ball(x, y, rad * 1.3, 130 * n, () => ({ c: c ? C[1] : '#ffd27a', c2: c ? C[2] : GOLD, long: 1, w: 1.3, life: 3 * life, k: 2, g: .17, tw: .7, hot: .05 }), .88); crack = 20; }
+    else if (name === 'wiggle') { this.ball(x, y, rad * 1.35, 26 * n, () => ({ ...two(), long: 1, w: 2, life: 2.2 * life, k: 1.2, g: .06, curl: (R() < .5 ? -1 : 1) * 13, wig: 1 }), .6); this.snd.tone({ at: .2, d: 1.2, v: .03, f0: 900, f1: 1900 }); }
+    else if (name === 'spinner') { this.ball(x, y, rad * 1.25, 15 * n, () => ({ ...two(), long: 1, w: 2.2, life: 2.1 * life, k: 1.5, g: .05, curl: (R() < .5 ? -1 : 1) * (11 + R() * 5), wig: 2 }), .5); this.snd.hiss({ at: .15, d: 1.6, v: .06, type: 'bandpass', f0: 1500, f1: 3200, q: 5, pan, attack: .3 }); }
+    else if (name === 'multi') { const m = 7 + s * 3; for (let i = 0; i < m; i++) { const a = i / m * TAU + R() * .5, v = rad * (.35 + R() * .7), X = x + Math.cos(a) * v, Y = y + Math.sin(a) * v * .9; this.spark(x, y, Math.cos(a) * v, Math.sin(a) * v * .9, { c: GOLD, w: 1.2, k: 5, g: .02, life: .5 }); this.later(350 + i * 85 + R() * 120, () => this.mini(X, Y, c === RAINBOW ? i % 8 : c, rad * .36, 24)); } }
+    this.snd.boom(s, pan); if (crack) this.later(name === 'crackle' ? 850 : 650, () => this.snd.crackle(crack, .8, pan));
   }
 
   // ---- a moment later
   step(dt) {
     this.t += dt * 1000; while (this.queue.length && this.queue[0][0] <= this.t) this.fire(this.queue.shift()[1]);
+    if (this.todo.length) { const now = this.todo.filter(([t]) => t <= this.t); if (now.length) { this.todo = this.todo.filter(([t]) => t > this.t); for (const [, f] of now) f(); } }
     for (const s of this.S) {
-      s.t += dt; const v = Math.min(1, s.t / s.T), e = 1 - (1 - v) ** 1.9, ox = s.x, oy = s.y; s.x = s.x0 + (s.x1 - s.x0) * e; s.y = s.y0 + (s.y1 - s.y0) * e; const C = s.comet ? COLORS[s.c][1] : GOLD;
+      s.t += dt; const v = Math.min(1, s.t / s.T), e = 1 - (1 - v) ** 1.9, ox = s.x, oy = s.y; s.x = s.x0 + (s.x1 - s.x0) * e; s.y = s.y0 + (s.y1 - s.y0) * e; const C = s.comet || s.ball ? COLORS[s.c][1] : GOLD;
       this.add({ x: s.x, y: s.y, px: ox, py: oy, vx: 0, vy: 0, k: 1, g: 0, age: 0, life: s.comet ? .12 : .07, c: C, c2: C, w: (s.comet ? 3 : 1.7) * this.d * (1 - v * .4), long: s.comet, tw: 0, hot: 1 });
       for (let i = 0; i < (s.comet ? 3 : 1); i++) if (R() < .7 * this.q) this.spark(ox + (s.x - ox) * R(), oy + (s.y - oy) * R(), (R() - .5) * this.u * .02, R() * this.u * .02, { c: C, c2: '#ff7a2a', life: .25 + R() * (s.comet ? .7 : .35), w: .9, g: .1, hot: 0 });
       if (v >= 1) { s.gone = 1; if (!s.comet) this.burst(s.x, s.y, s.k, s.c, s.s); }
     }
     this.S = this.S.filter((s) => !s.gone);
-    for (const e of this.em) { e.t += dt; e.n += dt * 110 * this.q * Math.min(1, e.t * 3, (e.life - e.t) * 2); const up = this.H * [.16, .24, .33][e.s]; while (e.n > 1) { e.n--; const C = this.col(e.c); this.spark(e.x + (R() - .5) * 3, this.ground, (R() + R() + R() - 1.5) * up * .3, -up * (.72 + R() * .5), { c: C[1], c2: C[2], w: 1.3, k: 1.7, g: .75, life: .9 + R() * .5, tw: .3, hot: .3 }); } }
+    for (const e of this.em) { e.t += dt; const on = Math.min(1, e.t * 3, (e.life - e.t) * 2);
+      if (e.type === 'fall') { e.n += dt * 125 * (.6 + e.s * .4) * this.q * on; while (e.n > 1) { e.n--; const v = R(), C = this.col(e.c, v * .999); this.spark(e.x + (v - .5) * 2 * e.w / 2, e.y + Math.abs(v - .5) * this.u * .012, (R() - .5) * this.u * .02, this.u * .02 * R(), { c: C[1], c2: C[2], w: 1.2, k: .9, g: .34 + R() * .1, life: 1.5 + R() * .9, tw: .5, long: 1, hot: .12 }); } continue; }
+      if (e.type === 'wheel') { const n = 4 + e.s, rr = this.u * [.035, .05, .07][e.s]; e.a += dt * (4 + 7 * on); e.n += dt * 300 * this.q * on; while (e.n > 1) { e.n--; const i = Math.floor(R() * n), a = e.a - R() * dt * 9 + i / n * TAU, C = e.c === RAINBOW ? COLORS[i % 8] : COLORS[e.c], v = this.u * (.1 + e.s * .035) * (.7 + R() * .5); this.spark(e.x + Math.cos(a) * rr, e.y + Math.sin(a) * rr, Math.cos(a - 1.1) * v, Math.sin(a - 1.1) * v, { c: C[1], c2: C[2], w: 1.6, k: 2.6, g: .14, life: .7 + R() * .5, tw: .3, hot: .25 }); } continue; }
+      e.n += dt * 110 * (e.q || 1) * this.q * Math.min(1, e.t * 3, (e.life - e.t) * 2); const up = this.H * [.16, .24, .33][e.s]; while (e.n > 1) { e.n--; const C = this.col(e.c); this.spark(e.x + (R() - .5) * 3, this.ground, (R() + R() + R() - 1.5) * up * .3, -up * (.72 + R() * .5), { c: C[1], c2: C[2], w: 1.3, k: 1.7, g: .75, life: .9 + R() * .5, tw: .3, hot: .3 }); } }
     this.em = this.em.filter((e) => e.t < e.life);
     const more = []; let o = 0;
     for (const p of this.P) {
-      p.age += dt; if (p.age < 0) { this.P[o++] = p; continue; } p.px = p.x; p.py = p.y; const f = Math.exp(-p.k * dt); p.vx *= f; p.vy = p.vy * f + p.g * dt; if (p.curl) { const a = p.curl * dt, x = p.vx; p.vx = x * Math.cos(a) - p.vy * Math.sin(a); p.vy = x * Math.sin(a) + p.vy * Math.cos(a); }
+      p.age += dt; if (p.age < 0) { this.P[o++] = p; continue; } p.px = p.x; p.py = p.y; const f = Math.exp(-p.k * dt); p.vx *= f; p.vy = p.vy * f + p.g * dt; if (p.curl) { const a = p.curl * dt * (p.wig === 1 ? Math.cos(p.age * 11) : p.wig ? Math.min(1, p.age / .8) ** 2 : 1), x = p.vx; p.vx = x * Math.cos(a) - p.vy * Math.sin(a); p.vy = x * Math.sin(a) + p.vy * Math.cos(a); }
       p.x += p.vx * dt + 6 * this.d * dt; p.y += p.vy * dt; if (p.age < p.life && p.y < this.ground + 2) this.P[o++] = p; else if (p.end && p.y < this.ground) more.push(p);
     }
     this.P.length = o;
@@ -149,7 +148,7 @@ export class Sky {
   lines(dt) {
     const B = new Map(), put = (c, w, a, long, p) => { const q = Math.min(6, Math.ceil(a * 6)); if (q < 1) return; const key = c + (long ? 'L' : 'S') + Math.round(w * 2) + q; let b = B.get(key); if (!b) B.set(key, b = { c, w: Math.round(w * 2) / 2 || .5, a: q / 6, long, p: [] }); b.p.push(p.px, p.py, p.x, p.y); };
     for (const p of this.P) {
-      if (p.age < 0) continue; const v = p.age / p.life; let a = v < .55 ? 1 : 1 - (v - .55) / .45; if (p.tw && R() < p.tw * .55 * Math.min(1, v * 2.5)) a *= .12; const w = p.w * (1 - v * .35), go = Math.hypot(p.x - p.px, p.y - p.py); a *= Math.min(1, (p.long ? .2 : .34) + .7 * go / (w * 1.3));   // a slow spark is drawn over itself, which would turn it white
+      if (p.age < 0) continue; const v = p.age / p.life; let a = v < .55 ? 1 : 1 - (v - .55) / .45; if (p.tw && R() < p.tw * .55 * Math.min(1, v * 2.5)) a *= .12; if (p.blink && (p.age * 5.5 + p.blink) % 1 > .22) continue; const w = p.w * (1 - v * .35), go = Math.hypot(p.x - p.px, p.y - p.py); a *= Math.min(1, (p.long ? .2 : .34) + .7 * go / (w * 1.3));   // a slow spark is drawn over itself, which would turn it white
      
       put(v > .5 ? p.c2 : p.c, w, a, p.long, p); if (v < p.hot) put('#ffffff', w * .75, 1 - v / p.hot * .6, false, p);
     }

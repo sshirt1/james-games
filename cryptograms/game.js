@@ -21,7 +21,7 @@ $('start').addEventListener('submit', (e) => { e.preventDefault(); const c = cod
 function menu(stay) {
   const y = stay ? $('start').scrollTop : 0, was = stay && [...document.querySelectorAll('#start details')].map((d) => d.open);
   G = P = null; document.body.classList.remove('prac');
-  const d = D(), can = E.opened(d.done), mid = +inMiddle() || 0, up = mid || E.nextUp(d.done, E.lastDone(d.done)), key = E.cipher(5), here = E.groupOf(up || 1);
+  const d = D(), mid = +inMiddle() || 0, can = E.opened(d.done).add(mid), up = mid || E.nextUp(d.done), key = E.cipher(5), here = E.groupOf(up || 1);
   $('start').hidden = false;
   $('start').innerHTML = `<div class="card"><h2 class="logo" aria-label="Cryptograms">${[...'CRYPTOGRAMS'].map((c) => `<span aria-hidden="true"><b>${c}</b><i>${key[c]}</i></span>`).join('')}</h2>
     <p>Crack the secret code to read a famous quote!</p>${many() ? `<p><b>${many()} of ${E.COUNT}</b> solved · ⭐ <b>${total()}</b></p>` : ''}
@@ -125,7 +125,7 @@ function win() {
   G.over = true; const s = E.stars(G.h), was = D().done[G.n], first = !was, t = Math.max(1, G.t);
   D().done[G.n] = { s: Math.max(s, was?.s || 0), t: Math.min(t, was?.t || 86400), u: Date.now() }; delete D().part[G.n]; cur(0); save.put();
   G.bad = []; draw(); $('paper').classList.add('won'); $('msg').textContent = '🎉 You cracked it!'; [523, 659, 784, 1047].forEach((f, k) => ping(f, .3, k * .11)); confetti(s === 3 ? 60 : 30);
-  const me = G, up = E.nextUp(D().done, G.n);
+  const me = G, up = E.nextUp(D().done);
   setTimeout(() => {
     if (G !== me) return;
     const btns = [up && many() < E.COUNT ? [`▶️ Level ${up}`, () => open(up), 'go'] : ['👑 You solved them all!', () => menu(), 'go']];

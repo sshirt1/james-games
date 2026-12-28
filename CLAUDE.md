@@ -62,8 +62,14 @@ Shared by Cryptograms and Calc Quest, on top of `async.js` (nothing to add in th
 ## Calc Quest
 `calc-quest/engine.js` has the keys, the solver and the puzzle maker; `pad.js` draws the calculator for the solo game and `calc-quest-race/` (hidden, copied from Cryptogram Race's online code), so check both after changing them. `levels.js` is one line a level and saves use the level numbers: only add at the end, never reorder, and never run `test/make-levels.mjs` over live levels. Races and challenges make new puzzles (`makeSet()`) and send the puzzle itself, so changing the maker never changes one that's being played. Every level's presses must be the fewest possible (the test solves them all). No leaderboard or medals yet.
 
+## Levels open one at a time
+The owner wants no skipping ahead in games with levels, so people can compare how far they are: only the first unsolved level is open, and solved ones can be replayed (Calc Quest, Cryptograms, Comet Keys, Treat Tray, Sudogku). A new game with levels should do the same.
+
+## Sound on a silent iPhone
+`pinochle/js/loud.js`: call `loud()` from a tap to play sounds with the silent switch on (Firework Night, Jam Room). Not in games that use the mic.
+
 ## Firework Night
-`firework-night/engine.js` has the kinds, colors and scenes, saved in links and shows by their number: only add at the end. A grand finale is one entry whose fireworks come from `finale()`, so changing that changes finales in old shows. `sky.js` draws and makes all the sounds. Shared shows live only in the link: the owner doesn't want things stored that don't need to be.
+`firework-night/engine.js` has the kinds, colors and scenes, saved in links and shows by their number: only add at the end. Letters sit in the middle of the kinds, so kinds go on from 64 (`MORE`). A finale is one entry whose fireworks come from `finale()` / `special()`, so changing those changes finales in old shows: add a new finale instead. `sky.js` draws and makes all the sounds; `places.js` draws the places (a new one: a name at the end of `SCENES`, a sky color and a function in `paint`). Shared shows live only in the link: the owner doesn't want things stored that don't need to be.
 
 ## Not a game: `support/`
 The grown-ups' tip page, linked only from the home page's footer (keep it out of the games and the kids section). The Ko-fi address goes in `support/link.js`; while that's empty, the footer link stays hidden. Say support or tip, not donate: the site isn't a charity.
