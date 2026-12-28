@@ -91,7 +91,6 @@ export function merge(a, b) {
     o.saw = [...new Set(o.saw + String(x.saw || ''))].filter((c) => c in NAMES).join(''); if ((+x.st || 0) >= o.st) { o.st = n(x.st, 9e15); o.set = { mute: x.set?.mute ? 1 : 0 }; } }
   return o;
 }
-// The next three unsolved levels of every group are open: start where you like, and nobody gets stuck.
-export function opened(done) { const s = new Set(); for (let g = 0; g * SIZE < COUNT; g++) for (let i = g * SIZE + 1, left = 3; i <= Math.min(COUNT, (g + 1) * SIZE); i++) if (done[i] || left-- > 0) s.add(i); return s; }
-export const nextUp = (done, from = 0) => { for (let n = from + 1; n <= COUNT; n++) if (!done[n]) return n; return from ? nextUp(done) : 0; };
-export const lastDone = (done) => +(Object.entries(done).sort((a, b) => b[1].u - a[1].u)[0]?.[0] || 0);
+// One level at a time, so friends can compare how far they are: only the first unsolved one is open, plus all the solved ones.
+export const nextUp = (done) => { for (let n = 1; n <= COUNT; n++) if (!done[n]) return n; return 0; };
+export const opened = (done) => new Set([...Object.keys(done).map(Number), nextUp(done)].filter((n) => n >= 1 && n <= COUNT));

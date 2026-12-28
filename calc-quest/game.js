@@ -15,7 +15,7 @@ $('start').addEventListener('input', (e) => { if (e.target.id === 'raceCode') co
 $('start').addEventListener('submit', (e) => { e.preventDefault(); const c = code5.replace(/[^A-Z0-9]/g, ''); if (c.length === 5) location.href = `../calc-quest-race/?join=${c}`; else toast('Type the 5-letter room code'); });
 function menu(stay) {
   const y = stay ? $('start').scrollTop : 0, was = stay && [...document.querySelectorAll('#start details')].map((d) => d.open); G = P = null; document.body.classList.remove('prac');
-  const d = D(), can = E.opened(d.done), up = E.nextUp(d.done, E.lastDone(d.done)), here = E.groupOf(up || 1);
+  const d = D(), can = E.opened(d.done), up = E.nextUp(d.done), here = E.groupOf(up || 1);
   $('start').hidden = false;
   $('start').innerHTML = `<div class="card"><div style="font-size:54px;line-height:1.2">🧮</div><h2>Calc Quest</h2>
     <p>This calculator is missing most of its keys! Can you still get to the goal?</p>${many() ? `<p><b>${many()} of ${E.COUNT}</b> solved · ⭐ <b>${total()}</b></p>` : ''}
@@ -66,7 +66,7 @@ setInterval(() => { if (!G || G.b.won || P) return; if (G.duel) $('stars').textC
 function win() {
   if (P) return; tune(); const me = G;
   if (G.duel) { confetti(16); if (G.i < G.list.length - 1) { setTimeout(() => { if (G !== me) return; G.i++; G.b = new Board(G.list[G.i]); keepDuel(); draw(); }, 800); return; } const ms = Date.now() - G.duel.t0 + G.pen * 1000; $('stars').textContent = duelClock(ms); setTimeout(() => { if (G === me) duel.finish(ms); }, 1300); return; }
-  const s = E.stars(G.h), was = D().done[G.n], t = Math.max(1, G.t); D().done[G.n] = { s: Math.max(s, was?.s || 0), t: Math.min(t, was?.t || 86400), u: Date.now() }; save.put(); confetti(s === 3 ? 50 : 25); const up = E.nextUp(D().done, G.n);
+  const s = E.stars(G.h), was = D().done[G.n], t = Math.max(1, G.t); D().done[G.n] = { s: Math.max(s, was?.s || 0), t: Math.min(t, was?.t || 86400), u: Date.now() }; save.put(); confetti(s === 3 ? 50 : 25); const up = E.nextUp(D().done);
   setTimeout(() => {
     if (G !== me) return; const btns = [up && many() < E.COUNT ? [`▶️ Level ${up}`, () => open(up), 'go'] : ['👑 You solved them all!', () => menu(), 'go']];
     if (s < 3) btns.push(['🔁 Try again for ⭐⭐⭐', () => open(me.n)]); if (!save.user()) btns.push(['🔑 Sign in to keep your stars', signIn]); btns.push(['☰ All levels', () => menu()]);

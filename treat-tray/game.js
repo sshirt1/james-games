@@ -46,10 +46,10 @@ let pop = -1;
 function check() {
   if (!solved(G.tray, clues())) { if (!P && G.tray.every((t) => t != null)) say('Almost! Look at the clues with no ✓.'); return; }
   if (P) return;
-  S.done[G.n] = Math.max(S.done[G.n] || 0, G.hints ? 1 : 2); const n = G.n; S.cur = null; save();
+  S.done[G.n] = Math.max(S.done[G.n] || 0, G.hints ? 1 : 2); S.cur = null; save();
   party(); setTimeout(() => {
-    const more = n + 1 < LEVELS.length;
-    ask(`<h2>🎉 Yummy! Perfect tray!</h2><p>${G.hints ? `Solved with ${G.hints === 1 ? '1 hint' : G.hints + ' hints'}.` : '⭐ Solved with no hints!'}</p>${more ? `<button class="wide go" data-v="next">▶️ Next puzzle</button>` : '<p>That was the last one. You solved them all the way to Master!</p>'}<button class="wide" data-v="menu">🍪 Pick a puzzle</button>`, (v) => (v === 'next' ? open(n + 1) : menu()));
+    const up = LEVELS.findIndex((_, i) => !S.done[i]), more = up >= 0;
+    ask(`<h2>🎉 Yummy! Perfect tray!</h2><p>${G.hints ? `Solved with ${G.hints === 1 ? '1 hint' : G.hints + ' hints'}.` : '⭐ Solved with no hints!'}</p>${more ? `<button class="wide go" data-v="next">▶️ Next puzzle</button>` : '<p>You solved every single one, all the way to Master!</p>'}<button class="wide" data-v="menu">🍪 Pick a puzzle</button>`, (v) => (v === 'next' ? open(up) : menu()));
   }, still ? 200 : 900);
 }
 function render() {
@@ -122,11 +122,12 @@ function party() { if (!still) for (let i = 0; i < 26; i++) { const e = document
 
 // ---- start screen ----
 function menu() {
-  G = null; const next = S.cur ? S.cur.n : LEVELS.findIndex((_, i) => !S.done[i]), any = Object.keys(S.done).length || S.cur;
+  G = null; const up = LEVELS.findIndex((_, i) => !S.done[i]);   // one puzzle at a time: only the first unsolved one is open
+  const next = S.cur ? S.cur.n : LEVELS.findIndex((_, i) => !S.done[i]), any = Object.keys(S.done).length || S.cur;
   document.body.classList.remove('prac'); $('start').hidden = false;
   $('start').innerHTML = `<div class="card"><div class="show">${[0, 4, 8].map((t) => treat(t)).join('')}</div><h2>Treat Tray</h2><p>Use the clues to work out where every treat goes!</p>
     <button class="wide go" data-open="${next < 0 ? 0 : next}">▶️ ${S.cur ? 'Keep going' : any ? 'Next puzzle' : 'Play'}</button><button class="wide" id="how">❓ How to play</button><button class="wide learn" id="learn">🎓 Learn to play</button>${acct?.account.user ? `<p id="cloud" style="margin:18px 0 4px">☁️ Saved on ${esc(acct.account.user.name)}'s account</p>` : '<button class="wide" id="signin">🔑 Sign in to keep your stars</button>'}<a class="ic" style="margin-top:12px;font-size:18px" href="../">🏠 All games</a></div>
-    ${BANDS.map((b, k) => { const ns = Array.from({ length: 24 }, (_, i) => k * 24 + i); return `<div class="card grp"><h3>${b.icon} ${b.name}<span>${ns.filter((n) => S.done[n]).length} of 24</span></h3><div class="nums">${ns.map((n) => `<button data-open="${n}" class="${S.done[n] === 2 ? 's' : S.done[n] ? 'd' : ''}" aria-label="Puzzle ${n + 1}${S.done[n] ? ', solved' : ''}">${n + 1}${S.done[n] === 2 ? '⭐' : S.done[n] ? '✓' : ''}</button>`).join('')}</div></div>`; }).join('')}`;
+    ${BANDS.map((b, k) => { const ns = Array.from({ length: 24 }, (_, i) => k * 24 + i); return `<div class="card grp"><h3>${b.icon} ${b.name}<span>${ns.filter((n) => S.done[n]).length} of 24</span></h3><div class="nums">${ns.map((n) => `<button data-open="${n}" ${S.done[n] || n === up || n === S.cur?.n ? '' : 'disabled'} class="${S.done[n] === 2 ? 's' : S.done[n] ? 'd' : n === up ? 'up' : ''}" aria-label="Puzzle ${n + 1}${S.done[n] ? ', solved' : ''}">${n + 1}${S.done[n] === 2 ? '⭐' : S.done[n] ? '✓' : ''}</button>`).join('')}</div></div>`; }).join('')}`;
 }
 $('start').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
