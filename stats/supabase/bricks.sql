@@ -110,7 +110,7 @@ create or replace function public.jg_brick_duel() returns trigger language plpgs
 declare p uuid;
 begin
   begin
-    if new.game not in ('cryptograms', 'calc-quest') or new.status <> 'done' or old.status = 'done' or new.state ? 'quit' or jsonb_array_length(new.state -> 'r') < 2 then return null; end if;
+    if new.game not in ('cryptograms', 'calc-quest', 'bonus-round') or new.status <> 'done' or old.status = 'done' or new.state ? 'quit' or jsonb_array_length(new.state -> 'r') < 2 then return null; end if;
     foreach p in array new.players loop
       perform public.jg_give_bricks(p, 'game', public.jg_brick_rule('game'), 'a:' || new.id);
       if cardinality(new.winners) = 1 and new.winners[1] = p then perform public.jg_give_bricks(p, 'win', public.jg_brick_rule('win'), 'wa:' || new.id); end if;

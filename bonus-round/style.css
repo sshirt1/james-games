@@ -1,0 +1,44 @@
+/* On top of ../pinochle/js/kidkit.css. The race (../bonus-round-race/) uses it too. */
+:root{color-scheme:light;--bg:#123a5a;--ink:#10263a;--card:#fffaf0;--soft:#dfeaf2;--gold:#ffc42e;--stage:#0a2338}
+:focus-visible{outline:4px solid #fff;outline-offset:1px}
+h1,#msg{color:#fff}h1{text-align:left}
+#app{max-width:980px;margin:0 auto}
+#paper{flex:1;min-height:0;overflow:auto;background:var(--stage);border:5px solid var(--gold);border-radius:22px;padding:12px 8px;display:flex;flex-direction:column}
+#board{--s:34px;width:100%;margin:auto 0;display:flex;flex-wrap:wrap;justify-content:center;gap:calc(var(--s)*.3) calc(var(--s)*.6)}
+.w{display:flex;gap:3px}
+.t{width:var(--s);height:calc(var(--s)*1.28);padding:0;border-radius:calc(var(--s)*.14);display:grid;place-items:center;font-size:calc(var(--s)*.8);font-weight:700;line-height:1;color:var(--ink);background:#fff}
+.t:disabled{cursor:default;opacity:1}
+.t.hid{background:#9fc3dc}.t.pick{background:#ffe59a}.t.typed{background:#bff0cf}.t.late{background:#ffc9c2}
+.t.on{box-shadow:0 0 0 3px var(--stage),0 0 0 6px var(--gold)}
+.p{align-self:center;color:#fff;font-size:calc(var(--s)*.8);font-weight:700;min-width:calc(var(--s)*.3);text-align:center}
+.show .t.pick{animation:turn .5s both}@keyframes turn{0%{transform:rotateY(90deg);background:#9fc3dc}60%{transform:rotateY(0) scale(1.15)}}
+.won .t{animation:hop .5s both;animation-delay:calc(var(--i)*25ms)}@keyframes hop{40%{transform:translateY(-25%);background:var(--gold)}}
+.no #board{animation:shake .35s}
+#cat{flex:none;margin:0;text-align:center;color:#fff;font-size:22px;font-weight:700;line-height:1.2}
+#msg{margin:0;min-height:26px;text-align:center;font-size:18px;line-height:26px}
+#rack{flex:none;display:flex;align-items:center;justify-content:center;gap:7px;min-height:58px;color:#fff}
+#rack .given{font-weight:700;font-size:20px;letter-spacing:3px;opacity:.85}
+.slot{width:46px;height:52px;border-radius:10px;border:3px dashed #9fc3dc;display:grid;place-items:center;font-size:30px;font-weight:700}.slot.vow{border-color:#ffb3a7;margin-left:8px}.slot.has{border-style:solid;border-color:var(--gold);background:#ffe59a;color:var(--ink)}
+#rack .go{min-height:52px;padding:0 18px;border-radius:16px;background:#1f8a50;color:#fff;font-size:20px;font-weight:700;margin-left:6px}#rack .go:disabled{opacity:.4;cursor:default}
+.tock{flex:1;max-width:560px;height:26px;border-radius:14px;background:var(--stage);overflow:hidden}.tock i{display:block;height:100%;width:100%;background:var(--gold);transform-origin:left}.tock.low i{background:#ff6b57}
+.secs{min-width:62px;text-align:center;font-size:38px;font-weight:700;font-variant-numeric:tabular-nums;color:#fff}
+#keys{flex:none;display:grid;gap:6px}#keys div{display:flex;justify-content:center;gap:5px}
+#keys button{flex:1 1 0;min-width:0;max-width:74px;height:54px;padding:0;border-radius:11px;background:#fff;color:var(--ink);font-size:24px;font-weight:700;box-shadow:0 3px 0 var(--stage)}
+#keys button:active{transform:translateY(2px)}#keys .vow{background:#ffd9d2}#keys .now{background:var(--gold)}#keys .used{background:#5b7f99;color:#c3d6e4}#keys button:disabled{background:#2b5575;color:#7fa0b8;box-shadow:none;cursor:default}
+#keys .del{flex-grow:1.6;max-width:120px}
+.logo{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 16px;margin:4px 0 10px;--s:clamp(34px,9.5vw,58px)}.logo .t{box-shadow:0 0 0 2px var(--ink)}
+.join{display:flex;gap:10px;margin-top:10px}.join input{flex:1;width:0;min-height:56px;border:3px solid #a9c3d4;border-radius:16px;background:#fff;padding:0 10px;font-size:20px;font-weight:700;text-align:center;letter-spacing:3px;text-transform:uppercase;-webkit-user-select:auto;user-select:auto}.join input::placeholder{letter-spacing:0;text-transform:none;font-weight:600;color:#54697a}.join button{min-height:56px;padding:0 18px;border-radius:16px;background:#1c5fae;color:#fff;font-size:19px;font-weight:700}
+.lv{display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:8px;margin-top:12px}
+.lv button{min-height:60px;border-radius:15px;background:var(--soft);font-size:21px;font-weight:700;line-height:1.1;padding:4px 0}.lv small{display:block;font-size:14px;letter-spacing:-2px;min-height:17px}
+.lv .d{background:#bfe8cd}.lv .nx{background:var(--gold);box-shadow:0 0 0 3px var(--ink)}.lv button:disabled{opacity:.5;cursor:default}
+summary{cursor:pointer;min-height:48px;display:flex;align-items:center;gap:8px;font-size:22px;font-weight:700;text-align:left}summary span{margin-left:auto;font-size:17px;font-weight:600}
+.sw{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;margin-top:8px;padding:6px 14px;border-radius:16px;background:var(--soft);text-align:left;font-weight:600}.sw b{margin-left:auto;flex:none}
+dialog{--soft:#dfeaf2;color:var(--ink)}
+dialog .wide.cat{background:var(--stage);color:#fff;border:4px solid var(--gold);display:flex;align-items:center;justify-content:center;gap:10px}dialog .wide.cat small{font-size:15px;font-weight:600}
+.clk{display:flex;justify-content:center;gap:8px;margin:6px 0 4px}.clk button{flex:1;min-height:52px;border-radius:15px;background:var(--soft);font-weight:700}.clk [aria-pressed=true]{background:#1f8a50;color:#fff}
+dialog .q,.duel .q{font-size:25px;line-height:1.2;font-weight:700;background:var(--stage);color:#fff;border:4px solid var(--gold);border-radius:18px;padding:14px}dialog .q small,.duel .q small{display:block;margin-bottom:6px;font-size:16px;font-weight:600}
+dialog ol{text-align:left;padding-left:24px;margin:8px 0}dialog li{margin:8px 0}.big{font-size:40px;line-height:1.1}
+.prac #paper{flex:0 1 auto}.prac #app{justify-content:flex-end}.prac header{margin-bottom:auto}
+@media(max-width:600px){#app{gap:7px}#paper{border-width:4px}#cat{font-size:20px}#keys div{gap:4px}#keys button{font-size:22px;height:52px}#rack{gap:5px}#rack .given{font-size:15px;letter-spacing:1px}.slot{width:36px;height:44px;font-size:25px;border-radius:9px}.slot.vow{margin-left:3px}#rack .go{padding:0 12px;font-size:18px;margin-left:2px}}
+@media(max-height:560px){#keys button{height:40px}#rack{min-height:46px}.slot{height:42px}.ic{height:42px}}
+@media(prefers-reduced-motion:reduce){.won .t,.show .t.pick,.no #board{animation:none}}

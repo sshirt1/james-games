@@ -14,6 +14,7 @@ const HOME = ['James Games: free online games to play solo or with friends',
 // folder: [what follows the name in the title, description]. No other company's game names here.
 const PAGES = {
   bingo: ['free online bingo with friends', 'Play free online bingo together. Start a room, share the code, and everyone marks their own card while the calls are read aloud. Great for small groups and big parties.'],
+  'bonus-round': ['free word puzzle game', 'Pick a category, choose your letters, then solve the hidden phrase before time runs out! 1,500 free word puzzles to solve on your own, plus live games and challenges with friends.'],
   'brain-wager': ['free online trivia with friends', 'A free trivia game where you bet on how sure you are. Play live with friends, take your time with a quiz, or run a tournament.'],
   'calc-quest': ['free calculator number puzzles', 'Reach the goal number on a calculator with only a few odd keys and a few presses. 360 free number puzzles from easy to very tricky, with hints. Play solo, race friends online or challenge a friend to beat your time.'],
   'capture-the-flag': ['free online strategy board game', 'Hide your flag and your army of animals, then sneak across the board to grab the other side’s flag. A free strategy board game to play online.'],
@@ -64,6 +65,7 @@ const OTHER = {
   support: ['Support James Games', 'How to help cover the costs of running James Games. For grown-ups.'] };
 // Never in search results. They still get a preview for texted links. [title, description]
 const PRIVATE = {
+  'bonus-round-race': ['Bonus Round Race · James Games', 'Solve the same hidden phrase live with friends, each with your own letters!'],
   'calc-quest-race': ['Calc Quest Race · James Games', 'Race friends online to reach every goal number first!'],
   'cryptograms-race': ['Cryptogram Race · James Games', 'Race friends online to crack the same secret quote first!'],
   'dogdoku-race': ['Sudogku Race · James Games', 'Race friends online to find the hidden dogs first!'],
@@ -123,7 +125,7 @@ for (const g of shown) {
 }
 for (const [f, [title, desc]] of Object.entries(OTHER)) save(`${f}/index.html`, put(`${f}/index.html`, { path: `${f}/`, title, desc, img: f === 'dream-house' ? thumb(f) : OG, app: f === 'dream-house' ? 'My House' : '' }));
 for (const [f, [title, desc]] of Object.entries(PRIVATE)) {
-  const race = { 'dogdoku-race': 'Sudogku Race', 'cryptograms-race': 'Cryptogram Race', 'calc-quest-race': 'Calc Quest Race' }[f];
+  const race = { 'dogdoku-race': 'Sudogku Race', 'cryptograms-race': 'Cryptogram Race', 'calc-quest-race': 'Calc Quest Race', 'bonus-round-race': 'Bonus Round Race' }[f];
   save(`${f}/index.html`, put(`${f}/index.html`, { path: `${f}/`, title, desc, img: race ? thumb(f) : OG, app: race || '', hide: true }));
 }
 const urls = ['', ...shown.map((g) => `${g.folder}/`), ...Object.keys(OTHER).map((f) => `${f}/`)];

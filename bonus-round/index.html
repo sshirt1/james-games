@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Bonus Round: free word puzzle game</title>
+<!-- seo: written by tools/seo.mjs -->
+<meta name="description" content="Pick a category, choose your letters, then solve the hidden phrase before time runs out! 1,500 free word puzzles to solve on your own, plus live games and challenges with friends.">
+<meta name="apple-mobile-web-app-title" content="Bonus Round">
+<link rel="canonical" href="https://jamesgames.online/bonus-round/">
+<meta property="og:site_name" content="James Games">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Bonus Round: free word puzzle game">
+<meta property="og:description" content="Pick a category, choose your letters, then solve the hidden phrase before time runs out! 1,500 free word puzzles to solve on your own, plus live games and challenges with friends.">
+<meta property="og:url" content="https://jamesgames.online/bonus-round/">
+<meta property="og:image" content="https://jamesgames.online/bonus-round/thumb.jpg">
+<meta property="og:image:width" content="960">
+<meta property="og:image:height" content="600">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /seo -->
+<meta name="claude:search" content="Bonus Round is a word puzzle game on James Games in the style of a TV game show's final round. The player picks one of 3 categories, sees every R, S, T, L, N and E, picks 3 more consonants and a vowel, and then has 20, 30 or 45 seconds to type the hidden phrase. 500 levels with 1,500 puzzles in 15 categories, stars for solving on the first try, turn-based challenges against a friend, a live race for 2 to 8 players, and a practice round. Progress is saved on the player's James Games account.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../pinochle/js/kidkit.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <a class="ic" href="../" aria-label="All games">🏠</a>
+    <button class="ic" id="menu" aria-label="Pick a level">☰</button>
+    <h1 id="title">Bonus Round</h1>
+    <button class="ic" id="help" aria-label="How to play">❓</button>
+  </header>
+  <main id="paper"><div id="board"></div></main>
+  <p id="cat"></p>
+  <p id="msg" role="status"></p>
+  <div id="rack"></div>
+  <div id="keys"></div>
+</div>
+<div id="start"></div>
+<dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script src="../pinochle/js/coach.js"></script>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>
