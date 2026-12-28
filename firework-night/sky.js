@@ -20,9 +20,9 @@ const picCache = {}, picture = (k) => (isLetter(k) ? letterPoints(LETTERS[k - L0
 
 // ---- sounds: everything is made here, no sound files ----
 export class Sound {
-  constructor() { this.on = true; this.last = []; }
+  constructor() { this.on = true; this.mix = false; this.last = []; }
   wake() {
-    loud(); try {
+    loud(this.mix); try {
       if (!this.ac) {
         const a = this.ac = new (window.AudioContext || window.webkitAudioContext)(), sr = a.sampleRate; this.out = a.createDynamicsCompressor(); this.out.threshold.value = -16; this.out.ratio.value = 8; this.vol = a.createGain(); this.vol.gain.value = .9; this.out.connect(this.vol).connect(a.destination);
         this.noise = a.createBuffer(1, sr * 2, sr); const n = this.noise.getChannelData(0); for (let i = 0; i < n.length; i++) n[i] = R() * 2 - 1;
