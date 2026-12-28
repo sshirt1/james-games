@@ -9,7 +9,7 @@ import { tilesHTML, keysHTML, fitTiles, moreBelow, countText, codeMark, LESSON, 
 import { $, esc, note, toast, confetti } from '../pinochle/js/kidkit.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
 import { BackupHost } from '../pinochle/js/backup.js';
-import { account, signIn, signOut, verify } from '../pinochle/js/account.js';
+import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
@@ -29,7 +29,7 @@ const LABEL = '🏁 Cryptogram Race';
 const NAME_TAG = gameNameTag(LABEL);   // shown at the top of what ☰ opens and of the waiting room
 const KEY = 'cryptogramsRace';
 const ONLINE_KEY = KEY + '.online.v1', NAME_KEY = KEY + '.name', TOKEN_KEY = KEY + '.token', CFG_KEY = KEY + '.setup';
-const SET_KEY = KEY + '.settings', USED_KEY = KEY + '.used';
+const SET_KEY = KEY + '.settings', USED_KEY = KEY + '.used', DONE_KEY = KEY + '.reported', PENDING_KEY = KEY + '.pending';
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
 const store = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or private */ } };
 const raw = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
@@ -182,7 +182,7 @@ function noteSeen() {
 function nextQuote() { R.startRound(S, now(), Math.random, practice ? [] : seenHere()); if (!practice) store(USED_KEY, S.used.slice(-45)); }
 function pump() {
   checkAllBack();
-  saveHost(); broadcast(); syncLocal(); render(); sounds();
+  saveHost(); broadcast(); syncLocal(); render(); sounds(); maybeReport();
 }
 function saveHost() { if (isHost() && S && !practice) store(ONLINE_KEY, S); }
 function hostTick() {
@@ -585,7 +585,7 @@ function clientOnMessage(msg) {
       NET.seat = msg.seat; NET.code = msg.code; NET.lobby = null; S = msg.S;
       if (msg.now) NET.skew = now() - msg.now;
       if (S.pause?.saved) setTimeout(closePaused, 1200);
-      syncLocal(); render(); sounds();
+      syncLocal(); render(); sounds(); maybeReport();
       break;
     case 'lobby': NET.seat = msg.seat; NET.code = msg.code; NET.lobby = msg.lobby; NET.cfg = msg.cfg; S = null; L = null; render(); break;
     case 'error': toast(msg.error);
@@ -698,6 +698,54 @@ function sounds() {
     else ping(523, .25);
     if (ui) ui = null;
   }
+}
+
+/* ───────── stats (accounts in Supabase: ../stats/supabase/level_games.sql) ───────── */
+let lastReport = '';
+function maybeReport() {
+  if (practice || watching() || !S || S.phase !== 'over' || !S.id || !account.user || !sb) return;
+  const me = mySeat(); if (me == null || S.players[me].userId !== account.user.id) return;
+  const done = load(DONE_KEY, []);
+  if (done.includes(S.id)) { lastReport = lastReport || 'sent'; return; }
+  const st = R.standings(S), placeOf = new Map(st.map((x) => [x.seat, x.place]));
+  const g = {
+    id: S.id, rounds: S.round, diff: S.cfg.diff, time: S.cfg.time, startedAt: S.startedAt,
+    players: S.players.map((p, k) => ({ userId: p.userId || null, name: p.name, place: placeOf.get(k), stars: p.pts, firsts: p.firsts, solved: p.solved, bestMs: p.best })),
+  };
+  store(DONE_KEY, [...done, S.id].slice(-50));
+  sendReport(g);
+}
+async function rpc(fn, args) {
+  if (!sb) throw new Error('Stats need the James Games account system, which didn’t load. Check your internet.');
+  const { data, error } = await sb.rpc(fn, args);
+  if (error) throw error;
+  return data;
+}
+const permanent = (m) => /only report games|Bad game|Need 2|Unknown player/i.test(m);
+async function sendReport(g) {
+  lastReport = 'sending'; render();
+  try { await rpc('cryptograms_race_report_game', { g }); lastReport = 'sent'; }
+  catch (e) {
+    if (!permanent(e?.message || '')) store(PENDING_KEY, [...load(PENDING_KEY, []).filter((x) => x.id !== g.id), g].slice(-20));
+    lastReport = 'later';
+  }
+  render();
+}
+async function flushPending() {
+  if (!account.user || !sb) return;
+  const pend = load(PENDING_KEY, []);
+  if (!pend.length) return;
+  const keep = [];
+  for (const g of pend) {
+    if (!g.players.some((p) => p.userId === account.user.id)) { keep.push(g); continue; }
+    try { await rpc('cryptograms_race_report_game', { g }); } catch (e) { if (!permanent(e?.message || '')) keep.push(g); }
+  }
+  store(PENDING_KEY, keep);
+}
+function reportNote() {
+  if (!account.user) return account.enabled ? '<p class="soft14">🔑 Sign in on the start screen to keep stats for your games.</p>' : '';
+  if (mySeat() == null || S.players[mySeat()].userId !== account.user.id) return '';
+  return { sending: '<p class="soft14">📊 Saving to your stats…</p>', sent: '<p class="soft14">📊 Saved to your stats! See them on the 🏆 Leaderboard.</p>', later: '<p class="soft14">📊 Couldn’t save to your stats right now. It will try again later.</p>' }[lastReport] || '';
 }
 
 /* ───────── drawing ───────── */
@@ -945,7 +993,7 @@ function overHTML() {
   return `${NAME_TAG}<h2>${title}</h2>${quoteHTML()}
     ${S.last ? `<h3>Last quote</h3>${whyEnded(S.last)}<div class="results">${resultRows(S.last.results, S.last.n)}</div>` : ''}
     <h3>⭐ Final stars</h3><div class="results">${standingsRows()}</div>
-    ${watching() ? '' : friendButton(S.players)}
+    ${watching() ? '' : friendButton(S.players) + reportNote()}
     ${again.html(esc)}
     <div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button>${isHost() ? '<button class="btn gray" data-a="again">⚙️ Change settings</button>' : ''}</div>
     <div class="row"><button class="btn small gray" data-a="peek">👀 See the board</button></div>`;
@@ -1097,7 +1145,7 @@ async function act(a, v) {
     case 'hideSignIn': form.showSignIn = false; NET.msg = ''; render(); return;
     case 'signIn':
       NET.msg = v === '1' ? 'Making your account…' : 'Signing in…'; render();
-      try { await signIn(form.signName, form.pin, v === '1'); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user.name}!`); }
+      try { await signIn(form.signName, form.pin, v === '1'); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user.name}!`); flushPending(); }
       catch (e) { NET.msg = e.message || String(e); }
       render(); return;
     case 'signOut': try { await signOut(); } catch { /* */ } NET.msg = ''; render(); return;
@@ -1146,5 +1194,5 @@ if (q.get('host') && savedOnline && savedOnline.code === q.get('host') && savedO
   form.code = q.get('watch').toUpperCase().slice(0, 5);
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
-verify().then(() => { render(); }).catch(() => {});
+verify().then(() => { render(); flushPending(); }).catch(() => {});
 window.__cr = { get S() { return S; }, get L() { return L; }, get ui() { return ui; }, NET, act, puzzle, type };   // for tests
