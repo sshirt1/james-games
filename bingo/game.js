@@ -16,7 +16,7 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 import { usageGame } from '../pinochle/js/usage.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, joinFromLink, joinBox } from '../pinochle/js/lobbyhelp.js';
 import { pickCodeButton, isPicked, changeCodeButton, onChangeCode, taken } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { Reactions } from '../pinochle/js/reactions.js';
@@ -873,9 +873,7 @@ function menuHTML() {
     ${canBack ? `<button class="big go" data-a="rejoin" data-v="${esc(last.code)}">↩️ Back to room ${esc(last.code)}<small>${last.role === 'screen' ? 'As a big screen' : 'Same cards as before'}</small></button>` : ''}
     <button class="big ${canResume || canBack ? '' : 'go'}" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room<small>You call the numbers. Up to ${MAX_PLAYERS} players, each on their own device</small></button>
     ${pickCodeButton()}
-    <p class="center" style="margin:16px 0 6px">…or join a room:</p>
-    <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="CODE" maxlength="5" autocapitalize="characters" autocomplete="off" class="codein">
-      <button class="btn go" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button></div>
+    ${joinBox(form.code, NET.busy, { watch: false })}
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="menugrid">
       <button class="big" data-a="screen">📺 Big screen<small>Show the calls on a TV or a shared screen</small></button>
@@ -1697,7 +1695,6 @@ document.addEventListener('input', (e) => {
   if (d && d[0] === 'i') { const n = e.target.value.split('\n').filter((s) => s.trim()).length; const c = $('cnt' + d.slice(1)); if (c) c.textContent = `${n} ${n >= 15 ? '✅' : n >= 5 ? '(15+ is best)' : '(need 5+)'}`; }
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.dataset?.f === 'code') joinGame(form.code);
   if (e.key === 'Enter' && e.target.dataset?.f === 'name' && form.code.length === 5) joinGame(form.code);
 });
 $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && !['custom', 'leave', 'imported'].includes(ui)) { ui = null; render(); } });

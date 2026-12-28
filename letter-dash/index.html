@@ -1181,14 +1181,11 @@ function renderOnline() {
     <button class="big" data-o="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button>
     <p class="small">Then share the code or the link. 2 to ${MAX_ONLINE} players, each on their own device.</p>
     ${A.pickCodeButton()}
-    <p>…or join someone’s room:</p>
-    <div class="row"><input id="oCode" maxlength="5" placeholder="CODE" value="${esc(onlineForm.code)}" autocapitalize="characters" autocomplete="off" aria-label="Room code"><button class="alt big" data-o="join" style="font-size:20px" ${NET.busy ? 'disabled' : ''}>🔑 Join</button>${A.watchClient ? `<button class="watchb" data-o="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button>` : ''}</div>
-    ${A.watchClient ? '<p class="small">👀 Watch: see the game without playing.</p>' : ''}
+    ${A.joinBox(onlineForm.code, NET.busy, { attr: 'data-o', cls: 'big', watchCls: 'watchb' })}
     ${NET.msg ? `<p class="msg">${esc(NET.msg)}</p>` : ''}</div>`;
 }
 $('onlineBox').addEventListener('input', (e) => {
   if (e.target.id === 'oName') { onlineForm.name = e.target.value; localStorage.setItem(KEY_NAME, onlineForm.name.trim()); }
-  else if (e.target.id === 'oCode') onlineForm.code = e.target.value.toUpperCase();
 });
 $('onlineBox').addEventListener('click', (e) => {
   const b = e.target.closest('[data-o]'); if (!b || NET.busy) return;
@@ -1196,7 +1193,6 @@ $('onlineBox').addEventListener('click', (e) => {
   else if (b.dataset.o === 'watch') joinRoom(onlineForm.code, false, true);
   else joinRoom(onlineForm.code);
 });
-$('onlineBox').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'oCode') joinRoom(onlineForm.code); });
 
 // ── the room (waiting for everyone) ──
 // ⏱ How long an online game takes with these settings (pinochle/js/gametime.js learns from real games and fixes this guess).
@@ -1238,7 +1234,7 @@ function renderRoom() {
     : A.settingsList(optRows.map((k) => ({ label: OPT_NAMES[k], value: OPTS[k].label(o[k]), text: OPT_HELP[k] })));
   $('roomBox').innerHTML = `<div class="panel center">
       <h2>🌐 Room code</h2><div class="roomcode">${esc(NET.code)}</div>${A.changeCodeButton()}
-      <p class="small">Others open <b>James Games → Letter Dash → 🌐 Play online</b> and type this code, or open the link.</p>
+      <p class="small">Others open <b>James Games</b>, tap <b>🔑 Join with a code</b> and type this code, or open the link.</p>
       <div class="mrow"><button data-r="share">📤 Share link</button></div></div>
     <div class="panel"><h2>👫 Players (${L.length}/${MAX_ONLINE})</h2>${rows}${media}${A.watchLobbyHTML ? A.watchLobbyHTML() : ''}</div>
     ${A.timeEstimate ? A.timeEstimate('letter-dash', lengthGuess(o, Math.max(2, L.length))) : ''}
@@ -1574,6 +1570,7 @@ function leaveOnline(quiet) {
   const was = NET.mode;
   Object.assign(NET, { mode: null, seat: 0, code: '', peer: null, net: null, lobby: null, lost: false, watch: null, watching: quiet ? NET.watching : false });
   if (quiet) return;
+  onlineForm.code = '';
   if (was === 'host') localStorage.removeItem(KEY_ONLINE);
   setURL({});
   flushReports();
@@ -1962,7 +1959,7 @@ import { BackupHost } from '../pinochle/js/backup.js';
 import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink, joinBox } from '../pinochle/js/lobbyhelp.js';
 import { usageGame } from '../pinochle/js/usage.js';
 // 👀 Watch mode: people who join only to watch (no seat, no turn)
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
@@ -1972,7 +1969,7 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 window.LD_ACCT = { account, signIn, signOut, verify, sb: supabaseClient, avatarHTML, wantAvatars, onAvatars, openAvatarBuilder,
-  NetHost, NetClient, createPeer, randomCode, pickCodeButton, changeCodeButton, peerRoomCode, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink, usageGame,
+  NetHost, NetClient, createPeer, randomCode, pickCodeButton, changeCodeButton, peerRoomCode, hostPeerId, Media, HostTools, tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink, joinBox, usageGame,
   probeRoom, BackupHost, timeEstimate, logGameLength, WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML, Reactions, Rematch };
 window.dispatchEvent(new Event('ld-account'));
 </script>

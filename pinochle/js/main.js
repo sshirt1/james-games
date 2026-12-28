@@ -149,7 +149,9 @@ function myName() {
 function initHome() {
   $('#nameInput').value = store.get('name', '');
   const q = new URLSearchParams(location.search);
-  if (q.get('room') || q.get('join')) $('#codeInput').value = (q.get('room') || q.get('join')).toUpperCase();
+  // Codes are typed on the home page: Join and Watch only show here for someone who came with a room's link or invite.
+  const code = q.get('room') || q.get('join') || q.get('watch');
+  if (code) { $('#codeInput').value = code.toUpperCase(); $('#joinRow').classList.remove('hidden'); $('#codeLink').style.display = 'none'; }
   $('#soloBtn').onclick = startSolo;
   $('#keepBtn').onclick = resumeSolo;
   $('#keepBtn').classList.toggle('hidden', !soloSave());
@@ -1618,6 +1620,7 @@ renderMediaButtons();
   if (q.get('resume')) resumeFromList(q.get('resume'));
   else if (toOpen) openRoom(toOpen, { net: app, host: (t) => startHost(null, t), join: startClient });
   // From the home page's ⏸️ Paused games: someone already opened it, so join their room straight away.
+  else if (q.get('watch')) { if ($('#nameInput').value.trim()) startClient(q.get('watch').toUpperCase(), { watch: true }); else $('#homeMsg').textContent = 'Type your name, then tap Watch.'; }
   else if (q.get('join')) verify().catch(() => {}).then(() => { if (!$('#nameInput').value && account.user) $('#nameInput').value = account.user.name.slice(0, 16);
     // joinFromLink keeps its note in msg, which here is the line on the home screen
     joinFromLink(q.get('join').toUpperCase(), { net: { get mode() { return app.mode; }, get msg() { return $('#homeMsg').textContent; }, set msg(t) { $('#homeMsg').textContent = t; } }, join: startClient, render: () => {} }); });

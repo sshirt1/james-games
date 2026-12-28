@@ -16,7 +16,7 @@ import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink, joinBox } from '../pinochle/js/lobbyhelp.js';
 import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no guesses, nobody's sentences until the answer).
@@ -640,6 +640,7 @@ function leaveOnline(quiet) {
   const was = NET.mode;
   Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false, watch: null, watching: quiet ? NET.watching : false });
   if (quiet) return;
+  form.code = '';
   if (was === 'host') {
     localStorage.removeItem(ONLINE_KEY);
     if (S?.resumeId && S.phase !== 'over') { const st = JSON.parse(JSON.stringify(S)); delete st.resumeId; delete st.pause; delete st.goNow; releasePaused(S.resumeId, st); }
@@ -885,7 +886,7 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 function paint(el, html, key = html) { if (el._key === key) return; el._key = key; el.innerHTML = html; }
 
 function render() {
-  if (!watching() && !practice) usageGame(V?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (!watching() && !practice) usageGame(V?.id, NET.mode === 'client' ? 'join' : 'start', NET.mode === 'offline' ? 'solo' : 'online'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
   if (isHost() && !practice && S?.phase === 'over') logGameLength('two-truths', S.id, lengthGuess({ sets: S.sets, ...S.timers }, S.players.filter((p) => !p.out).length), S.startedAt, { skip: !!S.wasPaused });
   if (V) wantAvatars(V.players.map((p) => p.userId));
@@ -1158,10 +1159,7 @@ function menuHTML() {
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
     <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room<small>Then share the code. 2 to ${MAX_PLAYERS} players, each on their own device</small></button>
     ${pickCodeButton()}
-    <p style="margin-top:16px">…or join someone's room:</p>
-    <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
-      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>
-    <p class="soft" style="font-size:15px;margin:2px 0 0">👀 Watch: see the game without playing.</p>
+    ${joinBox(form.code, NET.busy)}
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="menugrid">
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
@@ -1231,7 +1229,7 @@ function lobbyHTML() {
       { label: '⏭️ Next round', value: labelOf(NEXT_TIMES, c.next), text: CFG_HELP.next },
     ]) + mixedNote;
   return `${NAME_TAG}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
-    <p>Others open <b>James Games → Two Truths</b> and type this code, or open the link.</p>
+    <p>Others open <b>James Games</b>, tap <b>🔑 Join with a code</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${L.map(person).join('')}</div>
     <p class="soft" style="font-size:14px">${L.length} of up to ${MAX_PLAYERS} players. People can also join after the game starts.</p>
@@ -1352,7 +1350,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     const next = document.querySelector(`[data-f="s${+f.slice(1) + 1}"]`);
     if (next) next.focus(); else e.target.blur();
-  } else if (f === 'code') act('join');
+  }
 });
 $('helpBtn').onclick = () => act('help');
 $('micBtn').onclick = () => act('mic');

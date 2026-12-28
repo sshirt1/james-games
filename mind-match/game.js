@@ -16,7 +16,7 @@ import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink, joinBox } from '../pinochle/js/lobbyhelp.js';
 import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no picks, nobody's picks before the reveal).
@@ -700,6 +700,7 @@ function leaveOnline(quiet) {
   Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false, watch: null, watching: quiet ? NET.watching : false });
   until = 0; timerKey = '';
   if (quiet) return;
+  form.code = '';
   if (was === 'host') {
     localStorage.removeItem(ONLINE_KEY);
     if (S?.resumeId && S.phase !== 'over') { const st = JSON.parse(JSON.stringify(S)); delete st.resumeId; delete st.pause; delete st.goNow; releasePaused(S.resumeId, st); }
@@ -958,7 +959,7 @@ function sizeCards() {
 }
 
 function render() {
-  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start', NET.mode === 'offline' ? 'solo' : 'online'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not a resumed ⏸️ game)
   if (isHost() && !practice && S?.phase === 'over') logGameLength('mind-match', S.id, lengthGuess(gameCfg(), S.players.length), S.startedAt, { skip: !!S.wasPaused });
   sizeCards();
@@ -1204,10 +1205,7 @@ function menuHTML() {
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
     <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room<small>Then share the code. 2 to 8 players, each on their own device</small></button>
     ${pickCodeButton()}
-    <p style="margin-top:16px">…or join someone's room:</p>
-    <div class="prow joinrow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
-      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>
-    <p class="soft" style="font-size:15px;margin:2px 0 0">👀 Watch: see the game without playing.</p>
+    ${joinBox(form.code, NET.busy)}
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="menugrid">
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
@@ -1298,7 +1296,7 @@ function lobbyHTML() {
     ]);
   const can = L.length >= 2 && !tp;
   return `${NAME_TAG}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
-    <p>Others open <b>James Games → Mind Match</b> and type this code, or open the link.</p>
+    <p>Others open <b>James Games</b>, tap <b>🔑 Join with a code</b> and type this code, or open the link.</p>
     ${roomUnlinked() ? '<p class="note">📡 Reconnecting the room… New players can’t join for a moment. Keep this screen open.</p>' : ''}
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${people}</div>
@@ -1469,7 +1467,6 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   const f = e.target.dataset?.f;
   if (f === 'topic') act('topicSet');
-  else if (f === 'code') act('join');
 });
 $('helpBtn').onclick = () => act('help');
 $('micBtn').onclick = () => act('mic');

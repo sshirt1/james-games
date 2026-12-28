@@ -5,15 +5,12 @@ import { $, esc, box, toast, note, confetti } from '../pinochle/js/kidkit.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
 import { placeHTML } from '../pinochle/js/place.js';
 import { accounts } from '../pinochle/js/cloudlogin.js';
-const save = smallSave({ game: 'calc_quest', key: 'calcQuest.v1', empty: E.empty, merge: E.merge, changed: () => { if (!G && document.activeElement?.id !== 'raceCode') menu(true); } });
+const save = smallSave({ game: 'calc_quest', key: 'calcQuest.v1', empty: E.empty, merge: E.merge, changed: () => { if (!G) menu(true); } });
 let G = null, P = null, coach = null, duel = null, duelClock = null; const D = () => save.data;
 const ping = (f, d, w) => { if (!D().set.mute) note(f, d, w); }, row = (s) => '⭐'.repeat(s) + '☆'.repeat(3 - s), tune = () => [523, 659, 784, 1047].forEach((f, k) => ping(f, .3, k * .11));
 const clock = (t) => (t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} sec` : `${t} sec`), total = () => Object.values(D().done).reduce((a, d) => a + d.s, 0), many = () => Object.keys(D().done).length;
 
 // ---- start screen ----
-let code5 = '';
-$('start').addEventListener('input', (e) => { if (e.target.id === 'raceCode') code5 = e.target.value.toUpperCase(); });
-$('start').addEventListener('submit', (e) => { e.preventDefault(); const c = code5.replace(/[^A-Z0-9]/g, ''); if (c.length === 5) location.href = `../calc-quest-race/?join=${c}`; else toast('Type the 5-letter room code'); });
 function menu(stay) {
   const y = stay ? $('start').scrollTop : 0, was = stay && [...document.querySelectorAll('#start details')].map((d) => d.open); G = P = null; document.body.classList.remove('prac');
   const d = D(), can = E.opened(d.done), up = E.nextUp(d.done), here = E.groupOf(up || 1);
@@ -23,7 +20,7 @@ function menu(stay) {
     <button class="wide go" data-n="${up || 1}">${up ? `▶️ Play level ${up}` : '👑 All solved! Play again'}</button>
     <button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your stars are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your stars</button>'}<a class="wide" href="../">🏠 All games</a></div>
-    <div class="card"><h3>🏁 Race friends</h3><p>2 to 8 players, each on their own device. Everyone gets the same puzzles at the same time!</p><a class="wide go" href="../calc-quest-race/">🏁 Start a race</a><form class="join" id="join"><input id="raceCode" placeholder="Room code" aria-label="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" value="${esc(code5)}"><button>🔑 Join</button></form></div>
+    <div class="card"><h3>🏁 Race friends</h3><p>2 to 8 players, each on their own device. Everyone gets the same puzzles at the same time!</p><a class="wide go" href="../calc-quest-race/">🏁 Start a race</a><p style="margin:10px 0 0"><a href="../#join" style="color:inherit;font-weight:700">🔑 Got a room code?</a></p></div>
     <div class="card" data-duel>${duel ? duel.card() : '<h3>📬 Challenge a friend</h3><p>⏳ One moment…</p>'}</div>
     ${E.GROUPS.map(([name, e], k) => { const L = Array.from({ length: E.SIZE }, (_, i) => k * E.SIZE + i + 1).filter((n) => n <= E.COUNT); return `<details class="card" ${(was ? was[k] : k === here) ? 'open' : ''}><summary>${e} ${name}<span>${L.filter((n) => d.done[n]).length} of ${L.length}</span></summary>
       <div class="lv">${L.map((n) => { const s = d.done[n]?.s; return `<button data-n="${n}" class="${s ? 'd' : ''} ${n === up ? 'nx' : ''}" ${can.has(n) ? '' : 'disabled'} aria-label="Level ${n}${s ? `, ${s} star${s > 1 ? 's' : ''}` : can.has(n) ? '' : ', locked'}">${n}<small>${s ? '⭐'.repeat(s) : can.has(n) ? '' : '🔒'}</small></button>`; }).join('')}</div></details>`; }).join('')}
@@ -105,4 +102,5 @@ const duelMenu = () => box('<h2>⏱️ The clock keeps going!</h2><p>You can com
       P = null; G = { n: 0, list, i, b: new Board(list[i], was?.m || []), h: 0, t: 0, hint: -1, pen: +was?.pen || 0, duel: d }; start(); $('msg').textContent = '💡 A hint adds 20 seconds'; if (G.b.won) win();
     } });
   if (link) duel.open(link); else duel.start();
+  if (!link && window.jgUsage?.last() === 'duel') window.jgUsage.scrollToLast(() => (G ? null : document.querySelector('[data-duel]')));   // a challenge was the last thing played
 })().catch((e) => console.warn('duel', e));

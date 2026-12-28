@@ -824,10 +824,19 @@ function renderJump() {
   const box = document.getElementById('jump');
   let last = []; try { last = JSON.parse(localStorage.getItem('jamesGames.recent') || '[]'); } catch (e) { /* */ }
   const saved = new Set([...document.querySelectorAll('#inprog a.w')].map((a) => a.getAttribute('href').split('/')[0]));
-  const games = (Array.isArray(last) ? last : []).map((f) => GAMES.find((g) => g.folder === f)).filter((g) => g && !g.hidden && !saved.has(g.folder)).slice(0, 6);
+  // a race is played from its game's tile, so it counts as that game
+  const games = [...new Set((Array.isArray(last) ? last : []).map((f) => String(f).replace(/-race$/, '')))].map((f) => GAMES.find((g) => g.folder === f)).filter((g) => g && !g.hidden && !saved.has(g.folder)).slice(0, 6);
   box.hidden = !games.length;
   box.innerHTML = games.length ? `<h2 class="sec">🕹️ Jump back in</h2><div class="jrow">${games.map((g) => `<a href="${g.folder}/"><img src="${g.folder}/thumb.jpg" alt="">${escH(g.name)}</a>`).join('')}</div>` : '';
 }
+// A game opens the way it was last played here (jamesGames.way, kept by usage.js). Most games do that themselves; Sudogku,
+// Cryptograms, Calc Quest and Bonus Round have their live race on a page of its own, so their tiles go there.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('.tile a.game, #jump a'); if (!a) return;
+  const f = a.getAttribute('href').split('/')[0].replace(/-race$/, '');
+  let way = ''; try { way = JSON.parse(localStorage.getItem('jamesGames.way') || '{}')[f]; } catch (x) { /* */ }
+  a.setAttribute('href', `${f}${way === 'online' && GAMES.some((g) => g.folder === f + '-race') ? '-race' : ''}/`);
+}, true);
 const renderMine = () => { renderInProgress(); renderJump(); };
 renderMine();
 addEventListener('pageshow', () => { renderMine(); acBoxRender(); });   // coming back from a game with the Back button

@@ -16,7 +16,7 @@ import { HostTools } from '../pinochle/js/hosttools.js';
 import { usageGame } from '../pinochle/js/usage.js';
 import '../pinochle/js/coach.js';   // 🎓 the practice race's coach
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink, joinBox } from '../pinochle/js/lobbyhelp.js';
 import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
@@ -603,6 +603,7 @@ function leaveOnline(quiet) {
   const was = NET.mode;
   Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false, skew: 0, watch: null, watching: quiet ? NET.watching : false });
   if (quiet) return;
+  form.code = '';
   if (was === 'host') {
     store(ONLINE_KEY, null);
     if (S?.resumeId && S.phase !== 'over') { const st = JSON.parse(JSON.stringify(S)); delete st.resumeId; delete st.pause; delete st.goNow; releasePaused(S.resumeId, st); }
@@ -751,7 +752,7 @@ function reportNote() {
 /* ───────── drawing ───────── */
 function render() {
   if (practice) { coach.show(practiceTip()); practiceBots(); } else coach.close();
-  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts each race once for the 📈 Usage page (not for 👀 watchers)
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start', NET.mode === 'offline' ? 'solo' : 'online'); // counts each race once for the 📈 Usage page (not for 👀 watchers)
   renderTop();
   renderView();
   renderModal();
@@ -1043,10 +1044,7 @@ function menuHTML() {
       ${account.user ? '' : `<div class="prow"><span style="font-weight:800">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
       <div style="margin-top:10px"><button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Start a room<small>2 to 8 players, each on their own device</small></button></div>
     ${pickCodeButton()}
-      <p style="margin:14px 0 4px;font-weight:800">…or join someone’s room:</p>
-      <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
-        <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>
-      <p class="soft14" style="margin:4px 0 0">👀 Watch: see the race without playing.</p>
+      ${joinBox(form.code, NET.busy)}
       ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     </div>
     <div class="menugrid">
@@ -1074,7 +1072,7 @@ function lobbyHTML() {
   wantAvatars(Lb.map((x) => x.userId));
   const people = Lb.map((x, i) => `<div class="prow lob"><span class="av" data-vid="${i}">${avatarHTML(x.userId, '🙂')}</span><span class="nm2">${esc(x.name)}${x.host ? ' <span class="you">host</span>' : ''}${i === NET.seat ? ' <span class="you">you</span>' : ''}${mediaTags(x)}</span></div>`).join('');
   return `${NAME_TAG}<h2 style="text-align:center">🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
-    <p style="text-align:center">Others open <b>James Games → Cryptograms → 🏁 Race</b> and type this code, or open the link.</p>
+    <p style="text-align:center">Others open <b>James Games</b>, tap <b>🔑 Join with a code</b> and type this code, or open the link.</p>
     <div class="row" style="justify-content:center"><button class="btn small gray" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${people}</div>
     ${watchLobbyHTML()}
@@ -1161,8 +1159,7 @@ document.addEventListener('input', (e) => { const f = e.target.dataset?.f; if (f
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   const f = e.target.dataset?.f;
-  if (f === 'code') act('join');
-  else if (f === 'signName' || f === 'pin') act('signIn', '0');
+  if (f === 'signName' || f === 'pin') act('signIn', '0');
 });
 $('helpBtn').onclick = () => act('help');
 $('micBtn').onclick = () => act('mic');

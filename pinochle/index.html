@@ -45,8 +45,9 @@
       <button id="soloBtn" class="btn primary big">Play solo<small>You + 3 computer players</small></button>
       <button id="hostBtn" class="btn big">Host an online game<small>Invite friends with a link</small></button>
       <div class="rc-row" style="margin:0"><button type="button" class="rc-btn" data-rc-open>✏️ Pick my own room code</button></div>
-      <div class="join-row">
-        <input id="codeInput" maxlength="5" placeholder="CODE" autocapitalize="characters" autocomplete="off">
+      <a class="linklike" id="codeLink" href="../#join" style="display:block;text-align:center">🔑 Got a room code?</a>
+      <div class="join-row hidden" id="joinRow">
+        <input id="codeInput" maxlength="5" placeholder="CODE" autocapitalize="characters" autocomplete="off" readonly>
         <button id="joinBtn" class="btn big">Join game</button>
         <button id="watchBtn" class="btn big" title="Watch without taking a seat">Watch</button>
       </div>

@@ -207,6 +207,19 @@ export async function openRoom(code, { net, host, join }) {
   if (net.mode === 'client') return;
   await host({ code });   // the old page's link can hold the code for a minute
 }
+// 🔑 Codes are typed on the home page (homeplay.js), not in the games. On a game's start screen this is one small link to it,
+// unless someone came with a room's link or invite (code): then it's that room's Join and Watch buttons, and starting a
+// room of your own steps aside. attr: what the game's own buttons use instead of data-a.
+export function joinBox(code, busy = false, { attr = 'data-a', cls = 'btn', watchCls = 'btn gray', watch = true } = {}) {
+  const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), off = busy ? 'disabled' : '';
+  const link = (href, text) => `<a href="${href}" style="display:inline-flex;align-items:center;min-height:44px;padding:0 10px;color:inherit;font-weight:700;font-size:16px;text-underline-offset:3px">${text}</a>`;
+  if (c.length !== 5) return `<div style="text-align:center;margin:8px 0">${link('../#join', '🔑 Got a room code?')}</div>`;
+  return `<style>[${attr}="host"],.rc-row{display:none!important}</style><div class="jgjoin" style="text-align:center;margin:12px 0">
+    <div style="font-weight:800;font-size:20px;margin-bottom:8px">🔑 Room ${c}</div>
+    <div style="display:flex;gap:10px;justify-content:center"><button class="${cls} go" ${attr}="join" ${off} style="min-height:60px;flex:1 1 0;max-width:260px">▶️ Join</button>${watch ? `<button class="${watchCls}" ${attr}="watch" ${off} style="min-height:60px">👀 Watch</button>` : ''}</div>
+    ${link('./', '↩️ Not this room')}</div>`;
+}
+
 // Join from a ?join= link. When the room isn't there yet (the host hasn't opened it, or their phone is asleep), keep
 // trying for a few minutes instead of leaving people at an error. Any tap on a button stops it.
 //   net: the game's NET ({ mode, msg }); join(code) is the game's own function; render() redraws the start screen.
