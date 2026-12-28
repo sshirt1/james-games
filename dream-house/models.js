@@ -3,6 +3,8 @@
 import * as THREE from '../dominoes/vendor/three.bundle.min.js';
 import { THINGS, COLORS } from './data.js';
 import more from './models-more.js';
+import more2 from './models-more2.js';
+import more3 from './models-more3.js';
 const PI = Math.PI;
 
 // ---- drawn textures (no image files) ----
@@ -254,6 +256,7 @@ const MAKE = {
   neon: (k) => { const p = []; for (let i = 0; i < 10; i++) { const a = PI / 2 + i * PI / 5, r = i % 2 ? 0.12 : 0.28; p.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0.04)); } k.put('glow', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p, true, 'catmullrom', 0.02), 100, 0.022, 8, true), new THREE.Matrix4()); },
 };
 Object.assign(MAKE, more({ PI, Kit, THREE, tree, pot, doors, drawers, frame, bedBase, counterBody, cushionSofa, heart, star }));
+Object.assign(MAKE, more2({ THREE }), more3({ THREE, tree }));
 const shapes = new Map();
 export function model(k, c) {
   if (!shapes.has(k)) { const kit = new Kit(); MAKE[k](kit); shapes.set(k, kit.done()); }

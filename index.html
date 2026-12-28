@@ -252,6 +252,13 @@ body.searching .kinds,body.searching .jump{display:none!important}
 .jrow img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:18px;margin-bottom:6px;box-shadow:0 4px 0 rgba(0,0,0,.25)}
 .jump h2.sec{margin-bottom:12px}
 @media (max-width:640px){.kinds{margin-bottom:14px}.jrow{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.jrow a{font-size:13px}.jrow a:nth-child(n+5){display:none}.jrow img{border-radius:14px}}
+/* 🏡 My House: the Bricks earned in every game */
+.hcard{max-width:680px;margin:0 auto 24px;padding:12px 18px;min-height:76px;border-radius:24px;background:#8c2f0b;color:#fff;text-decoration:none;display:flex;align-items:center;gap:14px;box-shadow:0 6px 0 rgba(0,0,0,.25)}
+.hcard:active{transform:translateY(3px)}.hcard .e{font-size:42px;line-height:1}.hcard .w{flex:1;min-width:0}.hcard b{display:block;font-size:21px;line-height:1.15}.hcard .w span{display:block;font-size:15px;font-weight:600;line-height:1.3}
+.hcard .m{display:block;height:8px;border-radius:5px;background:rgba(255,255,255,.25);margin-top:5px;overflow:hidden}.hcard .m i{display:block;height:100%;background:#ffd43b}
+.hcard .bk{flex:none;font-size:22px;font-weight:800;background:#fff;color:#8c2f0b;border-radius:16px;padding:9px 13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+body.searching .hcard{display:none}
+@media (max-width:640px){.hcard{margin-bottom:16px;padding:10px 14px;gap:11px;min-height:66px}.hcard .e{font-size:34px}.hcard b{font-size:18px}.hcard .bk{font-size:18px;padding:8px 10px}}
 /* 👤 Sign in, top left, for guests */
 .signtop{right:auto;left:max(14px,env(safe-area-inset-left))}
 body.signedin .signtop{display:none}
@@ -265,6 +272,7 @@ body.signedin .signtop{display:none}
 <section id="results" hidden></section>
 <script src="search.js" defer></script>
 <div class="acct" id="acct" hidden></div>
+<a class="hcard" id="hcard" href="dream-house/"></a>
 <button class="fbbtn fbtop" data-feedback aria-label="Feedback: report a problem or send an idea">💬<span class="t"> Feedback</span></button>
 <button class="fbbtn fbtop signtop" data-acct="signin">👤 Sign in</button>
 <section class="turns" id="invites" hidden></section>
@@ -273,7 +281,7 @@ body.signedin .signtop{display:none}
 <section class="turns" id="inprog" hidden></section>
 <section class="turns" id="turns" hidden></section>
 <section class="jump" id="jump" hidden></section>
-<main id="games"><noscript><ul><li><a href="bingo/">Bingo</a>: Listen for the calls, mark your card and shout BINGO!</li><li><a href="brain-wager/">Brain Wager</a>: Trivia where you bet on how sure you are! Live, take your time, or a tournament.</li><li><a href="calc-quest/">Calc Quest</a>: Reach the goal number on a wacky calculator, or beat a friend to it!</li><li><a href="capture-the-flag/">Capture the Flag</a>: Hide your army, sneak up and grab the other flag!</li><li><a href="casino/">Casino</a>: Take cards that add up to yours and build big piles!</li><li><a href="charge-rush/">Charge Rush</a>: Charge the gadgets before their batteries die!</li><li><a href="chinese-patience/">Chinese Patience</a>: Race to get rid of all your cards. Give some to the others!</li><li><a href="comet-keys/">Comet Keys</a>: Type to catch comets, unlock ships and rescue space friends!</li><li><a href="cryptograms/">Cryptograms</a>: Crack the code to read a famous quote, or race your friends to it!</li><li><a href="cube-coach/">Cube Coach</a>: Solve your real twisty color cube, one easy turn at a time!</li><li><a href="daily-fours/">Daily Fours</a>: A new puzzle every day! Sort 16 words into 4 secret groups.</li><li><a href="dominoes/">Domino Rally</a>: Build giant domino runs and knock them down!</li><li><a href="doodle-telephone/">Doodle Telephone</a>: Draw it, guess it, pass it on. Watch your word change!</li><li><a href="dragon-speller/">Dragon Speller</a>: Spell words to hatch dragons! Use your own school list.</li><li><a href="draw-guess/">Draw &amp; Guess</a>: Draw a secret word. Can everyone guess it? Play in teams too!</li><li><a href="dream-house/">Dream House</a>: Build a sparkly 3D dream house, room by room, and share it with a link!</li><li><a href="echo-cave/">Echo Cave</a>: Shout a one-word clue! If two match, they echo away.</li><li><a href="fill-the-blank/">Fill the Blank</a>: SNOW ____? Write one word and try to match just one other player!</li><li><a href="firework-night/">Firework Night</a>: Tap the sky to launch fireworks, then share your own big show!</li><li><a href="franchise-frenzy/">Franchise Frenzy</a>: Tap, upgrade and hire coaches to build a sports team empire!</li><li><a href="gem-hunt/">Gem Hunt</a>: Think of the answer nobody else would say. Rare ones win!</li><li><a href="germ-patrol/">Germ Patrol</a>: Team up online to stop the germs and find 4 cures!</li><li><a href="hearts/">Hearts</a>: Dodge the hearts and that sneaky queen!</li><li><a href="if-you-were/">If You Were…</a>: If Grandma were a dessert, which would she be? Pick what everyone picks!</li><li><a href="island-builders/">Island Builders</a>: Build roads, houses and castles. There’s an easier game for little kids too!</li><li><a href="jam-room/">Jam Room</a>: Tap a piano, guitar and drums, then record your own song!</li><li><a href="letter-dash/">Letter Dash</a>: Say a word for the topic, tap its letter, and pass it on! Play online or on one device.</li><li><a href="letter-lists/">Letter Lists</a>: Roll a letter, then think of a word for every list. Fast!</li><li><a href="mind-match/">Mind Match</a>: Pick the pictures that fit the word. Do you think alike?</li><li><a href="mind-meter/">Mind Meter</a>: Give a clue, then everyone guesses the secret spot on the meter!</li><li><a href="mystery-colors/">Mystery Colors</a>: Color by number and find out what’s hiding in the picture!</li><li><a href="pinochle/">Pinochle</a>: Play Clabyosh with friends or the computer!</li><li><a href="pocket-pet/">Pocket Pet</a>: Hatch your own pet! Feed it, play with it and watch it grow.</li><li><a href="secret-agents/">Secret Agents</a>: One word, one number: help your team find the hidden agents!</li><li><a href="spades/">Spades</a>: Team up, guess your tricks, then win just that many!</li><li><a href="dogdoku/">Sudogku</a>: Find the hidden dogs! Climb the Dog Path or race friends online.</li><li><a href="family-game/">The Family Game</a>: Answer funny questions, then vote for the best answer!</li><li><a href="tick-tock-shop/">Tick Tock Shop</a>: Read clocks and count money to build the best shop in town!</li><li><a href="tile-tycoon/">Tile Tycoon</a>: Build companies, buy shares, and get rich in mergers!</li><li><a href="treat-tray/">Treat Tray</a>: Read the clues and find where every treat goes in the tray!</li><li><a href="two-truths/">Two Truths &amp; a Lie</a>: Write 2 true things and 1 fib. Can everyone find your lie?</li><li><a href="word-garden/">Word Garden</a>: Make words with your letter tiles! Play the computer or friends.</li><li><a href="word-shake/">Word Shake</a>: Swipe letters to find words. Only words nobody else finds score!</li><li><a href="yaniv/">Yaniv</a>: Get your cards super low, then shout YANIV!</li></ul></noscript></main>
+<main id="games"><noscript><ul><li><a href="bingo/">Bingo</a>: Listen for the calls, mark your card and shout BINGO!</li><li><a href="brain-wager/">Brain Wager</a>: Trivia where you bet on how sure you are! Live, take your time, or a tournament.</li><li><a href="calc-quest/">Calc Quest</a>: Reach the goal number on a wacky calculator, or beat a friend to it!</li><li><a href="capture-the-flag/">Capture the Flag</a>: Hide your army, sneak up and grab the other flag!</li><li><a href="casino/">Casino</a>: Take cards that add up to yours and build big piles!</li><li><a href="charge-rush/">Charge Rush</a>: Charge the gadgets before their batteries die!</li><li><a href="chinese-patience/">Chinese Patience</a>: Race to get rid of all your cards. Give some to the others!</li><li><a href="comet-keys/">Comet Keys</a>: Type to catch comets, unlock ships and rescue space friends!</li><li><a href="cryptograms/">Cryptograms</a>: Crack the code to read a famous quote, or race your friends to it!</li><li><a href="cube-coach/">Cube Coach</a>: Solve your real twisty color cube, one easy turn at a time!</li><li><a href="daily-fours/">Daily Fours</a>: A new puzzle every day! Sort 16 words into 4 secret groups.</li><li><a href="dominoes/">Domino Rally</a>: Build giant domino runs and knock them down!</li><li><a href="doodle-telephone/">Doodle Telephone</a>: Draw it, guess it, pass it on. Watch your word change!</li><li><a href="dragon-speller/">Dragon Speller</a>: Spell words to hatch dragons! Use your own school list.</li><li><a href="draw-guess/">Draw &amp; Guess</a>: Draw a secret word. Can everyone guess it? Play in teams too!</li><li><a href="echo-cave/">Echo Cave</a>: Shout a one-word clue! If two match, they echo away.</li><li><a href="fill-the-blank/">Fill the Blank</a>: SNOW ____? Write one word and try to match just one other player!</li><li><a href="firework-night/">Firework Night</a>: Tap the sky to launch fireworks, then share your own big show!</li><li><a href="franchise-frenzy/">Franchise Frenzy</a>: Tap, upgrade and hire coaches to build a sports team empire!</li><li><a href="gem-hunt/">Gem Hunt</a>: Think of the answer nobody else would say. Rare ones win!</li><li><a href="germ-patrol/">Germ Patrol</a>: Team up online to stop the germs and find 4 cures!</li><li><a href="hearts/">Hearts</a>: Dodge the hearts and that sneaky queen!</li><li><a href="if-you-were/">If You Were…</a>: If Grandma were a dessert, which would she be? Pick what everyone picks!</li><li><a href="island-builders/">Island Builders</a>: Build roads, houses and castles. There’s an easier game for little kids too!</li><li><a href="jam-room/">Jam Room</a>: Tap a piano, guitar and drums, then record your own song!</li><li><a href="letter-dash/">Letter Dash</a>: Say a word for the topic, tap its letter, and pass it on! Play online or on one device.</li><li><a href="letter-lists/">Letter Lists</a>: Roll a letter, then think of a word for every list. Fast!</li><li><a href="mind-match/">Mind Match</a>: Pick the pictures that fit the word. Do you think alike?</li><li><a href="mind-meter/">Mind Meter</a>: Give a clue, then everyone guesses the secret spot on the meter!</li><li><a href="mystery-colors/">Mystery Colors</a>: Color by number and find out what’s hiding in the picture!</li><li><a href="pinochle/">Pinochle</a>: Play Clabyosh with friends or the computer!</li><li><a href="pocket-pet/">Pocket Pet</a>: Hatch your own pet! Feed it, play with it and watch it grow.</li><li><a href="secret-agents/">Secret Agents</a>: One word, one number: help your team find the hidden agents!</li><li><a href="spades/">Spades</a>: Team up, guess your tricks, then win just that many!</li><li><a href="dogdoku/">Sudogku</a>: Find the hidden dogs! Climb the Dog Path or race friends online.</li><li><a href="family-game/">The Family Game</a>: Answer funny questions, then vote for the best answer!</li><li><a href="tick-tock-shop/">Tick Tock Shop</a>: Read clocks and count money to build the best shop in town!</li><li><a href="tile-tycoon/">Tile Tycoon</a>: Build companies, buy shares, and get rich in mergers!</li><li><a href="treat-tray/">Treat Tray</a>: Read the clues and find where every treat goes in the tray!</li><li><a href="two-truths/">Two Truths &amp; a Lie</a>: Write 2 true things and 1 fib. Can everyone find your lie?</li><li><a href="word-garden/">Word Garden</a>: Make words with your letter tiles! Play the computer or friends.</li><li><a href="word-shake/">Word Shake</a>: Swipe letters to find words. Only words nobody else finds score!</li><li><a href="yaniv/">Yaniv</a>: Get your cards super low, then shout YANIV!</li></ul></noscript></main>
 <footer><button class="fbbtn acctfoot" id="acctFoot" hidden data-acct="create">🔑 Make a free account</button><span id="homeTip">Tip: keep James Games on your Home Screen. iPhone or iPad: tap Share ⬆️ then “Add to Home Screen”. Android: tap the ⋮ menu then “Add to Home screen”.</span>
   <script>
   // The Home Screen tip for this kind of device (none when James Games is already opened from the Home Screen).
@@ -335,8 +343,6 @@ const GAMES = [
     blurb: 'Color by number and find out what’s hiding in the picture!' },
   { folder: 'daily-fours', section: 'word', name: 'Daily Fours', emoji: '🧩', color: '#17586b',
     blurb: 'A new puzzle every day! Sort 16 words into 4 secret groups.' },
-  { folder: 'dream-house', section: 'kids', name: 'Dream House', emoji: '🏡', color: '#e8590c',
-    blurb: 'Build a sparkly 3D dream house, room by room, and share it with a link!' },
   { folder: 'treat-tray', section: 'kids', name: 'Treat Tray', emoji: '🍪', color: '#c2255c',
     blurb: 'Read the clues and find where every treat goes in the tray!' },
   { folder: 'cube-coach', section: 'kids', name: 'Cube Coach', emoji: '🧩', color: '#e0349b',
@@ -355,6 +361,10 @@ const GAMES = [
     blurb: 'If Grandma were a dessert, which would she be? Pick what everyone picks!' },
   { folder: 'brain-wager', section: 'guess', name: 'Brain Wager', emoji: '💡', color: '#1c7ed6',
     blurb: 'Trivia where you bet on how sure you are! Live, take your time, or a tournament.' },
+  // 🏡 My House isn't a game any more: it's where the Bricks from every game go, with its own card at the top of this page
+  // (houseCard). It stays listed for feedback and usage. Its folder keeps its old name.
+  { folder: 'dream-house', section: 'kids', name: 'My House', emoji: '🏡', color: '#8c2f0b', hidden: true, card: true,
+    blurb: 'Earn Bricks in every game and build your own 3D house!' },
   // 🏁 Cryptogram Race is played from inside Cryptograms (its 🏁 Race friends card), like Sudogku Race below.
   { folder: 'cryptograms-race', section: 'word', name: 'Cryptogram Race', emoji: '🏁', color: '#d9480f', hidden: true,
     blurb: 'Race friends online to crack the same secret quote first!' },
@@ -633,9 +643,15 @@ function acBoxRender() {
   let played = false; try { played = !!localStorage.getItem('jamesGames.played') || JSON.parse(localStorage.getItem('jamesGames.usageSeen') || '[]').length > 0; } catch (e) { /* */ }
   acBox.className = 'acct'; acBox.hidden = !played || Date.now() < later;
   acBox.innerHTML = `<div class="ae">🏅</div><div class="at"><b>Nice playing! Want to save your wins?</b>
-    <span>Make a free account to earn medals and get on the 🏆 Leaderboard. Just a name and a PIN.</span></div>
+    <span>Make a free account to earn medals and 🧱 Bricks for your own house. Just a name and a PIN.</span></div>
     <div class="ab"><button data-acct="create">✨ Make my account</button>
     <button class="ghost" data-acct="later" aria-label="Not now">Not now</button></div>`;
+}
+// 🏡 the My House card (pinochle/js/bricks.js keeps the numbers; the signed-in script further down asks for today's)
+function houseCard() {
+  const u = acUser(), el = document.getElementById('hcard'); let b = null; try { b = JSON.parse(localStorage.getItem('jamesGames.bricks')); } catch (e) { /* */ } if (b?.id !== u?.id) b = null;
+  const n = b ? (b.day === new Date().toDateString() ? Math.min(b.today, b.cap) : 0) : 0;
+  el.innerHTML = `<span class="e" aria-hidden="true">🏡</span><span class="w"><b>My House</b><span>${!u ? 'Play games, earn Bricks and build your own house!' : !b ? 'Earn Bricks in every game to build it!' : n >= b.cap ? 'All of today’s Bricks earned! More tomorrow' : `${n} of ${b.cap} Bricks earned today`}</span>${b ? `<span class="m"><i style="width:${100 * n / b.cap}%"></i></span>` : ''}</span><span class="bk">${b ? `🧱 ${b.balance.toLocaleString('en-US')}` : '▶️ Open'}</span>`;
 }
 let acMod = null;
 async function acLoad() {
@@ -712,7 +728,7 @@ document.addEventListener('click', (e) => {
   acOpen(b.dataset.acct);
 });
 document.getElementById('acClose').onclick = () => acEl.close();
-acBoxRender();
+acBoxRender(); houseCard();
 
 // ── ▶️ Keep playing: games against the computer (or on one device) that were left in the middle.
 //    Each game already saves its place on this device; this reads those saves (nothing is sent anywhere).
@@ -838,6 +854,7 @@ async function startTurns() {
   await verify().catch(() => {});
   window.acBoxRender?.();   // the saved sign-in may have run out (or the name changed): redraw the 🔑 / 👋 box
   if (!account.user) return;
+  import('./pinochle/js/bricks.js').then((B) => { B.onBricks(() => window.houseCard()); return B.checkBricks({ visit: true }); }).catch(() => {});   // 🧱 today's visit
   const box = document.getElementById('turns');
   const esc0 = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // these don't wait for the 🔔 Your move list (its notification check can take a while)

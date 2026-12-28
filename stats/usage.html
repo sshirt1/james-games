@@ -127,7 +127,7 @@ const NAMES = {
   'mind-meter': ['🎯', 'Mind Meter'], 'echo-cave': ['🦇', 'Echo Cave'], 'secret-agents': ['🕵️', 'Secret Agents'], 'fill-the-blank': ['🖍️', 'Fill the Blank'], 'if-you-were': ['💭', 'If You Were…'], bingo: ['🎱', 'Bingo'], 'island-builders': ['🏝️', 'Island Builders'], 'pocket-pet': ['🐣', 'Pocket Pet'], 'draw-guess': ['🎨', 'Draw & Guess'], 'doodle-telephone': ['📞', 'Doodle Telephone'], 'letter-dash': ['🔤', 'Letter Dash'],
   dogdoku: ['🐶', 'Sudogku'], 'dogdoku-race': ['🏁', 'Sudogku Race'], 'two-truths': ['🤥', 'Two Truths & a Lie'], 'family-game': ['👨‍👩‍👧‍👦', 'The Family Game'], 'letter-lists': ['📝', 'Letter Lists'], 'gem-hunt': ['💎', 'Gem Hunt'], 'brain-wager': ['💡', 'Brain Wager'],
   'capture-the-flag': ['🚩', 'Capture the Flag'], 'mind-match': ['🧠', 'Mind Match'], 'chinese-patience': ['🐉', 'Chinese Patience'], casino: ['♦️', 'Casino'],
-  yaniv: ['🃏', 'Yaniv'], pinochle: ['🂭', 'Pinochle'], 'tile-tycoon': ['🏢', 'Tile Tycoon'], dominoes: ['🁫', 'Domino Rally'], 'charge-rush': ['🔋', 'Charge Rush'], 'cube-coach': ['🧩', 'Cube Coach'], 'comet-keys': ['☄️', 'Comet Keys'], 'dragon-speller': ['🐉', 'Dragon Speller'], 'tick-tock-shop': ['🕰️', 'Tick Tock Shop'], 'jam-room': ['🎹', 'Jam Room'], 'mystery-colors': ['🎨', 'Mystery Colors'], 'dream-house': ['🏡', 'Dream House'], 'treat-tray': ['🍪', 'Treat Tray'],
+  yaniv: ['🃏', 'Yaniv'], pinochle: ['🂭', 'Pinochle'], 'tile-tycoon': ['🏢', 'Tile Tycoon'], dominoes: ['🁫', 'Domino Rally'], 'charge-rush': ['🔋', 'Charge Rush'], 'cube-coach': ['🧩', 'Cube Coach'], 'comet-keys': ['☄️', 'Comet Keys'], 'dragon-speller': ['🐉', 'Dragon Speller'], 'tick-tock-shop': ['🕰️', 'Tick Tock Shop'], 'jam-room': ['🎹', 'Jam Room'], 'mystery-colors': ['🎨', 'Mystery Colors'], 'dream-house': ['🏡', 'My House'], 'treat-tray': ['🍪', 'Treat Tray'],
   spades: ['♠️', 'Spades'], hearts: ['♥️', 'Hearts'],
   'germ-patrol': ['🦠', 'Germ Patrol'], 'franchise-frenzy': ['🏟️', 'Franchise Frenzy'],
 };
@@ -215,11 +215,22 @@ async function load(keep) {
   }
   render(data);
   sb.rpc('jg_live_summary', { p_tz: tz }).then(({ data: l }) => { if (my === loadNo && l) { lastLive = l; renderLive(); } });
+  sb.rpc('jg_bricks_admin').then(({ data: b }) => { if (my === loadNo && b) { lastBricks = b; renderBricks(); } });
   sb.rpc('jg_messages_summary').then(({ data: m }) => { if (my === loadNo && m) { lastMsgs = m; renderMessages(); } });
 }
 
 // 🟢 The most devices connected live at the same moment (stats/supabase/live.sql, pinochle/js/live.js).
 const LIMIT = 200, WARN = 100, HIGH = 150;
+// 🧱 Bricks (stats/supabase/bricks.sql): is more coming in than going out?
+let lastBricks = null;
+function renderBricks() {
+  const el = $('bricks'), b = lastBricks; if (!el || !b) return; const num = (v) => Math.round(v || 0).toLocaleString('en-US'), sum = (k) => b.days.reduce((a, d) => a + (+d[k] || 0), 0), inn = sum('in'), out = sum('out');
+  const NAMES = { visit: '👋 Visits', daily: '🧩 Daily puzzle', game: '🎮 Finished games', win: '🏆 Wins', medal: '🏅 Medals' }, rows = Object.entries(NAMES).map(([k, t]) => [t, b.kinds[k] || 0]), max = Math.max(1, ...rows.map((r) => r[1]));
+  const bars = (list, m) => `<div class="hbars">${list.map(([t, v]) => `<div class="hb"><span class="hl" style="min-width:150px;text-align:left">${esc(t)}</span><span class="ht"><i style="width:${100 * v / m}%"></i></span><b>${num(v)}</b></div>`).join('')}</div>`;
+  el.innerHTML = `<h2>🧱 Bricks</h2><div class="tiles">${tile(num(inn), 'earned in 30 days', '<div class="vs">not counting welcome gifts</div>')}${tile(num(out), 'spent in 30 days', `<div class="vs">${inn ? Math.round(100 * out / inn) : 0}% of what was earned</div>`)}${tile(num(b.middle), 'a typical player has', `<div class="vs">the most is ${num(b.most)}</div>`)}${tile(num(b.held), 'unspent in all', `<div class="vs">${num(b.wallets)} players</div>`)}${tile(b.active ? `${Math.round(100 * b.capped / b.active)}%` : '–', 'reach the daily limit', `<div class="vs">of ${b.cap}, past 7 days</div>`)}</div>
+    <div class="charts" style="margin-top:16px"><div class="card"><h3>Where Bricks come from</h3><p class="sub">Past 30 days</p>${bars(rows, max)}</div>${b.top.length ? `<div class="card"><h3>What people buy most</h3><p class="sub">Past 60 days</p>${bars(b.top.slice(0, 8).map(([k, v]) => [k === 'room' ? 'a new room' : k, +v]), Math.max(...b.top.map((t) => +t[1])))}</div>` : ''}</div>
+    <p class="note" style="margin-top:12px">If people keep earning much more than they spend, add new things to buy before raising what games pay.</p>`;
+}
 let lastLive = null;
 function renderLive() {
   const el = $('live'), l = lastLive;
@@ -323,6 +334,7 @@ function render(d) {
 
     <div id="live"></div>
     <div id="messages"></div>
+    <div id="bricks"></div>
 
     ${seg}
     <h2>🎲 Games</h2>
@@ -365,7 +377,7 @@ function render(d) {
       <tbody>${(ch.places || []).map((x) => `<tr><td><span class="g">${placeName(x.tz)}</span></td>${cell(x.people)}</tr>`).join('') + (n(ch.placesUnknown) ? `<tr><td><span class="soft">Not known</span></td>${cell(ch.placesUnknown)}</tr>` : '')
         || '<tr><td colspan="2" class="z">Nobody yet.</td></tr>'}</tbody></table></div>
     <p class="note" style="margin-top:12px">From each device’s time zone setting, so it shows the area, not the exact place. No addresses are recorded. This counts every device on the whole site, whichever game types are picked above, so it adds up to the Devices numbers at the top. “Not known” devices were only seen before time zones were added in December 2026.</p>`;
-  renderLive(); renderMessages();
+  renderLive(); renderBricks(); renderMessages();
 }
 
 // "Dec 18" for a day, "3 PM" for an hour of today
