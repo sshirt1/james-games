@@ -178,6 +178,7 @@ section.turns.folded h2.sec{margin:0}
 .titem.invite .go{text-decoration:none}
 .invx{min-width:48px;min-height:48px;border:0;border-radius:14px;background:#eef1f7;font-size:20px;cursor:pointer;color:#1b2a4a}
 .invx.armed{background:#e03131;color:#fff;font-weight:800;font-size:17px;padding:0 12px;white-space:nowrap}
+.titem:has(.invx.armed) .go{display:none}   /* room for the name while it asks */
 .acform .row{display:flex;gap:10px;align-items:center}
 .acform .row input{flex:1}
 .acform .eye{min-width:64px;min-height:56px;border:0;border-radius:16px;background:#eef1f7;font-size:24px;cursor:pointer}
@@ -747,6 +748,9 @@ acBoxRender(); houseCard();
 
 // ── ▶️ Keep playing: games against the computer (or on one device) that were left in the middle.
 //    Each game already saves its place on this device; this reads those saves (nothing is sent anywhere).
+//    `hide: true`: the key is only a marker and the real save is somewhere else, so ✖ asks "Hide it?", not "Delete it?".
+//    `hide: (save) => text`: the key holds everything (finished pictures too), so ✖ never removes it. It only remembers
+//    that text, and the row stays hidden until the text changes (they played some more).
 //    `key` is the game's own save key, `live(save)` says it's an unfinished game, `who(save)` names the players.
 const IN_PROGRESS = [
   { folder: 'spades', key: 'spades.v1', live: (s) => s.v === 1 && s.phase !== 'over', who: (s) => s.players },
@@ -764,14 +768,15 @@ const IN_PROGRESS = [
   { folder: 'dominoes', key: 'dominoRally.v1', live: (s) => Array.isArray(s.pieces) && s.pieces.length > 0, who: () => [], text: 'Your dominoes are where you left them' },
   { folder: 'cube-coach', key: 'cubeCoach.v1', live: (s) => s.g && !['setup', 'mids', 'where'].includes(s.g.phase), who: () => [], text: 'Your cube is right where you left it' },
   { folder: 'treat-tray', key: 'treatTray.v1', live: (s) => s.cur && s.cur.tray?.some((t) => t != null), who: () => [], text: 'Your tray is right where you left it' },
-  { folder: 'mystery-colors', key: 'mysteryColors.v1', live: (s) => Object.keys(s.data?.part || {}).length > 0, who: () => [], text: 'Your mystery picture is waiting' },
-  { folder: 'plate-spotter', key: 'plateSpotter.v1.cur', live: (s) => s.on === 1 && !!s.id, who: () => [], text: 'Your trip isn’t over yet' },
-  { folder: 'cryptograms', key: 'cryptograms.v1.cur', live: (s) => s.n > 0, who: () => [], text: 'Your secret code is half cracked' },
+  { folder: 'mystery-colors', key: 'mysteryColors.v1', live: (s) => Object.keys(s.data?.part || {}).length > 0, who: () => [], text: 'Your mystery picture is waiting', hide: (s) => JSON.stringify(s.data.part) },
+  { folder: 'plate-spotter', key: 'plateSpotter.v1.cur', live: (s) => s.on === 1 && !!s.id, who: () => [], text: 'Your trip isn’t over yet', hide: true },
+  { folder: 'cryptograms', key: 'cryptograms.v1.cur', live: (s) => s.n > 0, who: () => [], text: 'Your secret code is half cracked', hide: true },
   { folder: 'word-garden', key: 'wordGarden.v1.solo', live: (s) => s.board && !s.over, who: (s) => s.players },
   { folder: 'brain-wager', key: 'brainWager.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: () => [], text: 'Your practice quiz is saved' },
   { folder: 'gem-hunt', key: 'gemHunt.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: (s) => s.S.players },
   { folder: 'letter-lists', key: 'letterLists.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: (s) => s.S.players },
 ];
+const HIDDEN = 'jamesGames.hidden.';   // + the save key
 function renderInProgress() {
   const box = document.getElementById('inprog');
   const items = [];
@@ -781,14 +786,14 @@ function renderInProgress() {
     for (const key of typeof x.key === 'function' ? x.key() : [x.key]) {
       let one = null;
       try { one = JSON.parse(localStorage.getItem(key)); } catch (e) { /* */ }
-      try { if (one && x.live(one)) { save = one; saveKey = key; break; } } catch (e) { /* */ }
+      try { if (one && x.live(one) && !(typeof x.hide === 'function' && localStorage.getItem(HIDDEN + key) === x.hide(one))) { save = one; saveKey = key; break; } } catch (e) { /* */ }
     }
     if (!g || !save) continue;
     let names = '';
     try { names = (x.who(save) || []).map((p) => (typeof p === 'string' ? p : p?.name || '')).filter(Boolean).join(', '); } catch (e) { /* */ }
     items.push(`<div class="titem invite"><span class="e">${g.icon ? `<img src="${g.icon}" alt="" style="width:40px;height:40px;border-radius:10px">` : g.emoji}</span>
       <a class="w" href="${g.folder}/"><b>${escH(g.name)}</b><span>${names ? escH(names) : escH(x.text || 'Your game is saved')}</span></a><a class="go" href="${g.folder}/">▶️ Play</a>
-      <button class="invx" data-iprm="${escH(saveKey)}" data-name="${escH(g.name)}" aria-label="Remove ${escH(g.name)} from Keep playing">✖</button></div>`);
+      <button class="invx" data-iprm="${escH(saveKey)}" data-name="${escH(g.name)}"${x.hide ? ' data-hide="1"' : ''} aria-label="Remove ${escH(g.name)} from Keep playing">✖</button></div>`);
   }
   box.innerHTML = items.length ? `<div class="sechead"><div><h2 class="sec">▶️ Keep playing</h2><p class="secsub">Games you started on this device. Pick up where you left off!</p></div></div><div class="tlist">${items.join('')}</div>` : '';
   box.hidden = !items.length;
@@ -798,12 +803,16 @@ document.getElementById('inprog').addEventListener('click', (e) => {
   const b = e.target.closest('[data-iprm]'); if (!b) return;
   e.preventDefault();
   if (!b.dataset.armed || Date.now() - +b.dataset.armed > 4000) {
-    b.dataset.armed = String(Date.now()); b.textContent = '🗑️ Delete it?'; b.classList.add('armed');
-    b.setAttribute('aria-label', `Tap again to delete your saved ${b.dataset.name} game`);
+    b.dataset.armed = String(Date.now()); b.textContent = b.dataset.hide ? '🙈 Hide it?' : '🗑️ Delete it?'; b.classList.add('armed');
+    b.setAttribute('aria-label', b.dataset.hide ? `Tap again to hide ${b.dataset.name}. Nothing you saved is lost` : `Tap again to delete your saved ${b.dataset.name} game`);
     setTimeout(() => { if (b.isConnected && b.dataset.armed && Date.now() - +b.dataset.armed >= 4000) { delete b.dataset.armed; b.textContent = '✖'; b.classList.remove('armed'); } }, 4100);
     return;
   }
-  try { localStorage.removeItem(b.dataset.iprm); } catch (x) { /* */ }
+  const k = b.dataset.iprm, g = IN_PROGRESS.find((x) => x.key === k);
+  try {
+    if (typeof g?.hide === 'function') localStorage.setItem(HIDDEN + k, g.hide(JSON.parse(localStorage.getItem(k))));
+    else localStorage.removeItem(k);
+  } catch (x) { /* */ }
   renderInProgress();
 });
 // ── 🕹️ Jump back in: the games opened last on this device (pinochle/js/usage.js keeps the list, nothing is sent).
