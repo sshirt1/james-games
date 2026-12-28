@@ -259,6 +259,13 @@ body.searching .kinds,body.searching .jump{display:none!important}
 .hcard .bk{flex:none;font-size:22px;font-weight:800;background:#fff;color:#8c2f0b;border-radius:16px;padding:9px 13px;font-variant-numeric:tabular-nums;white-space:nowrap}
 body.searching .hcard{display:none}
 @media (max-width:640px){.hcard{margin-bottom:16px;padding:10px 14px;gap:11px;min-height:66px}.hcard .e{font-size:34px}.hcard b{font-size:18px}.hcard .bk{font-size:18px;padding:8px 10px}}
+/* 🧩 today's Daily Fours: a reminder until it's done, then a slim line (daily-fours/home.js) */
+.dcard{max-width:680px;margin:0 auto 18px;padding:14px 18px;min-height:84px;border-radius:24px;background:#ffd43b;color:#1b2a4a;text-decoration:none;display:flex;align-items:center;gap:14px;box-shadow:0 6px 0 rgba(0,0,0,.25)}
+.dcard:active{transform:translateY(3px)}.dcard .e{font-size:42px;line-height:1}.dcard .w{flex:1;min-width:0}.dcard b{display:block;font-size:21px;line-height:1.15}.dcard .w span{display:block;font-size:15px;font-weight:700;line-height:1.3;margin-top:2px}
+.dcard .bk{flex:none;font-size:20px;font-weight:800;background:#17586b;color:#fff;border-radius:16px;padding:12px 14px;white-space:nowrap}
+.dcard.done{background:rgba(255,255,255,.14);color:#fff;min-height:60px;padding:8px 18px;box-shadow:none}.dcard.done .e{font-size:26px}.dcard.done b{font-size:17px}
+body.searching .dcard{display:none}
+@media (max-width:640px){.dcard{margin-bottom:14px;padding:11px 14px;gap:11px}.dcard .e{font-size:34px}.dcard b{font-size:18px}.dcard .w span{font-size:14px}.dcard .bk{font-size:17px;padding:11px 11px}}
 /* 👤 Sign in, top left, for guests */
 .signtop{right:auto;left:max(14px,env(safe-area-inset-left))}
 body.signedin .signtop{display:none}
@@ -271,6 +278,7 @@ body.signedin .signtop{display:none}
 <nav class="kinds" id="kinds" aria-label="Jump to a kind of game"></nav>
 <section id="results" hidden></section>
 <script src="search.js" defer></script>
+<a class="dcard" id="daily" href="daily-fours/"><span class="e" aria-hidden="true">🧩</span><span class="w"><b>Today’s Daily Fours</b><span>A new puzzle every day!</span></span><span class="bk">▶️ Play</span></a>
 <div class="acct" id="acct" hidden></div>
 <a class="hcard" id="hcard" href="dream-house/"></a>
 <button class="fbbtn fbtop" data-feedback aria-label="Feedback: report a problem or send an idea">💬<span class="t"> Feedback</span></button>
@@ -698,7 +706,7 @@ async function acSubmit(e) {
   try {
     const m = await acLoad();
     const u = await m.signIn(name, pin, create);
-    acBoxRender();
+    acBoxRender(); import('./daily-fours/home.js').then((d) => d.dailySignedIn(m.supabaseClient)).catch(() => {});
     document.getElementById('acTitle').textContent = create ? '🎉 You’re in!' : '👋 Welcome back!';
     acBody.innerHTML = `<div class="fbdone"><div class="big">🎉</div><p><b>Hi, ${acEsc(u.name)}!</b></p>
       <p>You’re signed in on every game on this device. Your wins and medals will be saved.</p>
@@ -751,7 +759,6 @@ const IN_PROGRESS = [
   { folder: 'treat-tray', key: 'treatTray.v1', live: (s) => s.cur && s.cur.tray?.some((t) => t != null), who: () => [], text: 'Your tray is right where you left it' },
   { folder: 'mystery-colors', key: 'mysteryColors.v1', live: (s) => Object.keys(s.data?.part || {}).length > 0, who: () => [], text: 'Your mystery picture is waiting' },
   { folder: 'cryptograms', key: 'cryptograms.v1.cur', live: (s) => s.n > 0, who: () => [], text: 'Your secret code is half cracked' },
-  { folder: 'daily-fours', key: () => [`dailyFours.v1.${accountId() || 'guest'}.cur`], live: (s) => !s.over && s.date === new Date().toDateString() && s.tries?.length > 0, who: () => [], text: 'Today’s puzzle is waiting for you' },
   { folder: 'word-garden', key: 'wordGarden.v1.solo', live: (s) => s.board && !s.over, who: (s) => s.players },
   { folder: 'brain-wager', key: 'brainWager.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: () => [], text: 'Your practice quiz is saved' },
   { folder: 'gem-hunt', key: 'gemHunt.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: (s) => s.S.players },
@@ -838,6 +845,7 @@ async function refreshHome() {
      (stats/supabase/async_games.sql) and pinochle/js/pause.js (stats/supabase/paused_games.sql). -->
 <script type="module">
 // ⏱ each game's usual length (from real online games) as a ⏱️ pill on its picture; the page redraws once they arrive
+const daily = import('./daily-fours/home.js').catch(() => null);   // 🧩 today's Daily Fours, at the top
 import('./pinochle/js/gametime.js').then((m) => m.typicalLengths()).then((t) => {
   if (t && Object.keys(t).length) { window.JG_LENGTHS = t; render(); }
 }).catch(() => {});
@@ -850,10 +858,11 @@ if (saved) {
   document.head.appendChild(sc);
 }
 async function startTurns() {
-  const [A, P, { account, verify }] = await Promise.all([import('./pinochle/js/async.js'), import('./pinochle/js/pause.js'), import('./pinochle/js/account.js')]);
+  const [A, P, { account, verify, supabaseClient }] = await Promise.all([import('./pinochle/js/async.js'), import('./pinochle/js/pause.js'), import('./pinochle/js/account.js')]);
   await verify().catch(() => {});
   window.acBoxRender?.();   // the saved sign-in may have run out (or the name changed): redraw the 🔑 / 👋 box
-  if (!account.user) return;
+  if (!account.user) { daily.then((d) => d?.dailyAsk()); return; }
+  daily.then((d) => d?.dailySignedIn(supabaseClient));
   import('./pinochle/js/bricks.js').then((B) => { B.onBricks(() => window.houseCard()); return B.checkBricks({ visit: true }); }).catch(() => {});   // 🧱 today's visit
   const box = document.getElementById('turns');
   const esc0 = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

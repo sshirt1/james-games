@@ -1,5 +1,6 @@
 // 🧩 Daily Fours: the screens. The rules are in engine.js, the puzzles in puzzles.js, the account saves in supabase/daily_fours.sql.
 import * as E from './engine.js';
+import { dayCounts, countsText } from './day.js';
 import { accounts, openSignIn } from '../pinochle/js/cloudlogin.js';
 const $ = (id) => document.getElementById(id), KEY = 'dailyFours.v1.';
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
@@ -72,6 +73,14 @@ $('go').onclick = () => {
   if (r === 'yes' || s.over) { render(); return; }
   render(); busy = true; for (const b of $('grid').children) if (words.includes(b.dataset.w)) b.classList.add('no'); setTimeout(() => { busy = false; }, 450);
 };
+// 👥 how everyone did today: shown once this player is done
+let C = null;
+const everyone = (n) => (C?.n === n && C.solved ? `<p id="everyone"><b>${countsText(C)}</b></p>` : '<p id="everyone" hidden></p>');
+async function count() {
+  const n = today(); if (count.busy) { count.more = true; return; } count.busy = true; count.more = false;
+  try { C = { n, ...await dayCounts(n, me() ? acct.sb : null) }; for (const e of document.querySelectorAll('#everyone')) e.outerHTML = everyone(n); } catch (e) { /* offline: no numbers */ }
+  count.busy = false; if (count.more) count();
+}
 function finish(s) {
   sel = []; const v = s.won ? s.wrong : -1;
   if (G.daily) S.days[G.n] ??= v; else if (!(S.old[G.n] >= 0) || (v >= 0 && v < S.old[G.n])) S.old[G.n] = v;
@@ -85,7 +94,7 @@ const numbers = () => { const k = E.streaks(S.days, today()), v = Object.values(
 function ending(s) {
   $('end').innerHTML = `<h2>${s.won ? ['🎉 Perfect!', '🌟 Great job!', '👏 Nicely done!', '😅 Phew! You got it!'][s.wrong] : 'Good try!'}</h2>
     <p>${s.won ? (s.wrong ? `Solved with ${s.wrong} mistake${s.wrong > 1 ? 's' : ''}.` : 'Solved with no mistakes.') : 'The answers are above.'}</p>
-    <div class="dots" aria-hidden="true">${s.rows.map((r) => r.map((x) => E.DOTS[x]).join('')).join('<br>')}</div>
+    ${G.daily && G.n === today() ? everyone(G.n) : ''}<div class="dots" aria-hidden="true">${s.rows.map((r) => r.map((x) => E.DOTS[x]).join('')).join('<br>')}</div>
     ${guest() ? '' : (G.daily ? numbers() : '') + cloud()}<button class="wide play" data-a="share">📤 Share my result</button>
     <p style="margin:12px 0 0">${G.daily && G.n === today() ? `Sharing never gives away the words.<br>Next puzzle in <b>${untilNext()}</b>.` : 'Sharing never gives away the words.'}</p>
     ${guest() ? signUp('Playing as a guest, so this isn’t saved. Sign in to keep it, start a streak and earn medals!') : '<a class="wide" href="../stats/">🏅 Medals and leaderboard</a>'}
@@ -108,7 +117,7 @@ function past() {
 function menu() {
   P = null; const g = todays(), s = E.look(g); G = null; document.body.classList.remove('prac'); $('start').hidden = false;
   $('start').innerHTML = `<div class="card"><div class="logo"><i class="g0"></i><i class="g1"></i><i class="g2"></i><i class="g3"></i></div><h2>Daily Fours</h2><p>16 words, 4 hidden groups.<br>A new puzzle every day!</p><p><b>${day(g.n, { weekday: 'long', month: 'long', day: 'numeric' })}</b></p>
-    <button class="wide play" data-a="today">${s.over ? (s.won ? '🎉 See my result' : '👀 See the answers') : g.tries.length ? '▶️ Keep going' : '▶️ Play today’s puzzle'}</button>${s.over ? `<p style="margin:12px 0 0">Next puzzle in <b>${untilNext()}</b>.</p>` : ''}
+    <button class="wide play" data-a="today">${s.over ? (s.won ? '🎉 See my result' : '👀 See the answers') : g.tries.length ? '▶️ Keep going' : '▶️ Play today’s puzzle'}</button>${s.over ? `<p style="margin:12px 0 0">Next puzzle in <b>${untilNext()}</b>.</p>${everyone(g.n)}` : ''}
     <button class="wide" data-a="old">📅 Past puzzles</button><button class="wide" data-a="how">❓ How to play</button><button class="wide learn" data-a="learn">🎓 Learn to play</button><a class="wide" href="../">🏠 All games</a></div>
     <div class="card">${guest() ? `<h3>🔥 Streaks and 🏅 medals</h3>${signUp('Sign in to save your results. They’ll be there on every phone, tablet and computer you use.')}` : `${numbers()}${cloud()}<a class="wide" href="../stats/">🏅 Medals and leaderboard</a>`}</div>`;
 }
@@ -155,12 +164,12 @@ async function send() {
   send.busy = true; let ok = false;
   try {
     const d = await rpc('daily_fours_save', { p: { days: S.days, old: S.old, cur: slim(c), past: slim(S.past) } });
-    if (mine === S) { const clean = S.dirty === was; if (clean) S.dirty = 0; take(d, clean); } ok = true;
+    if (mine === S) { const clean = S.dirty === was; if (clean) S.dirty = 0; take(d, clean); } ok = true; count();
   } catch (e) { console.warn('save', e); }
   send.busy = false; if (mine !== S) return; status(ok ? '' : 'wait'); if (S.dirty) { clearTimeout(send.t); send.t = setTimeout(send, ok ? 500 : 30000); }
 }
 async function connect() {
-  acct = await accounts() || acct; if (!acct) return; const id = me() || 'guest'; connect.at = Date.now();
+  acct = await accounts() || acct; if (!acct) { count(); return; } const id = me() || 'guest'; connect.at = Date.now();
   if (id !== owner) {
     const from = owner, was = S, c = cur(); owner = id; S = load(id); sync = '';
     if (from === 'guest') {   // what the guest just did comes along
@@ -168,7 +177,7 @@ async function connect() {
       write(`${KEY}guest.cur`, null); if (Object.keys(was.days).length || Object.keys(was.old).length || c?.tries.length || was.past) S.dirty++; keep(); show();
     } else if (!P) menu();    // someone else is signed in now
   }
-  if (guest()) return;
+  count(); if (guest()) return;
   try {
     const d = await rpc('daily_fours_load', {}); if (me() !== id || !d) return;
     if (!S.dirty) S.past = board(d.past); take(d, !S.dirty); sync = ''; show(); send();

@@ -36,6 +36,11 @@ assert.deepEqual(await medals(), ['dailyfours.bestStreak.3', 'dailyfours.perfect
 await day(20); r = await save({ days: { ...days, 15: 0, 17: 1 }, old: { 9: 3, 4: -1 } }); assert.deepEqual(r.old, { 15: 0, 9: 3, 4: -1 }); assert.equal(r.days[17], 1); assert.equal(r.days[15], undefined);
 r = await save({ old: { 9: 1, 4: 2, 15: 3 } }); assert.deepEqual(r.old, { 15: 0, 9: 1, 4: 2 });
 assert.deepEqual((await one('select daily_fours_load()')).old, r.old);
+// everyone's numbers for a day
+await as(B); await day(3); await save({ days: { 2: 1, 3: 0, 4: -1 } }); const dayOf = (n) => one('select daily_fours_day($1)', [n]);
+assert.deepEqual(await dayOf(2), { solved: 2, perfect: 1, mine: 1 }); assert.deepEqual(await dayOf(4), { solved: 0, perfect: 0, mine: -1 }); assert.deepEqual(await dayOf(5), { solved: 1, perfect: 1, mine: null }); assert.deepEqual(await dayOf(50), { solved: 0, perfect: 0, mine: null });
+await as(''); assert.deepEqual(await dayOf(3), { solved: 2, perfect: 1, mine: null }); assert.equal(await one(`select has_function_privilege('anon', 'daily_fours_day(int)', 'execute')`), true);
+await db.exec(`delete from daily_fours_progress where player_id = '${B}'; delete from jg_medals where player_id = '${B}'`); await day(20);
 await as(B); assert.deepEqual((await one('select daily_fours_load()')).days, {}); assert.equal(await row(), undefined);
 for (const f of ['daily_fours_leaderboard_all()', 'daily_fours_today()']) assert.equal(await one(`select has_function_privilege('authenticated', '${f}', 'execute')`), false);
 assert.equal(await one(`select has_function_privilege('anon', 'daily_fours_save(jsonb)', 'execute')`), false); assert.equal(await one(`select has_table_privilege('authenticated', 'daily_fours_progress', 'select')`), false);
