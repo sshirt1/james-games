@@ -96,6 +96,18 @@ footer{text-align:center;opacity:.6;font-size:14px;margin-top:30px}
 .hb .ht i{display:block;height:100%;background:var(--bar);border-radius:0 4px 4px 0}
 .hb b{text-align:right}
 .soft{color:var(--soft);font-weight:600}
+/* 🎟️ holding spots */
+.hold label{display:block;font-weight:800;font-size:17px;margin:14px 0 6px}
+.hold input{width:100%;min-height:52px;padding:0 12px;border:2px solid #c5cde0;border-radius:14px;font:inherit;color:var(--dark);background:#fff}
+.hold .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 12px}
+.hold .types{margin:0}
+.hold .types button{min-height:52px;font-size:18px}
+.hold .types button.on{background:#ffd43b;border-color:#ffd43b}
+.hold .go{display:block;width:100%;min-height:60px;margin-top:16px;border:0;border-radius:18px;background:#2b8a3e;color:#fff;font:inherit;font-size:20px;font-weight:800;cursor:pointer}
+.hold .go:disabled{opacity:.6}
+.hold .h1{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 0;border-top:2px solid var(--grid)}
+.hold .h1 span{flex:1 1 200px}
+.hold .bad{color:#c92a2a;font-weight:700}
 @media (max-width:640px){
   header{gap:8px} header h1{font-size:28px}
   .btn{min-width:52px;min-height:52px;padding:0 10px} .btn .big{font-size:24px}
@@ -215,6 +227,7 @@ async function load(keep) {
   }
   render(data);
   sb.rpc('jg_live_summary', { p_tz: tz }).then(({ data: l }) => { if (my === loadNo && l) { lastLive = l; renderLive(); } });
+  loadSpots();
   sb.rpc('jg_bricks_admin').then(({ data: b }) => { if (my === loadNo && b) { lastBricks = b; renderBricks(); } });
   sb.rpc('jg_messages_summary').then(({ data: m }) => { if (my === loadNo && m) { lastMsgs = m; renderMessages(); } });
 }
@@ -246,6 +259,64 @@ function renderLive() {
     </div>` : '<p class="note">Nothing counted yet. This fills in once people play online games.</p>'}
     <p class="note" style="margin-top:12px">Devices in an online game or waiting room at the same moment. Past ${LIMIT}, new players can’t connect on the free plan. You get a 🔔 alert and an Inbox note at ${WARN} and ${HIGH}, at most once a day each. A device counts for about 2 minutes after it leaves. Counts James Games only.</p>`;
 }
+
+// 🎟️ Holding some of the 200 spots for the owner's own games (stats/supabase/spots.sql).
+let spots = null;
+const hold = { n: 10, when: 'now', hours: 3, date: '', from: '', to: '', msg: '', busy: false };
+const two = (v) => String(v).padStart(2, '0'), dayVal = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+async function loadSpots() { const { data } = await sb.rpc('jg_spots_info'); if (data) { spots = data; renderSpots(); } }
+function renderSpots() {
+  const el = $('spots'), s = spots; if (!el || !s) return;
+  const time = (x) => new Date(x).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const when = (x) => { const d = new Date(x); return d.toDateString() === new Date().toDateString() ? time(x) : `${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}, ${time(x)}`; };
+  const pick = (key, list, now) => `<div class="types" role="group">${list.map(([v, t]) => `<button data-hold="${key}" data-v="${v}" class="${String(now) === String(v) ? 'on' : ''}" aria-pressed="${String(now) === String(v)}">${t}</button>`).join('')}</div>`;
+  const on = s.holds.filter((h) => h.on), extra = on.length && s.held > s.always;
+  el.innerHTML = `<h2>🎟️ Spots for my games</h2><div class="card hold">
+    <h3>${extra ? `🔒 Holding ${s.held} of the ${s.total} spots` : `🟢 Nothing extra held${s.always ? ` (just the usual ${s.always})` : ''}`}</h3>
+    <p class="sub">Held spots are for you and anyone in a room you host or join. ${s.held ? `Other people can’t start or join online games once they’ve filled the other ${s.total - s.held}.` : 'Right now everyone shares all the spots.'} Nobody who is already playing gets put out.${n(s.priority) ? ` In your games now: ${n(s.priority)}.` : ''}</p>
+    ${s.holds.map((h) => `<div class="h1"><span><b>${h.on ? '🔒' : '⏰'} ${n(h.n)} spots</b><br>${h.on ? `until ${esc(when(h.to))}` : `${esc(when(h.from))} to ${esc(time(h.to))}`}${h.night ? `<br>📅 ${esc(h.label || 'Game night')}` : ''}</span>
+      <div class="types">${n(h.n) < 100 ? `<button data-hold="add" data-v="${esc(h.id)}">➕ 10 spots</button>` : ''}<button data-hold="more" data-v="${esc(h.id)}">➕ 1 hour</button><button data-hold="end" data-v="${esc(h.id)}">${h.on ? '⏹️ End now' : '✖ Cancel'}</button></div></div>`).join('')}
+    <label>How many spots to hold?</label>${pick('n', [[10, '10'], [20, '20'], [50, '50'], [100, '100']], hold.n)}
+    <label>When?</label>${pick('when', [['now', '▶️ Start now'], ['later', '⏰ Schedule it']], hold.when)}
+    ${hold.when === 'now' ? `<label>For how long?</label>${pick('hours', [[1, '1 hour'], [2, '2 hours'], [3, '3 hours'], [5, '5 hours']], hold.hours)}`
+      : `<div class="two"><div><label for="hDate">Day</label><input type="date" id="hDate" value="${hold.date}" min="${dayVal(new Date())}"></div><div><label for="hFrom">Start holding</label><input type="time" id="hFrom" value="${hold.from}"></div><div><label for="hTo">Stop</label><input type="time" id="hTo" value="${hold.to}"></div></div>
+      <p class="sub" style="margin-top:8px">Start about an hour before your game, so spots have time to open up if the site is busy.</p>`}
+    ${hold.msg ? `<p class="bad" role="alert">${esc(hold.msg)}</p>` : ''}
+    <button class="go" data-hold="save" ${hold.busy ? 'disabled' : ''}>${hold.when === 'now' ? '🔒 Hold them now' : '⏰ Schedule it'}</button>
+    <label>Always held, even with nothing on</label>${pick('always', [[0, 'None'], [5, '5'], [10, '10']], s.always)}
+    <p class="sub" style="margin-top:8px">So you can still get in and start a small game when the site is full.</p></div>`;
+}
+document.addEventListener('input', (e) => { const k = { hDate: 'date', hFrom: 'from', hTo: 'to' }[e.target.id]; if (k) hold[k] = e.target.value; });
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-hold]'); if (!b || hold.busy) return;
+  const a = b.dataset.hold, v = b.dataset.v;
+  hold.msg = '';
+  if (a === 'n' || a === 'hours') { hold[a] = +v; renderSpots(); return; }
+  if (a === 'when') {
+    hold.when = v;
+    if (v === 'later' && !hold.date) { const d = new Date(Date.now() + 86400000); Object.assign(hold, { date: dayVal(d), from: '11:00', to: '14:00' }); }
+    renderSpots(); return;
+  }
+  let call;
+  if (a === 'save') {
+    let from = null, to = new Date(Date.now() + hold.hours * 3600000);
+    if (hold.when === 'later') {
+      from = new Date(`${hold.date}T${hold.from}`); to = new Date(`${hold.date}T${hold.to}`);
+      if (Number.isNaN(+from) || Number.isNaN(+to)) { hold.msg = 'Pick a day, a start and a stop time.'; renderSpots(); return; }
+      if (to <= from) to.setDate(to.getDate() + 1);   // past midnight
+      if (to <= new Date()) { hold.msg = 'That time has already passed. Pick a later one.'; renderSpots(); return; }
+    }
+    call = ['jg_spots_hold', { p_n: hold.n, p_from: from?.toISOString() ?? null, p_to: to.toISOString() }];
+  } else if (a === 'always') call = ['jg_spots_always', { p_n: +v }];
+  else if (a === 'add') call = ['jg_spots_add', { p_id: v, p_n: 10 }];
+  else call = ['jg_spots_change', { p_id: v, p_end: a === 'end' }];
+  hold.busy = true; renderSpots();
+  const { error } = await sb.rpc(...call);
+  hold.busy = false;
+  if (error) hold.msg = /not_owner|JWT/i.test(error.message) ? 'Sign in again, then try once more.' : /fetch|network|load failed/i.test(error.message) ? 'Couldn’t reach the site. Check the internet and try again.' : error.message;
+  else if (a === 'save') hold.when = 'now';
+  renderSpots(); loadSpots();
+});
 
 // 📡 How much of Supabase's free allowance the online games use (stats/supabase/messages.sql, pinochle/js/meter.js).
 const MSG_MONTH = 2000000, MSG_SECOND = 100;
@@ -333,6 +404,7 @@ function render(d) {
     </div>
 
     <div id="live"></div>
+    <div id="spots"></div>
     <div id="messages"></div>
     <div id="bricks"></div>
 

@@ -65,6 +65,12 @@ function signInHTML(what) {
     <a class="btn go wide" href="../">🏠 Go to the home page</a></div>`;
 }
 
+// 🎟️ For site owners: hold some of the site's 200 online spots for this game night (stats/supabase/spots.sql).
+const holdHTML = (now) => `<label class="lab">🎟️ Hold spots on the site?</label><div class="chips">${[...new Set([0, 10, 20, 50, 100, now])].sort((a, b) => a - b).map((v) => [v, v || 'No']).map(([v, t]) =>
+    `<button class="chip${now === v ? ' on' : ''}" data-a="hold" data-v="${v}" aria-pressed="${now === v}">${t}</button>`).join('')}</div>
+  <p class="soft">Only you see this. Held from 1 hour before to 3 hours after the start, for anyone with the room code.</p>`;
+const nightHold = () => st.spots?.holds.find((h) => h.night === st.night?.id)?.n || 0;
+
 // ---------------------------------------------------------------- plan one
 function newHTML() {
   if (!account.user) return signInHTML('plan a game night');
@@ -90,6 +96,7 @@ function newHTML() {
     else h += st.friends.map((f) => `<button class="row${st.pick.has(f.id) ? ' on' : ''}" data-a="pick" data-id="${esc(f.id)}">${face(f)}<span class="w"><b>${esc(f.name)}</b></span>
       <span class="tag" style="font-size:24px">${st.pick.has(f.id) ? '☑️' : '⬜'}</span></button>`).join('');
   } else h += '<button class="btn gray wide" data-a="friends">⭐ Invite friends too</button>';
+  if (st.spots) h += holdHTML(st.hold || 0);
   h += `<label class="lab" for="nNote">📝 A note (if you like)</label><input class="in" id="nNote" maxlength="200" placeholder="Bring snacks! 🍿" autocomplete="off" value="${esc(st.note || '')}">
     ${say()}<button class="btn go wide" data-a="plan" ${st.busy ? 'disabled' : ''}>📅 Plan it</button></div>`;
   return h;
@@ -193,6 +200,7 @@ function viewHTML() {
       h += `<div class="btns"><button class="btn gray" data-a="move">✏️ Change the time</button>
         <button class="btn red" data-a="cancel">${st.confirm === 'cancel' ? '❌ Tap again to cancel it for everyone' : '❌ Cancel the game night'}</button></div>`;
     }
+    if (st.spots) h += (q.has('nohold') && !nightHold() ? '<p class="bad">The game night is planned, but the spots weren’t held. Pick a number to try again.</p>' : '') + holdHTML(nightHold());
     h += '</div>';
   }
   return h;
@@ -251,6 +259,12 @@ document.addEventListener('click', async (e) => {
     case 'game': st.game = b.dataset.v; st.msg = ''; draw(); return;
     case 'group': st.group = b.dataset.v; draw(); return;
     case 'dice': { st.msg = ''; const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; draw(); st.code = Array.from({ length: 5 }, () => A[Math.floor(Math.random() * A.length)]).join(''); $('nCode').value = st.code; return; }
+    case 'hold': {
+      const v = +b.dataset.v;
+      if (mode === 'new') { st.hold = v; draw(); return; }
+      try { await G.holdForNight(n.id, v); st.spots = await G.spotsInfo() || st.spots; st.msg = v ? `🎟️ ${v} spots will be held.` : '🎟️ No spots held for this one.'; st.bad = false; } catch (x) { st.msg = x.message; st.bad = true; }
+      st.just = false; st.msgTop = true; draw(); return;
+    }
     case 'friends': st.showFriends = true; draw(); return;
     case 'pick': { const id = b.dataset.id; if (st.pick.has(id)) st.pick.delete(id); else st.pick.add(id); draw(); return; }
     case 'plan': {
@@ -267,7 +281,9 @@ document.addEventListener('click', async (e) => {
       try {
         const label = G.NIGHT_GAMES.find(([f]) => f === st.game)?.[1] || st.game;
         const r = await G.planNight({ game: st.game, label, code: st.code, startsAt: when, note: st.note || '', group: st.group || null, friends: [...st.pick] });
-        location.href = `?id=${r.id}&made=1`;
+        let held = true;
+        if (st.hold) try { await G.holdForNight(r.id, st.hold); } catch (x) { held = false; }
+        location.href = `?id=${r.id}&made=1${held ? '' : '&nohold=1'}`;
       } catch (x) { st.busy = false; fail(x.message); }
       return;
     }
@@ -360,6 +376,7 @@ G.remindersDue();
 if (mode === 'view') {
   if (account.user) await claimGuest();
   await loadNight();
+  if (st.night?.isHost) G.spotsInfo().then((s) => { if (s) { st.spots = s; if (!st.moving) draw(); } });
   // near game time, keep the page up to date (room opened, who's coming): every 15 seconds, or 4 while waiting to go in
   let last = Date.now();
   setInterval(() => {
@@ -375,6 +392,7 @@ if (mode === 'view') {
   try { st.groups = await G.myGroups(); } catch (e) { st.groups = []; st.msg = e.message; st.bad = true; }
   if (st.group && !st.groups.some((g) => g.id === st.group && g.status === 'member')) st.group = '';
   draw();
+  G.spotsInfo().then((s) => { if (s) { st.spots = s; draw(); } });
   try { st.friends = (await friendsList()).friends; wantAvatars(st.friends.map((f) => f.id)); } catch (e) { st.friends = []; }
   draw();
 } else if (account.user) {

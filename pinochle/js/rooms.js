@@ -12,6 +12,7 @@
 import { pickedCode } from './roomcode.js';
 import { supabaseClient } from './account.js';
 import { RelayPeer, awakeTimeout } from './relay.js';
+import { takeSpot } from './live.js';
 import { claimCode, freeCode, keepCode, findCode, thisGame } from './roomlist.js';
 
 const crumb = (t) => { try { window.jgErr?.crumb(t); } catch (e) { /* */ } };
@@ -94,6 +95,7 @@ export function makeRooms(prefix) {
     if (!supabaseClient) throw new Error('Online play isn’t set up.');
     const code = id ? id.slice(prefix.length) : '';
     if (code && Date.now() < sureUntil) { sure = true; sureUntil = 0; }
+    if (code) await takeSpot(supabaseClient, code);   // 🎟️ throws when the site is full
     if (code && !await claimCode(code)) { const e = new Error('unavailable-id'); e.type = 'unavailable-id'; throw e; }
     return new Promise((resolve, reject) => {
       const peer = new RelayPeer(supabaseClient, id, peerOptions(), sure);
@@ -215,6 +217,7 @@ export function makeRooms(prefix) {
     }
     // Tries twice: a room whose host just came back to the page can need a few seconds to be findable again.
     async connect() {
+      if (!been.has(this.code)) await takeSpot(supabaseClient, this.code);   // 🎟️ throws when the site is full
       try { await this.tryConnect(); } catch (e) {
         if (!['timeout', 'peer-unavailable'].includes(e.type) || this.peer.destroyed || mine.has(this.code)) throw e;
         crumb(`no answer from ${this.code}, trying again`);

@@ -219,11 +219,12 @@ export async function joinFromLink(code, { net, join, render }) {
     for (;;) {
       await join(code);
       if (net.mode === 'client' || net.mode === 'host' || stop) return;
-      if (!/find room|answer|reach/i.test(net.msg || '')) return;   // a real problem, like a wrong code
+      const full = /are full right now/.test(net.msg || '');   // 🎟️ live.js FULL
+      if (!full && !/find room|answer|reach/i.test(net.msg || '')) return;   // a real problem, like a wrong code
       if (Date.now() > until) return;
-      const note = net.msg = `⏳ Room ${code} isn’t open yet. Keep this page open: you’ll go in by yourself when it is.`;
+      const note = net.msg = full ? '⏳ Online games are full right now. Keep this page open: you’ll go in by yourself when there’s a spot.' : `⏳ Room ${code} isn’t open yet. Keep this page open: you’ll go in by yourself when it is.`;
       render();
-      await nap(3000);
+      await nap(full ? 10000 : 3000);
       if (stop) { if (net.msg === note) { net.msg = 'Tap Join to try again.'; render(); } return; }
     }
   } finally { document.removeEventListener('click', tapped, true); }

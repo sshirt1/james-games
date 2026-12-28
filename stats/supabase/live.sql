@@ -5,6 +5,7 @@
 --
 -- Needs usage.sql, feedback.sql and game_nights_cron.sql (for pg_net). Safe to run again.
 -- After moving to a bigger plan: update LIMIT in stats/usage.html, and the levels: delete from jg_live_levels; insert into jg_live_levels (level) values (250), (400);
+-- and update jg_spot_settings set total = 500; (spots.sql)
 create table if not exists public.jg_live_now (page text primary key, seen timestamptz not null default now());
 create table if not exists public.jg_live_hours (hour timestamptz primary key, n int not null, at timestamptz not null);   -- the most in each hour
 create table if not exists public.jg_live_levels (level int primary key, told_at timestamptz);

@@ -10,6 +10,7 @@ import { claimCode, keepCode, freeCode } from '../pinochle/js/roomlist.js';
 import * as E from './engine.js';
 import { THEMES } from './themes.js';
 import { readSheets, templateXlsx } from './sheets.js';
+import { takeSpot } from '../pinochle/js/live.js';
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { Media } from '../pinochle/js/media.js';
@@ -323,6 +324,7 @@ function startHostLoop() {
 /* ───────── opening, joining, taking over ───────── */
 function setLast(role) { saveJSON(K.last, { code: NET.code, role, at: now() }); }
 async function connect(code) {
+  await takeSpot(sb, code);   // 🎟️ throws when the site is full
   NET.room?.close();
   NET.code = code;
   NET.room = new Room(sb, code, { onMain, onInbox, people: () => (S ? S.players.filter((x) => !x.away && x.p !== PID).length : 0), onStatus: (s) => { NET.status = s; if (s === 'ok') onReconnect(); renderTop(); } });
