@@ -1,6 +1,7 @@
 // 🏅 "You're in 3rd place of 12 players" for games with a path of levels (stats/supabase/path_place.sql).
 //   placeHTML('cryptograms', 16)   a line for the start screen or the "you solved it" box. It fills itself in when the answer comes.
 // Place = how many levels you've solved, against everyone who has solved at least one. Only numbers come back, never names.
+// Call it when the box is shown, not earlier: the answer is written into the page, so a line that isn't there yet would miss it.
 // Signed-in players only; for guests, or with no internet, the line stays hidden.
 import { accounts } from './cloudlogin.js';
 const got = new Map(), FRESH = 60000;   // 'game:solved' → { at, text }
@@ -12,7 +13,7 @@ export function placeText(r, what = 'level') {
   if (!r.place) return r.players ? `🏅 ${all} so far. Solve your first ${what} to get a place!` : `🏅 Nobody has solved a ${what} yet. Be the first!`;
   if (r.players === 1) return '🥇 You’re the first player here!';
   const at = `${['🥇', '🥈', '🥉'][r.place - 1] || '🏅'} You’re ${r.tied ? 'tied for' : 'in'} <b>${ordinal(r.place)} place</b> of ${all}.`;
-  return r.place === 1 ? (r.tied ? at : `${at} Further than anyone!`) : `${at} ${r.next} more ${what}${r.next === 1 ? '' : 's'} to catch the next player.`;
+  return r.place === 1 ? (r.tied ? at : `${at} Further than anyone!`) : `${at}<br>🏃 The next player is ${r.next === 1 ? 'just ' : ''}<b>${r.next} ${what}${r.next === 1 ? '' : 's'}</b> ahead. ${r.next === 1 ? 'Catch them!' : 'Can you catch up?'}`;
 }
 export function placeHTML(game, solved, what = 'level') {
   const key = `${game}:${solved}`, had = got.get(key); if (!had || Date.now() - had.at > FRESH) fetchPlace(game, solved, what, key);

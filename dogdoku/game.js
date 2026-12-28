@@ -550,7 +550,7 @@ function winLevel() {
       const n = G.solvedBefore + 1;
       extra = `<div class="big1">${n === 1 ? `🥇 You're the first player to beat Level ${G.level}!` : `🏅 You're the ${ordinal(n)} player to beat Level ${G.level}!`}</div>` + extra;
     }
-    extra = rankLine() + extra;
+    rankLine();   // asks for your place now; the box below shows it
     levelInfo.delete(G.level); levelInfo.delete(progress.level);
   } else if (mode === 'practice') { noteSeen(); store(playKey('practice'), null); }
   const dancers = P.dogs.map((i, k) => dogSVG(breedAt(i).id, { cls: 'dance happy' }).replace('<svg ', `<svg style="--dd:${k * 0.08}s" `)).join('');
@@ -565,7 +565,7 @@ function winLevel() {
       ${timeLine}
       ${lost === 0 && G.hints === HINTS ? '<div class="big1">💯 Perfect! No ❤️ lost and no sniffs!</div>' : lost === 0 && mode === 'path' ? '<div class="soft">👃 No ❤️ lost! (A perfect is with no sniffs, too.)</div>' : ''}
       <div class="dancers">${dancers}</div>
-      ${extra}
+      ${mode === 'path' ? rankLine() : ''}${extra}
       ${fresh.length ? `<div class="big1">🏅 New badge${fresh.length > 1 ? 's' : ''}!</div><div class="medals">${fresh.map((b) => medalHTML(b, 'new')).join('')}</div>` : ''}
       <div class="row">${btns}<button class="btn gray" data-a="menu">☰ Menu</button></div>`);
     if (fresh.length) { setTimeout(() => { fanfare(); say(`New badge! ${fresh[0].name}!`); }, 700); confetti(30); }
