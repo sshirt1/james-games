@@ -53,7 +53,7 @@ const CFG_HELP = {
   diff: '🐣 Easy puzzles show a lot of letters at the start. 🙂 Medium ones show fewer. 🔥 Hard ones are short, with hardly any. 🎲 Mixed picks one of the three each round.',
   rounds: 'How many puzzles to play. Each one hands out ⭐ stars, and after the last one the most stars wins.',
   clock: 'How long everyone has to type the answer once their letters are showing. 45 seconds is good for younger kids or slower typing.',
-  pick: 'How long there is to pick a category, and then to pick letters. When it runs out, the computer picks for whoever isn’t done. With no limit, the host can still go on without waiting.',
+  pick: 'How long there is to pick a category. When it runs out, the computer picks one. With no limit, the host can still go on without waiting. Picking letters always has 30 seconds.',
 };
 const ping = (f, d = .12, w = 0, type) => { if (settings.sound) note(f, d, w, type); };
 const oops = () => ping(190, .2, 0, 'sine'), tick = (hi) => ping(hi ? 880 : 520, hi ? .35 : .12);
@@ -833,6 +833,7 @@ function updateClock() {
   const on = !S.hold && !!S.endsAt && ['cat', 'letters', 'play'].includes(S.phase), ms = S.phase === 'play' && t < goAt() ? S.cfg.clock * 1000 : Math.max(0, endsAt() - t), s = Math.ceil(ms / 1000);
   const txt = on ? `⏱️ ${s}` : ''; if ($('clock').textContent !== txt) $('clock').textContent = txt; $('clock').hidden = !on; $('clock').classList.toggle('low', on && ms <= 5000); $('clock').classList.toggle('bigc', S.phase === 'play');
   if (S.phase === 'play' && on && t >= goAt() && s < lastBeep && s > 0 && s <= 5 && !iAmDone()) { lastBeep = s; ping(520, .08); }
+  if (on && S.phase === 'letters' && active() && !L.locked && s !== lastBeep && s > 0 && s <= 5) { lastBeep = s; ping(520, .08); }
   if (on && S.phase === 'letters' && !ms && active() && !L.locked) sendLetters(true);   // time's up: send what I have, the rest is filled in
 }
 setInterval(() => { hostTick(); if (online()) { noteSeen(); if (S && !isHost()) syncLocal(); } if (S && L && (viewKey === 'cat' || viewKey.startsWith('play:'))) updateClock(); if (practice) { coach.show(practiceTip()); practiceBots(); } }, 100);
@@ -966,7 +967,7 @@ function helpHTML() {
   const r = (e, t) => `<div class="rule"><span class="ico">${e}</span><span>${t}</span></div>`;
   return `${NAME_TAG}<h2>❓ How to play</h2><div class="helpgrid">
     ${r('🗂️', 'Players take turns picking <b>1 of 3 categories</b>. Everyone gets the <b>same hidden phrase</b>.')}
-    ${r('🔤', 'Every <b>R, S, T, L, N</b> and <b>E</b> shows. Pick your own <b>3 consonants</b> and <b>1 vowel</b>, then tap Ready.')}
+    ${r('🔤', 'Every <b>R, S, T, L, N</b> and <b>E</b> shows. Pick your own <b>3 consonants</b> and <b>1 vowel</b>, then tap Ready. You have <b>30 seconds</b>, or the rest get picked for you.')}
     ${r('⌨️', 'After 3-2-1, your letters show and the clock starts. Type the missing letters, or the whole answer.')}
     ${r('🔁', 'Wrong? Keep trying until time runs out. Tap a space to change its letter.')}
     ${r('⭐', 'First to solve it gets <b>3 stars</b>, second <b>2</b>, and everyone else who solves it <b>1</b>.')}
@@ -1005,7 +1006,7 @@ function menuHTML() {
     </div>`;
 }
 const seg = (opts, cur, a) => `<div class="seg">${opts.map(([v, label]) => `<button class="${String(v) === String(cur) ? 'on' : ''}" data-a="${a}" data-v="${v}">${label}</button>`).join('')}</div>`;
-const ROWS = [['diff', '🎁 Puzzles', DIFF_NAMES], ['rounds', '🔁 How many', { 3: '3', 5: '5', 7: '7' }], ['clock', '⏱️ Time to solve', CLOCK_NAMES], ['pick', '🔤 Time to pick', PICK_NAMES]];
+const ROWS = [['diff', '🎁 Puzzles', DIFF_NAMES], ['rounds', '🔁 How many', { 3: '3', 5: '5', 7: '7' }], ['clock', '⏱️ Time to solve', CLOCK_NAMES], ['pick', '🗂️ Time to pick a category', PICK_NAMES]];
 function settingsHTML(c, edit) {
   if (!edit) return `<div class="settings">${settingsList(ROWS.map(([k, label, names]) => ({ label, value: names[c[k]], text: CFG_HELP[k] })))}</div>`;
   return `<div class="settings">${ROWS.map(([k, label, names]) => `<div class="step"><span>${tip(label, CFG_HELP[k])}</span>${seg(R.CHOICES[k].map((v) => [v, names[v]]), c[k], `cfg-${k}`)}</div>`).join('')}
@@ -1014,7 +1015,7 @@ function settingsHTML(c, edit) {
 // ⏱ How long a game takes with these rules (pinochle/js/gametime.js learns from real games and fixes this guess):
 // a round is picking a category and letters, the count, solving, and looking at the scores.
 function lengthGuess(cfg, players) {
-  const c = R.cleanCfg(cfg), m = (8 + Math.min(c.pick || 40, 22) + 5 + c.clock * .85 + 14 + players) / 60;
+  const c = R.cleanCfg(cfg), m = (8 + 22 + 5 + c.clock * .85 + 14 + players) / 60;
   return { minutes: c.rounds * m, players, key: `diff=${c.diff}|rounds=${c.rounds}|clock=${c.clock}|pick=${c.pick}`, how: `${c.rounds} rounds of a bit over a minute each with ${players} players: pick a category, pick letters, then ${c.clock} seconds to solve.` };
 }
 function lobbyHTML() {

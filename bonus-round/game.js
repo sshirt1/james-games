@@ -7,6 +7,8 @@ import { placeHTML } from '../pinochle/js/place.js';
 import { accounts } from '../pinochle/js/cloudlogin.js';
 const save = smallSave({ game: 'bonus_round', key: 'bonusRound.v1', empty: E.empty, merge: E.merge, changed: () => { if (!G && !$('dlg').open && document.activeElement?.id !== 'raceCode') menu(true); } });
 // G: the puzzle on the screen. phase: 'pick' (choosing letters), 'show' (they turn over), 'solve' (the clock runs), 'over'
+// lookLeft: pick time left on a puzzle someone left while picking, so leaving and coming back isn't a way to look at it for longer
+const lookLeft = {};
 let G = null, P = null, coach = null, duel = null; const D = () => save.data;
 const ping = (f, d, w) => { if (!D().set.mute) note(f, d, w); };
 const row = (s) => '⭐'.repeat(s) + '☆'.repeat(3 - s), secs = (t) => `${(t / 10).toFixed(1)} seconds`;
@@ -19,6 +21,7 @@ $('start').addEventListener('input', (e) => { if (e.target.id === 'raceCode') co
 $('start').addEventListener('submit', (e) => { e.preventDefault(); const c = code5.replace(/[^A-Z0-9]/g, ''); if (c.length === 5) location.href = `../bonus-round-race/?join=${c}`; else toast('Type the 5-letter room code'); });
 function menu(stay) {
   const y = stay ? $('start').scrollTop : 0, was = stay && [...document.querySelectorAll('#start details')].map((d) => d.open);
+  if (G?.phase === 'pick' && !P && !G.duel) lookLeft[`${G.n}.${G.k}`] = Math.max(0, G.pickEnd - Date.now());
   G = P = null; document.body.classList.remove('prac');
   const d = D(), can = E.opened(d.done), up = E.nextUp(d.done), here = E.groupOf(up || 1);
   $('start').hidden = false;
@@ -46,24 +49,25 @@ $('start').onclick = async (e) => {
   if (x.do === 'how') how(); if (x.do === 'learn') learn(); if (x.do === 'sign') signIn();
 };
 const signIn = async () => { if (await save.signIn('Your stars will be there on any device.') && !G) menu(); duel?.start(); };
-const how = () => box(`<h2>❓ How to play</h2><ol><li>Pick one of <b>3 categories</b>. A phrase is hidden on the board.</li><li>Every <b>R, S, T, L, N</b> and <b>E</b> shows for free.</li><li>Pick <b>3 more consonants</b> and <b>1 vowel</b>. They turn over too.</li><li>Now the clock starts! Type the answer. You can type just the missing letters or the whole thing.</li><li>Wrong? Keep trying until time runs out. Tap a space to change its letter.</li><li>Solve a puzzle on the first try for <b>⭐⭐⭐</b>, the second for ⭐⭐, or later for ⭐.</li></ol>`, [['👍 Got it', null, 'go']]);
+const how = () => box(`<h2>❓ How to play</h2><ol><li>Pick one of <b>3 categories</b>. A phrase is hidden on the board.</li><li>Every <b>R, S, T, L, N</b> and <b>E</b> shows for free.</li><li>Pick <b>3 more consonants</b> and <b>1 vowel</b>. You have <b>30 seconds</b>, or the rest get picked for you. They turn over too.</li><li>Now the clock starts again! Type the answer. You can type just the missing letters or the whole thing.</li><li>Wrong? Keep trying until time runs out. Tap a space to change its letter.</li><li>Solve a puzzle on the first try for <b>⭐⭐⭐</b>, the second for ⭐⭐, or later for ⭐.</li></ol>`, [['👍 Got it', null, 'go']]);
 
 // ---- a level: three puzzles to choose from ----
 const catBtn = (p, small) => `${E.CATS[p.cat][1]} <span>${E.CATS[p.cat][0]}${small ? `<br><small>${small}</small>` : ''}</span>`;
 function choose(n) {
   const L = E.level(n), s = D().done[n]?.s;
-  box(`<h2>Level ${n}</h2><p>Pick a category${s ? ` · best so far ${row(s)}` : ''}</p><p style="margin-bottom:0"><b>⏱️ Time to solve</b></p>${clocks()}`,
+  box(`<h2>Level ${n}</h2><p>Pick a category. Then you have 30 seconds to pick your letters.${s ? ` · best so far ${row(s)}` : ''}</p><p style="margin-bottom:0"><b>⏱️ Time to solve</b></p>${clocks()}`,
     [...L.map((p, k) => { const t = E.tries(D(), n, k); return [catBtn(p, t ? `worth ${'⭐'.repeat(E.stars(t + 1))} now` : ''), () => { window.jgUsage?.start(); begin({ p, n, k, clock: D().set.clock }); }, 'cat']; }), ['☰ Back', () => menu()]]);
 }
 function begin(o) {
-  G = { phase: 'pick', picks: '', g: {}, sel: -1, goAt: 0, endAt: 0, clock: 30, late: false, ...o };
+  G = { phase: 'pick', picks: '', g: {}, sel: -1, goAt: 0, endAt: 0, clock: 30, late: false, beep: 6, pickEnd: 0, ...o };
+  if (!P) G.pickEnd = G.duel ? G.duel.t0 + E.PICK_MS : Date.now() + (lookLeft[`${G.n}.${G.k}`] ?? E.PICK_MS);
   $('start').hidden = true; $('paper').className = ''; draw(); fit();
 }
 const left = () => Math.max(0, G.endAt - Date.now());
 function draw() {
   const { p, picks, phase } = G, open = phase === 'pick' ? '' : picks;
   $('title').textContent = P ? '🎓 Practice' : G.duel ? `📬 vs ${G.duel.name}` : `Level ${G.n}`;
-  $('help').hidden = !!G.duel || phase === 'show' || phase === 'solve';
+  $('help').hidden = !!G.duel || phase === 'show' || phase === 'solve' || (phase === 'pick' && !P);   // the clocks don't stop for it
   $('board').innerHTML = tilesHTML(p, { picks: open, g: G.g, sel: phase === 'solve' ? G.sel : -1, all: phase === 'over' && G.tell });
   $('cat').textContent = E.catName(p.cat);
   if (phase === 'pick') { $('msg').textContent = pickText(picks); $('rack').innerHTML = `${rackHTML(picks)}<button class="go" id="go" ${E.allPicked(picks) ? '' : 'disabled'}>Show!</button>`; $('keys').innerHTML = pickKeysHTML(picks); }
@@ -72,8 +76,9 @@ function draw() {
     if (!$('bar')) $('rack').innerHTML = '<div class="tock" id="tock"><i id="bar"></i></div><span class="secs" id="secs" role="timer"></span>';
     $('keys').innerHTML = typeKeysHTML(picks); time();
   }
-  if (P) tip();
+  pickTime(); if (P) tip();
 }
+function pickTime() { const el = $('pickT'), on = G.phase === 'pick' && !!G.pickEnd, s = Math.max(0, Math.ceil((G.pickEnd - Date.now()) / 1000)); el.hidden = !on; if (on && el.textContent !== `⏱️ ${s}`) el.textContent = `⏱️ ${s}`; el.classList.toggle('low', s <= 5); return s; }
 function time() { if (!$('bar')) return; const ms = G.phase === 'show' || P ? G.clock * 1000 : G.phase === 'over' ? G.stopped : left(); $('bar').style.transform = `scaleX(${ms / G.clock / 1000})`; $('secs').textContent = Math.ceil(ms / 1000); $('tock').classList.toggle('low', ms <= 5000); }
 const fit = () => { if (G) fitTiles(G.p, $('board'), $('paper'), P && innerHeight < 700 ? 38 : 60); };
 new ResizeObserver(fit).observe($('paper')); document.fonts?.ready.then(fit);
@@ -87,14 +92,17 @@ function pick(l) {
   ping(520 + 40 * G.picks.length, .08); keep(); draw();
 }
 function reveal(at = Date.now()) {
-  if (G.phase !== 'pick') return;
+  if (G.phase !== 'pick') return; if (!G.duel) delete lookLeft[`${G.n}.${G.k}`];
   G.picks = E.autoPick(G.picks); G.phase = 'show'; G.goAt = at + E.REVEAL_MS; G.endAt = G.goAt + G.clock * 1000;
   if (!P && !G.duel && D().done[G.n]?.s !== 3) { E.setTries(D(), G.n, G.k, E.tries(D(), G.n, G.k) + 1); save.put(); }
   keep(); $('paper').className = 'show'; [440, 554, 659].forEach((f, k) => ping(f, .15, k * .12)); draw(); fit();
 }
 function tick() {
   if (!G) return; const t = Date.now();
-  if (G.phase === 'pick' && G.duel) { const w = G.duel.t0 + E.PICK_MS - t; $('msg').textContent = `${pickText(G.picks)} · ${Math.max(0, Math.ceil(w / 1000))}`; if (w <= 0) reveal(G.duel.t0 + E.PICK_MS); }
+  if (G.phase === 'pick' && G.pickEnd) {
+    const s = pickTime(); if (s < G.beep && s > 0 && s <= 5) { G.beep = s; ping(520, .08); }
+    if (t >= G.pickEnd) { if (!E.allPicked(G.picks)) toast('⏰ Time’s up! The rest were picked for you.', 2400); reveal(G.duel ? G.pickEnd : t); }   // a level's clock to solve starts when they're looking; a challenge's is real time
+  }
   if (G.phase === 'show' && t >= G.goAt) { G.phase = 'solve'; G.sel = E.nextBlank(G.p, G.picks, G.g, -1); G.beep = 6; $('paper').className = ''; draw(); ping(880, .25); }
   if (G.phase === 'solve' && !P) { time(); const s = Math.ceil(left() / 1000); if (s < G.beep && s > 0 && s <= 5) { G.beep = s; ping(520, .08); } if (!left()) lose(); }
 }
@@ -168,15 +176,15 @@ function tip() {
   if (P.intro != null) { const i = P.intro, [title, body, point] = INTRO[i]; coach.show({ ...at, key: `i${i}`, step: `${i + 1}/${of}`, title, body, point, next: () => { P.intro = i + 1 < INTRO.length ? i + 1 : null; draw(); } }); return; }
   if (G.phase === 'pick') {
     const i = G.picks.length, l = LESSON_PICK[i];
-    coach.show(l ? { ...at, key: `p${i}`, step: `${i + 3}/${of}`, title: l[1], body: l[2], point: `#keys [data-l="${l[0]}"]` } : { ...at, key: 'go', step: `7/${of}`, title: 'Show them!', body: '<p>Tap <b>Show!</b> to turn over your letters. In a real game, the clock starts right after.</p>', point: '#go' }); return;
+    coach.show(l ? { ...at, key: `p${i}`, step: `${i + 3}/${of}`, title: l[1], body: l[2], point: `#keys [data-l="${l[0]}"]` } : { ...at, key: 'go', step: `7/${of}`, title: 'Show them!', body: '<p>Tap <b>Show!</b> to turn over your letters. In a real game you have 30 seconds to pick, and the clock to solve starts right after.</p>', point: '#go' }); return;
   }
   if (G.phase === 'solve') { const i = Object.keys(G.g).length, l = LESSON_TYPE[i]; coach.show({ ...at, key: `t${i}`, step: `${i + 8}/${of}`, title: l[1], body: l[2], point: `#keys [data-l="${l[0]}"]` }); return; }
-  if (G.phase === 'over') coach.done({ title: '🎉 BIRTHDAY CAKE!', body: '<p>That’s it! In a real game you have 20, 30 or 45 seconds to type the answer. Pick how long when you pick a category.</p>', buttons: [['▶️ Play for real', () => { coach.close(); menu(); choose(E.nextUp(D().done) || 1); }], ['🔁 Practice again', () => { coach.close(); learn(); }]] });
+  if (G.phase === 'over') coach.done({ title: '🎉 BIRTHDAY CAKE!', body: '<p>That’s it! In a real game you have 30 seconds to pick your letters, then 20, 30 or 45 seconds to type the answer. Pick how long when you pick a category.</p>', buttons: [['▶️ Play for real', () => { coach.close(); menu(); choose(E.nextUp(D().done) || 1); }], ['🔁 Practice again', () => { coach.close(); learn(); }]] });
 }
 menu();
 
 // ---- 📬 Challenge a friend: the same puzzle for both, one after the other (../pinochle/js/duel.js) ----
-// The clock is real time from the moment you tap Start: 45 seconds at most to pick letters, then the time to solve.
+// The clock is real time from the moment you tap Start: 30 seconds at most to pick letters, then the time to solve.
 const DKEY = 'bonusRound.v1.duel';   // my letters, in case the page closes
 function keep() { if (G.duel) try { localStorage.setItem(DKEY, JSON.stringify({ at: G.duel.t0, picks: G.picks, goAt: G.goAt })); } catch (e) { /* private mode */ } }
 const duelMenu = () => box('<h2>⏱️ The clock keeps going!</h2><p>You can come back to this puzzle, but the time doesn’t stop.</p>', [['▶️ Keep playing', null, 'go'], ['☰ Leave it for now', () => { keep(); duel.close(); }], ['🏳️ Give up this round', () => { if (G?.duel) { G.phase = 'over'; duel.finish(-1); } }]]);
@@ -190,7 +198,7 @@ const duelMenu = () => box('<h2>⏱️ The clock keeps going!</h2><p>You can com
     // Whoever starts the round picks its category for both. The same three come back if they leave and return.
     puzzle: (o, seen, n, id) => new Promise((done) => {
       const R = E.rng(id), diff = o.diff === 'mix' ? E.DIFFS[Math.floor(R() * 3)] : o.diff, L = E.choices(diff, seen, [], R);
-      box('<h2>Pick a category</h2><p>You both get this puzzle. The clock starts right after you pick: 45 seconds to choose your letters, then you solve!</p>', [...L.map((q) => [catBtn(E.more(q)), () => done({ q, s: +o.clock || 30 }), 'cat']), ['↩️ Not yet', () => done(null)]]);
+      box('<h2>Pick a category</h2><p>You both get this puzzle. The clock starts right after you pick: 30 seconds to choose your letters, then you solve!</p>', [...L.map((q) => [catBtn(E.more(q)), () => done({ q, s: +o.clock || 30 }), 'cat']), ['↩️ Not yet', () => done(null)]]);
     }),
     play: (z, d) => {
       let was = null; try { was = JSON.parse(localStorage.getItem(DKEY)); } catch (e) { /* */ } if (was?.at !== d.t0) was = null;
