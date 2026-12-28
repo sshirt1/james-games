@@ -1,8 +1,8 @@
 // The 3D view: builds the rooms, lights them, moves the camera and finds what was tapped. It draws only when something changed.
 import * as THREE from '../dominoes/vendor/three.bundle.min.js';
 import * as D from './data.js';
-import { model, canvasTex, woodGrain, setNight, finished, sparkle, patternDraw, patternTex, ready, TIME, STAR } from './models.js';
-const { HALF, HIGH } = D, PI = Math.PI, GAP = 6.14;
+import { model, material, canvasTex, woodGrain, setNight, finished, sparkle, patternDraw, patternTex, ready, TIME, STAR } from './models.js';
+const { HALF, HIGH } = D, PI = Math.PI, GAP = 6.14, UP = HIGH + 0.17;   // UP: how high the second floor is
 let seed = 11; const rnd = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
 
 // ---- floors and walls, drawn once each ----
@@ -96,7 +96,7 @@ export class World {
     this.addMat = new THREE.MeshBasicMaterial({ map: addTex(), transparent: true, depthWrite: false, toneMapped: false }); this.trim = new THREE.MeshStandardMaterial({ color: '#fbfaf6', roughness: 0.45 }); this.outMat = new THREE.MeshStandardMaterial({ color: '#f3efe6', roughness: 0.85 });
     this.flat = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2);
     this.ring = new THREE.Mesh(this.flat, new THREE.MeshBasicMaterial({ map: this.tex.ring, transparent: true, depthWrite: false, depthTest: false, toneMapped: false })); this.ring.renderOrder = 5; this.ring.visible = false;
-    this.still = matchMedia('(prefers-reduced-motion:reduce)').matches; this.touched = performance.now(); this.rooms = []; this.slots = []; this.house = null; this.focus = -1; this.mode = 'house'; this.night = false; this.locked = false;
+    this.still = matchMedia('(prefers-reduced-motion:reduce)').matches; this.touched = performance.now(); this.rooms = []; this.slots = []; this.house = null; this.focus = -1; this.level = 0; this.mode = 'house'; this.night = false; this.locked = false;
     this.goal = { yaw: 0.55, pitch: 0.86, dist: 27, x: 0, y: 0, z: 0 }; this.now = { ...this.goal }; this.look = { yaw: 0, pitch: -0.05, x: 0, z: 1.6 };
     this.ground(); this.ray = new THREE.Raycaster(); this.dirty = 2; new ResizeObserver(() => this.size()).observe(canvas.parentElement); this.size(); this.setNight(false);
     const loop = () => { requestAnimationFrame(loop); this.tick(); }; requestAnimationFrame(loop);
@@ -109,26 +109,39 @@ export class World {
     this.scene.add(g); this.scene.fog = new THREE.Fog('#cfe6f5', 42, 95);
   }
   size() { const p = this.cv.parentElement, w = p.clientWidth || 300, h = p.clientHeight || 300; this.R.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); this.R.setSize(w, h, false); STAR.value = STAR.main = h * Math.min(devicePixelRatio || 1, 2) * 0.32; this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.dirty = 2; if (this.mode !== 'walk') this.frameGoal(false); }
-  origin(at) { return [((at % 3) - 1) * GAP, (Math.floor(at / 3) - 1) * GAP]; }
+  origin(at) { const q = at % D.FLOOR; return [((q % 3) - 1) * GAP, (Math.floor(q / 3) - 1) * GAP]; }
+  // ⬆️ which floor we look at from outside. Upstairs, the rooms below show their outside walls.
+  setLevel(n) { this.level = n; if (this.house) { this.setHouse(this.house, this.editable); this.frameGoal(true); } }
 
   // ---- building ----
   setHouse(h, editable = true) {
-    this.mode = 'house'; this.focus = -1;
+    this.mode = 'house'; this.focus = -1; this.editable = editable;
     for (const r of this.rooms) this.scene.remove(r.group); for (const s of this.slots) this.scene.remove(s); this.rooms = []; this.slots = []; this.house = h; this.ring.visible = false; this.outMat.color.set(D.OUTS[h.out]);
     h.rooms.forEach((r) => this.rooms.push(this.buildRoom(r)));
-    if (editable && h.rooms.length < D.MAX_ROOMS) for (let at = 0; at < 9; at++) if (!h.rooms.some((r) => r.at === at)) { const s = new THREE.Mesh(this.flat, this.plusMat); const [x, z] = this.origin(at); s.scale.set(5.2, 1, 5.2); s.position.set(x, 0.0, z); s.userData.slot = at; const q = new THREE.Mesh(this.flat, this.addMat); q.scale.setScalar(0.42); q.rotation.y = 0.55; q.position.y = 0.02; q.userData.slot = at; q.renderOrder = 1; s.add(q); this.scene.add(s); this.slots.push(s); }
+    if (editable && h.rooms.length < D.MAX_ROOMS) for (let at = this.level * D.FLOOR; at < (this.level + 1) * D.FLOOR; at++) if (D.canBuild(h, at)) { const s = new THREE.Mesh(this.flat, this.plusMat); const [x, z] = this.origin(at); s.scale.set(5.2, 1, 5.2); s.position.set(x, this.level * UP + (this.level ? 0.03 : 0), z); s.userData.slot = at; const q = new THREE.Mesh(this.flat, this.addMat); q.scale.setScalar(0.42); q.rotation.y = 0.55; q.position.y = 0.02; q.userData.slot = at; q.renderOrder = 1; s.add(q); this.scene.add(s); this.slots.push(s); }
     this.arrange(); this.changed();
   }
   buildRoom(room) {
     const g = new THREE.Group(), [ox, oz] = this.origin(room.at), open = !!D.ROOMS[room.type].open; g.position.set(ox, 0, oz); const R = { room, group: g, walls: [], things: new Map(), open };
     const f = new THREE.Mesh(new THREE.PlaneGeometry(6, 6).rotateX(-PI / 2), floorMat(room.floor)); f.receiveShadow = true; f.userData.floor = true; g.add(f); R.floor = f;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(GAP, 0.12, GAP), this.outMat); base.position.y = -0.064; if (!open) g.add(base);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(GAP, 0.12, GAP), this.outMat); base.position.y = -0.064; if (!open || D.level(room.at)) g.add(base); if (!open && !D.level(room.at)) { R.roof = new THREE.Mesh(new THREE.BoxGeometry(GAP, 0.08, GAP), this.trim); R.roof.position.y = HIGH + 0.03; R.roof.castShadow = R.roof.receiveShadow = true; g.add(R.roof); }
     if (!open) for (let w = 0; w < 4; w++) {
       const W = new THREE.Group(); W.rotation.y = [0, PI / 2, PI, -PI / 2][w]; W.position.set(...[[0, 0, -HALF], [-HALF, 0, 0], [0, 0, HALF], [HALF, 0, 0]][w]); g.add(W);
       const make = (h) => { const q = new THREE.Group(), geo = new THREE.PlaneGeometry(6, h); const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 6 / 1.4, uv.getY(i) * h / 1.4); const face = new THREE.Mesh(geo, wallMat(room.wall)); face.position.y = h / 2; face.receiveShadow = true; face.userData.wall = w; const body = new THREE.Mesh(new THREE.BoxGeometry(GAP + 0.06, h, 0.1), this.outMat); body.position.set(0, h / 2, -0.052); const cap = new THREE.Mesh(new THREE.BoxGeometry(GAP + 0.06, 0.03, 0.12), this.trim); cap.position.set(0, h + 0.012, -0.05); const sk = new THREE.Mesh(new THREE.BoxGeometry(6, Math.min(0.13, h), 0.025), this.trim); sk.position.set(0, Math.min(0.13, h) / 2, 0.012); const ao = new THREE.Mesh(new THREE.PlaneGeometry(6, 0.7), this.edgeMat); ao.rotation.x = -PI / 2; ao.rotation.z = PI; ao.position.set(0, 0.003, 0.35); q.add(face, body, cap, sk); if (h > 0.5) q.add(ao); W.add(q); return q; };
-      const all = { full: make(HIGH), half: make(1.15), curb: make(0.16) }, hung = new THREE.Group(); W.add(hung); R.walls.push({ W, all, hung, w });
+      const outside = new THREE.Group(); outside.visible = false; W.add(outside); const all = { full: make(HIGH), half: make(1.15), curb: make(0.16) }, hung = new THREE.Group(); W.add(hung); R.walls.push({ W, all, hung, w, outside });
     }
-    this.scene.add(g); for (const t of room.things) this.addThing(R, t); this.place(R); return R;
+    this.scene.add(g); for (const t of room.things) this.addThing(R, t); this.place(R); this.facade(R); return R;
+  }
+  // What a downstairs room's windows and door look like from outside
+  facade(R) {
+    if (D.level(R.room.at)) return;
+    // the front door is on the room nearest the front; walls with no window of their own get two
+    const near = (r) => Math.floor(r.at / 3) * 10 + 2 - Math.abs(r.at % 3 - 1), low = this.house.rooms.filter((r) => !D.level(r.at) && !D.ROOMS[r.type].open), front = low.sort((a, b) => near(b) - near(a))[0] === R.room;
+    for (const q of R.walls) { const own = R.room.things.filter((t) => t.w === q.w && /window$|^porthole$|^stainedglass$|^door$/.test(t.k)), extra = front && q.w === 2 && !own.some((t) => t.k === 'door') ? [{ k: 'door', w: 2, x: 0, y: 1.05 }] : []; if (!own.length) for (const x of [-1.75, 1.75]) extra.push({ k: 'window', w: q.w, x, y: 1.55 }); for (const t of [...own, ...extra]) {
+      const door = t.k === 'door', [, , w, , h] = D.THINGS[t.k];
+      const f = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), this.trim), g = new THREE.Mesh(new THREE.BoxGeometry(w - 0.14, h - 0.14, 0.07), door ? material('wood') : material('bulb')); for (const m of [f, g]) { m.position.set(t.x, t.y, -0.12); q.outside.add(m); }
+      if (!door) for (const [a, b] of [[0.04, h - 0.1], [w - 0.1, 0.04]]) { const b1 = new THREE.Mesh(new THREE.BoxGeometry(a, b, 0.09), this.trim); b1.position.set(t.x, t.y, -0.12); q.outside.add(b1); }
+    } }
   }
   addThing(R, t) {
     const o = model(t.k, t.c); o.userData.thing = t; o.userData.c = t.c; o.traverse((m) => { m.userData.thing = t; }); R.things.set(t, o);
@@ -149,7 +162,7 @@ export class World {
 
   // ---- what shows ----
   arrange() {
-    this.rooms.forEach((R, i) => { R.group.visible = this.mode === 'house' || i === this.focus; }); for (const s of this.slots) s.visible = this.mode === 'house'; this.lawn.visible = this.mode !== 'walk'; this.walls();
+    this.rooms.forEach((R, i) => { const lv = D.level(R.room.at), out = this.mode === 'house'; R.group.visible = out ? lv <= this.level : i === this.focus; R.group.position.y = out ? lv * UP : 0; if (R.roof) { const shut = out && this.level > 0; R.roof.visible = shut; for (const o of R.things.values()) o.visible = !shut; } }); for (const s of this.slots) s.visible = this.mode === 'house'; this.lawn.visible = this.mode !== 'walk'; this.walls();
     if (this.ceil) { this.scene.remove(this.ceil); this.ceil = null; }
     if (this.mode === 'walk' && !this.rooms[this.focus].open) { const [x, z] = this.origin(this.rooms[this.focus].room.at); this.ceil = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 6.2).rotateX(PI / 2), new THREE.MeshStandardMaterial({ color: '#fdfcf8', roughness: 0.95, emissive: '#fff6e6', emissiveIntensity: this.night ? 0.05 : 0.5 })); this.ceil.position.set(x, HIGH, z); this.scene.add(this.ceil); } else if (this.mode === 'walk') this.lawn.visible = true;
     const S = this.sun, c = this.mode === 'house' ? [0, 0] : this.origin(this.rooms[this.focus].room.at), b = this.mode === 'house' ? 15 : 5.2; S.target.position.set(c[0], 0, c[1]); S.position.set(c[0] + 7, 15, c[1] + 9.5); Object.assign(S.shadow.camera, { left: -b, right: b, top: b, bottom: -b, near: 1, far: 45 }); S.shadow.camera.updateProjectionMatrix(); S.shadow.needsUpdate = true; this.dirty = 2;
@@ -157,8 +170,9 @@ export class World {
   walls() { // hide the walls between us and the room
     const p = this.cam.position, v = new THREE.Vector3();
     for (const R of this.rooms) for (const q of R.walls) {
-      let show = 'full';
-      if (this.mode !== 'walk') { const [ox, oz] = this.origin(R.room.at), n = [[0, 1], [1, 0], [0, -1], [-1, 0]][q.w]; v.set(ox - n[0] * HALF, 0, oz - n[1] * HALF); const inside = (p.x - v.x) * n[0] + (p.z - v.z) * n[1] > 0; if (!inside) show = 'curb'; else if (this.mode === 'house') { const at = R.room.at, nb = [at >= 3 ? at - 3 : -1, at % 3 ? at - 1 : -1, at < 6 ? at + 3 : -1, at % 3 < 2 ? at + 1 : -1][q.w]; if (nb >= 0 && this.house.rooms.some((r) => r.at === nb)) show = 'half'; } }
+      let show = 'full'; const at0 = R.room.at, shut = this.mode === 'house' && D.level(at0) < this.level; q.outside.visible = false;
+      if (shut) { const a = at0 % D.FLOOR, nb = [a >= 3 ? a - 3 : -1, a % 3 ? a - 1 : -1, a < 6 ? a + 3 : -1, a % 3 < 2 ? a + 1 : -1][q.w], next = nb >= 0 && this.rooms.some((o) => o.room.at === nb && !o.open); q.outside.visible = !next; for (const k in q.all) q.all[k].visible = !next && k === 'full'; q.hung.visible = false; continue; }
+      if (this.mode !== 'walk') { const [ox, oz] = this.origin(R.room.at), n = [[0, 1], [1, 0], [0, -1], [-1, 0]][q.w]; v.set(ox - n[0] * HALF, 0, oz - n[1] * HALF); const inside = (p.x - v.x) * n[0] + (p.z - v.z) * n[1] > 0; if (!inside) show = 'curb'; else if (this.mode === 'house') { const at = R.room.at % D.FLOOR, nb = [at >= 3 ? at - 3 : -1, at % 3 ? at - 1 : -1, at < 6 ? at + 3 : -1, at % 3 < 2 ? at + 1 : -1][q.w]; if (nb >= 0 && this.house.rooms.some((r) => r.at === nb + (R.room.at - at))) show = 'half'; } }
       for (const k in q.all) q.all[k].visible = k === show; q.hung.visible = show === 'full';
     }
   }
@@ -174,11 +188,11 @@ export class World {
   // ---- the camera ----
   go(mode, i = -1) {
     this.mode = mode; this.focus = i; this.select(null);
-    if (mode === 'walk') { this.look = { yaw: 0, pitch: -0.08, x: 0, z: 2.35 }; this.cam.fov = 66; } else { this.cam.fov = 38; this.goal.yaw = mode === 'house' ? 0.55 : 0.6; this.goal.pitch = mode === 'house' ? 0.86 : 0.62; this.frameGoal(true); } this.cam.updateProjectionMatrix(); this.arrange(); this.lamps(); this.dirty = 2;
+    if (mode === 'walk') { this.look = { yaw: 0, pitch: -0.08, x: 0, z: 2.35 }; this.cam.fov = 66; } else { this.cam.fov = 38; this.goal.yaw = mode === 'house' ? 0.55 : 0.6; this.goal.pitch = mode === 'house' ? (this.level ? 0.72 : 0.86) : 0.62; this.frameGoal(true); } this.cam.updateProjectionMatrix(); this.arrange(); this.lamps(); this.dirty = 2;
   }
   frameGoal(reset) {
     const tall = this.cam.aspect < 1, a = this.cam.aspect; const fit = (w) => w / (2 * Math.tan(this.cam.fov * PI / 360) * Math.min(a, 1.25));
-    if (this.mode === 'house') { this.goal.x = this.goal.z = 0; this.goal.y = 0; this.base = fit(tall ? 25 : 28); if (!this.slots.length && this.rooms.length) { const o = this.rooms.map((r) => this.origin(r.room.at)), xs = o.map((q) => q[0]), zs = o.map((q) => q[1]), w = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)); this.goal.x = (Math.max(...xs) + Math.min(...xs)) / 2; this.goal.z = (Math.max(...zs) + Math.min(...zs)) / 2; this.base = fit((w + 6) * (tall ? 1.38 : 1.55)); } } else if (this.focus >= 0) { [this.goal.x, this.goal.z] = this.origin(this.house.rooms[this.focus].at); this.goal.y = 0.75; this.base = fit(tall ? 9.4 : 10.4); } if (reset || !this.zoomed) this.goal.dist = this.base || 27; if (reset) this.zoomed = false;
+    if (this.mode === 'house') { this.goal.x = this.goal.z = 0; this.goal.y = this.level * UP * 0.75; this.base = fit(tall ? 25 : 28) * (this.level ? 1.06 : 1); if (!this.slots.length && this.rooms.length) { const o = this.rooms.map((r) => this.origin(r.room.at)), xs = o.map((q) => q[0]), zs = o.map((q) => q[1]), w = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)); this.goal.x = (Math.max(...xs) + Math.min(...xs)) / 2; this.goal.z = (Math.max(...zs) + Math.min(...zs)) / 2; this.base = fit((w + 6) * (tall ? 1.38 : 1.55)) * (this.level ? 1.25 : 1); } } else if (this.focus >= 0) { [this.goal.x, this.goal.z] = this.origin(this.house.rooms[this.focus].at); this.goal.y = 0.75; this.base = fit(tall ? 9.4 : 10.4); } if (reset || !this.zoomed) this.goal.dist = this.base || 27; if (reset) this.zoomed = false;
   }
   orbit(dx, dy) { if (this.mode === 'walk') { this.look.yaw += dx * 0.0042; this.look.pitch = Math.max(-1.1, Math.min(0.9, this.look.pitch + dy * 0.0036)); } else { this.goal.yaw -= dx * 0.0062; this.goal.pitch = Math.max(0.16, Math.min(1.45, this.goal.pitch + dy * 0.005)); } this.dirty = 2; }
   zoom(k) { if (this.mode === 'walk') return; this.zoomed = true; this.goal.dist = Math.max(this.base * 0.4, Math.min(this.base * 1.5, this.goal.dist * k)); this.dirty = 2; }

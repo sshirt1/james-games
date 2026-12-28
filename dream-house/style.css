@@ -53,3 +53,5 @@ a.w{display:grid!important;place-items:center;text-decoration:none;border-radius
 .sw2{display:flex;gap:12px;align-items:center;margin-top:14px;min-height:56px;font-weight:600}.sw2 input{width:30px;height:30px;min-height:0;margin:0;flex:none;accent-color:var(--go)}.sw2 small{display:block;font-weight:500;color:#5a5274}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.card .note{background:#e6f7ec;border-radius:14px;padding:10px;font-weight:600}
 @media(min-width:900px) and (min-height:600px){.things button{height:138px}.pat{height:100px!important}}@media(max-height:560px){.things button{height:100px}}
+
+.fls{display:flex;gap:8px;justify-content:center;padding:8px 10px 0}.fls button{flex:0 1 230px;min-height:52px;border-radius:16px;font-size:18px;font-weight:700;background:#fff;color:#33363d}.fls [aria-pressed=true]{background:#ffd43b}

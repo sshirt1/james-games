@@ -68,7 +68,7 @@ async function pay(items) {
 }
 // Ask before buying. pic: something to look at, then: what to do once it's paid, no: when they'd rather not
 function shop({ pic = '', name, text = '', items, then, no }) {
-  const cost = items.room ? M.ROOM_PRICES[S.own.rooms] : M.costOf(items), have = purse(), short = cost - have;
+  const cost = items.room ? M.roomPrice(S.own) : M.costOf(items), have = purse(), short = cost - have;
   ask(`<div class="buy">${pic}<h2>${name}</h2>${text ? `<p>${text}</p>` : ''}<p class="cost">${B(cost)}</p><p>${short > 0 ? `You have ${B(have)}. You need <b>${short.toLocaleString('en-US')} more</b>. Play games to earn them!` : `You have ${B(have)}. You'll have ${B(have - cost)} left.`}</p></div>${short > 0 ? '<button class="w" data-v="how">🧱 How to earn Bricks</button><button class="w big" data-v="x">OK</button>' : '<button class="w big" data-v="buy">✅ Buy it</button><button class="w" data-v="x">Not now</button>'}`, (v) => {
     if (v === 'how') { no?.(); purseBox(); return 'stay'; } if (v !== 'buy') { no?.(); return undefined; }
     pay(items).then((ok) => { if (ok) then(); else no?.(); draw(); }); return undefined;
@@ -92,7 +92,7 @@ const snap = () => { undo.push(JSON.stringify(H)); if (undo.length > 40) undo.sh
 const pressed = (b) => `aria-pressed="${!!b}"`;
 
 // ---- screens ----
-function toHouse() { mode = 'house'; at = -1; open = ''; W.setHouse(H, !look()); W.go('house'); draw(); }
+function toHouse(level = at >= 0 ? D.level(H.rooms[at]?.at ?? 0) : W.level) { mode = 'house'; at = -1; W.level = level && (P ? 0 : look() ? D.hasUpstairs(H) : own().up) ? 1 : 0; open = ''; W.setHouse(H, !look()); W.go('house'); draw(); }
 function toRoom(i) { mode = 'room'; at = i; open = ''; undo = []; tab = D.ROOMS[room().type].open ? 'yard' : { bedroom: 'sleep', kitchen: 'cook', bathroom: 'wash', play: 'play', kids: 'play', dining: 'table', study: 'store', party: 'pets', arcade: 'party', music: 'party', theater: 'party', glam: 'magic', sweets: 'sweet' }[room().type] || 'sit'; if (P) tab = 'sit'; W.go('room', i); draw(); }
 function toWalk() { mode = 'walk'; W.go('walk', at); draw(); if (!P) toast('Drag to look around. Tap the floor to walk.'); }
 function draw() {
@@ -102,7 +102,7 @@ function draw() {
     <${mode === 'house' && edit ? 'button data-a="rename"' : 'div'} class="name">${R ? D.ROOMS[R.type].name : guest ? `${guest.name.replace(/[&<>"]/g, '')}'s ${D.houseName(H)}` : D.houseName(H)}</${mode === 'house' && edit ? 'button' : 'div'}><span class="sp"></span>${edit ? `<button class="ic purse" id="purse" data-a="purse" aria-label="My Bricks">${B(purse())}</button>` : guest ? `<button class="ic" data-a="heart" ${pressed(guest.mine)} aria-label="Heart">${guest.mine ? '❤️' : '🤍'} ${guest.hearts || ''}</button>` : ''}`;
   $('side').innerHTML = mode === 'start' ? '' : `<button class="ic" data-a="night" aria-label="${night ? 'Day' : 'Night'}">${night ? '☀️' : '🌙'}</button>${mode === 'house' && edit ? '<button class="ic" data-a="friends" aria-label="Visit friends">👥</button><button class="ic" data-a="share" aria-label="Share my house">🔗</button>' : ''}${mode === 'room' ? '<button class="ic" data-a="walk" aria-label="Walk inside">🚶</button>' : ''}${mode === 'room' && edit ? `<button class="ic" data-a="undo" aria-label="Undo" ${undo.length ? '' : 'disabled style="opacity:.45"'}>↩️</button><button class="ic" data-a="room" aria-label="Room options">⚙️</button>` : ''}`;
   let h = '';
-  if (mode === 'house') h = `<p class="hint">${V ? '👀 You\'re visiting! Tap a room to look inside.' : H.rooms.length ? 'Tap a room to decorate it, or tap ➕ to add one.' : 'Tap a ➕ to add your first room!'}</p>`;
+  if (mode === 'house') h = `${floors(V)}<p class="hint">${V ? '👀 You\'re visiting! Tap a room to look inside.' : W.level && !D.hasUpstairs(H) ? 'Tap a ➕ to build a room upstairs. It goes on top of a room downstairs.' : H.rooms.length ? 'Tap a room to decorate it, or tap ➕ to add one.' : 'Tap a ➕ to add your first room!'}</p>`;
   else if (mode === 'room' && !V && open === 'cols' && W.sel) h = `${palTabs(W.sel.c)}<div class="things sws">${swatches('c', W.sel.c)}</div>`;
   else if (mode === 'room' && !V) {
     const yard = D.ROOMS[R.type].open, groups = D.GROUPS.filter(([g]) => !(yard && g === 'wall')), box = P ? {} : M.stored(own(), H), boxed = Object.keys(box).filter((k) => !(yard && D.isWall(k))); if (tab === 'mine' && !boxed.length) tab = 'sit';
@@ -113,6 +113,16 @@ function draw() {
   } else if (mode === 'room') h = '<p class="hint">👀 Just looking! Tap 🚶 to walk around inside.</p>';
   const old = [...$('bar').querySelectorAll('.things')].map((x) => x.scrollLeft), oldT = $('bar').querySelector('.tabs')?.scrollLeft || 0, key = mode + at + tab + open + (open || tab === 'paint' ? pal : ''), keep = $('bar').dataset.t === key; $('bar').innerHTML = h; $('bar').dataset.t = key; const ts = $('bar').querySelector('.tabs'); if (ts) { ts.scrollLeft = oldT; if (!keep) ts.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); } $('bar').querySelectorAll('.things').forEach((x, i) => { if (keep) x.scrollLeft = old[i] || 0; else x.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); });
   for (const c of $('bar').querySelectorAll('canvas[data-p]')) pattern(c, D.COLORS[R.wall[1]][1]); thumbs(); pickBox(); tip();
+}
+// 🪜 the two floors: a switch once there are two, the way to buy the second one before that
+function floors(V) {
+  if (V ? !D.hasUpstairs(H) : P || !H.rooms.length) return ''; const has = V || own().up;
+  return `<div class="fls"><button data-fl="1" ${pressed(W.level === 1)}>⬆️ Upstairs${has ? '' : ` <b class="tg ${M.UPSTAIRS > purse() ? 'far' : ''}">${B(M.UPSTAIRS)}</b>`}</button><button data-fl="0" ${pressed(W.level === 0)}>⬇️ Downstairs</button></div>`;
+}
+function goFloor(n) {
+  if (n && !look() && !own().up) { if (!H.rooms.some((r) => !D.ROOMS[r.type].open)) { toast('Build a room downstairs first!'); return; }
+    shop({ pic: '<div style="font-size:60px;line-height:1.1">🏠⬆️</div>', name: 'Add a second floor!', text: 'A whole new floor for your house, with one more room to put on it. Later you can fill it with up to 9 rooms, even a yard on the roof.', items: { upstairs: 1 }, then: () => { toHouse(1); toast('🎉 Your house has an upstairs! Tap a ➕.'); } }); return; }
+  if (W.level !== n) { W.setLevel(n); draw(); }
 }
 const tag = (item, name) => (free(item) ? name : `<span class="nm">${name}</span><b class="tg ${M.PRICE[item] > purse() ? 'far' : ''}">${B(M.PRICE[item])}</b>`);
 // ---- colors ---- sorted into tabs; each swatch shows its finish
@@ -194,7 +204,7 @@ function addRoom(slot) {
   if (look()) return; if (P) { pickType(['bedroom'], (t) => { pickTheme((k) => make(slot, D.makeRoom(slot, t, k))); }); return; }
   if (!S.own.started && !H.rooms.length) { firstRoom(slot); return; }
   const go = () => pickType(Object.keys(D.ROOMS), (t) => make(slot, { ...D.emptyRoom(slot, t, 'cozy') }));
-  if (H.rooms.length < S.own.rooms) go(); else shop({ pic: '<div style="font-size:60px;line-height:1.1">🧱🏠</div>', name: 'Build another room', text: 'You choose what kind next. It starts empty, and you can fill it with your things.', items: { room: 1 }, then: go });
+  if (H.rooms.length < S.own.rooms) go(); else if (S.own.rooms >= M.mostRooms(S.own)) toast('That\'s as many rooms as a house can have!'); else shop({ pic: '<div style="font-size:60px;line-height:1.1">🧱🏠</div>', name: 'Build another room', text: 'You choose what kind next. It starts empty, and you can fill it with your things.', items: { room: 1 }, then: go });
 }
 function pickType(types, then) { ask(`<h2>What kind of room?</h2>${CARDS(types.map((t) => `<button data-v="${t}"><span>${D.ROOMS[t].icon}</span>${D.ROOMS[t].name}</button>`).join(''))}${P ? '' : '<button class="w" data-v="">Not now</button>'}`, (t) => { if (t) { setTimeout(() => then(t)); } }); tip(); }
 const dark = (x) => [4, 11, D.colorNo('Midnight glitter'), D.colorNo('Royal blue')].includes(x.wall[1]);
@@ -220,8 +230,9 @@ const ACT = {
   undo: () => { if (!undo.length) return; const h = JSON.parse(undo.pop()); H.rooms[at] = h.rooms[at]; W.house = H; W.select(null); W.rebuild(at); changed(); draw(); },
   room: () => { const R = room(); ask(`<h2>${D.ROOMS[R.type].icon} ${D.ROOMS[R.type].name}</h2><button class="w" data-v="theme">✨ Finish it with a theme</button><button class="w" data-v="type">🔁 Change what kind of room it is</button><button class="w" data-v="empty">📦 Put everything away</button><button class="w" data-v="del">🧹 Clear this spot</button><button class="w big" data-v="x">Keep decorating</button>`, (v) => {
     if (v === 'empty') { snap(); R.things = []; W.select(null); W.sync(at); changed(); draw(); toast('All put away in 📦 Mine. Tap ↩️ to undo.'); } if (v === 'theme') setTimeout(finish);
-    if (v === 'type') setTimeout(() => pickType(Object.keys(D.ROOMS), (t) => { snap(); R.type = t; if (D.ROOMS[t].open) { R.floor = D.ROOMS[t].floor ?? 10; R.things = R.things.filter((x) => !D.isWall(x.k)); } W.select(null); W.rebuild(at); changed(); draw(); }));
-    if (v === 'del') setTimeout(() => ask(`<h2>Clear this spot?</h2><p>Everything in the room goes to 📦 Mine, and you can build a room here or somewhere else for free.</p><button class="w big" data-v="n">Keep it</button><button class="w" data-v="y">🧹 Clear it</button>`, (y) => { if (y === 'y') { H.rooms.splice(at, 1); undo = []; changed(); toHouse(); } }));
+    if (v === 'type') setTimeout(() => pickType(Object.keys(D.ROOMS).filter((t) => !D.ROOMS[t].open || !D.holdsUp(H, R.at)), (t) => { snap(); R.type = t; if (D.ROOMS[t].open) { R.floor = D.ROOMS[t].floor ?? 10; R.things = R.things.filter((x) => !D.isWall(x.k)); } W.select(null); W.rebuild(at); changed(); draw(); }));
+    if ((v === 'del') && D.holdsUp(H, R.at)) { toast('There\'s a room on top of this one. Clear that one first.'); return; }
+    if (v === 'del') setTimeout(() => ask(`<h2>Clear this spot?</h2><p>Everything in the room goes to 📦 Mine, and you can build a room here or somewhere else for free.</p><button class="w big" data-v="n">Keep it</button><button class="w" data-v="y">🧹 Clear it</button>`, (y) => { if (y === 'y') { const l = D.level(R.at); H.rooms.splice(at, 1); at = -1; undo = []; changed(); toHouse(l); } }));
   }); },
   purse: () => purseBox(), friends: () => friends(),
   heart: async () => { const on = !guest.mine; guest.mine = on; guest.hearts += on ? 1 : -1; draw(); const { data, error } = await sb.rpc('my_house_heart', { p: VISIT, p_on: on }); if (error) { guest.mine = !on; guest.hearts -= on ? 1 : -1; toast('That didn\'t work. Try again.'); } else guest.hearts = data; draw(); },
@@ -231,6 +242,7 @@ const ACT = {
 for (const id of ['top', 'side']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !(P && !['menu', 'night'].includes(b.dataset.a))) ACT[b.dataset.a](); });
 $('bar').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.fl) { goFloor(+d.fl); return; }
   if (d.pal) { if (d.pal === 'ok') open = ''; else pal = d.pal; draw(); return; }
   if (d.c) { const t = W.sel; if (!t) return; const c = +d.c, was = t.c, set = (x) => { t.c = x; W.sync(at); }; if (P || M.colorOk(own(), t.k, c)) { snap(); set(c); changed(); draw(); return; }
     const before = JSON.stringify(H); set(c); shop({ pic: shot(t.k, c), name: `${D.COLORS[c][0]} paint`, text: 'Yours to use on anything, as many times as you like.', items: { [`color:${c}`]: 1 }, then: () => { undo.push(before); changed(); draw(); }, no: () => { set(was); draw(); } }); return; }
@@ -253,7 +265,7 @@ async function friends() {
   if (!account.user) { login('Your friends list goes with your account.', friends); return; } ask('<h2>👥 Friends\' houses</h2><p>⏳ One moment…</p>');
   const { data, error } = await sb.rpc('my_house_friends'); if (!$('dlg').open) return; if (error) { $('dlg').close(); toast('Couldn\'t get them just now. Try again.'); return; }
   const e = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`), nm = (h) => { const x = D.clean({ rooms: [], name: h.house, out: h.out }); return [D.houseName(x), D.OUTS[x.out]]; };
-  ask(`<h2>👥 Friends' houses</h2>${data.length ? data.map((h) => `<a class="fr" href="?visit=${e(h.id)}"><i style="background:${nm(h)[1]}">🏡</i><span><b>${e(h.name)}</b>${nm(h)[0]} · ${h.rooms === 1 ? '1 room' : `${h.rooms} rooms`}</span><em>${h.mine ? '❤️' : '🤍'} ${h.hearts}</em></a>`).join('') : '<p>None of your friends has a house yet. Tell them to build one!</p><a class="w" href="../#friends">👥 Add friends</a>'}<label class="sw2"><input type="checkbox" id="vis" ${S.own?.visits === false ? '' : 'checked'}><span>Friends can visit my house<small>${S.own?.hearts ? `❤️ ${S.own.hearts} so far` : 'They can look, but not change anything'}</small></span></label><button class="w big" data-v="x">Done</button>`);
+  ask(`<h2>👥 Friends' houses</h2>${data.length ? data.map((h) => `<a class="fr" href="?visit=${e(h.id)}"><i style="background:${nm(h)[1]}">🏡</i><span><b>${e(h.name)}</b>${nm(h)[0]} · ${h.rooms === 1 ? '1 room' : `${h.rooms} rooms`}${h.up ? ', 2 floors' : ''}</span><em>${h.mine ? '❤️' : '🤍'} ${h.hearts}</em></a>`).join('') : '<p>None of your friends has a house yet. Tell them to build one!</p><a class="w" href="../#friends">👥 Add friends</a>'}<label class="sw2"><input type="checkbox" id="vis" ${S.own?.visits === false ? '' : 'checked'}><span>Friends can visit my house<small>${S.own?.hearts ? `❤️ ${S.own.hearts} so far` : 'They can look, but not change anything'}</small></span></label><button class="w big" data-v="x">Done</button>`);
   $('vis').onchange = async (x) => { const on = x.target.checked, { error: er } = await sb.rpc('my_house_open', { p: on }); if (er) { x.target.checked = !on; toast('That didn\'t work. Try again.'); } else { S.own.visits = on; local(); toast(on ? 'Friends can visit!' : 'Only you can see your house now.'); } };
 }
 async function share() {
@@ -270,16 +282,16 @@ async function share() {
 
 // ---- start ----
 function openStart() {
-  mode = 'start'; W.select(null); const demo = !H?.rooms.length, me = account.user, old = !me && !S.owner && S.house?.rooms.length; W.setHouse(demo ? DEMO : H, false); W.go('house'); draw(); $('start').hidden = false;
+  mode = 'start'; W.select(null); const demo = !H?.rooms.length, me = account.user, old = !me && !S.owner && S.house?.rooms.length; W.level = D.hasUpstairs(demo ? DEMO : H) ? 1 : 0; W.setHouse(demo ? DEMO : H, false); W.go('house'); draw(); $('start').hidden = false;
   $('start').innerHTML = `<div class="card"><h1>My House</h1><p>Play games to earn <b>🧱 Bricks</b>, then spend them on a house that's all yours!</p>${me ? `<button class="big" data-s="go">${demo ? '▶️ Build my house' : `▶️ ${D.houseName(H)}`}</button><div class="two"><button data-s="purse">${B(purse())}</button><button data-s="friends">👥 Friends</button></div>` : `${old ? `<p class="note">🏡 Your ${D.houseName(S.house)} is safe. Sign in to bring it along.</p>` : ''}<button class="big" data-s="in">✨ Sign in to build</button><button data-s="tour">👀 Look around a house</button>`}<button data-s="how">❓ How it works</button><button class="learn" data-s="learn">🎓 Learn to build</button><a class="ic" style="margin-top:12px;font-size:18px;box-shadow:none" href="../">🏠 All games</a></div>`;
 }
 $('start').addEventListener('click', (e) => {
   const a = e.target.closest('[data-s]')?.dataset.s; if (!a) return;
-  if (a === 'go') { if (!mine()) { toast('Getting your house…'); connect().then(() => { if (mine()) enter(); }); return; } enter(); } if (a === 'in') login('Your Bricks and your house go with your account.', () => { if (mine() && !$('dlg').open) enter(); }); if (a === 'tour') { tour = true; H = DEMO; toHouse(); } if (a === 'purse') purseBox(); if (a === 'friends') friends(); if (a === 'learn') practice();
-  if (a === 'how') ask('<h2>❓ How it works</h2><ol><li>Play games on James Games to earn <b>🧱 Bricks</b>. Winning, new medals and the Daily Fours puzzle pay the most.</li><li>Your <b>first room is free</b>, with a few things in it. More rooms cost Bricks.</li><li>Tap a room to go in. Tap something on the shelf to buy it. <b>Drag</b> it anywhere, or tap it to turn it, color it or put it away.</li><li>Things you put away stay yours, in <b>📦 Mine</b>. Paint, wallpaper and floors are bought once and work everywhere.</li><li>Tap <b>👥</b> to visit your friends and leave a ❤️.</li></ol><p>Bricks can only be earned, never bought with money.</p><button class="w big" data-v="x">👍 Got it</button>');
+  if (a === 'go') { if (!mine()) { toast('Getting your house…'); connect().then(() => { if (mine()) enter(); }); return; } enter(); } if (a === 'in') login('Your Bricks and your house go with your account.', () => { if (mine() && !$('dlg').open) enter(); }); if (a === 'tour') { tour = true; H = DEMO; toHouse(1); } if (a === 'purse') purseBox(); if (a === 'friends') friends(); if (a === 'learn') practice();
+  if (a === 'how') ask('<h2>❓ How it works</h2><ol><li>Play games on James Games to earn <b>🧱 Bricks</b>. Winning, new medals and the Daily Fours puzzle pay the most.</li><li>Your <b>first room is free</b>, with a few things in it. More rooms cost Bricks, and later you can add a whole <b>second floor</b>.</li><li>Tap a room to go in. Tap something on the shelf to buy it. <b>Drag</b> it anywhere, or tap it to turn it, color it or put it away.</li><li>Things you put away stay yours, in <b>📦 Mine</b>. Paint, wallpaper and floors are bought once and work everywhere.</li><li>Tap <b>👥</b> to visit your friends and leave a ❤️.</li></ol><p>Bricks can only be earned, never bought with money.</p><button class="w big" data-v="x">👍 Got it</button>');
 });
-function enter() { if (!H) { H = S.house = D.newHouse(); } toHouse(); if (!H.rooms.length && !S.own.started) firstRoom(); }
-const DEMO = { v: 1, name: [0, 0], out: 0, rooms: [[0, 'kids', 'candy'], [1, 'bedroom', 'ocean'], [2, 'bathroom', 'modern'], [3, 'kitchen', 'ocean'], [4, 'living', 'cozy'], [5, 'dining', 'royal'], [6, 'yard', 'cozy'], [7, 'play', 'space'], [8, 'study', 'jungle']].map(([a, t, k]) => D.makeRoom(a, t, k)) };
+function enter() { if (!H) { H = S.house = D.newHouse(); } toHouse(0); if (!H.rooms.length && !S.own.started) firstRoom(); }
+const DEMO = { v: 1, name: [0, 0], out: 0, rooms: [[0, 'kids', 'candy'], [1, 'bedroom', 'ocean'], [2, 'bathroom', 'modern'], [3, 'kitchen', 'ocean'], [4, 'living', 'cozy'], [5, 'dining', 'royal'], [6, 'yard', 'cozy'], [7, 'play', 'space'], [8, 'study', 'jungle'], [10, 'music', 'disco'], [11, 'glam', 'glam'], [12, 'sweets', 'candy'], [13, 'arcade', 'space'], [9, 'yard', 'cozy']].map(([a, t, k]) => D.makeRoom(a, t, k)) };
 
 // ---- 🎓 Learn to play ----
 function practice() { coach ||= new window.JGCoach({ name: '🏡 My House', avoid: '#pick, #bar', onExit: endPractice }); P = { seen: 0 }; H = { ...D.newHouse(), rooms: [] }; toHouse(); }
@@ -299,6 +311,6 @@ $('dlg').addEventListener('close', () => { if (P) tip(); });
 try { W = new World(cv); } catch (e) { console.warn(e); $('start').hidden = false; $('start').innerHTML = '<div class="card"><h1>My House</h1><p>This device can\'t show 3D pictures right now. Close some other tabs and try again, or use a different device.</p><a class="ic" href="../">🏠 All games</a></div>'; throw e; }
 if (CODE || VISIT) {
   H = null; $('bar').innerHTML = '<p class="hint">Opening the house…</p>'; W.setHouse({ ...DEMO, rooms: [] }, false);
-  (VISIT ? verify().catch(() => {}).then(() => sb.rpc('my_house_visit', { p: VISIT })) : Promise.resolve(sb?.rpc('dream_house_view', { p_code: CODE }))).then((r) => { if (r?.error) throw r.error; H = D.clean(VISIT ? r?.data?.house : r?.data); if (!H) throw new Error('none'); if (VISIT) guest = { name: r.data.name, hearts: r.data.hearts, mine: r.data.mine }; toHouse(); }).catch((e) => { const off = e.message !== 'none'; $('bar').innerHTML = ''; ask(`<h2>${off ? 'Couldn\'t open this house' : VISIT ? 'You can\'t visit this house' : 'This house isn\'t shared any more'}</h2><p>${off ? 'Check your internet, then try again.' : VISIT ? 'Only friends can visit, and only if they let visitors in.' : 'Ask the person who sent it for a new link.'}</p>${off ? '<button class="w big" data-v="r">🔄 Try again</button>' : ''}<button class="w" data-v="own">🏡 My own house</button>`, (v) => { location.href = v === 'r' ? location.href : './'; }); });
+  (VISIT ? verify().catch(() => {}).then(() => sb.rpc('my_house_visit', { p: VISIT })) : Promise.resolve(sb?.rpc('dream_house_view', { p_code: CODE }))).then((r) => { if (r?.error) throw r.error; H = D.clean(VISIT ? r?.data?.house : r?.data); if (!H) throw new Error('none'); if (VISIT) guest = { name: r.data.name, hearts: r.data.hearts, mine: r.data.mine }; toHouse(1); }).catch((e) => { const off = e.message !== 'none'; $('bar').innerHTML = ''; ask(`<h2>${off ? 'Couldn\'t open this house' : VISIT ? 'You can\'t visit this house' : 'This house isn\'t shared any more'}</h2><p>${off ? 'Check your internet, then try again.' : VISIT ? 'Only friends can visit, and only if they let visitors in.' : 'Ask the person who sent it for a new link.'}</p>${off ? '<button class="w big" data-v="r">🔄 Try again</button>' : ''}<button class="w" data-v="own">🏡 My own house</button>`, (v) => { location.href = v === 'r' ? location.href : './'; }); });
 } else { H = S.house; openStart(); verify().then(() => { if (mode === 'start') openStart(); return connect(); }).catch(() => {}); }
 export { W, D, M };

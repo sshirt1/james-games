@@ -1,10 +1,16 @@
 // 🏡 Dream House: what a house is made of (no 3D here, so it can be tested in Node: test/data.test.js).
 // A house: { v: 1, name: [i, j], out: outside color, rooms: [room] }
-// A room: { at: 0-8 (its square in the 3×3 plan), type, wall: [pattern, color], floor, things: [thing] }
+// A room: { at: 0-8 (its square in the 3×3 plan; 9-17 the same squares upstairs), type, wall: [pattern, color], floor, things: [thing] }
 // A thing: { k: which, x, z: meters from the room's middle, r: 0-7 eighths of a turn, c: color }
 //   on a wall instead: { k, w: 0-3 (back, left, front, right), x: along it, y: height of its middle, c }
 // Only numbers and names from these lists are ever kept, so a shared house can't carry any typed words.
-export const SIZE = 6, HALF = 3, HIGH = 2.8, MAX_THINGS = 60, MAX_ROOMS = 9;
+import { THINGS2 } from './things2.js';
+export const SIZE = 6, HALF = 3, HIGH = 2.8, MAX_THINGS = 60, FLOOR = 9, MAX_ROOMS = 18;   // FLOOR: spots on one floor
+export const level = (at) => (at >= FLOOR ? 1 : 0);
+// Can a room go in this spot? One upstairs needs a room with walls under it. A room with one on top has to stay.
+export const canBuild = (h, at) => !h.rooms.some((r) => r.at === at) && (at < FLOOR || h.rooms.some((r) => r.at === at - FLOOR && !ROOMS[r.type].open));
+export const holdsUp = (h, at) => h.rooms.some((r) => r.at === at + FLOOR);
+export const hasUpstairs = (h) => !!h?.rooms.some((r) => r.at >= FLOOR);
 
 export const COLORS = [['Cream', '#efe3cf'], ['White', '#fafafa'], ['Gray', '#9aa3ad'], ['Black', '#33363d'], ['Navy', '#2b4a86'], ['Sky', '#79b8ea'], ['Teal', '#2f9c95'], ['Green', '#6fa85c'], ['Yellow', '#f3c13a'], ['Coral', '#ee7a5c'], ['Pink', '#f29bbd'], ['Purple', '#8d6cc9'], ['Wood', '#a8713f'], ['Red', '#cc3d3d'],
   // Saved houses hold a color's number, so only ever add to the END of this list. The third part is the finish (see models.js).
@@ -54,6 +60,7 @@ export const THINGS = {
   neonheart: ['Glowing heart', 'wall', 0.7, 0.06, 0.65, c('Glow pink'), { wall: 1, y: 1.8, light: 0 }], neonbolt: ['Glowing lightning', 'wall', 0.45, 0.06, 0.8, c('Glow yellow'), { wall: 1, y: 1.8, light: 0 }], neonrainbow: ['Glowing rainbow', 'wall', 1.2, 0.06, 0.65, 1, { wall: 1, y: 1.8, light: 0 }], neoncrown: ['Glowing crown', 'wall', 0.75, 0.06, 0.55, c('Glow yellow'), { wall: 1, y: 1.9, light: 0 }], heartmirror: ['Heart mirror', 'wall', 0.85, 0.06, 0.8, c('Gold'), { wall: 1, y: 1.6 }], sunmirror: ['Sun mirror', 'wall', 1.0, 0.06, 1.0, c('Gold'), { wall: 1, y: 1.7 }], wings: ['Butterfly wings', 'wall', 1.6, 0.08, 1.3, c('Pink glitter'), { wall: 1, y: 1.55 }], unicornhead: ['Unicorn head', 'wall', 0.5, 0.5, 0.85, c('Snow glitter'), { wall: 1, y: 1.65 }], climbwall: ['Climbing wall', 'wall', 1.8, 0.14, 2.4, c('Sky'), { wall: 1, y: 1.32 }], dartboard: ['Dartboard', 'wall', 0.6, 0.06, 0.6, 3, { wall: 1, y: 1.7 }], wallhoop: ['Wall hoop', 'wall', 0.9, 0.5, 0.75, c('Orange'), { wall: 1, y: 1.95 }], bunting: ['Party flags', 'wall', 2.6, 0.05, 0.5, c('Rainbow'), { wall: 1, y: 2.3 }], stainedglass: ['Rainbow window', 'wall', 1.1, 0.08, 1.6, c('Gold'), { wall: 1, y: 1.6 }], movieposter: ['Movie screen', 'wall', 2.8, 0.1, 1.65, 3, { wall: 1, y: 1.6, light: 0 }], stars3d: ['Golden stars', 'wall', 1.6, 0.08, 1.0, c('Gold glitter'), { wall: 1, y: 1.8 }],
   window: ['Window', 'wall', 1.4, 0.1, 1.3, 1, { wall: 1, y: 1.55 }], bigwindow: ['Window, curtains', 'wall', 2.0, 0.16, 1.9, 10, { wall: 1, y: 1.5 }], porthole: ['Round window', 'wall', 1.0, 0.1, 1.0, 1, { wall: 1, y: 1.6 }], door: ['Door', 'wall', 0.95, 0.1, 2.1, 1, { wall: 1, y: 1.05 }], art1: ['Sunset picture', 'wall', 1.0, 0.05, 0.75, 12, { wall: 1, y: 1.65 }], art2: ['Shapes picture', 'wall', 0.7, 0.05, 0.9, 3, { wall: 1, y: 1.65 }], art3: ['Rainbow picture', 'wall', 0.8, 0.05, 0.8, 1, { wall: 1, y: 1.65 }], mirror: ['Mirror', 'wall', 0.7, 0.05, 0.95, 12, { wall: 1, y: 1.55 }], clock: ['Clock', 'wall', 0.45, 0.06, 0.45, 3, { wall: 1, y: 2.0 }], shelf: ['Wall shelf', 'wall', 1.1, 0.25, 0.42, 12, { wall: 1, y: 1.7 }], cabinets: ['Wall cupboards', 'wall', 1.0, 0.36, 0.7, 1, { wall: 1, y: 1.95 }], walltv: ['Wall TV', 'wall', 1.5, 0.07, 0.88, 3, { wall: 1, y: 1.5 }], lights: ['String lights', 'wall', 2.6, 0.08, 0.4, 8, { wall: 1, y: 2.3, light: 0 }], neon: ['Glowing star', 'wall', 0.6, 0.06, 0.6, 10, { wall: 1, y: 1.9, light: 0 }],
 };
+for (const [k, [n, g, w, d, h, col, , x]] of Object.entries(THINGS2)) THINGS[k] = x ? [n, g, w, d, h, c(col), x] : [n, g, w, d, h, c(col)];   // things2.js
 export const GROUPS = [['magic', '🦄', 'Magic'], ['party', '🎉', 'Party'], ['sweet', '🍭', 'Sweets'], ['sit', '🛋️', 'Sit'], ['sleep', '🛏️', 'Sleep'], ['table', '🍽️', 'Tables'], ['store', '📚', 'Store'], ['cook', '🍳', 'Kitchen'], ['wash', '🛁', 'Bath'], ['play', '🧸', 'Play'], ['cozy', '💡', 'Cozy'], ['pets', '🐶', 'Pets'], ['wall', '🖼️', 'Walls'], ['yard', '🌳', 'Yard']];
 const ex = (k) => THINGS[k][6] || {};
 export const isWall = (k) => !!ex(k).wall, isFlat = (k) => !!ex(k).flat, isHung = (k) => !!ex(k).hang, canStand = (k) => !!ex(k).on, topOf = (k) => ex(k).top || 0, lightOf = (k) => ex(k).light, wallY = (k) => ex(k).y;
@@ -140,7 +147,7 @@ export function clean(h) {
   if (!h || typeof h !== 'object' || !Array.isArray(h.rooms)) return null;
   const out = { v: 1, name: [int(h.name?.[0], NAMES[0].length), int(h.name?.[1], NAMES[1].length)], out: int(h.out, OUTS.length), rooms: [] }, seen = new Set();
   for (const r of h.rooms.slice(0, MAX_ROOMS)) {
-    if (!r || !Object.hasOwn(L, r.type) || !Number.isInteger(r.at) || r.at < 0 || r.at > 8 || seen.has(r.at)) continue; seen.add(r.at);
+    if (!r || !Object.hasOwn(L, r.type) || !Number.isInteger(r.at) || r.at < 0 || r.at >= FLOOR * 2 || seen.has(r.at)) continue; seen.add(r.at);
     const room = { at: r.at, type: r.type, wall: [WALLS.includes(r.wall?.[0]) ? r.wall[0] : 'plain', int(r.wall?.[1], COLORS.length)], floor: int(r.floor, FLOORS.length), things: [] };
     for (const t of (Array.isArray(r.things) ? r.things : []).slice(0, MAX_THINGS)) { if (!t || !Object.hasOwn(THINGS, t.k)) continue; const c = int(t.c, COLORS.length); room.things.push(settle(isWall(t.k) ? { k: t.k, w: int(t.w, 4), x: num(t.x), y: num(t.y, 1.5), c } : { k: t.k, x: num(t.x), z: num(t.z), r: int(t.r, 8), c })); }
     out.rooms.push(room);

@@ -2,6 +2,7 @@
 // one that charges, so after any change here run: node dream-house/test/make-prices.mjs, and run that SQL.
 // Never raise a price lightly: people save up for things. Things are paid for one by one; paint, wallpaper and floors
 // are bought once and can then be used anywhere. A new thing in data.js needs a price here (test/prices.test.mjs checks).
+import { THINGS2 } from './things2.js';
 import { THINGS, COLORS, WALLS, FLOORS, ROOMS, finish } from './data.js';
 const T = {
   15: 'books fruit milkshake pizza toaster blender duckpile smallplant flowers candles stool',
@@ -15,6 +16,7 @@ const T = {
   1500: 'dragon ferriswheel',
 };
 const P = {}; for (const [n, l] of Object.entries(T)) for (const k of l.split(' ')) P[k] = +n;
+for (const [k, t] of Object.entries(THINGS2)) P[k] = t[6];   // these have their price in things2.js
 export const DEFAULT = 80;
 export const priceOfThing = (k) => P[k] ?? DEFAULT;
 export const unlisted = () => Object.keys(THINGS).filter((k) => !P[k]), unknown = () => Object.keys(P).filter((k) => !THINGS[k]);
@@ -22,13 +24,15 @@ const PAINT = { metal: 60, glitter: 90, neon: 90, rainbowglitter: 200, rainbow: 
 export const priceOfColor = (c) => (finish(c) ? PAINT[finish(c)] ?? 100 : 0);          // plain colors are free
 export const priceOfWall = (w) => (WALLS.indexOf(w) < 8 ? 0 : ['galaxy', 'rainbow'].includes(w) ? 150 : 80);
 export const priceOfFloor = (i) => (i < 14 ? 0 : ['lava', 'galaxy', 'disco', 'goldtile'].includes(FLOORS[i][0]) ? 180 : 100);
-export const ROOM_PRICES = [0, 250, 400, 600, 850, 1150, 1500, 1900, 2400];          // the first room is free, then each one costs more
+export const ROOM_PRICES = [0, 250, 400, 600, 850, 1150, 1500, 1900, 2400, ...Array(8).fill(2400)];   // the first room is free, then each one costs more
+export const UPSTAIRS = 2500;          // 🪜 the second floor, with one more room to put on it
+export const mostRooms = (own) => (own.up ? 18 : 9), roomPrice = (own) => ROOM_PRICES[own.rooms - (own.up ? 1 : 0)];   // the room that came with upstairs doesn't make the next one cost more
 // every item code the shop sells: a thing's key, 'color:<number>', 'wall:<name>' or 'floor:<number>'
 export const ITEMS = [...Object.keys(THINGS).map((k) => [k, priceOfThing(k), THINGS[k][5]]), ...COLORS.map((_, i) => [`color:${i}`, priceOfColor(i), null]), ...WALLS.map((w) => [`wall:${w}`, priceOfWall(w), null]), ...FLOORS.map((_, i) => [`floor:${i}`, priceOfFloor(i), null])];
 export const PRICE = Object.fromEntries(ITEMS.map(([k, n]) => [k, n]));
 
-// ---- what a player has ---- own: { things: { sofa: 2 }, paints: ['color:31', 'wall:galaxy'], rooms: 1, started }
-export const noStuff = () => ({ things: {}, paints: [], rooms: 1, started: false });
+// ---- what a player has ---- own: { things: { sofa: 2 }, paints: ['color:31', 'wall:galaxy'], rooms: 1, up: has upstairs, started }
+export const noStuff = () => ({ things: {}, paints: [], rooms: 1, up: false, started: false });
 export const inHouse = (h) => { const n = {}; for (const r of h?.rooms || []) for (const t of r.things) n[t.k] = (n[t.k] || 0) + 1; return n; };
 export const stored = (own, h) => { const used = inHouse(h), o = {}; for (const [k, n] of Object.entries(own.things)) if (n > (used[k] || 0)) o[k] = n - (used[k] || 0); return o; };   // 📦 owned but not in a room
 export const hasPaint = (own, item) => !PRICE[item] || own.paints.includes(item);
@@ -40,9 +44,9 @@ export function missing(room, own, h) {
   for (const t of room.things) { if (left[t.k]) left[t.k]--; else need[t.k] = (need[t.k] || 0) + 1; if (!colorOk(own, t.k, t.c)) need[`color:${t.c}`] = 1; }
   return { items: need, cost: costOf(need) };
 }
-export const costOf = (items) => Object.entries(items).reduce((a, [k, n]) => a + PRICE[k] * n, 0);
+export const costOf = (items) => Object.entries(items).reduce((a, [k, n]) => a + (k === 'upstairs' ? UPSTAIRS : PRICE[k]) * n, 0);
 // Adds what was bought (the database does the same in my_house_buy())
-export function gain(own, items) { const o = { ...own, things: { ...own.things }, paints: [...own.paints] }; for (const [k, n] of Object.entries(items)) { if (k === 'room') o.rooms += n; else if (k.includes(':')) { if (!o.paints.includes(k)) o.paints.push(k); } else o.things[k] = (o.things[k] || 0) + n; } return o; }
+export function gain(own, items) { const o = { ...own, things: { ...own.things }, paints: [...own.paints] }; for (const [k, n] of Object.entries(items)) { if (k === 'room') o.rooms += n; else if (k === 'upstairs') { o.up = true; o.rooms++; } else if (k.includes(':')) { if (!o.paints.includes(k)) o.paints.push(k); } else o.things[k] = (o.things[k] || 0) + n; } return o; }
 
 // ---- 🎁 the first room ---- free, with a few plain things to begin with
 export const STARTERS = {
