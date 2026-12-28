@@ -52,7 +52,8 @@ with games (game, fn, title) as (values
   ('germpatrol', 'germ_patrol_leaderboard', 'Germ Patrol'), ('letterdash', 'letter_dash_leaderboard', 'Letter Dash'),
   ('doodletelephone', 'doodle_telephone_leaderboard', 'Doodle Telephone'),
   ('wordgarden', 'word_garden_leaderboard', 'Word Garden'), ('wordshake', 'word_shake_leaderboard', 'Word Shake'),
-  ('dogdokurace', 'dogdoku_race_leaderboard', 'Sudogku Race'), ('bonusroundrace', 'bonus_round_race_leaderboard', 'Bonus Round Race'), ('brainwager', 'brain_wager_leaderboard', 'Brain Wager'),
+  ('dogdokurace', 'dogdoku_race_leaderboard', 'Sudogku Race'), ('bonusroundrace', 'bonus_round_race_leaderboard', 'Bonus Round Race'),
+  ('cryptogramsrace', 'cryptograms_race_leaderboard', 'Cryptogram Race'), ('calcquestrace', 'calc_quest_race_leaderboard', 'Calc Quest Race'), ('brainwager', 'brain_wager_leaderboard', 'Brain Wager'),
   ('ifyouwere', 'if_you_were_leaderboard', 'If You Were…'), ('filltheblank', 'fill_the_blank_leaderboard', 'Fill the Blank'), ('secretagents', 'secret_agents_leaderboard', 'Secret Agents'),
   ('spades', 'spades_leaderboard', 'Spades'), ('hearts', 'hearts_leaderboard', 'Hearts')),
 common (field, min, name, ico, need, tier, sort) as (values
@@ -206,6 +207,42 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('bonusroundrace', 'firsts', 25, 'Lightning Letters', '🌩️', 'Solve 25 Bonus Round Race puzzles first', 3, 21),
   ('bonusroundrace', 'solved', 20, 'Beat the Clock', '⏱️', 'Solve 20 Bonus Round Race puzzles', 1, 22),
   ('bonusroundrace', 'solved', 100, 'Phrase Machine', '🤖', 'Solve 100 Bonus Round Race puzzles', 3, 23),
+  -- Cryptograms (stats/supabase/level_games.sql): levels solved, solved with no help, challenges won
+  ('cryptograms', 'level', 1, 'Code Cracker', '🔐', 'Solve a level of Cryptograms', 1, 1),
+  ('cryptograms', 'level', 10, 'Secret Reader', '🔐', 'Solve 10 levels of Cryptograms', 1, 2),
+  ('cryptograms', 'level', 50, 'Cipher Scout', '🔐', 'Solve 50 levels of Cryptograms', 2, 3),
+  ('cryptograms', 'level', 150, 'Code Breaker', '🔐', 'Solve 150 levels of Cryptograms', 3, 4),
+  ('cryptograms', 'level', 300, 'Cipher Master', '🔐', 'Solve 300 levels of Cryptograms', 3, 5),
+  ('cryptograms', 'level', 500, 'Keeper of Secrets', '🔐', 'Solve all 500 levels of Cryptograms', 4, 6),
+  ('cryptograms', 'perfects', 25, 'No Hints Needed', '⭐', 'Solve 25 levels of Cryptograms with no help', 1, 7),
+  ('cryptograms', 'perfects', 100, 'Sharp Mind', '⭐', 'Solve 100 levels of Cryptograms with no help', 2, 8),
+  ('cryptograms', 'perfects', 300, 'Pure Genius', '⭐', 'Solve 300 levels of Cryptograms with no help', 4, 9),
+  ('cryptograms', 'duelWins', 1, 'Challenge Won', '📬', 'Win a Cryptograms challenge', 1, 10),
+  ('cryptograms', 'duelWins', 10, 'Tough to Beat', '📬', 'Win 10 Cryptograms challenges', 2, 11),
+  ('cryptograms', 'duelWins', 25, 'Challenge Champ', '📬', 'Win 25 Cryptograms challenges', 3, 12),
+  -- Calc Quest (stats/supabase/level_games.sql): levels solved, solved with no help, challenges won
+  ('calcquest', 'level', 1, 'Key Presser', '🧮', 'Solve a level of Calc Quest', 1, 1),
+  ('calcquest', 'level', 10, 'Number Hunter', '🧮', 'Solve 10 levels of Calc Quest', 1, 2),
+  ('calcquest', 'level', 50, 'Quick Calculator', '🧮', 'Solve 50 levels of Calc Quest', 2, 3),
+  ('calcquest', 'level', 120, 'Number Ninja', '🧮', 'Solve 120 levels of Calc Quest', 3, 4),
+  ('calcquest', 'level', 240, 'Math Wizard', '🧮', 'Solve 240 levels of Calc Quest', 3, 5),
+  ('calcquest', 'level', 360, 'Calc Champion', '🧮', 'Solve all 360 levels of Calc Quest', 4, 6),
+  ('calcquest', 'perfects', 25, 'On My Own', '⭐', 'Solve 25 levels of Calc Quest with no help', 1, 7),
+  ('calcquest', 'perfects', 100, 'Big Brain', '⭐', 'Solve 100 levels of Calc Quest with no help', 2, 8),
+  ('calcquest', 'perfects', 300, 'Human Calculator', '⭐', 'Solve 300 levels of Calc Quest with no help', 4, 9),
+  ('calcquest', 'duelWins', 1, 'Challenge Won', '📬', 'Win a Calc Quest challenge', 1, 10),
+  ('calcquest', 'duelWins', 10, 'Tough to Beat', '📬', 'Win 10 Calc Quest challenges', 2, 11),
+  ('calcquest', 'duelWins', 25, 'Challenge Champ', '📬', 'Win 25 Calc Quest challenges', 3, 12),
+  -- Cryptogram Race: quotes finished first, quotes finished
+  ('cryptogramsrace', 'firsts', 5, 'Quick Decoder', '⚡', 'Finish first in 5 quotes of Cryptogram Race', 1, 20),
+  ('cryptogramsrace', 'firsts', 25, 'Lightning Decoder', '🌩️', 'Finish first in 25 quotes of Cryptogram Race', 3, 21),
+  ('cryptogramsrace', 'solved', 20, 'Quote Collector', '🏁', 'Finish 20 quotes of Cryptogram Race', 1, 22),
+  ('cryptogramsrace', 'solved', 100, 'Quote Machine', '🤖', 'Finish 100 quotes of Cryptogram Race', 3, 23),
+  -- Calc Quest Race: rounds finished first, rounds finished
+  ('calcquestrace', 'firsts', 5, 'Fast Fingers', '⚡', 'Finish first in 5 rounds of Calc Quest Race', 1, 20),
+  ('calcquestrace', 'firsts', 25, 'Lightning Keys', '🌩️', 'Finish first in 25 rounds of Calc Quest Race', 3, 21),
+  ('calcquestrace', 'solved', 20, 'Race Regular', '🏁', 'Finish 20 rounds of Calc Quest Race', 1, 22),
+  ('calcquestrace', 'solved', 100, 'Number Machine', '🤖', 'Finish 100 rounds of Calc Quest Race', 3, 23),
   -- Sudogku (the Dog Path)
   ('dogdoku', 'bestStreak', 3, 'Good Pup', '🔥', 'Win 3 levels in a row', 1, 1),
   ('dogdoku', 'bestStreak', 5, 'Fetch Fan', '🔥', 'Win 5 levels in a row', 1, 2),
@@ -281,7 +318,7 @@ special (game, field, min, name, ico, need, tier, sort) as (values
 all_defs as (
   select g.game, g.fn, c.field, c.min, c.name, c.ico, format(c.need, g.title) as need, c.tier, c.sort from games g cross join common c
   union all
-  select s.game, coalesce(g.fn, case s.game when 'franchisefrenzy' then 'franchise_frenzy_leaderboard' when 'dailyfours' then 'daily_fours_leaderboard' when 'bonusround' then 'bonus_round_leaderboard' else 'dogdoku_leaderboard' end), s.field, s.min, s.name, s.ico, s.need, s.tier, s.sort
+  select s.game, coalesce(g.fn, case s.game when 'franchisefrenzy' then 'franchise_frenzy_leaderboard' when 'dailyfours' then 'daily_fours_leaderboard' when 'bonusround' then 'bonus_round_leaderboard' when 'cryptograms' then 'cryptograms_leaderboard' when 'calcquest' then 'calc_quest_leaderboard' else 'dogdoku_leaderboard' end), s.field, s.min, s.name, s.ico, s.need, s.tier, s.sort
   from special s left join games g on g.game = s.game)
 insert into public.jg_medal_defs (id, game, fn, field, min, name, ico, need, tier, sort)
 select game || '.' || field || '.' || min, game, fn, field, min, name, ico, need, tier, sort from all_defs
@@ -354,7 +391,7 @@ begin
     ('bingo', 'bingo_game_players'), ('mindmeter', 'mind_meter_game_players'), ('echocave', 'echo_cave_game_players'),
     ('germpatrol', 'germ_patrol_game_players'), ('letterdash', 'letter_dash_game_players'), ('letterdash', 'letter_dash_solo'),
     ('doodletelephone', 'doodle_telephone_game_players'), ('wordgarden', 'word_garden_game_players'), ('wordshake', 'word_shake_game_players'),
-    ('dogdokurace', 'dogdoku_race_game_players'), ('bonusroundrace', 'bonus_round_race_game_players'), ('brainwager', 'brain_wager_game_players'), ('ifyouwere', 'if_you_were_game_players'), ('filltheblank', 'fill_the_blank_game_players'), ('secretagents', 'secret_agents_game_players'),
+    ('dogdokurace', 'dogdoku_race_game_players'), ('bonusroundrace', 'bonus_round_race_game_players'), ('cryptogramsrace', 'cryptograms_race_game_players'), ('calcquestrace', 'calc_quest_race_game_players'), ('brainwager', 'brain_wager_game_players'), ('ifyouwere', 'if_you_were_game_players'), ('filltheblank', 'fill_the_blank_game_players'), ('secretagents', 'secret_agents_game_players'),
     ('spades', 'spades_game_players'), ('hearts', 'hearts_game_players'),
     ('dogdoku', 'dogdoku_progress'), ('dailyfours', 'daily_fours_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
   loop
@@ -427,12 +464,13 @@ begin
   outj := outj || jsonb_build_object('all', (
     with per as (
       select x ->> 'id' as id, max(x ->> 'name') as name,
-        sum(coalesce((x ->> 'games')::numeric, 0)) as games, sum(coalesce((x ->> 'wins')::numeric, 0)) as wins
+        sum(coalesce((x ->> 'games')::numeric, 0)) as games, sum(coalesce((x ->> 'wins')::numeric, 0)) as wins,
+        sum(coalesce((x ->> 'sure')::numeric, 0)) as sure   -- levels that can't be lost: not part of the win rate
       from jsonb_array_elements(everyone) x where jsonb_typeof(x -> 'games') = 'number' group by 1),
     vals as (
       select id, name, 'games' as k, games as v from per
       union all select id, name, 'wins', wins from per
-      union all select id, name, 'pct', round(100.0 * wins / games) from per where games >= 5
+      union all select id, name, 'pct', round(100.0 * (wins - sure) / (games - sure)) from per where games - sure >= 5
       union all select m.player_id::text, pl.name, 'medals', count(*) from jg_medals m join pinochle_players pl on pl.id = m.player_id
         where not pl.hidden or pl.id = me group by m.player_id, pl.name),
     best as (select k, max(v) as b from vals group by k)

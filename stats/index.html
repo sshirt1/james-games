@@ -132,7 +132,7 @@ footer{text-align:center;opacity:.6;font-size:14px;margin-top:30px}
     <button class="btn avme" id="myAv" aria-label="My avatar" title="Change my avatar" hidden></button>
     <button class="btn" id="refresh" aria-label="Refresh"><span class="big">🔄</span></button>
   </header>
-  <p class="note">Card &amp; board games, Sudogku, Sudogku Race, Bonus Round, Franchise Frenzy and Letter Dash played while signed in. Computer players don't count.</p>
+  <p class="note">Card &amp; board games, Sudogku, Sudogku Race, Bonus Round, Cryptograms, Calc Quest, Franchise Frenzy and Letter Dash played while signed in. Computer players don't count.</p>
   <div id="out"><div class="msg">⏳ Loading…</div></div>
   <footer id="foot"></footer>
 </div>
@@ -173,6 +173,15 @@ const GAMES = [
     extras: [['level', '🎁 Levels solved'], ['stars', '⭐ Stars'], ['perfects', '🎯 Solved on the first try'], ['duelWins', '📬 Challenges won']] },
   { key: 'bonusroundrace', fn: 'bonus_round_race_leaderboard', name: 'Bonus Round Race', emoji: '🏁', color: '#b7791f',
     extras: [['firsts', '🥇 Puzzles solved first'], ['solved', '🏁 Puzzles solved'], ['stars', '⭐ Stars']] },
+  // Cryptograms and Calc Quest: like Bonus Round, but their levels can't be lost (`sure`), so those don't count in win rates.
+  { key: 'cryptograms', fn: 'cryptograms_leaderboard', name: 'Cryptograms', emoji: '🔐', color: '#24503c',
+    extras: [['level', '🔐 Levels solved'], ['stars', '⭐ Stars'], ['perfects', '🧠 Solved with no help'], ['duelWins', '📬 Challenges won']] },
+  { key: 'cryptogramsrace', fn: 'cryptograms_race_leaderboard', name: 'Cryptogram Race', emoji: '🏁', color: '#b08900',
+    extras: [['firsts', '🥇 Quotes cracked first'], ['solved', '🏁 Quotes cracked'], ['stars', '⭐ Stars']] },
+  { key: 'calcquest', fn: 'calc_quest_leaderboard', name: 'Calc Quest', emoji: '🧮', color: '#2b2f6b',
+    extras: [['level', '🧮 Levels solved'], ['stars', '⭐ Stars'], ['perfects', '🧠 Solved with no help'], ['duelWins', '📬 Challenges won']] },
+  { key: 'calcquestrace', fn: 'calc_quest_race_leaderboard', name: 'Calc Quest Race', emoji: '🏁', color: '#5f3dc4',
+    extras: [['firsts', '🥇 Rounds finished first'], ['solved', '🏁 Rounds finished'], ['stars', '⭐ Stars']] },
   // Franchise Frenzy: wins are seasons won (levels finished); ranked by level.
   { key: 'franchisefrenzy', fn: 'franchise_frenzy_leaderboard', name: 'Franchise Frenzy', emoji: '🏟️', color: '#f08c00',
     extras: [['level', '🏟️ Level'], ['athletes', '🧑‍🤝‍🧑 Star athletes'], ['events', '🎉 Events played']] },
@@ -274,10 +283,11 @@ async function load() {
     for (const row of r.value) {
       if (!row || !row.id) continue;
       let p = byId.get(row.id);
-      if (!p) byId.set(row.id, (p = { id: row.id, name: row.name, all: { games: 0, wins: 0 } }));
+      if (!p) byId.set(row.id, (p = { id: row.id, name: row.name, all: { games: 0, wins: 0, sure: 0 } }));
       p[g.key] = row;
       p.all.games += num(row.games);
       p.all.wins += num(row.wins);
+      p.all.sure += num(row.sure);
     }
   });
   if (missing.length === GAMES.length && view.who !== 'medals') {
@@ -292,6 +302,10 @@ async function load() {
 
 const stat = (p, game, field) => num(game === 'all' ? p.all[field] : p[game]?.[field]);
 const pct = (w, g) => (g ? (100 * w) / g : 0);
+// Win rate, without the levels that can't be lost (`sure`). null: nothing but those.
+const contests = (p, game) => stat(p, game, 'games') - stat(p, game, 'sure');
+const rate = (p, game) => (contests(p, game) > 0 ? pct(stat(p, game, 'wins') - stat(p, game, 'sure'), contests(p, game)) : null);
+const rateTxt = (r) => (r == null ? '–' : `${Math.round(r)}%`);
 
 // The player(s) with the biggest value; ties share the trophy.
 function top(value, { min = 1 } = {}) {
@@ -315,7 +329,7 @@ function awardList() {
   const list = [
     { ico: '🎮', what: 'Most games played', c: '#ffb703', t: T('all', 'games', (p) => p.all.games), fmt: (v) => `${v} games` },
     { ico: '🏆', what: 'Most wins', c: '#ffd43b', t: T('all', 'wins', (p) => p.all.wins), fmt: (v) => `${v} wins` },
-    { ico: '🎯', what: 'Best win rate', c: '#2bb673', t: T('all', 'pct', (p) => (p.all.games >= MIN_FOR_PCT ? Math.round(pct(p.all.wins, p.all.games)) : null)),
+    { ico: '🎯', what: 'Best win rate', c: '#2bb673', t: T('all', 'pct', (p) => (contests(p, 'all') >= MIN_FOR_PCT ? Math.round(rate(p, 'all')) : null)),
       fmt: (v) => `${v}% (${MIN_FOR_PCT}+ games)` },
     ...GAMES.map((g) => ({ ico: g.emoji, what: `${g.name} champ`, c: g.color, t: T(g.fn, 'wins', (p) => num(p[g.key]?.wins)), fmt: (v) => `${v} wins` })),
     { ico: '📣', what: 'Most Yanivs called', c: '#e8590c', t: T(G('yaniv'), 'yanivs', (p) => num(p.yaniv?.yanivs)), fmt: (v) => `${v} Yanivs` },
@@ -341,6 +355,8 @@ function awardList() {
     { ico: '🔥', what: 'Longest Sudogku win streak', c: '#ff8a3d', t: T(G('dogdoku'), 'bestStreak', (p) => num(p.dogdoku?.bestStreak)), fmt: (v) => `${v} levels in a row` },
     { ico: '⭐', what: 'Longest Sudogku perfect streak', c: '#ff8a3d', t: T(G('dogdoku'), 'bestPerfect', (p) => num(p.dogdoku?.bestPerfect)), fmt: (v) => `${v} perfect in a row` },
     { ico: '🎁', what: 'Most Bonus Round levels', c: '#12395b', t: T(G('bonusround'), 'level', (p) => num(p.bonusround?.level)), fmt: (v) => `${v} levels solved` },
+    { ico: '🔐', what: 'Most Cryptograms levels', c: '#24503c', t: T(G('cryptograms'), 'level', (p) => num(p.cryptograms?.level)), fmt: (v) => `${v} levels solved` },
+    { ico: '🧮', what: 'Most Calc Quest levels', c: '#2b2f6b', t: T(G('calcquest'), 'level', (p) => num(p.calcquest?.level)), fmt: (v) => `${v} levels solved` },
     { ico: '🔤', what: 'Most letters tapped (Letter Dash)', c: '#ff5c8a', t: T(G('letterdash'), 'letters', (p) => num(p.letterdash?.letters)), fmt: (v) => `${v} letters` },
     { ico: '🙋', what: 'Best Letter Dash solo score', c: '#ff5c8a', t: T(G('letterdash'), 'bestSolo', (p) => num(p.letterdash?.bestSolo)), fmt: (v) => `${v} letters in one go` },
     { ico: '🏟️', what: 'Highest Franchise Frenzy level', c: '#f08c00', t: T(G('franchisefrenzy'), 'level', (p) => num(p.franchisefrenzy?.level)), fmt: (v) => `level ${v}` },
@@ -364,7 +380,7 @@ function board() {
   const rows = players
     .map((p) => ({ p, games: stat(p, g, 'games'), wins: stat(p, g, 'wins') }))
     .filter((r) => r.games > 0)
-    .map((r) => ({ ...r, pct: pct(r.wins, r.games) }));
+    .map((r) => ({ ...r, pct: rate(r.p, g) }));
   const keys = { wins: ['wins', 'pct', 'games'], games: ['games', 'wins', 'pct'], pct: ['pct', 'games', 'wins'] }[view.sort];
   rows.sort((a, b) => keys.reduce((d, k) => d || b[k] - a[k], 0) || a.p.name.localeCompare(b.p.name));
   if (!rows.length) return '<div class="empty">Nobody has finished a game yet. Go play! 🎲</div>';
@@ -379,16 +395,16 @@ function board() {
       <div class="name"><a href="../profile/${r.p.id === me ? '' : `?u=${esc(r.p.id)}`}" title="See ${esc(r.p.name)}’s profile">${avatarHTML(r.p.id, '', '1.6em')} ${esc(r.p.name)}</a>${r.p.id === me ? ' ⭐' : ''}${detail ? `<small>${detail}</small>` : ''}</div>
       <div class="n">${r.wins}</div>
       <div class="n">${r.games}</div>
-      <div class="wp"><div class="pct">${Math.round(r.pct)}%</div><div class="bar"><i style="width:${r.pct.toFixed(1)}%"></i></div></div>
+      <div class="wp"><div class="pct">${rateTxt(r.pct)}</div>${r.pct == null ? '' : `<div class="bar"><i style="width:${r.pct.toFixed(1)}%"></i></div>`}</div>
     </div>`;
   }).join('');
 }
 
 // Where a player stands for one game (or 'all'): 1 = most wins. Ties share a place.
 function rankOf(p, game) {
-  const w = stat(p, game, 'wins'), wp = pct(w, stat(p, game, 'games'));
+  const w = stat(p, game, 'wins'), wp = rate(p, game) ?? 0;
   const field = players.filter((q) => stat(q, game, 'games') > 0);
-  const ahead = field.filter((q) => { const qw = stat(q, game, 'wins'); return qw > w || (qw === w && pct(qw, stat(q, game, 'games')) > wp); }).length;
+  const ahead = field.filter((q) => { const qw = stat(q, game, 'wins'); return qw > w || (qw === w && (rate(q, game) ?? 0) > wp); }).length;
   return { place: ahead + 1, of: field.length };
 }
 const placeTxt = (r) => `${['🥇', '🥈', '🥉'][r.place - 1] || '#' + r.place} of ${r.of}`;
@@ -404,16 +420,16 @@ function meView() {
   const notYet = GAMES.filter((g) => !num(p[g.key]?.games) && !missing.includes(g));
   const tile = (ico, big, lab) => `<div class="tile"><div class="ico">${ico}</div><div class="big">${big}</div><div class="lab">${lab}</div></div>`;
   const cards = played.map((g) => {
-    const s2 = p[g.key], G = num(s2.games), W = num(s2.wins), P = pct(W, G);
+    const s2 = p[g.key], G = num(s2.games), W = num(s2.wins), P = rate(p, g.key);
     const extras = (g.extras || []).filter(([f]) => s2[f] != null && num(s2[f]) !== 0)
       .map(([f, lab, fmt]) => `<div class="line"><span>${lab}</span><b>${fmt ? fmt(num(s2[f])) : num(s2[f])}</b></div>`).join('');
     return `<div class="gcard" style="--c:${g.color}"><h3>${g.emoji} ${esc(g.name)}</h3>
       <div class="line"><span>🏆 Wins</span><b>${W} of ${G}</b></div>
-      <div class="line"><span>🎯 Win rate</span><b>${Math.round(P)}%</b></div><div class="bar"><i style="width:${P.toFixed(1)}%"></i></div>
+      ${P == null ? '' : `<div class="line"><span>🎯 Win rate</span><b>${rateTxt(P)}</b></div><div class="bar"><i style="width:${P.toFixed(1)}%"></i></div>`}
       <div class="line"><span>📋 Place among friends</span><b>${placeTxt(rankOf(p, g.key))}</b></div>${extras}</div>`;
   }).join('');
   return `<div class="mehead"><span class="face">${avatarHTML(me, '🙂', '100%')}</span>${esc(p.name)}<a class="btn" href="../profile/" style="font-size:18px;min-height:52px">👤 My profile</a></div>
-    <div class="tiles">${tile('🎮', p.all.games, 'games played')}${tile('🏆', p.all.wins, 'wins')}${tile('🎯', Math.round(pct(p.all.wins, p.all.games)) + '%', 'win rate')}${tile('📋', placeTxt(rankOf(p, 'all')), 'place among friends')}${tile('🏅', nTroph, nTroph === 1 ? 'trophy' : 'trophies')}${tile('🎲', played.length, played.length === 1 ? 'game played' : 'different games')}</div>
+    <div class="tiles">${tile('🎮', p.all.games, 'games played')}${tile('🏆', p.all.wins, 'wins')}${tile('🎯', rateTxt(rate(p, 'all')), 'win rate')}${tile('📋', placeTxt(rankOf(p, 'all')), 'place among friends')}${tile('🏅', nTroph, nTroph === 1 ? 'trophy' : 'trophies')}${tile('🎲', played.length, played.length === 1 ? 'game played' : 'different games')}</div>
     <h2>🏅 My trophies</h2>
     ${mine ? `<div class="awards">${mine}</div>` : '<div class="msg">No trophies yet. Keep playing! 💪</div>'}
     <h2>🎲 My games</h2>
