@@ -749,6 +749,8 @@ acBoxRender(); houseCard();
 // ── ▶️ Keep playing: games against the computer (or on one device) that were left in the middle.
 //    Each game already saves its place on this device; this reads those saves (nothing is sent anywhere).
 //    `hide: true`: the key is only a marker and the real save is somewhere else, so ✖ asks "Hide it?", not "Delete it?".
+//    `hide: (save) => text`: the key holds everything (finished pictures too), so ✖ never removes it. It only remembers
+//    that text, and the row stays hidden until the text changes (they played some more).
 //    `key` is the game's own save key, `live(save)` says it's an unfinished game, `who(save)` names the players.
 const IN_PROGRESS = [
   { folder: 'spades', key: 'spades.v1', live: (s) => s.v === 1 && s.phase !== 'over', who: (s) => s.players },
@@ -766,14 +768,15 @@ const IN_PROGRESS = [
   { folder: 'dominoes', key: 'dominoRally.v1', live: (s) => Array.isArray(s.pieces) && s.pieces.length > 0, who: () => [], text: 'Your dominoes are where you left them' },
   { folder: 'cube-coach', key: 'cubeCoach.v1', live: (s) => s.g && !['setup', 'mids', 'where'].includes(s.g.phase), who: () => [], text: 'Your cube is right where you left it' },
   { folder: 'treat-tray', key: 'treatTray.v1', live: (s) => s.cur && s.cur.tray?.some((t) => t != null), who: () => [], text: 'Your tray is right where you left it' },
-  { folder: 'mystery-colors', key: 'mysteryColors.v1', live: (s) => Object.keys(s.data?.part || {}).length > 0, who: () => [], text: 'Your mystery picture is waiting' },
+  { folder: 'mystery-colors', key: 'mysteryColors.v1', live: (s) => Object.keys(s.data?.part || {}).length > 0, who: () => [], text: 'Your mystery picture is waiting', hide: (s) => JSON.stringify(s.data.part) },
   { folder: 'plate-spotter', key: 'plateSpotter.v1.cur', live: (s) => s.on === 1 && !!s.id, who: () => [], text: 'Your trip isn’t over yet', hide: true },
-  { folder: 'cryptograms', key: 'cryptograms.v1.cur', live: (s) => s.n > 0, who: () => [], text: 'Your secret code is half cracked' },
+  { folder: 'cryptograms', key: 'cryptograms.v1.cur', live: (s) => s.n > 0, who: () => [], text: 'Your secret code is half cracked', hide: true },
   { folder: 'word-garden', key: 'wordGarden.v1.solo', live: (s) => s.board && !s.over, who: (s) => s.players },
   { folder: 'brain-wager', key: 'brainWager.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: () => [], text: 'Your practice quiz is saved' },
   { folder: 'gem-hunt', key: 'gemHunt.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: (s) => s.S.players },
   { folder: 'letter-lists', key: 'letterLists.local.v1', live: (s) => s.S && s.S.phase !== 'over', who: (s) => s.S.players },
 ];
+const HIDDEN = 'jamesGames.hidden.';   // + the save key
 function renderInProgress() {
   const box = document.getElementById('inprog');
   const items = [];
@@ -783,7 +786,7 @@ function renderInProgress() {
     for (const key of typeof x.key === 'function' ? x.key() : [x.key]) {
       let one = null;
       try { one = JSON.parse(localStorage.getItem(key)); } catch (e) { /* */ }
-      try { if (one && x.live(one)) { save = one; saveKey = key; break; } } catch (e) { /* */ }
+      try { if (one && x.live(one) && !(typeof x.hide === 'function' && localStorage.getItem(HIDDEN + key) === x.hide(one))) { save = one; saveKey = key; break; } } catch (e) { /* */ }
     }
     if (!g || !save) continue;
     let names = '';
@@ -805,7 +808,11 @@ document.getElementById('inprog').addEventListener('click', (e) => {
     setTimeout(() => { if (b.isConnected && b.dataset.armed && Date.now() - +b.dataset.armed >= 4000) { delete b.dataset.armed; b.textContent = '✖'; b.classList.remove('armed'); } }, 4100);
     return;
   }
-  try { localStorage.removeItem(b.dataset.iprm); } catch (x) { /* */ }
+  const k = b.dataset.iprm, g = IN_PROGRESS.find((x) => x.key === k);
+  try {
+    if (typeof g?.hide === 'function') localStorage.setItem(HIDDEN + k, g.hide(JSON.parse(localStorage.getItem(k))));
+    else localStorage.removeItem(k);
+  } catch (x) { /* */ }
   renderInProgress();
 });
 // ── 🕹️ Jump back in: the games opened last on this device (pinochle/js/usage.js keeps the list, nothing is sent).
