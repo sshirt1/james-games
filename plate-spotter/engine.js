@@ -62,12 +62,18 @@ export function miles(a, b) { const [x1, y1] = PLACE[a].map(rad), [x2, y2] = PLA
 export function points(id, home) { if (id === home) return 1; if (id === 'HI' || id === 'AK') return 10; const m = miles(id, home); return NEXT[home].split(' ').includes(id) || m <= 350 ? 1 : m <= 800 ? 2 : m <= 1400 ? 3 : m <= 2100 ? 4 : 5; }
 
 // ---- a trip ---- { n: name, h: home state, p: [people], f: { TX: [who spotted it (a number in p), when] }, t: started, u: name or people changed, d: finished }
-// Times are in seconds. A plate taken back stays as [-1, when], so a merge doesn't bring it back.
-export const MAX_TRIPS = 30, MAX_PEOPLE = 8, now = () => Math.floor(Date.now() / 1000);
+// Times are in seconds. A plate taken back stays as [-1, when], so a merge doesn't bring it back. A third number in an entry counts how
+// often it was changed after it was first spotted: the most changed one wins a merge, and of two people's first sightings the earlier one.
+// i: an id for each person in p (missing: '00', '01'…), so people added on two devices at once don't get mixed up.
+// s: 👥 shared with friends since (seconds), or minus the time that ended (shared.js).
+export const MAX_TRIPS = 30, MAX_PEOPLE = 8, MOST = 24 /* people in a shared trip, if many were added at once */, now = () => Math.floor(Date.now() / 1000);
 export const has = (t, id) => (t.f[id]?.[0] ?? -1) >= 0;
 export const found = (t) => ALL.filter((id) => has(t, id));
-export function spot(t, id, who, at = now()) { t.f[id] = [who, Math.max(at, (t.f[id]?.[1] || 0) + 1)]; }
+const times = (e) => e[2] || (e[0] < 0 ? 1 : 0);
+export function spot(t, id, who, at = now()) { const e = t.f[id]; t.f[id] = e ? [who, Math.max(at, e[1] + 1), times(e) + 1] : [who, at]; }
 export const unspot = (t, id) => spot(t, id, -1);
+export const ids = (t) => t.i || t.p.map((_, k) => '0' + k);
+export function addPerson(t, name) { if (t.i || t.s > 0) t.i = [...ids(t), now().toString(36) + Math.random().toString(36).slice(2, 7).padEnd(5, '0')]; t.p.push(name); }
 export const score = (t) => t.p.map((n, i) => { const a = found(t).filter((id) => t.f[id][0] === i); return { i, n, plates: a.length, points: a.reduce((s, id) => s + points(id, t.h), 0) }; });
 export const best = (t) => found(t).sort((a, b) => points(b, t.h) - points(a, t.h) || miles(b, t.h) - miles(a, t.h))[0] || null;
 
@@ -75,12 +81,23 @@ export const best = (t) => found(t).sort((a, b) => points(b, t.h) - points(a, t.
 // seen: plates from trips that were thrown away, so the all-time map never loses one
 export const empty = () => ({ trips: {}, seen: {}, home: '', people: [], u: 0 });
 export const text = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
-function cleanTrip(v) {
+export function cleanTrip(v) {
   if (!v || typeof v !== 'object') return null; if (v.x) return { x: +v.x || 1 }; if (!BY[v.h] || !Array.isArray(v.p) || !v.p.length) return null;
-  const p = v.p.slice(0, MAX_PEOPLE).map((n) => text(n, 14) || 'Someone'), f = {};
-  for (const id of ALL) { const e = v.f?.[id]; if (Array.isArray(e) && Number.isInteger(e[0]) && e[0] >= -1 && e[0] < p.length && e[1] > 0) f[id] = [e[0], Math.floor(e[1])]; }
-  return { n: text(v.n, 30) || 'Road trip', h: v.h, p, f, t: +v.t || 1, u: +v.u || 1, ...(v.d ? { d: +v.d } : {}) };
+  const p = v.p.slice(0, MOST).map((n) => text(n, 14) || 'Someone'), f = {};
+  const i = Array.isArray(v.i) && v.i.length === v.p.length && new Set(v.i).size === v.i.length && v.i.every((x) => /^[a-z0-9]{2,12}$/.test(x)) ? v.i.slice(0, MOST) : null, s = Math.trunc(+v.s) || 0;
+  for (const id of ALL) { const e = v.f?.[id]; if (Array.isArray(e) && Number.isInteger(e[0]) && e[0] >= -1 && e[0] < p.length && e[1] > 0) f[id] = [e[0], Math.floor(e[1]), ...(times(e) > 0 ? [Math.floor(times(e))] : [])]; }
+  return { n: text(v.n, 30) || 'Road trip', h: v.h, p, f, t: +v.t || 1, u: +v.u || 1, ...(v.d ? { d: +v.d } : {}), ...(i ? { i } : {}), ...(s ? { s } : {}) };
 }
+// two copies of the same trip → one with everything from both, the same whichever way round
+export function join(a, b) {
+  const say = (x) => JSON.stringify([x.n, x.h, x.p, x.d || 0]), top = a.u !== b.u ? (a.u > b.u ? a : b) : say(a) > say(b) ? a : b, low = top === a ? b : a, A = ids(a), B = ids(b), T = ids(top), L = ids(low), I = [...new Set([...A, ...B])].sort(), f = {};
+  const put = (e, from) => e && [e[0] < 0 ? -1 : I.indexOf(from[e[0]]), ...e.slice(1)];
+  const wins = (x, y) => { const p = times(x), q = times(y); if (p !== q) return p > q; if (x[1] !== y[1]) return p ? x[1] > y[1] : x[1] < y[1]; return x[0] <= y[0]; };
+  for (const id of ALL) { const x = put(a.f[id], A), y = put(b.f[id], B); if (x || y) f[id] = !y || (x && wins(x, y)) ? x : y; }
+  const s = Math.abs(a.s || 0) >= Math.abs(b.s || 0) ? a.s : b.s;
+  return cleanTrip({ n: top.n, h: top.h, p: I.map((x) => (T.includes(x) ? top.p[T.indexOf(x)] : low.p[L.indexOf(x)])), f, t: Math.min(a.t, b.t), u: top.u, d: top.d, i: a.i || b.i ? I : null, s });
+}
+export function bare(t) { const c = cleanTrip({ ...t, i: ids(t) }); delete c.s; return c; }   // what friends share: not since when I'm in it
 export function merge(a, b) {
   const o = empty();
   for (const s of [a, b]) {
@@ -88,10 +105,9 @@ export function merge(a, b) {
     if ((+s.u || 0) >= o.u) { o.u = +s.u || 0; if (BY[s.home]) o.home = s.home; if (Array.isArray(s.people) && s.people.length) o.people = s.people.slice(0, MAX_PEOPLE).map((n) => text(n, 14)).filter(Boolean); }
     for (const [k, v0] of Object.entries(s.trips || {})) {
       const v = /^[a-z0-9]{4,16}$/.test(k) && cleanTrip(v0), w = o.trips[k]; if (!v) continue;
-      if (!w || v.x || w.x) { o.trips[k] = w?.x ? w : v; continue; }
-      const top = v.u > w.u ? v : w, f = {}, most = Math.max(v.p.length, w.p.length);   // people are only ever added, so the longer list has everyone
-      for (const id of ALL) { const x = w.f[id], y = v.f[id]; if (x || y) f[id] = !x || (y && y[1] > x[1]) ? y : x; }
-      const long = v.p.length === most ? v.p : w.p; o.trips[k] = { ...top, p: long.map((n, i) => top.p[i] ?? n), f, t: Math.min(v.t, w.t) };
+      if (!w) { o.trips[k] = v; continue; }
+      if (v.x || w.x) { const x = v.x && w.x ? Math.max(v.x, w.x) : v.x || w.x, on = v.x ? w : v; o.trips[k] = on.s > x ? on : { x }; continue; }   // shared with me again after I threw it away
+      o.trips[k] = join(w, v);
     }
   }
   for (const [k] of trips(o).sort((x, y) => y[1].t - x[1].t).slice(MAX_TRIPS)) throwAway(o, k);
@@ -99,7 +115,7 @@ export function merge(a, b) {
   return o;
 }
 export const trips = (d) => Object.entries(d.trips).filter(([, t]) => !t.x);
-export function throwAway(d, k) { const t = d.trips[k]; for (const id of found(t)) d.seen[id] = Math.min(d.seen[id] || Infinity, t.f[id][1]); d.trips[k] = { x: now() }; }
+export function throwAway(d, k) { const t = d.trips[k], x = Math.max(now(), Math.abs(t.s || 0) + 1); for (const id of found(t)) d.seen[id] = Math.min(d.seen[id] || Infinity, t.f[id][1]); d.trips[k] = { x }; }
 export function everSeen(d) { const o = {}; for (const id of Object.keys(d.seen)) o[id] = 1; for (const [, t] of trips(d)) for (const id of found(t)) o[id] = (o[id] || 0) + 1; return o; }
 
 // ---- 🏅 badges ---- worked out from the trips, nothing extra to save
