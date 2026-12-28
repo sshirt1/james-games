@@ -28,6 +28,7 @@ window.JG_FITS = {
   'hearts': { solo: 1, on: [2, 4], min: 30, age: 9 },
   'if-you-were': { on: [2, 10], min: 12, age: 6 },
   'island-builders': { solo: 1, on: [2, 4], pass: [2, 4], min: 45, age: 6 },   // 6 with 🌈 Little Builders, its easier mode
+  'plate-spotter': { solo: 1, local: [1, 8], min: 30, age: 5 },
   'comet-keys': { solo: 1, min: 8, age: 7 },
   'dragon-speller': { solo: 1, min: 10, age: 5 },
   'tick-tock-shop': { solo: 1, min: 10, age: 5 },

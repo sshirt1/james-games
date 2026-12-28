@@ -46,6 +46,7 @@ const PAGES = {
   'secret-agents': ['free online team word game', 'One word, one number: give clues to help your team find its hidden agents first. A free online word game to play with friends.'],
   spades: ['free online card game', 'Play Spades free with a partner against the computer or online with friends. Guess your tricks, then win just that many.'],
   'tile-tycoon': ['free online business board game', 'Place tiles to build companies, buy shares and get rich in mergers. A free strategy board game against the computer or online with friends.'],
+  'plate-spotter': ['license plate game for car trips', 'Spot license plates on a road trip, tap each state and fill in the whole US map. A free car game for kids that works without a signal.'],
   'comet-keys': ['free typing game for kids', 'Type letters and words to catch comets and rescue space friends. A free typing game for kids that adjusts to their speed.'],
   'dragon-speller': ['free spelling game for kids', 'Spell words to hatch dragon eggs. A free spelling game for kids: use your own school spelling list or words picked by grade.'],
   'tick-tock-shop': ['free clock and money game for kids', 'Read clocks, count coins and make change to run your own little shop. A free game for kids learning to tell time and count money.'],

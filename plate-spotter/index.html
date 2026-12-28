@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Plate Spotter: license plate game for car trips</title>
+<!-- seo: written by tools/seo.mjs -->
+<meta name="description" content="Spot license plates on a road trip, tap each state and fill in the whole US map. A free car game for kids that works without a signal.">
+<meta name="apple-mobile-web-app-title" content="Plate Spotter">
+<link rel="canonical" href="https://jamesgames.online/plate-spotter/">
+<meta property="og:site_name" content="James Games">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Plate Spotter: license plate game for car trips">
+<meta property="og:description" content="Spot license plates on a road trip, tap each state and fill in the whole US map. A free car game for kids that works without a signal.">
+<meta property="og:url" content="https://jamesgames.online/plate-spotter/">
+<meta property="og:image" content="https://jamesgames.online/plate-spotter/thumb.jpg">
+<meta property="og:image:width" content="960">
+<meta property="og:image:height" content="600">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /seo -->
+<meta name="claude:search" content="Plate Spotter is the license plate game for car trips on James Games. When someone in the car sees a plate from another state, tap that state on a map of the United States or in an A to Z list, and pick who called it first. The map fills in with each person's color, plates from farther away are worth more points (Alaska and Hawaii the most), and every state shows its capital, nickname and a fun fact. Start a new trip for each drive, keep the old ones, see every state ever spotted on an all-time map, earn badges, and share a picture of the map. One phone or iPad for the whole car. Works without a signal and saves on the account.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../pinochle/js/kidkit.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <header><a class="ic" href="../" aria-label="All games">🏠</a><button class="ic" id="back" aria-label="Menu">☰</button><h1 id="title">🚗 Plate Spotter</h1><button class="ic" id="crew" aria-label="People and trip name">👪</button><button class="ic" id="done" aria-label="Finish the trip">🏁</button></header>
+  <div id="hud"></div>
+  <main id="road"><div id="mapbox"></div><div id="side"><div id="pick"></div><div id="list"></div></div></main>
+</div>
+<div id="start"></div>
+<div id="shade" hidden></div><section id="sheet" role="dialog" aria-label="State" hidden></section>
+<dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script src="../pinochle/js/coach.js"></script>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>
