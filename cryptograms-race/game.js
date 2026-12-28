@@ -4,9 +4,10 @@
 // Solo Cryptograms (../cryptograms/) links here and doesn't use this file.
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId, probeRoom } from './net.js';
 import * as R from './rules.js';
-import { cipher, puzzle as makePuzzle, solved, full, wrong } from '../cryptograms/engine.js';
+import { cipher, puzzle as makePuzzle, solved, full, wrong, empty, merge, joinSeen, hasSeen, addSeen } from '../cryptograms/engine.js';
 import { tilesHTML, keysHTML, fitTiles, moreBelow, countText, codeMark, LESSON, PRACTICE } from '../cryptograms/board.js';
 import { $, esc, note, toast, confetti } from '../pinochle/js/kidkit.js';
+import { smallSave } from '../pinochle/js/smallsave.js';
 import { BackupHost } from '../pinochle/js/backup.js';
 import { account, signIn, signOut, verify } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
@@ -36,6 +37,8 @@ const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 let myToken = raw(TOKEN_KEY);
 if (!myToken) { myToken = rid(); try { localStorage.setItem(TOKEN_KEY, myToken); } catch { /* */ } }
 // starts out like solo Cryptograms' settings
+// The quotes this player has had are kept with their Cryptograms save (on the account when signed in), so races bring new ones.
+const save = smallSave({ game: 'cryptograms', key: 'cryptograms.v1', empty, merge });
 const solo = load('cryptograms.v1', {})?.data?.set || {};
 const settings = { sound: !solo.mute, nums: !!solo.nums, ...load(SET_KEY, {}) };
 const saveSettings = () => store(SET_KEY, settings);
@@ -167,7 +170,16 @@ function canType() {
 
 /* ───────── the host: runs the race ───────── */
 // a new quote, remembered so this host doesn't get it again soon
-function nextQuote() { R.startRound(S, now()); if (!practice) store(USED_KEY, S.used.slice(-45)); }
+const seenBy = new Map();   // host: seat token → what they've had
+const seenHere = () => [save.data.race, ...S.players.filter((p, k) => k !== HS() && !p.away && !p.out).map((p) => seenBy.get(p.token) || '')];
+// a player's device: remember this quote, and tell the host what I've had
+let toldSeen = '';
+function noteSeen() {
+  if (practice || watching()) return;
+  if (S?.puz?.q != null && mySeat() != null && now() >= goAt() && !hasSeen(save.data.race, S.puz.q)) { save.data.race = addSeen(save.data.race, S.puz.q); save.put(); }
+  if (NET.mode === 'client' && !NET.lost) { const k = `${NET.code}.${roundKey()}.${S?.phase === 'play'}`; if (k !== toldSeen && S?.phase !== 'play') { toldSeen = k; send({ t: 'seen', h: save.data.race }); } }
+}
+function nextQuote() { R.startRound(S, now(), Math.random, practice ? [] : seenHere()); if (!practice) store(USED_KEY, S.used.slice(-45)); }
 function pump() {
   checkAllBack();
   saveHost(); broadcast(); syncLocal(); render(); sounds();
@@ -416,6 +428,7 @@ function hostOnMessage(seat, msg, conn) {
     return;
   }
   if (msg.t === 'help') return;
+  if (msg.t === 'seen') { const x = S ? S.players[seat] : NET.lobby?.[seat]; if (x?.token) seenBy.set(x.token, joinSeen(msg.h, '')); return; }
   if (!S) return;
   const err = handle(seat, msg);
   if (err) NET.net.sendConn(conn, { t: 'error', error: err });
@@ -779,7 +792,7 @@ function updatePlay() {
   const bar = `<span class="say">${t}</span><span class="clockpill" id="clock"></span>`; if (bar !== barHTML) { barHTML = bar; $('racebar').innerHTML = bar; }
   const b = shown(), html = tilesHTML(p, { nums: settings.nums, ...b });
   if (html !== boardHTML) { boardHTML = html; $('board').innerHTML = html; if (b.mine) $('board').querySelector('.on')?.scrollIntoView({ block: 'nearest' }); }
-  $('paper').classList.toggle('followed', following()); $('by').innerHTML = p.by && !practice ? (S.puz.diff === 'hard' && S.phase === 'play' ? 'Who said it? Crack it to find out!' : `<b>${esc(p.by)}</b> · ${esc(p.from)}`) : '';
+  $('paper').classList.toggle('followed', following()); $('by').innerHTML = p.by && !practice ? (S.puz.diff === 'hard' && S.phase === 'play' ? 'Who said it? Crack it to find out!' : `<b>${esc(p.by)}</b>${S.phase === 'play' ? '' : ` · ${esc(p.from)}`}`) : '';
   if ($('keys')) {
     const on = S.phase === 'play' && !iAmDone() && !iAmOut() && !following(), k = keysHTML(boardOf(L.g), on ? code() : '', fixed); if (k !== keyHTML) { keyHTML = k; $('keys').innerHTML = k; }
     const shut = on ? '' : 'none'; if ($('keys').style.display !== shut) { $('keys').style.display = $('acts').style.display = shut; fitted = ''; }
@@ -810,7 +823,7 @@ function updateClock() {
   const txt = S.phase !== 'play' ? '' : endsAt() ? `⏱️ ${fmt(left)}` : `⏱️ ${fmt(Math.max(0, t - goAt()) + 999)}`;
   if (clk.textContent !== txt) clk.textContent = txt; clk.hidden = !txt; clk.classList.toggle('low', !!endsAt() && t >= goAt() && left <= 10000);
 }
-setInterval(() => { hostTick(); if (S && L && viewKey.startsWith('play:')) updateClock(); if (practice) { coach.show(practiceTip()); practiceBots(); } }, 250);
+setInterval(() => { hostTick(); if (online()) noteSeen(); if (S && L && viewKey.startsWith('play:')) updateClock(); if (practice) { coach.show(practiceTip()); practiceBots(); } }, 250);
 
 /* ───────── playing ───────── */
 const remember = () => { L.undo.push(JSON.stringify(L.g)); if (L.undo.length > 60) L.undo.shift(); };

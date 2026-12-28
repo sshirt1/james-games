@@ -20,7 +20,7 @@ $('start').addEventListener('submit', (e) => { e.preventDefault(); const c = cod
 function menu(stay) {
   const y = stay ? $('start').scrollTop : 0, was = stay && [...document.querySelectorAll('#start details')].map((d) => d.open);
   G = P = null; document.body.classList.remove('prac');
-  const d = D(), can = E.opened(d.done), mid = +inMiddle() || 0, up = mid || E.nextUp(d.done), key = E.cipher(5), here = E.groupOf(up || 1);
+  const d = D(), can = E.opened(d.done), mid = +inMiddle() || 0, up = mid || E.nextUp(d.done, E.lastDone(d.done)), key = E.cipher(5), here = E.groupOf(up || 1);
   $('start').hidden = false;
   $('start').innerHTML = `<div class="card"><h2 class="logo" aria-label="Cryptograms">${[...'CRYPTOGRAMS'].map((c) => `<span aria-hidden="true"><b>${c}</b><i>${key[c]}</i></span>`).join('')}</h2>
     <p>Crack the secret code to read a famous quote!</p>${many() ? `<p><b>${many()} of ${E.COUNT}</b> solved · ⭐ <b>${total()}</b></p>` : ''}
@@ -62,7 +62,7 @@ function draw() {
   $('title').textContent = P ? '🎓 Practice' : `Level ${G.n}`; const st = E.stars(G.h);
   $('stars').textContent = P ? '' : row(st); $('stars').setAttribute('aria-label', P ? '' : `Worth ${st} star${st > 1 ? 's' : ''} now`);
   $('board').innerHTML = tilesHTML(p, { g, sel: G.sel, fixed, bad: G.bad, nums: D().set.nums });
-  $('by').innerHTML = P ? '' : E.groupOf(G.n) === E.GROUPS.length - 1 && !G.over ? 'Who said it? Solve it to find out!' : `<b>${esc(p.by)}</b> · ${esc(p.from)}`;
+  $('by').innerHTML = P ? '' : E.groupOf(G.n) === E.GROUPS.length - 1 && !G.over ? 'Who said it? Solve it to find out!' : `<b>${esc(p.by)}</b>${G.over ? ` · ${esc(p.from)}` : ''}`;   // where it's from can give the quote away
   $('keys').innerHTML = keysHTML(g, c, fixed); $('msg').textContent = countText(p, c, D().set.nums);
   $('undo').disabled = !!P || !G.undo.length || !!G.over; $('clear').disabled = !!P || !!G.over || !Object.keys(g).some((k) => !fixed(k)); $('check').disabled = $('hint').disabled = !!P || !!G.over;
   $('board').querySelector('.on')?.scrollIntoView({ block: 'nearest' }); more(); if (P) tip();

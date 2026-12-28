@@ -2,11 +2,15 @@
 import assert from 'node:assert/strict';
 import * as R from '../rules.js';
 import { QUOTES } from '../quotes.js';
+import { addSeen, hasSeen, joinSeen } from '../../cryptograms/engine.js';
 import { LEVELS } from '../../cryptograms/levels.js';
 const solo = new Set(LEVELS.map((l) => l[0])), seen = new Set();
-for (const d of R.DIFFS) { assert.ok(QUOTES[d].length >= 20); QUOTES[d].forEach(([q, by, from, given], i) => {
-  assert.ok(!solo.has(q) && !seen.has(q), `${q} is there twice`); seen.add(q); assert.ok(by && from); assert.match(q, /^[A-Za-z .,;:!?’-]+$/);
-  const p = R.puzzleOf({ diff: d, q: i, seed: 987654321 }); assert.equal(Object.keys(p.given).length, given.length); assert.ok(R.letters(p).length > 4); assert.ok(Math.max(...p.words.map((w) => w.length)) <= 14); }); }
+assert.ok(QUOTES.length >= 500);
+QUOTES.forEach(([q, by, from, ...given], i) => {
+  assert.ok(!solo.has(q) && !seen.has(q), `${q} is there twice`); seen.add(q); assert.ok(by && from); assert.match(q, /^[A-Za-z .,;:!?’-]+$/); assert.equal(given.length, 3);
+  R.DIFFS.forEach((diff, k) => { const p = R.puzzleOf({ diff, q: i, seed: 987654321 }); assert.equal(Object.keys(p.given).length, given[k].length); assert.ok(R.letters(p).length >= 4, q); assert.ok(Math.max(...p.words.map((w) => w.length)) <= 15, q); });
+});
+for (const d of R.DIFFS) assert.ok(R.pool(d).length >= 300, `${d}: ${R.pool(d).length}`);
 assert.deepEqual(R.cleanCfg({ diff: 'x', rounds: 5, time: 0 }), { ...R.DEFAULT_CFG, rounds: 5, time: 0 });
 let x = .3; const rnd = () => (x = (x * 9301 + .49297) % 1);
 const S = R.newGame({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], cfg: { rounds: 3, hints: 1, time: 180 }, now: 1000 });
@@ -26,6 +30,10 @@ for (const s of [0, 1, 3]) R.progress(S, s, { g: all(p), v: 1 }, t + 100 * (s + 
 assert.ok(!R.shouldEnd(S, t + 500, [0, 1, 3])); assert.equal(S.waitAway, t + 500 + R.AWAY_WAIT_MS); assert.ok(R.shouldEnd(S, S.waitAway, [0, 1, 3]));
 R.shiftClocks(S, 10); assert.equal(S.goAt, t + 10); R.endRound(S, t + 1000, p); assert.deepEqual(S.players.map((q) => q.pts), [5, 5, 0, 1]);
 R.startRound(S, 90000, rnd); p = R.puzzleOf(S.puz); assert.ok(R.shouldEnd(S, S.endsAt, [0])); R.endRound(S, S.endsAt, p, 'time'); assert.equal(S.phase, 'over'); assert.deepEqual(S.winners, [0, 1]); assert.ok(!R.canJoin(S));
-// every quote comes up before one repeats, even with a long memory
-const L = R.newGame({ players: [{}, {}], cfg: { diff: 'hard' } }); for (let i = 0; i < 70; i++) { R.startRound(L, 1, rnd); if (i === 19) assert.equal(new Set(L.used).size, 20); assert.ok(L.puz.q >= 0); }
+// new quotes first: with three players who have each had some, everything nobody has had comes up before any repeat
+let h = ['', '', '']; for (let i = 0; i < 90; i++) h[i % 3] = addSeen(h[i % 3], R.pool('hard')[i]);
+const L = R.newGame({ players: [{}, {}], cfg: { diff: 'hard' } }), left = R.pool('hard').length - 90, had = new Set();
+for (let i = 0; i < left; i++) { R.startRound(L, 1, rnd, h); assert.ok(!had.has(L.puz.q) && h.every((x) => !hasSeen(x, L.puz.q))); had.add(L.puz.q); h = h.map((x) => addSeen(x, L.puz.q)); }
+R.startRound(L, 1, rnd, h); assert.ok(h.some((x) => !hasSeen(x, L.puz.q)));
+assert.equal(joinSeen('8', '01'), '81'); assert.equal(joinSeen('<x>', '3'), '3');
 console.log('OK');

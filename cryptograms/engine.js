@@ -1,7 +1,7 @@
 // 🔐 Cryptograms: the rules. No screens here, so test/engine.test.mjs can run it in Node. The quotes are in levels.js.
 import { LEVELS } from './levels.js';
-export const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', COUNT = LEVELS.length, SIZE = 20;
-export const GROUPS = [['Easy Start', '🐣'], ['Getting Warmer', '🔎'], ['Code Breaker', '🗝️'], ['Deep Cipher', '🧭'], ['Master', '👑']];
+export const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', COUNT = LEVELS.length, SIZE = 50;
+export const GROUPS = [['Easy Start', '🐣'], ['Warming Up', '☀️'], ['Clue Finder', '🔎'], ['Word Sleuth', '🎩'], ['Code Breaker', '🗝️'], ['Secret Keeper', '🤫'], ['Night Owl', '🦉'], ['Deep Cipher', '🧭'], ['Genius', '🧠'], ['Master', '👑']];
 export const isLetter = (c) => c >= 'A' && c <= 'Z';
 function rng(a) { return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 // The secret alphabet for a level: always the same one, and no letter ever stands for itself. { real letter: code letter }
@@ -30,8 +30,13 @@ export const stars = (help) => (help === 0 ? 3 : help <= 3 ? 2 : 1);
 // ---- the save ----
 // done: { level: { s: stars, t: best seconds, u: when } }   part: { level: { g: guesses, k: hinted codes, h: help used, t: seconds, u: when } }
 // set: { nums: numbers for the code, mute }, st: when set last changed
+// race: the Cryptogram Race quotes this player has had, one bit each, as hex (../cryptograms-race/)
 export const KEEP = 8;   // boards left in the middle
-export const empty = () => ({ done: {}, part: {}, set: { nums: 0, mute: 0 }, st: 0 });
+export const empty = () => ({ done: {}, part: {}, set: { nums: 0, mute: 0 }, st: 0, race: '' });
+// Both players' (or devices') seen quotes together
+export function joinSeen(a, b) { const ok = (h) => (typeof h === 'string' && /^[0-9a-f]{0,1000}$/.test(h) ? h : ''); a = ok(a); b = ok(b); let o = ''; for (let i = 0; i < Math.max(a.length, b.length); i++) o += ((parseInt(a[i] || 0, 16) | parseInt(b[i] || 0, 16)) >>> 0).toString(16); return o; }
+export const hasSeen = (h, q) => !!(parseInt(h[q >> 2] || 0, 16) & (1 << (q & 3)));
+export function addSeen(h, q) { const a = [...h.padEnd((q >> 2) + 1, '0')]; a[q >> 2] = (parseInt(a[q >> 2], 16) | (1 << (q & 3))).toString(16); return a.join(''); }
 const int = (v, hi) => Math.min(hi, Math.max(0, Math.floor(+v) || 0)), when = (v) => int(v, 9e15), lvl = (k) => /^\d{1,4}$/.test(k) && +k >= 1 && +k <= COUNT, AL = /^[A-Z]$/;
 function tidy(x) {
   if (!x || typeof x !== 'object') return null;
@@ -43,12 +48,14 @@ export function merge(a, b) {
     if (!x) continue;
     for (const [k, v] of Object.entries(x.done || {})) if (lvl(k) && v) { const d = o.done[k]; o.done[k] = { s: Math.max(d?.s || 1, int(v.s, 3)), t: Math.min(d?.t || 86400, int(v.t, 86400) || 86400), u: Math.max(d?.u || 0, when(v.u)) }; }
     for (const [k, v] of Object.entries(x.part || {})) { const p = lvl(k) && tidy(v); if (p && !(o.part[k]?.u > p.u)) o.part[k] = p; }
+    o.race = joinSeen(o.race, x.race);
     if ((+x.st || 0) >= o.st) { o.st = when(x.st); o.set = { nums: x.set?.nums ? 1 : 0, mute: x.set?.mute ? 1 : 0 }; }
   }
   for (const k of Object.keys(o.part)) if (o.done[k]?.u >= o.part[k].u) delete o.part[k];   // finished since
   for (const k of Object.keys(o.part).sort((p, q) => o.part[q].u - o.part[p].u).slice(KEEP)) delete o.part[k];
   return o;
 }
-// Levels open in order, but the next three unsolved ones are always open, so nobody gets stuck.
-export function opened(done) { const s = new Set(); for (let n = 1, left = 3; n <= COUNT; n++) if (done[n] || left-- > 0) s.add(n); return s; }
+// The next three unsolved levels of every group are open: start where you like, and nobody gets stuck.
+export function opened(done) { const s = new Set(); for (let g = 0; g * SIZE < COUNT; g++) for (let n = g * SIZE + 1, left = 3; n <= Math.min(COUNT, (g + 1) * SIZE); n++) if (done[n] || left-- > 0) s.add(n); return s; }
 export const nextUp = (done, after = 0) => { for (let n = after + 1; n <= COUNT; n++) if (!done[n]) return n; return after ? nextUp(done) : 0; };
+export const lastDone = (done) => +(Object.entries(done).sort((a, b) => b[1].u - a[1].u)[0]?.[0] || 0);
