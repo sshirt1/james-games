@@ -2,6 +2,7 @@
 // them (stats/supabase/bricks.sql); this only shows them.
 //   brickState()                 { balance, earned, today, cap } as last seen on this device, or null
 //   checkBricks({ visit, quiet }) ask the database (visit: this counts as today's visit) and pop up what's new
+//   pop(html)                    the little note at the bottom
 //   onBricks(f)                  called with the new state each time
 // account.js calls watchReports(): after a game's result is saved, the player sees "🧱 +10" on the end screen.
 const KEY = 'jamesGames.bricks', subs = new Set();
@@ -23,7 +24,7 @@ export async function checkBricks({ visit = false, quiet = false } = {}) {
     return data;
   } catch (e) { return null; }   // offline, or not switched on yet
 }
-function pop(html) {
+export function pop(html) {
   if (!document.getElementById('jgbCss')) { const s = document.createElement('style'); s.id = 'jgbCss'; s.textContent = '.jgb{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translate(-50%,140%);z-index:9500;max-width:calc(100vw - 24px);padding:11px 20px;border-radius:999px;background:#8c2f0b;color:#fff;font:600 18px/1.25 Fredoka,ui-rounded,system-ui,sans-serif;text-decoration:none;text-align:center;box-shadow:0 6px 22px rgba(0,0,0,.4),0 0 0 3px #ffb27a;transition:transform .35s cubic-bezier(.2,1.4,.4,1);pointer-events:none}.jgb.on{transform:translate(-50%,0)}@media(prefers-reduced-motion:reduce){.jgb{transition:none}}'; document.head.append(s); }
   document.querySelector('.jgb')?.remove(); const a = document.createElement('div'); a.className = 'jgb'; a.setAttribute('role', 'status'); a.innerHTML = html;   // not a link: a tap here must never leave a game
   (document.querySelector('dialog[open]') || document.body).append(a); requestAnimationFrame(() => requestAnimationFrame(() => a.classList.add('on'))); setTimeout(() => { a.classList.remove('on'); setTimeout(() => a.remove(), 500); }, 4000);

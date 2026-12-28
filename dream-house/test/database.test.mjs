@@ -19,6 +19,8 @@ create table pinochle_games (id text primary key, winner_team int, started_at ti
 create table echo_cave_games (id text primary key, won boolean, players int, started_at timestamptz, ended_at timestamptz); create table echo_cave_game_players (game_id text, seat int, player_id uuid);
 create table brain_wager_games (id text primary key, players int, started_at timestamptz, ended_at timestamptz); create table brain_wager_game_players (game_id text, player_id uuid, place int);
 create table dogdoku_results (id text, player_id uuid, level int, won boolean, seconds int, counted boolean); create table letter_dash_solo (id text, player_id uuid, score int);
+create function jg_is_friend(x uuid, y uuid) returns boolean language sql stable as $$ select exists (select 1 from public.jg_friends where status = 'friends' and ((a = x and b = y) or (a = y and b = x))) $$;
+create table jg_small_saves (owner uuid, game text, data jsonb, primary key (owner, game)); create table treat_tray_saves (owner uuid primary key, done jsonb);
 create table daily_fours_progress (player_id uuid primary key, days jsonb not null default '{}');
 create table jg_async_games (id uuid primary key default gen_random_uuid(), game text, players uuid[], status text default 'active', state jsonb, winners uuid[]);
 insert into pinochle_players (id, name) values ('${A}', 'Ann'), ('${B}', 'Ben'), ('${C}', 'Cal'), ('${Z}', 'Zed'); insert into jg_friends values ('${A}', '${B}', 'friends'), ('${C}', '${A}', 'asked');
@@ -71,4 +73,22 @@ await as(''); await assert.rejects(one('select my_house_load()'), /not signed in
 await db.exec(sql('dream-house/supabase/my_house_switch.sql'));
 const can = (await q(`select p.proname from pg_proc p where pronamespace = 'public'::regnamespace and (proname like 'my_house%' or proname like 'jg_%brick%' or proname = 'dream_house_save') and has_function_privilege('authenticated', p.oid, 'execute') order by 1`)).map((x) => x.proname); assert.deepEqual(can, ['jg_bricks', 'jg_bricks_admin', 'my_house_bring', 'my_house_buy', 'my_house_friends', 'my_house_heart', 'my_house_load', 'my_house_open', 'my_house_save', 'my_house_start', 'my_house_visit']);
 assert.equal((await q(`select 1 from pg_proc p where pronamespace = 'public'::regnamespace and (proname like 'my_house%' or proname like 'jg_%brick%') and has_function_privilege('anon', p.oid, 'execute')`)).length, 0);
+// ---- 🎁 gifts from friends
+{
+  const [G, H] = [5, 6].map(id), send = (to) => one('select jg_gift_send($1)', [to]), gifts = () => one('select jg_gifts()'), get = () => one('select jg_gift_collect()'), pals = [];
+  await q(`insert into pinochle_players (id, name) values ($1, 'Gil'), ($2, 'Hal')`, [G, H]); await q(`insert into jg_friends values ($1, $2, 'friends')`, [G, H]);
+  await as(''); await assert.rejects(send(H), /Sign in/); await as(G); await assert.rejects(send(H), /Finish any game/); await assert.rejects(send(A), /only send Bricks to friends/); await assert.rejects(send(G), /friends/);
+  // any finished game counts, also one-player ones; just saving settings doesn't
+  await q(`insert into jg_small_saves values ($1, 'cryptograms', '{"done": {}, "set": 1}')`, [G]); assert.equal((await gifts()).played, false); await q(`update jg_small_saves set data = '{"done": {}, "set": 2}'`); assert.equal((await gifts()).played, false); await q(`update jg_small_saves set data = '{"done": {"1": 3}}'`); assert.equal((await gifts()).played, true);
+  await db.exec('delete from jg_brick_played'); await q(`insert into treat_tray_saves values ($1, '{"1": 1}')`, [G]); assert.equal((await gifts()).played, true); await db.exec('delete from jg_brick_played'); await game('yaniv', { id: 'gg', players: 2 }, [{ player_id: G, place: 2 }], 20); assert.equal((await gifts()).played, true, 'a short game counts for this');
+  const mine = (await bricks()).balance, first = await send(H); assert.ok(first); assert.equal((await bricks()).balance, mine, 'free for the sender'); await assert.rejects(send(H), /already sent Hal/); assert.deepEqual((await gifts()).sent, [H]);
+  await as(H); let s = await gifts(); assert.deepEqual([s.waiting.length, s.waiting[0].name, s.got, s.back], [1, 'Gil', 0, []]); assert.equal((await bricks()).balance, 300, 'not added by itself'); r = await get(); assert.deepEqual([r.got, r.names, r.bricks.balance, r.bricks.today], [5, ['Gil'], 305, 0], 'on top of the day’s limit'); r = await get(); assert.equal(r.got, 0, 'once');
+  s = await gifts(); assert.deepEqual([s.got, s.back.map((x) => x.name)], [5, ['Gil']]); await one('select jg_brick_play($1)', [H]); await send(G); assert.deepEqual((await gifts()).back, [], 'answered');
+  await db.exec(`update jg_brick_gifts set created_at = now() - interval '25 hours' where to_id = '${G}'`); await as(G); s = await gifts(); assert.deepEqual(s.waiting, [], 'gone after a day'); assert.equal((await get()).got, 0);
+  // 50 a day, sent and collected
+  for (let i = 0; i < 12; i++) { const p = `7000000${i.toString(16)}-0000-0000-0000-000000000000`; pals.push(p); await q('insert into pinochle_players (id, name) values ($1, $2)', [p, 'Pal ' + i]); await q(`insert into jg_friends values ($1, $2, 'friends')`, [p, H]); await one('select jg_brick_play($1)', [p]); }
+  for (const p of pals.slice(0, 9)) { await as(p); await send(H); } await as(pals[9]); await assert.rejects(send(H), /lots of gifts/); await db.exec(`update jg_brick_gifts set day = day - 1 where to_id = '${H}'`); await send(H);
+  await as(H); s = await gifts(); assert.equal(s.waiting.length, 10); r = await get(); assert.equal(r.got, 45, '50 with the first one'); s = await gifts(); assert.deepEqual([s.got, s.waiting.length], [50, 1], 'the rest waits'); assert.equal(s.back.length, 9);
+  await db.exec(`update jg_brick_log set day = day - 1 where kind = 'friend'`); assert.equal((await get()).got, 5, 'tomorrow'); await as(A); const g = (await one('select jg_bricks_admin()')).gifts; assert.deepEqual([g.sent, g.got, g.gone, g.full], [12, 11, 1, 1]); assert.equal(await one(`select has_table_privilege('authenticated', 'jg_brick_gifts', 'select')`), false); assert.equal(await one(`select has_function_privilege('authenticated', 'jg_brick_play(uuid)', 'execute')`), false); assert.equal(await one(`select has_function_privilege('anon', 'jg_gift_send(uuid)', 'execute')`), false);
+}
 console.log('OK');

@@ -61,7 +61,7 @@ const PAGES = {
 };
 // Listed in search, but not games
 const OTHER = {
-  'dream-house': ['My House: build a 3D house on James Games', 'Play free games to earn Bricks, then build and decorate your own 3D house room by room and visit your friends’ houses. Bricks are only earned by playing.'],
+  'dream-house': ['My House: build a 3D house on James Games', 'Play free games to earn Bricks, then build and decorate your own 3D house room by room and visit your friends’ houses. Bricks are never sold.'],
   support: ['Support James Games', 'How to help cover the costs of running James Games. For grown-ups.'] };
 // Never in search results. They still get a preview for texted links. [title, description]
 const PRIVATE = {

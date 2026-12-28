@@ -16,6 +16,8 @@
 //   "Ann invited you to play Yaniv!", opening the room (stats/supabase/friends.sql). Each invite once.
 // POST { action: 'friend', to: id }     → { sent }        (you just asked someone to be friends, signed in)
 //   "Ann wants to be your friend". Each request once.
+// POST { action: 'gift', id }           → { sent }        (you just sent a friend 🎁 Bricks, signed in)
+//   "Ann sent you 5 Bricks!" (stats/supabase/bricks.sql). At most one every 8 hours for each player, however many gifts come.
 // POST { action: 'group', group: id, ids: [id] } → { sent } (you just added friends to a 👥 group, signed in)
 //   "Ann added you to 🏢 Work team". Each add once (stats/supabase/groups.sql).
 // POST { action: 'night', id }          → { sent }        (you just planned a 📅 game night, signed in)
@@ -212,6 +214,25 @@ async function notifyFriend(to, me) {
     url: './#friends',
     tag: 'f' + me,
   }, 'f' + me.replace(/-/g, '').slice(0, 31));
+  return { sent };
+}
+
+// 🎁 Bricks from a friend (jg_gift_send in stats/supabase/bricks.sql). Several gifts in a row only buzz once.
+async function notifyGift(id, me) {
+  if (!isId(id)) return { sent: 0 };
+  const mine = `jg_brick_gifts?id=eq.${id}&from_id=eq.${me}&pushed_at=is.null&collected_at=is.null&created_at=gt.${encodeURIComponent(minutesAgo(5))}&select=to_id,n`;
+  const [g] = await db(mine);
+  if (!g) return { sent: 0 };
+  const lately = await db(`jg_brick_gifts?to_id=eq.${g.to_id}&pushed_at=gt.${encodeURIComponent(minutesAgo(8 * 60))}&select=id&limit=1`);
+  if (lately.length) return { sent: 0 };
+  const claimed = await db(mine, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ pushed_at: new Date().toISOString() }) });
+  if (!claimed?.length) return { sent: 0 };
+  const sent = await sendTo([g.to_id], {
+    title: `🎁 ${(await nameOf(me)) || 'A friend'} sent you ${g.n} Bricks!`,
+    body: 'Tap to collect them. They wait for 24 hours.',
+    url: './#gifts',
+    tag: 'gift',
+  }, 'gift');
   return { sent };
 }
 
@@ -434,6 +455,11 @@ export async function handle(req) {
       const me = await signedInUser(req);
       if (!me) return json({ error: 'Not signed in.' }, 401);
       return json(body.action === 'invite' ? await notifyInvites(body.ids, me) : await notifyFriend(body.to, me));
+    }
+    if (body.action === 'gift') {
+      const me = await signedInUser(req);
+      if (!me) return json({ error: 'Not signed in.' }, 401);
+      return json(await notifyGift(body.id, me));
     }
     if (body.action === 'nights_due') return json(await nightsDue());
     if (body.action === 'trivia_due') return json(await triviaDue());
