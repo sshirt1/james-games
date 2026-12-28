@@ -20,6 +20,7 @@ const PAGES = {
   'charge-rush': ['free quick game for kids', 'Plug in the gadgets before their batteries run out! A free, quick tapping game for kids that plays right in the browser.'],
   'chinese-patience': ['free online card game', 'A free race to get rid of all your cards. Build up the shared piles and load cards onto the other players. Against the computer or online with friends.'],
   'cube-coach': ['learn to solve a color cube, step by step', 'Solve your real twisty color cube one easy turn at a time. A free guide for kids: match your cube to the picture, then follow the turns.'],
+  cryptograms: ['free secret code word puzzles', 'Crack the secret code! 500 free cryptogram puzzles with famous lines, movie quotes and old sayings, from easy ones with letters filled in to tricky ones with none, with hints when you want them. Play solo or race friends online.'],
   'daily-fours': ['free daily word puzzle', 'Sort 16 words into four secret groups. A free word puzzle with a new one every day, the same for everyone, and a result you can share without spoilers.'],
   dogdoku: ['free dog logic puzzle', 'Find the hidden dogs in this free logic puzzle. Climb the Dog Path on your own or race friends online.'],
   dominoes: ['build 3D domino runs free', 'Build giant 3D domino runs and knock them down. A free building game for kids that plays right in the browser.'],
@@ -59,6 +60,7 @@ const PAGES = {
 const OTHER = { support: ['Support James Games', 'How to help cover the costs of running James Games. For grown-ups.'] };
 // Never in search results. They still get a preview for texted links. [title, description]
 const PRIVATE = {
+  'cryptograms-race': ['Cryptogram Race · James Games', 'Race friends online to crack the same secret quote first!'],
   'dogdoku-race': ['Sudogku Race · James Games', 'Race friends online to find the hidden dogs first!'],
   groups: ['Groups · James Games', 'Make a group to play with and invite people to join it.'],
   night: ['Game night · James Games', 'See what we’re playing and when, and say if you’re coming.'],
@@ -116,8 +118,8 @@ for (const g of shown) {
 }
 for (const [f, [title, desc]] of Object.entries(OTHER)) save(`${f}/index.html`, put(`${f}/index.html`, { path: `${f}/`, title, desc, img: OG }));
 for (const [f, [title, desc]] of Object.entries(PRIVATE)) {
-  const race = f === 'dogdoku-race';
-  save(`${f}/index.html`, put(`${f}/index.html`, { path: `${f}/`, title, desc, img: race ? thumb(f) : OG, app: race ? 'Sudogku Race' : '', hide: true }));
+  const race = { 'dogdoku-race': 'Sudogku Race', 'cryptograms-race': 'Cryptogram Race' }[f];
+  save(`${f}/index.html`, put(`${f}/index.html`, { path: `${f}/`, title, desc, img: race ? thumb(f) : OG, app: race || '', hide: true }));
 }
 const urls = ['', ...shown.map((g) => `${g.folder}/`), ...Object.keys(OTHER).map((f) => `${f}/`)];
 save('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `<url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
