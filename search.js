@@ -48,6 +48,7 @@
     'firework-night': 'chicago, new york, skyline, fireworks, firework, fire works, firecracker, sparkler, sparklers, rocket, rockets, boom, explosion, fourth of july, 4th of july, july 4, new year, new years, show, night sky, grand finale, record, share, kids',
     'calc-quest': 'calculator, calculator game, calculater, calc, math, maths, number, numbers, number puzzle, arithmetic, add, plus, minus, times, buttons, broken calculator, puzzle, puzzles, logic, brain, race, versus, online, multiplayer, challenge a friend, turns',
     'calc-quest-race': 'calculator, calculator race, math race, number race, math, numbers, race, racing, versus, online, multiplayer',
+    'plate-spotter': 'license plate, license plates, licence, plates, car game, car games, road trip, travel, driving, trip, vacation, states, state, map, usa, america, capitals, geography, spot, spy, i spy',
     'comet-keys': 'typing, type, learn to type, touch typing, keyboard, keys, letters, words, space, comet, rocket, school, learning, educational',
     'dragon-speller': 'spelling, spell, spelling bee, spelling test, spelling list, words, school, homework, letters, dragon, dragons, eggs, learning, educational, grade, kindergarten',
     'tick-tock-shop': 'clock, clocks, time, telling time, tell time, read a clock, money, coins, counting money, change, cash register, shop, store, quarters, dimes, nickels, pennies, learning, educational',
