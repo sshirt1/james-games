@@ -20,7 +20,7 @@ insert into public.jg_spot_settings default values on conflict do nothing;
 
 create table if not exists public.jg_spot_holds (
   id uuid primary key default gen_random_uuid(),
-  n int not null check (n between 1 and 150),
+  n int not null check (n between 1 and 100),
   starts_at timestamptz not null,
   ends_at timestamptz not null,
   night_id uuid unique references public.jg_game_nights (id) on delete cascade,
@@ -95,7 +95,7 @@ create or replace function public.jg_spots_hold(p_n int, p_from timestamptz, p_t
 declare f timestamptz := greatest(coalesce(p_from, now()), now());
 begin
   if not exists (select 1 from public.jg_owners where player_id = auth.uid()) then raise exception 'not_owner'; end if;
-  if p_n is null or p_n not between 1 and 150 then raise exception 'Pick how many spots to hold.'; end if;
+  if p_n is null or p_n not between 1 and 100 then raise exception 'Pick 1 to 100 spots.'; end if;
   if p_to is null or p_to <= f then raise exception 'The end has to be after the start.'; end if;
   if p_to > f + interval '12 hours' then raise exception 'A hold can last 12 hours at most.'; end if;
   if f > now() + interval '180 days' then raise exception 'Pick a time in the next 6 months.'; end if;
@@ -115,6 +115,15 @@ begin
   if not found then raise exception 'That hold is over. Start a new one.'; end if;
 end $$;
 
+-- More spots for a hold that's on or coming up (100 at most).
+create or replace function public.jg_spots_add(p_id uuid, p_n int) returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.jg_owners where player_id = auth.uid()) then raise exception 'not_owner'; end if;
+  if p_n is null or p_n not between 1 and 100 then raise exception 'Pick 1 to 100 spots.'; end if;
+  update public.jg_spot_holds set n = least(100, n + p_n) where id = p_id and ends_at > now();
+  if not found then raise exception 'That hold is over. Start a new one.'; end if;
+end $$;
+
 create or replace function public.jg_spots_always(p_n int) returns void language plpgsql security definer set search_path = '' as $$
 begin
   if not exists (select 1 from public.jg_owners where player_id = auth.uid()) then raise exception 'not_owner'; end if;
@@ -130,7 +139,7 @@ begin
   select starts_at into s from public.jg_game_nights where id = p_night and host = auth.uid() and not cancelled;
   if s is null then raise exception 'That game night wasn’t found.'; end if;
   if coalesce(p_n, 0) = 0 then delete from public.jg_spot_holds where night_id = p_night; return; end if;
-  if p_n not between 1 and 150 then raise exception 'Pick how many spots to hold.'; end if;
+  if p_n not between 1 and 100 then raise exception 'Pick 1 to 100 spots.'; end if;
   insert into public.jg_spot_holds as h (n, starts_at, ends_at, night_id) values (p_n, s - interval '1 hour', s + interval '3 hours', p_night)
     on conflict (night_id) do update set n = excluded.n;
 end $$;
@@ -147,7 +156,7 @@ revoke all on function public.jg_spots_night_changed() from public, anon, authen
 drop trigger if exists jg_spots_night_changed on public.jg_game_nights;
 create trigger jg_spots_night_changed after update of starts_at, cancelled on public.jg_game_nights for each row execute function public.jg_spots_night_changed();
 
-revoke all on function public.jg_spots_info(), public.jg_spots_hold(int, timestamptz, timestamptz), public.jg_spots_change(uuid, boolean),
+revoke all on function public.jg_spots_info(), public.jg_spots_hold(int, timestamptz, timestamptz), public.jg_spots_change(uuid, boolean), public.jg_spots_add(uuid, int),
   public.jg_spots_always(int), public.jg_spots_night(uuid, int) from public, anon;
-grant execute on function public.jg_spots_info(), public.jg_spots_hold(int, timestamptz, timestamptz), public.jg_spots_change(uuid, boolean),
+grant execute on function public.jg_spots_info(), public.jg_spots_hold(int, timestamptz, timestamptz), public.jg_spots_change(uuid, boolean), public.jg_spots_add(uuid, int),
   public.jg_spots_always(int), public.jg_spots_night(uuid, int) to authenticated;

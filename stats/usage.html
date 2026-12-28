@@ -262,7 +262,7 @@ function renderLive() {
 
 // 🎟️ Holding some of the 200 spots for the owner's own games (stats/supabase/spots.sql).
 let spots = null;
-const hold = { n: 40, when: 'now', hours: 3, date: '', from: '', to: '', msg: '', busy: false };
+const hold = { n: 10, when: 'now', hours: 3, date: '', from: '', to: '', msg: '', busy: false };
 const two = (v) => String(v).padStart(2, '0'), dayVal = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 async function loadSpots() { const { data } = await sb.rpc('jg_spots_info'); if (data) { spots = data; renderSpots(); } }
 function renderSpots() {
@@ -275,8 +275,8 @@ function renderSpots() {
     <h3>${extra ? `🔒 Holding ${s.held} of the ${s.total} spots` : `🟢 Nothing extra held${s.always ? ` (just the usual ${s.always})` : ''}`}</h3>
     <p class="sub">Held spots are for you and anyone in a room you host or join. ${s.held ? `Other people can’t start or join online games once they’ve filled the other ${s.total - s.held}.` : 'Right now everyone shares all the spots.'} Nobody who is already playing gets put out.${n(s.priority) ? ` In your games now: ${n(s.priority)}.` : ''}</p>
     ${s.holds.map((h) => `<div class="h1"><span><b>${h.on ? '🔒' : '⏰'} ${n(h.n)} spots</b><br>${h.on ? `until ${esc(when(h.to))}` : `${esc(when(h.from))} to ${esc(time(h.to))}`}${h.night ? `<br>📅 ${esc(h.label || 'Game night')}` : ''}</span>
-      <div class="types"><button data-hold="more" data-v="${esc(h.id)}">➕ 1 hour</button><button data-hold="end" data-v="${esc(h.id)}">${h.on ? '⏹️ End now' : '✖ Cancel'}</button></div></div>`).join('')}
-    <label>How many spots to hold?</label>${pick('n', [[10, '10'], [20, '20'], [40, '40'], [60, '60']], hold.n)}
+      <div class="types">${n(h.n) < 100 ? `<button data-hold="add" data-v="${esc(h.id)}">➕ 10 spots</button>` : ''}<button data-hold="more" data-v="${esc(h.id)}">➕ 1 hour</button><button data-hold="end" data-v="${esc(h.id)}">${h.on ? '⏹️ End now' : '✖ Cancel'}</button></div></div>`).join('')}
+    <label>How many spots to hold?</label>${pick('n', [[10, '10'], [20, '20'], [50, '50'], [100, '100']], hold.n)}
     <label>When?</label>${pick('when', [['now', '▶️ Start now'], ['later', '⏰ Schedule it']], hold.when)}
     ${hold.when === 'now' ? `<label>For how long?</label>${pick('hours', [[1, '1 hour'], [2, '2 hours'], [3, '3 hours'], [5, '5 hours']], hold.hours)}`
       : `<div class="two"><div><label for="hDate">Day</label><input type="date" id="hDate" value="${hold.date}" min="${dayVal(new Date())}"></div><div><label for="hFrom">Start holding</label><input type="time" id="hFrom" value="${hold.from}"></div><div><label for="hTo">Stop</label><input type="time" id="hTo" value="${hold.to}"></div></div>
@@ -308,6 +308,7 @@ document.addEventListener('click', async (e) => {
     }
     call = ['jg_spots_hold', { p_n: hold.n, p_from: from?.toISOString() ?? null, p_to: to.toISOString() }];
   } else if (a === 'always') call = ['jg_spots_always', { p_n: +v }];
+  else if (a === 'add') call = ['jg_spots_add', { p_id: v, p_n: 10 }];
   else call = ['jg_spots_change', { p_id: v, p_end: a === 'end' }];
   hold.busy = true; renderSpots();
   const { error } = await sb.rpc(...call);

@@ -40,6 +40,12 @@ const next = page(); assert.equal(await ask('NEWRM', next, kept), true);   // a 
 assert.equal(await one('select count(*)::int from jg_live_now'), 180);      // ... which isn't counted twice
 await as(J); assert.equal(await ask('JAMES'), true); await as('');
 let vip = 0; for (let i = 0; i < 25; i++) vip += await ask('JAMES'); assert.equal(vip, 25);
+// more spots while it's on, 100 at most, and 100 people in one of the owner's games all fit
+await as(J); const h1 = (await info()).holds[0].id; await one('select jg_spots_add($1, 10)', [h1]); assert.equal((await info()).held, 50);
+await one('select jg_spots_add($1, 90)', [h1]); assert.equal((await info()).held, 100);
+await empty(); await one(`select jg_spots_hold(100, null, now() + interval '2 hours')`); await as(''); assert.equal(await fill(200), 100);
+await as(J); await ask('EVENT'); await as(''); let many = 0; for (let i = 0; i < 99; i++) many += await ask('EVENT'); assert.equal(many, 99);
+await as(J);
 // ending it opens the site again
 await as(J); await one('select jg_spots_change($1, true)', [(await info()).holds[0].id]); assert.equal((await info()).held, 5);
 await empty(); await as(''); assert.equal(await fill(200), 195);
@@ -75,9 +81,9 @@ await db.exec(`insert into jg_game_nights (host, code, starts_at) values ('${B}'
 await db.exec(`update jg_live_now set seen = now() - interval '3 minutes'`); assert.equal(await ask('PUBLC'), true);
 
 // only owners, and only sensible numbers
-for (const who of ['', B]) { await as(who); for (const q of ['jg_spots_info()', 'jg_spots_always(0)', `jg_spots_hold(5, null, now() + interval '1 hour')`, `jg_spots_change('${J}', true)`, `jg_spots_night('${J}', 5)`]) await assert.rejects(one(`select ${q}`), /not_owner/); }
+for (const who of ['', B]) { await as(who); for (const q of ['jg_spots_info()', 'jg_spots_always(0)', `jg_spots_add('${J}', 5)`, `jg_spots_hold(5, null, now() + interval '1 hour')`, `jg_spots_change('${J}', true)`, `jg_spots_night('${J}', 5)`]) await assert.rejects(one(`select ${q}`), /not_owner/); }
 await as(J);
-for (const q of [`jg_spots_hold(0, null, now() + interval '1 hour')`, `jg_spots_hold(5, null, now() - interval '1 hour')`, `jg_spots_hold(5, null, now() + interval '13 hours')`, 'jg_spots_always(51)']) await assert.rejects(one(`select ${q}`));
+for (const q of [`jg_spots_hold(0, null, now() + interval '1 hour')`, `jg_spots_hold(5, null, now() - interval '1 hour')`, `jg_spots_hold(5, null, now() + interval '13 hours')`, 'jg_spots_always(51)', `jg_spots_hold(101, null, now() + interval '1 hour')`]) await assert.rejects(one(`select ${q}`));
 assert.equal(await one(`select has_function_privilege('anon', 'jg_spots_info()', 'execute')`), false);
 assert.equal(await one(`select has_function_privilege('anon', 'jg_spot(text,text,text)', 'execute')`), true);
 console.log('all good');

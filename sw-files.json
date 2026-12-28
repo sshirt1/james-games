@@ -1,4 +1,4 @@
-{"version":"v170",
+{"version":"v171",
 "files":{"./":"1c6a15764813cfce",
 "./index.html":"1c6a15764813cfce",
 "./homeplay.js":"d7b92c431de6df6b",
@@ -9,7 +9,7 @@
 "./stats/":"183b4ac871fa9060",
 "./stats/index.html":"183b4ac871fa9060",
 "./stats/medals.js":"4397d1188b69fbcd",
-"./stats/usage.html":"ca591790c423bcdf",
+"./stats/usage.html":"66270d7d2d2038e5",
 "./stats/feedback.html":"969c789e26f11d98",
 "./inbox/":"252a446ba4320d7a",
 "./inbox/index.html":"252a446ba4320d7a",
@@ -449,5 +449,5 @@
 "./groups/":"73424704151267b9",
 "./groups/index.html":"73424704151267b9",
 "./groups/style.css":"ac51787fcc91886e",
-"./night/":"6410c2c377be0c90",
-"./night/index.html":"6410c2c377be0c90"}}
+"./night/":"4eb49bef5d955d67",
+"./night/index.html":"4eb49bef5d955d67"}}
