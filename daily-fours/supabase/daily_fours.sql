@@ -1,6 +1,6 @@
 -- 🧩 Daily Fours: results, streaks and medals on the player's account, one small row per player in each table.
 -- Uses the shared accounts (pinochle_players), jg_can_see() and the medals (stats/supabase/medals.sql), so those come first.
--- The page can only call daily_fours_load(), daily_fours_save() and daily_fours_leaderboard(). Safe to run again.
+-- The page can only call daily_fours_load(), daily_fours_save(), daily_fours_day() and daily_fours_leaderboard(). Safe to run again.
 -- Puzzle #1 is Dec 27, 2026: keep daily_fours_today() in step with START in daily-fours/engine.js.
 
 -- Finished puzzles. Only changes when a puzzle is finished, so the medal check runs only then.
@@ -82,6 +82,12 @@ begin
   return jsonb_build_object('days', d, 'old', o, 'cur', c, 'past', pa);
 end $$;
 
+-- How everyone did on one day's puzzle, played on its own day: only numbers, no names. mine: my own result, or null.
+create or replace function public.daily_fours_day(p_n int) returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('solved', count(*) filter (where v >= 0), 'perfect', count(*) filter (where v = 0), 'mine', max(v) filter (where player_id = auth.uid()))
+  from (select player_id, (days ->> p_n::text)::int as v from public.daily_fours_progress where days ? p_n::text) x
+$$;
+
 -- ---------------------------------------------------------------- leaderboard (used by stats/, groups and medals)
 create or replace function public.daily_fours_leaderboard_all() returns jsonb language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(x order by (x ->> 'wins')::int desc, (x ->> 'bestStreak')::int desc), '[]'::jsonb)
@@ -93,9 +99,9 @@ create or replace function public.daily_fours_leaderboard() returns jsonb langua
   select coalesce(jsonb_agg(x order by n), '[]'::jsonb) from jsonb_array_elements(public.daily_fours_leaderboard_all()) with ordinality as t(x, n)
   where public.jg_can_see((x ->> 'id')::uuid)
 $$;
-revoke all on function public.daily_fours_today(), public.daily_fours_board_ok(jsonb), public.daily_fours_leaderboard_all(), public.daily_fours_load(), public.daily_fours_save(jsonb), public.daily_fours_leaderboard() from public, anon, authenticated;
+revoke all on function public.daily_fours_today(), public.daily_fours_board_ok(jsonb), public.daily_fours_leaderboard_all(), public.daily_fours_load(), public.daily_fours_save(jsonb), public.daily_fours_day(int), public.daily_fours_leaderboard() from public, anon, authenticated;
 grant execute on function public.daily_fours_load(), public.daily_fours_save(jsonb) to authenticated;
-grant execute on function public.daily_fours_leaderboard() to anon, authenticated;
+grant execute on function public.daily_fours_leaderboard(), public.daily_fours_day(int) to anon, authenticated;
 
 -- ---------------------------------------------------------------- medals (also in stats/supabase/medals.sql; keep both the same)
 insert into public.jg_medal_defs (id, game, fn, field, min, name, ico, need, tier, sort)

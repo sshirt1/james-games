@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v159';   // also the site's version: pinochle/js/update.js compares it with the server's
+const CACHE = PREFIX + 'v160';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/update.js',
@@ -16,7 +16,7 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   './calc-quest/', './calc-quest/index.html', './calc-quest/style.css', './calc-quest/engine.js', './calc-quest/levels.js', './calc-quest/pad.js', './calc-quest/game.js', './calc-quest/thumb.jpg',
   './calc-quest-race/', './calc-quest-race/index.html', './calc-quest-race/style.css', './calc-quest-race/rules.js', './calc-quest-race/game.js', './calc-quest-race/net.js', './calc-quest-race/thumb.jpg',
   './firework-night/', './firework-night/index.html', './firework-night/style.css', './firework-night/engine.js', './firework-night/sky.js', './firework-night/places.js', './firework-night/game.js', './firework-night/thumb.jpg',
-  './daily-fours/', './daily-fours/index.html', './daily-fours/style.css', './daily-fours/engine.js', './daily-fours/puzzles.js', './daily-fours/game.js', './daily-fours/thumb.jpg',
+  './daily-fours/', './daily-fours/index.html', './daily-fours/style.css', './daily-fours/engine.js', './daily-fours/day.js', './daily-fours/home.js', './daily-fours/puzzles.js', './daily-fours/game.js', './daily-fours/thumb.jpg',
   './pinochle/js/kidkit.js', './pinochle/js/kidkit.css', './pinochle/js/smallsave.js',   // (Dragon Speller's photo reader is saved the first time it's used)
   './comet-keys/', './comet-keys/index.html', './comet-keys/style.css', './comet-keys/engine.js', './comet-keys/game.js', './comet-keys/thumb.jpg',
   './dragon-speller/', './dragon-speller/index.html', './dragon-speller/style.css', './dragon-speller/engine.js', './dragon-speller/dragon.js', './dragon-speller/photo.js', './dragon-speller/game.js', './dragon-speller/thumb.jpg',

@@ -1,10 +1,9 @@
 // 🧩 Daily Fours: the rules (no screens here, so Node can test them: test/engine.test.mjs).
 import { PUZZLES } from './puzzles.js';
-export const START = [2026, 11, 27];   // puzzle #1's day (month counts from 0). Never change it: saved results use the numbers.
+import { START, dayNumber } from './day.js';
+export { START, dayNumber };
 export const LIVES = 4;
 export const DOTS = ['🟠', '🟡', '🟢', '🟣'];
-// The day's number on this device: 1 on START. Counted in UTC days, so clock changes can't skip or repeat one.
-export const dayNumber = (d = new Date()) => Math.max(1, Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(...START)) / 864e5) + 1);
 export const dateOf = (n) => new Date(START[0], START[1], START[2] + n - 1);
 export const puzzle = (n) => PUZZLES[(n - 1) % PUZZLES.length];
 // The same mix of words for everyone on a given day
