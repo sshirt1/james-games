@@ -8,7 +8,7 @@
 -- after adding a game with a results table, so the new game pays Bricks too.
 create table if not exists public.jg_brick_rules (key text primary key, n int not null check (n >= 0), note text not null);
 insert into public.jg_brick_rules (key, n, note) values
-  ('gift', 300, 'a new account''s first Bricks'), ('cap', 60, 'the most in a day, not counting medals'),
+  ('gift', 300, 'a new account''s first Bricks'), ('cap', 100, 'the most in a day, not counting medals'),
   ('visit', 5, 'first visit of the day'), ('daily', 15, 'solving the daily puzzle'), ('daily_try', 5, 'finishing it without solving it'),
   ('game', 5, 'finishing a game'), ('win', 5, 'more for winning it'), ('min_seconds', 45, 'a shorter game doesn''t count'),
   ('medal1', 5, 'bronze medal'), ('medal2', 10, 'silver medal'), ('medal3', 20, 'gold medal'), ('medal4', 40, 'diamond medal')
