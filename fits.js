@@ -17,7 +17,6 @@ window.JG_FITS = {
   'dogdoku': { solo: 1, on: [2, 8], min: 5, age: 6 },   // 🏁 the race is inside Sudogku
   'dominoes': { solo: 1, min: 10, age: 4 },
   'doodle-telephone': { on: [3, 16], min: 20, age: 7 },
-  'dream-house': { solo: 1, min: 15, age: 5 },
   'draw-guess': { on: [2, 16], min: 15, age: 6 },
   'echo-cave': { on: [3, 10], min: 15, age: 7 },
   'family-game': { on: [2, 10], min: 20, age: 6 },

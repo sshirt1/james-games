@@ -27,7 +27,6 @@ const PAGES = {
   dominoes: ['build 3D domino runs free', 'Build giant 3D domino runs and knock them down. A free building game for kids that plays right in the browser.'],
   'doodle-telephone': ['free online drawing game with friends', 'Draw it, guess it, pass it on, and see how your word changed by the end. A free online drawing party game to play with friends.'],
   'draw-guess': ['free online drawing and guessing game', 'Draw a secret word while everyone races to guess it. A free online drawing game to play with friends, with teams too.'],
-  'dream-house': ['free 3D house decorating game', 'Build and decorate a 3D dream house room by room, then share it with a link. A free decorating game that plays right in the browser.'],
   'firework-night': ['free fireworks show maker', 'Tap the night sky to set off realistic fireworks: hearts, smiley faces, golden willows and a grand finale. Record your own show and share it with a link. A free fireworks game for kids that plays right in the browser.'],
   'echo-cave': ['free online word clue game', 'Give a one-word clue, but if two clues match they echo away! A free online team word game to play with friends.'],
   'family-game': ['free online party question game', 'Answer funny, open-ended questions, then vote for the best answer. A free online party game to play with friends.'],
@@ -59,7 +58,9 @@ const PAGES = {
   yaniv: ['free online card game', 'Play Yaniv free against the computer or online with friends. Get your hand down to a few points, then call Yaniv!'],
 };
 // Listed in search, but not games
-const OTHER = { support: ['Support James Games', 'How to help cover the costs of running James Games. For grown-ups.'] };
+const OTHER = {
+  'dream-house': ['My House: build a 3D house on James Games', 'Play free games to earn Bricks, then build and decorate your own 3D house room by room and visit your friends’ houses. Bricks are only earned by playing.'],
+  support: ['Support James Games', 'How to help cover the costs of running James Games. For grown-ups.'] };
 // Never in search results. They still get a preview for texted links. [title, description]
 const PRIVATE = {
   'calc-quest-race': ['Calc Quest Race · James Games', 'Race friends online to reach every goal number first!'],
@@ -82,7 +83,7 @@ function save(f, text) {
 const home = read('index.html');
 const GAMES = new Function(`return ${/const GAMES = (\[[\s\S]*?\n\]);/.exec(home)[1]}`)();
 const shown = GAMES.filter((g) => !g.hidden).sort((a, b) => a.name.localeCompare(b.name));
-const missing = GAMES.filter((g) => !(g.hidden ? PRIVATE : PAGES)[g.folder]).map((g) => g.folder);
+const missing = GAMES.filter((g) => !(g.card ? OTHER : g.hidden ? PRIVATE : PAGES)[g.folder]).map((g) => g.folder);
 if (missing.length) { console.error(`Add a line to PAGES in tools/seo.mjs for: ${missing.join(', ')}`); process.exit(1); }
 
 function tags({ path, title, desc, img, app, hide, more = '' }) {
@@ -119,7 +120,7 @@ for (const g of shown) {
   const [what, desc] = PAGES[g.folder];
   save(`${g.folder}/index.html`, put(`${g.folder}/index.html`, { path: `${g.folder}/`, title: `${g.name}: ${what}`, desc, img: thumb(g.folder), app: g.name }));
 }
-for (const [f, [title, desc]] of Object.entries(OTHER)) save(`${f}/index.html`, put(`${f}/index.html`, { path: `${f}/`, title, desc, img: OG }));
+for (const [f, [title, desc]] of Object.entries(OTHER)) save(`${f}/index.html`, put(`${f}/index.html`, { path: `${f}/`, title, desc, img: f === 'dream-house' ? thumb(f) : OG, app: f === 'dream-house' ? 'My House' : '' }));
 for (const [f, [title, desc]] of Object.entries(PRIVATE)) {
   const race = { 'dogdoku-race': 'Sudogku Race', 'cryptograms-race': 'Cryptogram Race', 'calc-quest-race': 'Calc Quest Race' }[f];
   save(`${f}/index.html`, put(`${f}/index.html`, { path: `${f}/`, title, desc, img: race ? thumb(f) : OG, app: race || '', hide: true }));

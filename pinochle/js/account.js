@@ -24,6 +24,7 @@ export const account = {
   get enabled() { return configured; },
 };
 account.load();
+if (sb) import('./bricks.js').then((m) => m.watchReports(sb, account)).catch(() => {});   // 🧱 shows the Bricks a finished game paid
 
 // jg_name_email() in stats/supabase/change_name.sql must give the same answer.
 export function emailFor(name) {
