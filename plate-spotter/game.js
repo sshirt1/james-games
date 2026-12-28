@@ -1,5 +1,6 @@
 // 🚗 Plate Spotter: the screens. States, points, badges and saves are in engine.js; the map is in map.js.
 import * as E from './engine.js';
+import { plate, photos, PLATES } from './plates.js';
 import { SHAPE, MID, W, H, NEXT } from './map.js';
 import { $, esc, box, toast, note, good, tada, confetti } from '../pinochle/js/kidkit.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
@@ -42,13 +43,14 @@ $('list').onclick = (e) => { const s = e.target.closest('[data-st]')?.dataset.st
 $('mapbox').onclick = (e) => { const s = near(e); if (s) tapState(s); };
 function tapState(s) { if (P && !P.ok(s)) { toast('This time, look for Texas!'); return; } card(s); }
 
-const plate = (s) => `<div class="plate" style="--a:${s.col[0]};--b:${s.col[1]};--t:${s.col[2]}"><small>${s.name}</small><b>${s.id}<span>${s.pic}</span></b><em>${s.nick}</em></div>`;
+// what the real plate looks like, to check the one on the road against
+const look = (s) => `${plate(s)}<p class="look">👀 ${PLATES[s.id].look}${PLATES[s.id].old ? `<br><small>Also on the road: ${PLATES[s.id].old}.</small>` : ''} ${P || !navigator.onLine ? '' : `<a href="${photos(s)}" target="_blank" rel="noopener">📷 Real photos</a>`}</p>`;
 function card(x, fresh) {
   const t = trip(), s = E.BY[x], got = E.has(t, x), pt = E.points(x, t.h), who = got ? t.f[x][0] : -1, crew = (on) => `<div class="crewb">${t.p.map((n, i) => `<button data-who="${i}" style="--c:${HUE[i]}" aria-pressed="${on === i}">${esc(n)}</button>`).join('')}</div>`;
   open = x; $('shade').hidden = $('sheet').hidden = false;
   $('sheet').innerHTML = got && fresh !== 'swap'
-    ? `${plate(s)}<h2>${fresh ? `🎉 ${esc(t.p[who])} got ${s.id === 'DC' ? 'D.C.' : s.name}!` : `✅ ${s.name}`}</h2><p>${fresh ? '' : `${esc(t.p[who])} spotted it${P ? '' : ` ${day(t.f[x][1])}`}. `}<span class="pts">+${s1(pt, 'point')}</span></p>${s.id === 'DC' ? '' : `<p>Capital: <b>${s.capital}</b></p>`}<p class="fact">${s.fact}</p><button class="wide go" data-do="ok">👍 ${fresh ? 'Keep looking' : 'OK'}</button>${P ? '' : `<div class="two">${t.p.length > 1 ? '<button class="wide" data-do="swap">👪 Someone else</button>' : ''}<button class="wide" data-do="undo">↩️ Take it back</button></div>`}`
-    : `${plate(s)}<h2>${t.p.length > 1 ? 'Who saw it first?' : `Did you see ${s.id === 'DC' ? 'a D.C. plate' : s.name}?`}</h2><p><span class="pts">${s1(pt, 'point')}</span></p>${t.p.length > 1 ? crew(who) : '<button class="wide go" data-who="0">✅ Yes, I saw it!</button>'}<button class="wide" data-do="ok">✖️ Not this one</button>`;
+    ? `${fresh ? plate(s) : look(s)}<h2>${fresh ? `🎉 ${esc(t.p[who])} got ${s.id === 'DC' ? 'D.C.' : s.name}!` : `✅ ${s.name}`}</h2><p>${fresh ? '' : `${esc(t.p[who])} spotted it${P ? '' : ` ${day(t.f[x][1])}`}. `}<span class="pts">+${s1(pt, 'point')}</span></p>${s.id === 'DC' ? '' : `<p>Capital: <b>${s.capital}</b> · ${s.nick}</p>`}<p class="fact">${s.fact}</p><button class="wide go" data-do="ok">👍 ${fresh ? 'Keep looking' : 'OK'}</button>${P ? '' : `<div class="two">${t.p.length > 1 ? '<button class="wide" data-do="swap">👪 Someone else</button>' : ''}<button class="wide" data-do="undo">↩️ Take it back</button></div>`}`
+    : `${look(s)}<h2>${t.p.length > 1 ? 'Who saw it first?' : `Did you see ${s.id === 'DC' ? 'a D.C. plate' : s.name}?`}</h2><p><span class="pts">${s1(pt, 'point')}</span></p>${t.p.length > 1 ? crew(who) : '<button class="wide go" data-who="0">✅ Yes, I saw it!</button>'}<button class="wide" data-do="ok">✖️ Not this one</button>`;
   $('sheet').querySelector('.two')?.style.setProperty('grid-template-columns', t.p.length > 1 ? '' : '1fr'); $('sheet').scrollTop = 0; if (P) tips();
 }
 function shut() { open = null; $('shade').hidden = $('sheet').hidden = true; }
@@ -126,7 +128,7 @@ $('start').onclick = async (e) => {
   if (x.do === 'sign' && await save.signIn('Your trips will be there on any device.')) menu();
   if (x.del) { const t = live(x.del); box(`<h2>Throw away ${esc(t.n)}?</h2><p>Your all-time map keeps its states.</p>`, [['Keep it', null, 'go'], ['🗑️ Throw away', () => { E.throwAway(save.data, x.del); save.put(); menu(); }]]); }
   if (x.badge) { const [i, n, how] = E.BADGES[+x.badge], ok = E.earned(save.data)[+x.badge]; box(`<div style="font-size:60px">${i}</div><h2>${n}</h2><p>${how}</p><p><b>${ok ? '✅ You have it!' : 'Not yet!'}</b></p>`, [['👍 OK', null, 'go']]); }
-  if (x.do === 'how') box('<h2>❓ How to play</h2><p>👀 Look at the cars around you. A plate shows which state the car is from.</p><p>🗣️ Call it out! Then tap that state on the map or in the list, and pick who saw it first.</p><p>⭐ Plates from far away are worth more: up to 5 points, and 10 for Alaska and Hawaii.</p><p>↩️ Wrong one? Tap the state again to take it back.</p><p>📵 It works without a signal.</p><p>🚙 Driving? Keep your eyes on the road and let someone else tap!</p>', [['👍 Got it', null, 'go']]);
+  if (x.do === 'how') box('<h2>❓ How to play</h2><p>👀 Look at the cars around you. A plate shows which state the car is from.</p><p>🔎 Not sure? Tap the state you think it is to see what its plate looks like.</p><p>🗣️ Call it out! Then tap that state on the map or in the list, and pick who saw it first.</p><p>⭐ Plates from far away are worth more: up to 5 points, and 10 for Alaska and Hawaii.</p><p>↩️ Wrong one? Tap the state again to take it back.</p><p>📵 It works without a signal.</p><p>🚙 Driving? Keep your eyes on the road and let someone else tap!</p>', [['👍 Got it', null, 'go']]);
 };
 
 // ---- 🎓 learn to play ----

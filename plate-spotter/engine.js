@@ -1,59 +1,59 @@
 // 🚗 Plate Spotter: the states, points, badges and saves, with no page code (test/engine.test.mjs). The map is in map.js.
 import { PLACE, NEXT } from './map.js';
-// [letters, name, capital, nickname, something fun, picture, plate colors (sky, ground, writing)]. Facts that stay true: no "newest" or counts that change.
+// [letters, name, capital, nickname, something fun, picture]. What the plates look like is in plates.js. Facts that stay true: no "newest" or counts that change.
 export const STATES = `
-AL|Alabama|Montgomery|Yellowhammer State|The giant rockets that took people to the Moon were designed in Huntsville, Alabama.|🚀|#fff3bf,#e8590c,#a61e4d
-AK|Alaska|Juneau|The Last Frontier|It’s the biggest state: more than twice the size of Texas!|🐻|#ffe066,#1c7ed6,#1b3a6b
-AZ|Arizona|Phoenix|Grand Canyon State|The Grand Canyon is about a mile deep.|🌵|#ffd8a8,#7048e8,#5f3dc4
-AR|Arkansas|Little Rock|The Natural State|There’s a park where you can dig for real diamonds and keep what you find.|💎|#e7f5ff,#2b8a3e,#c92a2a
-CA|California|Sacramento|Golden State|The tallest tree in the world grows here. It’s taller than the Statue of Liberty!|🌲|#fff9db,#f59f00,#1864ab
-CO|Colorado|Denver|Centennial State|More than 50 of its mountains are over 14,000 feet tall.|🏔️|#ffffff,#2b8a3e,#1b4332
-CT|Connecticut|Hartford|Constitution State|The first phone book was printed here in 1878. It was one page long!|☎️|#a5d8ff,#ffffff,#1b3a6b
-DE|Delaware|Dover|The First State|It was the very first state to say yes to the Constitution.|1️⃣|#1864ab,#ffd43b,#ffec99
-DC|Washington, D.C.|It is the capital!|The Nation’s Capital|It isn’t a state: it’s the capital of the whole country. The White House has 132 rooms.|🏛️|#ffffff,#e03131,#1c3f94
-FL|Florida|Tallahassee|Sunshine State|It’s the only place where alligators and crocodiles both live in the wild.|🐊|#fff4e6,#40c057,#2b8a3e
-GA|Georgia|Atlanta|Peach State|It’s famous for peaches, but it grows more peanuts than any other state.|🍑|#ffe8cc,#ff922b,#2f5233
-HI|Hawaii|Honolulu|Aloha State|It’s the only state made entirely of islands.|🌺|#ffffff,#f783ac,#5f3dc4
-ID|Idaho|Boise|Gem State|It grows more potatoes than any other state.|🥔|#ffe3e3,#2f9e44,#1b3a6b
-IL|Illinois|Springfield|Prairie State|The building often called the world’s first skyscraper went up in Chicago in 1885. It had 10 floors.|🏙️|#d0ebff,#74c0fc,#c92a2a
-IN|Indiana|Indianapolis|Hoosier State|In the Indy 500, race cars go around the track 200 times.|🏎️|#e7f5ff,#1971c2,#1b3a6b
-IA|Iowa|Des Moines|Hawkeye State|It has many more pigs than people.|🐖|#dbe4ff,#82c91e,#212529
-KS|Kansas|Topeka|Sunflower State|The middle of the 48 states that touch is near a small town here called Lebanon.|🌻|#d0ebff,#fab005,#1b3a6b
-KY|Kentucky|Frankfort|Bluegrass State|Mammoth Cave is the longest cave we know of in the world.|🐎|#e7f5ff,#4c6ef5,#1b3a6b
-LA|Louisiana|Baton Rouge|Pelican State|One of its bridges goes over a lake for almost 24 miles.|🎷|#fff9db,#7048e8,#a61e1e
-ME|Maine|Augusta|Pine Tree State|Most of America’s lobsters are caught here.|🦞|#fff4e6,#2b8a3e,#1b4332
-MD|Maryland|Annapolis|Old Line State|Its official state sport is jousting, like knights on horses.|🦀|#fff3bf,#e03131,#212529
-MA|Massachusetts|Boston|Bay State|Basketball was invented here in 1891, with a peach basket for a hoop.|🏀|#ffffff,#a5d8ff,#c92a2a
-MI|Michigan|Lansing|Great Lakes State|It touches four of the five Great Lakes, and part of it is shaped like a mitten.|🧤|#ffffff,#1864ab,#1b3a6b
-MN|Minnesota|Saint Paul|North Star State|People call it the Land of 10,000 Lakes, but it really has more than 11,000!|🛶|#e7f5ff,#1c7ed6,#1b3a6b
-MS|Mississippi|Jackson|Magnolia State|The teddy bear got its name from a hunting trip President Teddy Roosevelt took here.|🧸|#fff4e6,#b2f2bb,#1864ab
-MO|Missouri|Jefferson City|Show Me State|The Gateway Arch in St. Louis is exactly as wide as it is tall: 630 feet.|🌉|#d0ebff,#4dabf7,#1b3a6b
-MT|Montana|Helena|Treasure State|It has more cows than people.|🐄|#4dabf7,#1864ab,#ffffff
-NE|Nebraska|Lincoln|Cornhusker State|Every spring, hundreds of thousands of cranes stop here to rest on their long trip.|🌽|#fff9db,#fcc419,#1b3a6b
-NV|Nevada|Carson City|Silver State|It gets less rain than any other state.|🎰|#ffe8cc,#748ffc,#1b3a6b
-NH|New Hampshire|Concord|Granite State|The wind on top of Mount Washington once blew 231 miles an hour!|🌬️|#d3f9d8,#8ce99a,#2b8a3e
-NJ|New Jersey|Trenton|Garden State|It’s the most crowded state: more people for each square mile than any other.|🍅|#fff3bf,#ffe066,#212529
-NM|New Mexico|Santa Fe|Land of Enchantment|Hundreds of hot-air balloons fly together at a giant festival every fall.|🎈|#66d9e8,#fcc419,#c92a2a
-NY|New York|Albany|Empire State|The Statue of Liberty came from France by ship, in 350 pieces.|🗽|#ffffff,#fab005,#1c3f94
-NC|North Carolina|Raleigh|Tar Heel State|The Wright brothers flew the first airplane here in 1903. It stayed up for 12 seconds.|✈️|#e7f5ff,#ffe8cc,#c92a2a
-ND|North Dakota|Bismarck|Peace Garden State|Its bees make more honey than the bees in any other state.|🐝|#ffd8a8,#94d82d,#1b3a6b
-OH|Ohio|Columbus|Buckeye State|Neil Armstrong, the first person to walk on the Moon, was born here.|👨‍🚀|#d0ebff,#69db7c,#1b3a6b
-OK|Oklahoma|Oklahoma City|Sooner State|The world’s first parking meter was put up here in 1935. Parking cost 5 cents!|🅿️|#99e9f2,#e64980,#1b3a6b
-OR|Oregon|Salem|Beaver State|Crater Lake is the deepest lake in the country. It’s inside an old volcano.|🌋|#d0bfff,#2f9e44,#1b3a6b
-PA|Pennsylvania|Harrisburg|Keystone State|A groundhog named Punxsutawney Phil “predicts” the weather here every February 2.|🦫|#1864ab,#fcc419,#1b3a6b
-RI|Rhode Island|Providence|Ocean State|It’s the smallest state. You can drive across it in about an hour.|⛵|#ffffff,#4dabf7,#1b3a6b
-SC|South Carolina|Columbia|Palmetto State|It grows more peaches than Georgia, and Georgia is the Peach State!|🌴|#e7f5ff,#ffa94d,#1b3a6b
-SD|South Dakota|Pierre|Mount Rushmore State|Each president’s face on Mount Rushmore is as tall as a six-story building.|🗿|#d0ebff,#adb5bd,#c92a2a
-TN|Tennessee|Nashville|Volunteer State|It shares the most visited national park in the country, the Great Smoky Mountains.|🎸|#e6fcf5,#2b8a3e,#1b3a6b
-TX|Texas|Austin|Lone Star State|The biggest group of bats in the world lives in a cave near San Antonio.|🤠|#ffffff,#1c3f94,#212529
-UT|Utah|Salt Lake City|Beehive State|The Great Salt Lake is so salty that you float in it very easily.|🧂|#ffd8a8,#e8590c,#1b3a6b
-VT|Vermont|Montpelier|Green Mountain State|It makes about half of all America’s maple syrup.|🍁|#2b8a3e,#1b4332,#ffffff
-VA|Virginia|Richmond|Old Dominion|Eight presidents were born here, more than in any other state.|🎩|#ffffff,#d0ebff,#1c3f94
-WA|Washington|Olympia|Evergreen State|It grows more apples than any other state.|🍎|#e7f5ff,#a5d8ff,#c92a2a
-WV|West Virginia|Charleston|Mountain State|One of its bridges is so high that the Statue of Liberty would fit under it, with lots of room to spare.|⛰️|#1c3f94,#fcc419,#1b3a6b
-WI|Wisconsin|Madison|Badger State|It makes more cheese than any other state.|🧀|#ffffff,#fab005,#c92a2a
-WY|Wyoming|Cheyenne|Equality State|Fewer people live here than in any other state. It’s home to most of Yellowstone, the first national park.|🦬|#a5d8ff,#e8590c,#5c3317`
-  .trim().split('\n').map((l) => { const [id, name, capital, nick, fact, pic, col] = l.split('|'); return { id, name, capital, nick, fact, pic, col: col.split(',') }; });
+AL|Alabama|Montgomery|Yellowhammer State|The giant rockets that took people to the Moon were designed in Huntsville, Alabama.|🚀
+AK|Alaska|Juneau|The Last Frontier|It’s the biggest state: more than twice the size of Texas!|🐻
+AZ|Arizona|Phoenix|Grand Canyon State|The Grand Canyon is about a mile deep.|🌵
+AR|Arkansas|Little Rock|The Natural State|There’s a park where you can dig for real diamonds and keep what you find.|💎
+CA|California|Sacramento|Golden State|The tallest tree in the world grows here. It’s taller than the Statue of Liberty!|🌲
+CO|Colorado|Denver|Centennial State|More than 50 of its mountains are over 14,000 feet tall.|🏔️
+CT|Connecticut|Hartford|Constitution State|The first phone book was printed here in 1878. It was one page long!|☎️
+DE|Delaware|Dover|The First State|It was the very first state to say yes to the Constitution.|1️⃣
+DC|Washington, D.C.|It is the capital!|The Nation’s Capital|It isn’t a state: it’s the capital of the whole country. The White House has 132 rooms.|🏛️
+FL|Florida|Tallahassee|Sunshine State|It’s the only place where alligators and crocodiles both live in the wild.|🐊
+GA|Georgia|Atlanta|Peach State|It’s famous for peaches, but it grows more peanuts than any other state.|🍑
+HI|Hawaii|Honolulu|Aloha State|It’s the only state made entirely of islands.|🌺
+ID|Idaho|Boise|Gem State|It grows more potatoes than any other state.|🥔
+IL|Illinois|Springfield|Prairie State|The building often called the world’s first skyscraper went up in Chicago in 1885. It had 10 floors.|🏙️
+IN|Indiana|Indianapolis|Hoosier State|In the Indy 500, race cars go around the track 200 times.|🏎️
+IA|Iowa|Des Moines|Hawkeye State|It has many more pigs than people.|🐖
+KS|Kansas|Topeka|Sunflower State|The middle of the 48 states that touch is near a small town here called Lebanon.|🌻
+KY|Kentucky|Frankfort|Bluegrass State|Mammoth Cave is the longest cave we know of in the world.|🐎
+LA|Louisiana|Baton Rouge|Pelican State|One of its bridges goes over a lake for almost 24 miles.|🎷
+ME|Maine|Augusta|Pine Tree State|Most of America’s lobsters are caught here.|🦞
+MD|Maryland|Annapolis|Old Line State|Its official state sport is jousting, like knights on horses.|🦀
+MA|Massachusetts|Boston|Bay State|Basketball was invented here in 1891, with a peach basket for a hoop.|🏀
+MI|Michigan|Lansing|Great Lakes State|It touches four of the five Great Lakes, and part of it is shaped like a mitten.|🧤
+MN|Minnesota|Saint Paul|North Star State|People call it the Land of 10,000 Lakes, but it really has more than 11,000!|🛶
+MS|Mississippi|Jackson|Magnolia State|The teddy bear got its name from a hunting trip President Teddy Roosevelt took here.|🧸
+MO|Missouri|Jefferson City|Show Me State|The Gateway Arch in St. Louis is exactly as wide as it is tall: 630 feet.|🌉
+MT|Montana|Helena|Treasure State|It has more cows than people.|🐄
+NE|Nebraska|Lincoln|Cornhusker State|Every spring, hundreds of thousands of cranes stop here to rest on their long trip.|🌽
+NV|Nevada|Carson City|Silver State|It gets less rain than any other state.|🎰
+NH|New Hampshire|Concord|Granite State|The wind on top of Mount Washington once blew 231 miles an hour!|🌬️
+NJ|New Jersey|Trenton|Garden State|It’s the most crowded state: more people for each square mile than any other.|🍅
+NM|New Mexico|Santa Fe|Land of Enchantment|Hundreds of hot-air balloons fly together at a giant festival every fall.|🎈
+NY|New York|Albany|Empire State|The Statue of Liberty came from France by ship, in 350 pieces.|🗽
+NC|North Carolina|Raleigh|Tar Heel State|The Wright brothers flew the first airplane here in 1903. It stayed up for 12 seconds.|✈️
+ND|North Dakota|Bismarck|Peace Garden State|Its bees make more honey than the bees in any other state.|🐝
+OH|Ohio|Columbus|Buckeye State|Neil Armstrong, the first person to walk on the Moon, was born here.|👨‍🚀
+OK|Oklahoma|Oklahoma City|Sooner State|The world’s first parking meter was put up here in 1935. Parking cost 5 cents!|🅿️
+OR|Oregon|Salem|Beaver State|Crater Lake is the deepest lake in the country. It’s inside an old volcano.|🌋
+PA|Pennsylvania|Harrisburg|Keystone State|A groundhog named Punxsutawney Phil “predicts” the weather here every February 2.|🦫
+RI|Rhode Island|Providence|Ocean State|It’s the smallest state. You can drive across it in about an hour.|⛵
+SC|South Carolina|Columbia|Palmetto State|It grows more peaches than Georgia, and Georgia is the Peach State!|🌴
+SD|South Dakota|Pierre|Mount Rushmore State|Each president’s face on Mount Rushmore is as tall as a six-story building.|🗿
+TN|Tennessee|Nashville|Volunteer State|It shares the most visited national park in the country, the Great Smoky Mountains.|🎸
+TX|Texas|Austin|Lone Star State|The biggest group of bats in the world lives in a cave near San Antonio.|🤠
+UT|Utah|Salt Lake City|Beehive State|The Great Salt Lake is so salty that you float in it very easily.|🧂
+VT|Vermont|Montpelier|Green Mountain State|It makes about half of all America’s maple syrup.|🍁
+VA|Virginia|Richmond|Old Dominion|Eight presidents were born here, more than in any other state.|🎩
+WA|Washington|Olympia|Evergreen State|It grows more apples than any other state.|🍎
+WV|West Virginia|Charleston|Mountain State|One of its bridges is so high that the Statue of Liberty would fit under it, with lots of room to spare.|⛰️
+WI|Wisconsin|Madison|Badger State|It makes more cheese than any other state.|🧀
+WY|Wyoming|Cheyenne|Equality State|Fewer people live here than in any other state. It’s home to most of Yellowstone, the first national park.|🦬`
+  .trim().split('\n').map((l) => { const [id, name, capital, nick, fact, pic] = l.split('|'); return { id, name, capital, nick, fact, pic }; });
 export const ALL = STATES.map((s) => s.id), BY = Object.fromEntries(STATES.map((s) => [s.id, s]));
 
 // ---- points: the farther a plate is from home, the more it's worth ----
