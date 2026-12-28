@@ -68,8 +68,8 @@ begin
         for i in 1..r.value::int loop o.rooms := o.rooms + 1; cost := cost + rp[least(9, o.rooms - o.up::int)]; end loop; continue;
       end if;
       if r.key = 'upstairs' then   -- 🪜 the second floor comes with a room, which doesn't make the next one cost more
-        if o.up or r.value::int > 1 then raise exception 'has upstairs'; end if;
-        o.up := true; o.rooms := o.rooms + 1; cost := cost + 2500; continue;
+        if o.up or r.value::int > 1 then raise exception 'has upstairs'; end if; if o.rooms < 9 then raise exception 'fill downstairs first'; end if;
+        o.up := true; o.rooms := o.rooms + 1; cost := cost + 5000; continue;
       end if;
       select price into pr from public.my_house_prices where item = r.key; if not found then raise exception 'not for sale'; end if;
       if r.key like '%:%' then if not (r.key = any (o.paints)) then o.paints := o.paints || r.key; cost := cost + pr; end if;

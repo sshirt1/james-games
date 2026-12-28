@@ -117,10 +117,11 @@ function draw() {
 // 🪜 the two floors: a switch once there are two, the way to buy the second one before that
 function floors(V) {
   if (V ? !D.hasUpstairs(H) : P || !H.rooms.length) return ''; const has = V || own().up;
-  return `<div class="fls"><button data-fl="1" ${pressed(W.level === 1)}>⬆️ Upstairs${has ? '' : ` <b class="tg ${M.UPSTAIRS > purse() ? 'far' : ''}">${B(M.UPSTAIRS)}</b>`}</button><button data-fl="0" ${pressed(W.level === 0)}>⬇️ Downstairs</button></div>`;
+  return `<div class="fls"><button data-fl="1" ${pressed(W.level === 1)}>⬆️ Upstairs${has ? '' : !M.canGoUp(own()) ? ' 🔒' : ` <b class="tg ${M.UPSTAIRS > purse() ? 'far' : ''}">${B(M.UPSTAIRS)}</b>`}</button><button data-fl="0" ${pressed(W.level === 0)}>⬇️ Downstairs</button></div>`;
 }
 function goFloor(n) {
-  if (n && !look() && !own().up) { if (!H.rooms.some((r) => !D.ROOMS[r.type].open)) { toast('Build a room downstairs first!'); return; }
+  if (n && !look() && !own().up) { if (!M.canGoUp(own())) { const n = own().rooms; ask(`<div style="font-size:60px;line-height:1.1">🏠⬆️</div><h2>A second floor!</h2><p>It opens once you have all <b>9 rooms</b> downstairs. You have <b>${n}</b>, so ${9 - n} to go!</p><p>Then it costs ${B(M.UPSTAIRS)}.</p><button class="w big" data-v="x">👍 Got it</button>`); return; }
+    if (!H.rooms.some((r) => !D.ROOMS[r.type].open)) { toast('Build a room downstairs first!'); return; }
     shop({ pic: '<div style="font-size:60px;line-height:1.1">🏠⬆️</div>', name: 'Add a second floor!', text: 'A whole new floor for your house, with one more room to put on it. Later you can fill it with up to 9 rooms, even a yard on the roof.', items: { upstairs: 1 }, then: () => { toHouse(1); toast('🎉 Your house has an upstairs! Tap a ➕.'); } }); return; }
   if (W.level !== n) { W.setLevel(n); draw(); }
 }
@@ -288,7 +289,7 @@ function openStart() {
 $('start').addEventListener('click', (e) => {
   const a = e.target.closest('[data-s]')?.dataset.s; if (!a) return;
   if (a === 'go') { if (!mine()) { toast('Getting your house…'); connect().then(() => { if (mine()) enter(); }); return; } enter(); } if (a === 'in') login('Your Bricks and your house go with your account.', () => { if (mine() && !$('dlg').open) enter(); }); if (a === 'tour') { tour = true; H = DEMO; toHouse(1); } if (a === 'purse') purseBox(); if (a === 'friends') friends(); if (a === 'learn') practice();
-  if (a === 'how') ask('<h2>❓ How it works</h2><ol><li>Play games on James Games to earn <b>🧱 Bricks</b>. Winning, new medals and the Daily Fours puzzle pay the most.</li><li>Your <b>first room is free</b>, with a few things in it. More rooms cost Bricks, and later you can add a whole <b>second floor</b>.</li><li>Tap a room to go in. Tap something on the shelf to buy it. <b>Drag</b> it anywhere, or tap it to turn it, color it or put it away.</li><li>Things you put away stay yours, in <b>📦 Mine</b>. Paint, wallpaper and floors are bought once and work everywhere.</li><li>Tap <b>👥</b> to visit your friends and leave a ❤️.</li></ol><p>Bricks can only be earned, never bought with money.</p><button class="w big" data-v="x">👍 Got it</button>');
+  if (a === 'how') ask('<h2>❓ How it works</h2><ol><li>Play games on James Games to earn <b>🧱 Bricks</b>. Winning, new medals and the Daily Fours puzzle pay the most.</li><li>Your <b>first room is free</b>, with a few things in it. More rooms cost Bricks, and once you have all 9 you can add a whole <b>second floor</b>.</li><li>Tap a room to go in. Tap something on the shelf to buy it. <b>Drag</b> it anywhere, or tap it to turn it, color it or put it away.</li><li>Things you put away stay yours, in <b>📦 Mine</b>. Paint, wallpaper and floors are bought once and work everywhere.</li><li>Tap <b>👥</b> to visit your friends and leave a ❤️.</li></ol><p>Bricks can only be earned, never bought with money.</p><button class="w big" data-v="x">👍 Got it</button>');
 });
 function enter() { if (!H) { H = S.house = D.newHouse(); } toHouse(0); if (!H.rooms.length && !S.own.started) firstRoom(); }
 const DEMO = { v: 1, name: [0, 0], out: 0, rooms: [[0, 'kids', 'candy'], [1, 'bedroom', 'ocean'], [2, 'bathroom', 'modern'], [3, 'kitchen', 'ocean'], [4, 'living', 'cozy'], [5, 'dining', 'royal'], [6, 'yard', 'cozy'], [7, 'play', 'space'], [8, 'study', 'jungle'], [10, 'music', 'disco'], [11, 'glam', 'glam'], [12, 'sweets', 'candy'], [13, 'arcade', 'space'], [9, 'yard', 'cozy']].map(([a, t, k]) => D.makeRoom(a, t, k)) };

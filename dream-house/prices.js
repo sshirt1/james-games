@@ -25,7 +25,8 @@ export const priceOfColor = (c) => (finish(c) ? PAINT[finish(c)] ?? 100 : 0);   
 export const priceOfWall = (w) => (WALLS.indexOf(w) < 8 ? 0 : ['galaxy', 'rainbow'].includes(w) ? 150 : 80);
 export const priceOfFloor = (i) => (i < 14 ? 0 : ['lava', 'galaxy', 'disco', 'goldtile'].includes(FLOORS[i][0]) ? 180 : 100);
 export const ROOM_PRICES = [0, 250, 400, 600, 850, 1150, 1500, 1900, 2400, ...Array(8).fill(2400)];   // the first room is free, then each one costs more
-export const UPSTAIRS = 2500;          // 🪜 the second floor, with one more room to put on it
+export const UPSTAIRS = 5000;          // 🪜 the second floor, with one more room to put on it: for sale once all 9 rooms downstairs are bought
+export const canGoUp = (own) => !own.up && own.rooms >= 9;
 export const mostRooms = (own) => (own.up ? 18 : 9), roomPrice = (own) => ROOM_PRICES[own.rooms - (own.up ? 1 : 0)];   // the room that came with upstairs doesn't make the next one cost more
 // every item code the shop sells: a thing's key, 'color:<number>', 'wall:<name>' or 'floor:<number>'
 export const ITEMS = [...Object.keys(THINGS).map((k) => [k, priceOfThing(k), THINGS[k][5]]), ...COLORS.map((_, i) => [`color:${i}`, priceOfColor(i), null]), ...WALLS.map((w) => [`wall:${w}`, priceOfWall(w), null]), ...FLOORS.map((_, i) => [`floor:${i}`, priceOfFloor(i), null])];
