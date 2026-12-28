@@ -1,9 +1,12 @@
 // 🔊 Play a game's sounds even when an iPhone or iPad is on silent. Call loud() from a tap, before or after making the AudioContext.
 // Only for games without a microphone (it would turn the mic off), where the sound is the point: it also pauses music from other apps.
+// An iPhone can't do both, so loud(true) is the other way: music from other apps keeps playing, and the silent switch works again.
 let el = null;
-export function loud() {
-  try { if (navigator.audioSession) { if (navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; return; } } catch (e) { /* an older one: do it the other way */ }
-  if (!/iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return;
+export const iPhone = () => !!navigator.audioSession || /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export function loud(mix = false) {
+  const type = mix ? 'ambient' : 'playback';
+  try { if (navigator.audioSession) { if (navigator.audioSession.type !== type) navigator.audioSession.type = type; return; } } catch (e) { /* an older one: do it the other way */ }
+  if (mix) { el?.pause(); return; } if (!iPhone()) return;
   // before iOS 16.4: while an <audio> element is playing (here: silence, over and over), other sounds ignore the silent switch too
   if (!el) {
     const n = 4000, b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer), s = (o, t) => [...t].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });

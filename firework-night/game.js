@@ -3,6 +3,7 @@ import * as E from './engine.js';
 import { Sky, Sound } from './sky.js';
 import { placePic } from './places.js';
 import { $, esc, box, toast, pick } from '../pinochle/js/kidkit.js';
+import { loud, iPhone } from '../pinochle/js/loud.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
 const { K, KINDS, COLORS, SCENES } = E, snd = new Sound(), sky = new Sky($('sky'), snd);
 const save = smallSave({ game: 'firework_night', key: 'fireworkNight.v1', empty: E.empty, merge: E.merge, changed: () => { if (!$('start').hidden) menu(); } });
@@ -105,17 +106,23 @@ $('stop').onclick = () => endPlay(true); $('play').onclick = () => show && run(s
 // ---- start screen ----
 function enter() { snd.wake(); $('start').hidden = true; window.jgUsage?.start(); tools(); if (!P) toast('👆 Tap the sky!', 2200); }
 const signIn = async () => { if (await save.signIn('Your shows will be there on any device.')) toast('☁️ Saved on your account!'); if (!$('start').hidden) menu(); };
+// 🎵 on an iPhone or iPad: fireworks along with music from another app (kept on this device, since it's about this device)
+const MUSIC = 'fireworkNight.music'; try { snd.mix = iPhone() && localStorage.getItem(MUSIC) === '1'; } catch (e) { /* */ }
+function music() {
+  snd.mix = !snd.mix; loud(snd.mix); try { localStorage.setItem(MUSIC, snd.mix ? '1' : '0'); } catch (e) { /* */ } menu();
+  if (snd.mix) box('<h2>🎵 Your own music</h2><p>Start a song in your music app, then come back here. It keeps playing while you set off fireworks!</p><p>Turn your <b>ringer on</b> to hear the booms too. With it off, you just hear your music.</p>', [['👍 Got it', null, 'go']]);
+}
 function menu() {
   const L = E.list(save.data); $('start').hidden = false;
   $('start').innerHTML = `<div class="card"><h2>Firework Night</h2><p>Tap the sky to set off fireworks, then put on your own show!</p>
-    <button class="wide go" data-do="go">🎆 ${show ? 'Keep going' : 'Play'}</button><button class="wide" data-do="auto">🎇 Watch a show</button><button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
+    <button class="wide go" data-do="go">🎆 ${show ? 'Keep going' : 'Play'}</button><button class="wide" data-do="auto">🎇 Watch a show</button>${iPhone() ? `<button class="wide" data-do="music" aria-pressed="${snd.mix}">🎵 My own music: ${snd.mix ? 'on ✅' : 'off'}</button>` : ''}<button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your shows are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your shows</button>'}<a class="wide" href="../">🏠 All games</a></div>
     ${L.length ? `<div class="card"><h3>🎬 My shows</h3>${L.map(([k, v]) => { const s = E.decode(v.s); return `<div class="row"><b>${SCENES[s.sc][1]} Show ${v.n}<small>${about(s)}</small></b><button class="ic" data-open="${k}" aria-label="Watch show ${v.n}">▶️</button><button class="ic" data-share="${k}" aria-label="Share show ${v.n}">📤</button><button class="ic" data-del="${k}" aria-label="Throw away show ${v.n}">🗑️</button></div>`; }).join('')}</div>` : ''}`;
 }
 $('start').onclick = (e) => {
-  const b = e.target.closest('button'); if (!b) return; const d = b.dataset, v = save.data.shows[d.open || d.share || d.del]; snd.wake();
+  const b = e.target.closest('button'); if (!b) return; if (b.dataset.do === 'music') { music(); return; } const d = b.dataset, v = save.data.shows[d.open || d.share || d.del]; snd.wake();
   if (d.do === 'go') { sky.clear(); enter(); } if (d.do === 'learn') learn(); if (d.do === 'sign') signIn(); if (d.do === 'auto') run(E.readyMade(Date.now() % 1e9), true);
-  if (d.do === 'how') box('<h2>❓ How to play</h2><p>🎆 Tap the sky. A firework flies up and bursts right there!</p><p>Pick a kind, a color and a size at the bottom, or 🎲 for a surprise. Slide the row to see them all.</p><p>📚 shows every kind there is.</p><p>💥 Finale: pick a big ending, and it goes off all by itself. No two are quite the same.</p><p>🌃 The picture at the top changes the place: Chicago, New York, Paris and more.</p><p>⏺️ Record your show, ⏹️ Stop, then watch it, add more to it, or 📤 send it to someone as a link.</p><p>No sound? Turn the volume up, and check 🔊 at the top.</p>', [['👍 Got it', null, 'go']]);
+  if (d.do === 'how') box(`<h2>❓ How to play</h2><p>🎆 Tap the sky. A firework flies up and bursts right there!</p><p>Pick a kind, a color and a size at the bottom, or 🎲 for a surprise. Slide the row to see them all.</p><p>📚 shows every kind there is.</p><p>💥 Finale: pick a big ending, and it goes off all by itself. No two are quite the same.</p><p>🌃 The picture at the top changes the place: Chicago, New York, Paris and more.</p><p>⏺️ Record your show, ⏹️ Stop, then watch it, add more to it, or 📤 send it to someone as a link.</p>${iPhone() ? '<p>🎵 My own music: play fireworks along with a song from your music app.</p>' : ''}<p>No sound? Turn the volume up, and check 🔊 at the top.</p>`, [['👍 Got it', null, 'go']]);
   if (d.open) sure(() => { show = E.decode(v.s); kept = true; given = false; run(show); }); if (d.share) share(E.decode(v.s));
   if (d.del) box(`<h2>Throw away Show ${v.n}?</h2>`, [['Keep it', null, 'go'], ['🗑️ Throw away', () => { save.data.shows[d.del] = { x: Date.now() }; save.put(); menu(); }]]);
 };

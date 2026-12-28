@@ -66,7 +66,7 @@ Shared by Cryptograms and Calc Quest, on top of `async.js` (nothing to add in th
 The owner wants no skipping ahead in games with levels, so people can compare how far they are: only the first unsolved level is open, and solved ones can be replayed (Calc Quest, Cryptograms, Comet Keys, Treat Tray, Sudogku). A new game with levels should do the same.
 
 ## Sound on a silent iPhone
-`pinochle/js/loud.js`: call `loud()` from a tap to play sounds with the silent switch on (Firework Night, Jam Room). Not in games that use the mic.
+`pinochle/js/loud.js`: call `loud()` from a tap to play sounds with the silent switch on (Firework Night, Jam Room). An iPhone can't also let another app's music keep playing, so `loud(true)` is the other way (Firework Night's 🎵 My own music switch). Not in games that use the mic.
 
 ## Firework Night
 `firework-night/engine.js` has the kinds, colors and scenes, saved in links and shows by their number: only add at the end. Letters sit in the middle of the kinds, so kinds go on from 64 (`MORE`). A finale is one entry whose fireworks come from `finale()` / `special()`, so changing those changes finales in old shows: add a new finale instead. `sky.js` draws and makes all the sounds; `places.js` draws the places (a new one: a name at the end of `SCENES`, a sky color and a function in `paint`). Shared shows live only in the link: the owner doesn't want things stored that don't need to be.
