@@ -14,4 +14,13 @@ assert(E.earned(many).every(Boolean)); assert(E.earned(E.empty()).every((x) => !
 assert.deepEqual(Object.keys(PLATES).sort(), Object.keys(SHAPE)); for (const s of E.STATES) { const p = PLATES[s.id]; assert(p.look.length > 25 && p.look.length < 125, s.id); assert(plate(s).includes('ABC') && !plate(s).includes('undefined'), s.id); assert(PHOTOS[s.id] || DRAWN[s.id], s.id); assert(!pics(s, plate).includes('undefined')); }
 const shots = Object.values(PHOTOS).flat(), dir = new URL('../plates/', import.meta.url), sw = fs.readFileSync(new URL('../../sw.js', import.meta.url), 'utf8').match(/'([^']+)'\.split\(' '\)\.map\(\(k\) => `\.\/plate-spotter/)[1].split(' ');
 assert.deepEqual(shots.map((x) => x[0] + '.jpg').sort(), fs.readdirSync(dir).sort()); assert.deepEqual(shots.map((x) => x[0]).sort(), sw.sort()); for (const x of shots) assert(x[2] && ['CC0', 'public domain', 'CC BY 4.0', 'CC BY-SA 4.0'].includes(x[3]), x[0]); assert.equal(credits((k) => E.BY[k].name).split('<li>').length - 1, shots.length);
+// 👥 shared trips: any order of merging ends the same, the earlier sighting wins, and a later correction beats both
+const X = trip({ i: ['00', '01'] }), Y = structuredClone(X); E.spot(X, 'TX', 0, 500); E.spot(Y, 'TX', 1, 450); assert.deepEqual(E.join(X, Y).f.TX, [1, 450]); assert.deepEqual(E.join(Y, X).f.TX, [1, 450]); E.spot(X, 'TX', 0, 510); assert.equal(E.join(X, Y).f.TX[0], 0); E.unspot(X, 'TX'); assert(!E.has(E.join(Y, X), 'TX'));
+{ const a = trip({ s: 5 }), b = structuredClone(a); E.addPerson(a, 'Cy'); E.addPerson(b, 'Dee'); E.spot(a, 'OH', 2, 300); E.spot(b, 'UT', 2, 300); const o = E.join(a, b); assert.equal(o.p.length, 4); assert.equal(o.p[o.f.OH[0]], 'Cy'); assert.equal(o.p[o.f.UT[0]], 'Dee'); assert.deepEqual(o, E.join(b, a)); assert.equal(E.bare(o).s, undefined); }
+let sd = 7; const rnd = (n) => (sd = (sd * 48271) % 2147483647) % n;
+for (let r = 0; r < 300; r++) {
+  const L = [0, 1, 2].map(() => trip({ s: 5 })); for (let k = 0; k < 25; k++) { const z = L[rnd(3)]; if (!rnd(9) && z.p.length < 6) E.addPerson(z, 'P' + rnd(99)); else if (!rnd(9)) { z.n = 'N' + rnd(9); z.u = 100 + rnd(5); } else E.spot(z, E.ALL[rnd(6)], rnd(z.p.length + 1) - 1, 200 + rnd(20)); if (!rnd(5)) { const j = rnd(3); L[j] = E.join(L[j], z); } }
+  const [x, y, z] = L, J = E.join, want = J(J(x, y), z); assert.deepEqual(J(z, J(y, x)), want); assert.deepEqual(J(J(x, z), y), want); assert.deepEqual(J(want, x), want);
+}
+{ const gone = wrap({ x: 50 }); assert(E.merge(gone, wrap(trip({ s: 60 }))).trips.aaaa.p, 'shared again after it was thrown away'); assert.equal(E.merge(wrap(trip({ s: 40 })), gone).trips.aaaa.x, 50); }
 console.log('Plate Spotter: all OK');

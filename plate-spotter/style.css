@@ -35,3 +35,7 @@ form{text-align:left}form h2{text-align:center}form label{display:block;font-siz
 .pp{display:flex;gap:8px;align-items:center;margin-bottom:7px}.pp .dot{width:24px;height:24px}.pp input{flex:1;min-width:0}.pp button{width:48px;height:48px;border-radius:14px;background:var(--soft);flex:none}
 @media (min-width:900px) and (min-height:520px),(orientation:landscape){#road{flex-direction:row}#mapbox{flex:1.75;min-width:0;display:grid}#side{flex:1;min-width:270px}#sheet{bottom:50%;transform:translate(-50%,50%);border-radius:28px}@keyframes up{from{transform:translate(-50%,60%);opacity:.3}}}
 @media (prefers-reduced-motion:reduce){#sheet,.usa path.new{animation:none}}
+/* 👥 sharing a trip */
+.with{border:0;color:#fff;font:inherit;font-size:17px;font-weight:700;min-height:44px;background:#2b8a3e;cursor:pointer}
+.pals{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;max-height:34vh;overflow:auto}.pals button{min-height:56px;border-radius:16px;background:#e6eff5;color:#21384a;font-size:19px;font-weight:700;overflow:hidden;text-overflow:ellipsis}.pals button[aria-pressed=true]{background:#1971c2;color:#fff}.pals button[aria-pressed=true]::before{content:'✓ '}
+.mate{display:flex;align-items:center;gap:8px;background:#e6eff5;border-radius:16px;padding:6px 8px 6px 16px;margin-bottom:7px;min-height:56px}.mate b{flex:1;min-width:0;font-size:19px;text-align:left;overflow-wrap:anywhere}.mate button{width:44px;height:44px;border-radius:12px;background:#fff;flex:none}
