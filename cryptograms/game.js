@@ -5,7 +5,7 @@ import { tilesHTML, keysHTML, fitTiles, moreBelow, countText, codeMark, LESSON, 
 import { smallSave } from '../pinochle/js/smallsave.js';
 import { placeHTML } from '../pinochle/js/place.js';
 import { accounts } from '../pinochle/js/cloudlogin.js';
-const save = smallSave({ game: 'cryptograms', key: 'cryptograms.v1', empty: E.empty, merge: E.merge, changed: () => { if (!G && document.activeElement?.id !== 'raceCode') menu(true); } });
+const save = smallSave({ game: 'cryptograms', key: 'cryptograms.v1', empty: E.empty, merge: E.merge, changed: () => { if (!G) menu(true); } });
 const CUR = 'cryptograms.v1.cur';   // only says that a board is in the middle, so ✖ in the home page's Keep playing row can't delete any stars
 let G = null, P = null, coach = null, duel = null; const D = () => save.data;
 const cur = (n) => { try { if (n) localStorage.setItem(CUR, JSON.stringify({ n })); else localStorage.removeItem(CUR); } catch (e) { /* private mode */ } };
@@ -16,9 +16,6 @@ const total = () => Object.values(D().done).reduce((a, d) => a + d.s, 0), many =
 
 // ---- start screen ----
 const inMiddle = () => Object.entries(D().part).filter(([, p]) => Object.keys(p.g).length || p.k.length).sort((a, b) => b[1].u - a[1].u)[0]?.[0];
-let code5 = '';
-$('start').addEventListener('input', (e) => { if (e.target.id === 'raceCode') code5 = e.target.value.toUpperCase(); });
-$('start').addEventListener('submit', (e) => { e.preventDefault(); const c = code5.replace(/[^A-Z0-9]/g, ''); if (c.length === 5) location.href = `../cryptograms-race/?join=${c}`; else toast('Type the 5-letter room code'); });
 function menu(stay) {
   const y = stay ? $('start').scrollTop : 0, was = stay && [...document.querySelectorAll('#start details')].map((d) => d.open);
   G = P = null; document.body.classList.remove('prac');
@@ -29,7 +26,7 @@ function menu(stay) {
     <button class="wide go" data-n="${up || 1}">${mid ? `▶️ Keep going: level ${mid}` : up ? `▶️ Play level ${up}` : '👑 All solved! Play again'}</button>
     <button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your stars are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your stars</button>'}<a class="wide" href="../">🏠 All games</a></div>
-    <div class="card"><h3>🏁 Race friends</h3><p>2 to 8 players, each on their own device. Everyone gets the same secret quote. Crack it first to win!</p><a class="wide go" href="../cryptograms-race/">🏁 Start a race</a><form class="join" id="join"><input id="raceCode" placeholder="Room code" aria-label="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" value="${esc(code5)}"><button>🔑 Join</button></form></div>
+    <div class="card"><h3>🏁 Race friends</h3><p>2 to 8 players, each on their own device. Everyone gets the same secret quote. Crack it first to win!</p><a class="wide go" href="../cryptograms-race/">🏁 Start a race</a><p style="margin:10px 0 0"><a href="../#join" style="color:inherit;font-weight:700">🔑 Got a room code?</a></p></div>
     <div class="card" data-duel>${duel ? duel.card() : '<h3>📬 Challenge a friend</h3><p>⏳ One moment…</p>'}</div>
     ${E.GROUPS.map(([name, e], k) => { const L = Array.from({ length: E.SIZE }, (_, i) => k * E.SIZE + i + 1).filter((n) => n <= E.COUNT); return `<details class="card" ${(was ? was[k] : k === here) ? 'open' : ''}><summary>${e} ${name}<span>${L.filter((n) => d.done[n]).length} of ${L.length}</span></summary>
       <div class="lv">${L.map((n) => { const s = d.done[n]?.s, m = !!d.part[n]; return `<button data-n="${n}" class="${s ? 'd' : ''} ${m ? 'mid' : ''} ${n === up ? 'nx' : ''}" ${can.has(n) ? '' : 'disabled'} aria-label="Level ${n}${s ? `, ${s} star${s > 1 ? 's' : ''}` : can.has(n) ? '' : ', locked'}">${n}<small>${s ? '⭐'.repeat(s) : m ? '✏️' : can.has(n) ? '' : '🔒'}</small></button>`; }).join('')}</div></details>`; }).join('')}
@@ -50,7 +47,7 @@ function open(n) {
   const p = E.level(n), s = D().part[n], ok = s && Object.keys(s.g).every((c) => p.answer[c]);
   P = null; G = { p, n, g: ok ? { ...s.g } : {}, k: ok ? s.k.filter((c) => p.answer[c]) : [], h: ok ? s.h : 0, t: ok ? s.t : 0, sel: 0, undo: [], bad: [] };
   Object.assign(G.g, p.given); for (const c of G.k) G.g[c] = p.answer[c];
-  if (!ok) window.jgUsage?.start(); begin();
+  if (!ok) window.jgUsage?.start(); window.jgUsage?.way('solo'); begin();
 }
 function begin() { G.sel = Math.max(0, G.p.order.findIndex((c) => !G.g[c])); $('start').hidden = true; $('paper').classList.remove('won'); $('paper').scrollTop = 0; draw(); fit(); }
 const fixed = (c) => c in G.p.given || G.k.includes(c), code = () => G.p.order[G.sel];
@@ -174,4 +171,5 @@ const duelMenu = () => box('<h2>⏱️ The clock keeps going!</h2><p>You can com
     stop: () => menu(),
     about: (z) => { const p = R.puzzleOf(z); return `<p class="q">“${esc(p.quote)}”<small><b>${esc(p.by)}</b><br>${esc(p.from)}</small></p>`; } });
   if (link) duel.open(link); else duel.start();
+  if (!link && window.jgUsage?.last() === 'duel') window.jgUsage.scrollToLast(() => (G ? null : document.querySelector('[data-duel]')));   // a challenge was the last thing played
 })().catch((e) => console.warn('duel', e));

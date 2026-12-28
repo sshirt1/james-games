@@ -10,10 +10,10 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 // Host tools: a turn time limit and the 👥 players panel (shared by the online games).
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
-import { usageStart } from '../pinochle/js/usage.js';
+import { usageStart, lastWay } from '../pinochle/js/usage.js';
 // 🎓 Learn to play: a coached practice battle (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink, joinBox } from '../pinochle/js/lobbyhelp.js';
 import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
@@ -36,6 +36,7 @@ function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch
 
 const opts = Object.assign({ players: 2, vs: 'bot', size: 'classic', level: 'smart', found: 'show' }, loadJSON(OPTS_KEY) || {});
 if (opts.vs !== 'bot' && opts.vs !== 'online') opts.vs = 'bot';
+if (lastWay()) opts.vs = lastWay() === 'online' ? 'online' : 'bot';   // the way you played last
 delete opts.teamSize;
 const form = { name: localStorage.getItem(NAME_KEY) || '', code: '', signName: '', pin: '', showSignIn: false };
 
@@ -733,9 +734,7 @@ const MODALS = {
     if (opts.vs === 'online') {
       h += account.user ? '' : `<div class="opt"><span class="ol">Your name</span><input class="txt" id="nameIn" maxlength="14" placeholder="Name" value="${esc(form.name)}"></div>`;
       h += `
-        <div class="menugrid"><div><button class="big go" data-a="host" style="width:100%">🏠 Host a game<small>Get a code to share</small></button>${pickCodeButton()}</div>
-        <div style="display:flex;flex-direction:column;gap:8px"><input class="txt codein" id="codeIn" maxlength="5" placeholder="CODE" value="${esc(form.code)}"><div style="display:flex;gap:8px"><button class="btn" data-a="join" style="flex:1">🚪 Join</button><button class="btn gray" data-a="watch" style="flex:1">👀 Watch</button></div></div></div>
-        <p class="soft" style="font-size:14px;margin:4px 0 0">👀 Watch: see the game without playing.</p>`;
+        <div><button class="big go" data-a="host" style="width:100%">🏠 Host a game<small>Get a code to share</small></button>${pickCodeButton()}</div>${joinBox(form.code, NET.busy)}`;
       if (NET.msg) h += `<p style="color:#ffa8a8;font-weight:700">${esc(NET.msg)}</p>`;
       if (NET.busy) h += `<p>⏳ Connecting…</p>`;
     } else h += `<button class="big go" data-a="start" style="margin-top:12px">▶️ Start${sv ? ' a new game' : ''}</button>`;
@@ -750,7 +749,7 @@ const MODALS = {
     const host = NET.mode === 'host';
     wantAvatars(L.seats.map((p) => p.userId));
     let h = `${NAME_TAG}<h2>🌐 ${L.mode === 'team' ? 'Team Battle' : '1 vs 1'} online</h2><p>Room code:</p><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
-      <p class="soft">Others open Capture the Flag, choose 🌐 Online and type this code.</p>`;
+      <p class="soft">Others open <b>James Games</b>, tap <b>🔑 Join with a code</b> and type this code.</p>`;
     const seatBox = (s) => {
       const p = L.seats[s], col = C.teamOf(L, s) === 0 ? 'red' : 'blue';
       let inner = `<div class="seatrow"><span class="pav" data-vid="${s}">${seatAv(p, s)}</span><b>${p.kind === 'open' ? '…open seat' : esc(p.name)}${s === NET.mySeat ? ' (you)' : ''}${mediaTags(p)}</b></div>`;
@@ -850,7 +849,6 @@ function bindModal() {
     render();
   };
   const ni = $('nameIn'); if (ni) ni.oninput = () => { form.name = ni.value; localStorage.setItem(NAME_KEY, ni.value); };
-  const ci = $('codeIn'); if (ci) ci.oninput = () => { form.code = ci.value.toUpperCase(); };
   for (const inp of m.querySelectorAll('[data-f]')) inp.oninput = () => { form[inp.dataset.f] = inp.value; };
   for (const b of m.querySelectorAll('[data-a]')) b.onclick = () => { if (!b.disabled) action(b.dataset.a, b.dataset); };
 }
@@ -1172,7 +1170,7 @@ function hostStart() {
   clearTimers();
   const s = C.newMatch({ mode: L.mode, size: L.size, memory: !!L.memory, seats: L.seats.map((p) => ({ name: p.name, kind: p.kind, level: L.level, userId: p.userId || null, peerId: p.peerId || null, cam: !!p.cam, mic: !!p.mic })) });
   for (const c of [setupClock, ...boardClocks]) c.reset();
-  usageStart();
+  usageStart('start', null, 'online');
   G = { role: 'host', turnTime: L.turnTime || 0, st: s, me: NET.mySeat, local: [NET.mySeat], draft: { [NET.mySeat]: draftFrom(C.smartLayout(s.size)) }, sel: null, pick: null, timers: [0, 0], shown: new Set() };
   ui = null;
   changed();
@@ -1286,6 +1284,7 @@ function endOnline() {
   clearTimeout(retryTimer);
   for (const c of [setupClock, ...boardClocks]) c.reset();
   clockEnds = { setup: 0, boards: [0, 0] };
+  form.code = '';
   G = null; ui = 'menu'; render();
 }
 
@@ -1368,7 +1367,7 @@ function openAsHost(peer, code, s, k, o) {
   markShown();
   lastReport = '';
   ui = null;
-  usageStart();
+  usageStart('start', null, 'online');
 }
 // ⭐ The host is gone and this device has a copy of the game: open the room here.
 async function takeOverGame(st, h) {

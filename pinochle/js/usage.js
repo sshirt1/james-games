@@ -74,9 +74,31 @@ function remember() {
   } catch (e) { /* private mode */ }
 }
 
+// How each game was last played here: 'online' (a live room), 'solo' (alone, or against computers), 'duel' (📬 a challenge) or
+// 'practice' (Sudogku's Quick play). The home page and the games open right there next time. A race page counts for its game.
+const WAY = 'jamesGames.way', baseOf = (g) => g.replace(/-race$/, '');
+const ways = () => { try { return JSON.parse(localStorage.getItem(WAY)) || {}; } catch (e) { return {}; } };
+let noted = '';
+export function noteWay(way) {
+  if (!way || way === noted) return;
+  noted = way;
+  try { localStorage.setItem(WAY, JSON.stringify({ ...ways(), [baseOf(gameName())]: way })); } catch (e) { /* private mode */ }
+}
+export const lastWay = () => ways()[baseOf(gameName())] || '';
+// For games whose start screen has "Play the computer" (ui 'offline') and "Play online" (ui 'online'). A saved game waits on the menu.
+export const startScreen = (saved) => (saved ? 'menu' : { solo: 'offline', online: 'online' }[lastWay()] || 'menu');
+// For long start screens: bring the part used last to the top. find() gives the element. Things above it can still be
+// loading, so it's done again a few times, until someone touches the page.
+export function scrollToLast(find) {
+  let off = false; const stop = () => { off = true; };
+  for (const t of ['pointerdown', 'wheel', 'keydown', 'touchstart']) addEventListener(t, stop, { once: true, passive: true, capture: true });
+  for (const ms of [0, 300, 900, 1800, 3000]) setTimeout(() => { if (!off) find()?.scrollIntoView({ block: 'start' }); }, ms);
+}
+
 let lastStart = 0;
 // A game started on this device. kind: 'start' (offline, or hosting) or 'join' (an online game someone else hosts).
-export function usageStart(kind = 'start', gid = null) {
+export function usageStart(kind = 'start', gid = null, way = kind === 'join' || gameName().endsWith('-race') ? 'online' : 'solo') {
+  noteWay(way);
   if (Date.now() - lastStart < 5000) return; // one tap can fire more than one start
   lastStart = Date.now();
   try { localStorage.setItem('jamesGames.played', '1'); } catch (e) { /* */ }
@@ -88,17 +110,19 @@ export function usageStart(kind = 'start', gid = null) {
 // kind: 'start' on the device running the game (offline or host), 'join' on everyone else's.
 const SEEN_KEY = 'jamesGames.usageSeen';
 let seen = null;
-export function usageGame(id, kind = 'start') {
+// way: how it's played ('solo' or 'online'), for noteWay().
+export function usageGame(id, kind = 'start', way = '') {
   if (!id) return;
+  noteWay(way);
   id = String(id).slice(0, 60);
   if (!seen) { try { seen = JSON.parse(localStorage.getItem(SEEN_KEY)) || []; } catch (e) { seen = []; } }
   if (seen.includes(id)) return;
   seen = [...seen, id].slice(-100);
   try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) { /* */ }
   lastStart = 0;
-  usageStart(kind, gameNumber(id));
+  usageStart(kind, gameNumber(id), way);
 }
 
-window.jgUsage = { start: () => usageStart('start'), join: () => usageStart('join') };
+window.jgUsage = { start: (way) => usageStart('start', null, way || 'solo'), join: () => usageStart('join'), way: noteWay, last: lastWay, scrollToLast };
 remember();
 send('open');

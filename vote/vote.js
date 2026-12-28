@@ -161,13 +161,10 @@ function render() {
       <p>Start a vote room and send the link. Everyone taps the game they want, then the game with the most votes starts for everyone.</p>
       ${account.user ? `<p class="big">🙂 ${esc(account.user.name)}</p>` : `<label class="lab" for="nm">Your name</label>
         <input class="in" id="nm" maxlength="16" autocomplete="nickname" value="${esc(form.name)}" placeholder="Name">`}
-      <button class="btn go wide" data-a="host" ${busy ? 'disabled' : ''}>${NET.mode === 'opening' ? '⏳ Opening…' : '🗳️ Start a vote room'}</button>
+      ${form.code ? `<p class="big">🔑 Vote room ${esc(form.code)}</p><button class="btn go wide" data-a="join" ${busy ? 'disabled' : ''}>${NET.mode === 'joining' ? '⏳ Joining…' : '▶️ Join'}</button>`
+        : `<button class="btn go wide" data-a="host" ${busy ? 'disabled' : ''}>${NET.mode === 'opening' ? '⏳ Opening…' : '🗳️ Start a vote room'}</button>`}
     </div>
-    <div class="card">
-      <h2>🔑 Join a vote</h2>
-      <div class="coderow"><input class="in" id="code" maxlength="5" placeholder="CODE" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(form.code)}">
-        <button class="btn" data-a="join" ${busy ? 'disabled' : ''}>${NET.mode === 'joining' ? '⏳' : '▶️ Join'}</button></div>
-    </div>
+    ${form.code ? '<a class="btn gray wide" href="./">↩️ Not this room</a>' : '<a class="btn gray wide" href="../#join">🔑 Got a room code?</a>'}
     <a class="btn gray wide" href="../">🏠 All games</a>`;
 }
 function roomHTML() {
@@ -227,7 +224,6 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'nm') form.name = e.target.value;
   if (e.target.id === 'code') { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v !== e.target.value) e.target.value = v; form.code = v; }
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'code') joinVote(form.code); });
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-a]');
   if (!b || b.disabled) return;

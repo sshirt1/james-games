@@ -11,11 +11,11 @@ import { Media } from '../pinochle/js/media.js';
 // Host tools: a turn time limit and the 👥 players panel (shared by the online games).
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
-import { usageGame } from '../pinochle/js/usage.js';
+import { usageGame, startScreen } from '../pinochle/js/usage.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, TURN_TIME_TEXT, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, TURN_TIME_TEXT, roomToOpen, openRoom, joinFromLink, joinBox } from '../pinochle/js/lobbyhelp.js';
 import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no turn, nobody's cards).
@@ -646,6 +646,7 @@ function leaveOnline(quiet) {
   Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false, watch: null, watching: quiet ? NET.watching : false });
   turnUntil = 0; turnClock.reset();
   if (quiet) return;
+  form.code = '';
   if (was === 'host') {
     localStorage.removeItem(ONLINE_KEY);
     if (S?.resumeId && S.phase !== 'over') { const st = JSON.parse(JSON.stringify(S)); delete st.resumeId; delete st.pause; releasePaused(S.resumeId, st); }
@@ -963,7 +964,7 @@ function fitCards() {
 function render() {
   renderMain(); renderMedia(); renderHostTools();
   if (practice) coach.show(practiceTip()); else coach.close();
-  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // the usageGame call counts this game once for the 📈 Usage page
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start', NET.mode === 'offline' ? 'solo' : 'online'); // the usageGame call counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
   if (NET.mode === 'host' && S?.phase === 'over') logGameLength('yaniv', S.id, lengthGuess(S.opts, S.players.length, S.turnTime), S.startedAt, { skip: !!S.resumed });
 }
@@ -1200,10 +1201,7 @@ function onlineHTML() {
       : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
     <div class="row"><button class="btn go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button></div>
     ${pickCodeButton()}
-    <p style="margin-top:18px">…or join someone’s room:</p>
-    <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
-      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>
-    <p class="soft" style="font-size:15px">👀 Watch: see the game without playing.</p>
+    ${joinBox(form.code, NET.busy)}
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="row"><button class="btn gray" data-a="go" data-v="menu">↩️ Back</button></div></div>`;
 }
@@ -1237,7 +1235,7 @@ function lobbyHTML() {
   const rows = L.map((x, i) => `<div class="prow lob"><span class="meav" data-vid="${i}">${avatarHTML(x.userId, PEOPLE_AV[i % PEOPLE_AV.length])}</span><span class="nm2">${esc(x.name)}${x.host ? ' <span class="you">host</span>' : ''}${i === NET.seat ? ' <span class="you">you</span>' : ''}${mediaTags(x)}</span></div>`).join('');
   const media = NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : '';
   return `<div class="setup">${gameNameTag('🃏 Yaniv')}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
-    <p>Others open <b>James Games → Yaniv → 🌐 Play online</b> and type this code, or open the link.</p>
+    <p>Others open <b>James Games</b>, tap <b>🔑 Join with a code</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:14px 0">${rows}</div>${media}
     ${watchLobbyHTML()}
@@ -1456,7 +1454,7 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
     S = saved;
     if (S.result) shownResult = S.id + ':' + S.round; // don't shout again for a round that already ended
   }
-  ui = 'menu';
+  ui = startScreen(S);   // the way you played last
   pump();
 }
 verify().then(() => { render(); flushPending(); }).catch(() => {});

@@ -10,13 +10,13 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 // Host tools: a turn time limit and the 👥 players panel (shared by the online games).
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
-import { usageGame } from '../pinochle/js/usage.js';
+import { usageGame, startScreen } from '../pinochle/js/usage.js';
 // 🎓 Learn to play: a coached practice game (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink, joinBox } from '../pinochle/js/lobbyhelp.js';
 import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no turn, nobody's tiles). Not the same as a 📺 board screen:
@@ -689,6 +689,7 @@ function leaveOnline(quiet) {
   turnUntil = 0; turnClock.reset();
   $('audio').innerHTML = ''; $('screens').innerHTML = '';
   if (quiet) return;
+  form.code = '';
   if (was === 'host') {
     localStorage.removeItem(ONLINE_KEY);
     if (S?.resumeId && S.phase !== 'over') { const st = JSON.parse(JSON.stringify(S)); delete st.resumeId; delete st.pause; releasePaused(S.resumeId, st); }
@@ -963,7 +964,7 @@ function render() {
   if (NET.mode === 'client') updateMediaTargets(); // 👀 new watchers join the camera/mic list
   renderMain(); renderCams(); renderHostTools();
   if (practice) coach.show(practiceTip()); else coach.close();
-  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // the usageGame call counts this game once for the 📈 Usage page
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start', NET.mode === 'offline' ? 'solo' : 'online'); // the usageGame call counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
   if (NET.mode === 'host' && S?.phase === 'over') logGameLength('tile-tycoon', S.id, lengthGuess(S.players.length, S.players.filter((p) => !p.ai).length, S.opts?.turnTime || 0), S.startedAt, { skip: !!S.resumed });
 }
@@ -1187,11 +1188,8 @@ function onlineHTML() {
       : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
     <div class="row"><button class="btn go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button></div>
     ${pickCodeButton()}
-    <p style="margin-top:18px">…or join someone's room:</p>
-    <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
-      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>
-    <p class="soft" style="font-size:14px">👀 Watch: see the game without playing.</p>
-    <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="joinBoard" ${NET.busy ? 'disabled' : ''}>📺 Join as the board screen</button></div>
+    ${joinBox(form.code, NET.busy)}
+    <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="joinBoard" ${NET.busy ? 'disabled' : ''}>📺 Use this as the board screen</button></div>
     <p class="soft" style="font-size:14px">📺 Board screen: put a TV or a spare iPad in the middle to show the whole board, while everyone plays from their own device.</p>
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="row"><button class="btn gray" data-a="go" data-v="menu">↩️ Back</button></div></div>`;
@@ -1230,7 +1228,7 @@ function lobbyHTML() {
     + `<button class="btn ${NET.media?.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media?.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button>`
     + (Media.canShareScreen() ? `<button class="btn ${NET.media?.screen ? 'go' : 'gray'} small" data-a="screen">${NET.media?.screen ? '🖥️ Sharing screen' : '🖥️ Share screen'}</button>` : '');
   return `${gameNameTag('🏢 Tile Tycoon')}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
-    <p>Others open <b>James Games → Tile Tycoon → 🌐 Online</b> and type this code, or open the link.</p>
+    <p>Others open <b>James Games</b>, tap <b>🔑 Join with a code</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button>${media}</div>
     <div style="margin:14px 0">${rows}${screens}</div>
     ${watchLobbyHTML()}
@@ -1314,7 +1312,7 @@ async function act(a, v) {
     // online
     case 'host': rememberName(); hostGame(); return;
     case 'join': rememberName(); joinGame(form.code); return;
-    case 'joinBoard': joinGame(form.code, true); return;
+    case 'joinBoard': { const c = form.code || prompt('Room code to show on this screen:'); if (c) joinGame(c, true); return; }
     case 'watch': rememberName(); joinGame(form.code, false, true); return;
     case 'reconnect': { retries = 0; clearTimeout(retryTimer); const q = new URLSearchParams(location.search); joinGame(NET.code || q.get('join') || q.get('board') || q.get('watch'), isScreen() || !!q.get('board'), NET.watching || (!NET.code && !!q.get('watch'))); return; }
     case 'askLeave': ui = 'confirmLeave'; render(); return;
@@ -1422,7 +1420,7 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
     const me = S.players.findIndex((p) => !p.ai);
     S.players.forEach((p, k) => { if (k !== me && !p.ai) { p.ai = true; p.name += ' 🤖'; } });
   }
-  ui = 'menu';
+  ui = startScreen(S);   // the way you played last
   pump();
 }
 // Check the sign-in is still good, then send any game results that couldn't be sent before.

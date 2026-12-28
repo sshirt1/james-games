@@ -17,6 +17,7 @@
 @media (max-width:480px){.quick{gap:8px;margin-bottom:22px}.quick button{flex:1 1 0;min-width:0;min-height:56px;padding:4px 8px;font-size:16px;line-height:1.15}}
 body.searching .quick{display:none}
 .jcin{text-align:center;text-transform:uppercase;letter-spacing:8px;font-weight:900!important;font-size:34px!important}
+.jcwatch{display:block;width:100%;min-height:52px;margin-top:10px;border:0;border-radius:16px;background:#e9edf6;color:#1b2a4a;font:inherit;font-size:18px;font-weight:800;cursor:pointer}
 .jcin::placeholder{letter-spacing:8px;color:#c3cbdb}
 .wprow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px}
 .wprow b{flex:0 0 100%;font-size:17px}
@@ -57,16 +58,16 @@ body.searching .quick{display:none}
     body.innerHTML = `<form autocomplete="off"><label for="jc">Type the room code</label>
       <input id="jc" class="jcin" maxlength="6" placeholder="_____" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go">
       <p class="fbhint">The host sees it in their waiting room. You don’t need to know which game it is.</p>
-      <p class="fberr" aria-live="polite" hidden></p><button class="fbsend" type="submit">▶️ Join</button></form>`;
+      <p class="fberr" aria-live="polite" hidden></p><button class="fbsend" type="submit">▶️ Join</button><button class="jcwatch" type="submit" value="watch">👀 Just watch</button></form>`;
     const input = body.querySelector('input'), err = body.querySelector('.fberr'), go = body.querySelector('.fbsend');
     const say = (t) => { err.textContent = t; err.hidden = !t; };
     input.oninput = () => { const v = input.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v !== input.value) input.value = v; say(''); };
     body.querySelector('form').onsubmit = async (e) => {
       e.preventDefault();
-      const code = input.value;
+      const code = input.value, watch = e.submitter?.value === 'watch', eye = body.querySelector('.jcwatch');
       if (code.length === 6) { location.href = `brain-wager/?t=${code}`; return; }   // Brain Wager's take-your-time quizzes
       if (code.length !== 5) { say(code ? `That’s ${code.length}. A room code has 5 letters or numbers.` : 'Type the code first.'); input.focus(); return; }
-      go.disabled = true; go.textContent = '🔍 Finding the room…'; say('');
+      go.disabled = eye.disabled = true; go.textContent = '🔍 Finding the room…'; say('');
       let r = null;
       try {
         const c = await import('./pinochle/js/config.js');
@@ -75,15 +76,18 @@ body.searching .quick{display:none}
       } catch (x) { /* said below */ }
       if (r?.game && (r.game === 'vote' || GAMES.some((g) => g.folder === r.game))) {
         go.textContent = `Going to ${r.game === 'vote' ? '🗳️ the vote' : nameOf(r.game)}…`;
-        location.href = `${r.game}/?join=${code}`;
+        location.href = `${r.game}/?${watch && !['vote', 'bingo'].includes(r.game) ? 'watch' : 'join'}=${code}`;   // (those two have no watching)
         return;
       }
-      go.disabled = false; go.textContent = '▶️ Join';
+      go.disabled = eye.disabled = false; go.textContent = '▶️ Join';
       say(r ? 'No open room has that code. Check it with the host, and that their room is still open.' : 'Couldn’t look it up. Check your internet and try again.');
     };
     if (!box.open) box.showModal();
     input.focus();
   }
+  // 🔑 Got a room code? in the games comes here (#join)
+  const fromHash = () => { if (location.hash === '#join') { history.replaceState(null, '', location.pathname + location.search); openJoin(); } };
+  addEventListener('hashchange', fromHash); fromHash();
 
   /* ───────── 🎯 What should we play? ───────── */
   const KEY = 'jamesGames.picker';

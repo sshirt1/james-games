@@ -9,7 +9,7 @@ import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinoch
 import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
 
-import { usageGame } from '../pinochle/js/usage.js';
+import { usageGame, startScreen } from '../pinochle/js/usage.js';
 // 🎓 Learn to play: a coached practice game (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
@@ -17,7 +17,7 @@ import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
 // 👀 Watch mode: people who join only to watch (no seat, no turn, nobody's cards).
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink, joinBox } from '../pinochle/js/lobbyhelp.js';
 import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { Reactions } from '../pinochle/js/reactions.js';
@@ -688,6 +688,7 @@ function leaveOnline(quiet) {
   Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false, watch: null, watching: quiet ? NET.watching : false });
   turnUntil = 0; turnClock.reset();
   if (quiet) return;
+  form.code = '';
   if (was === 'host') {
     localStorage.removeItem(ONLINE_KEY);
     if (S?.resumeId && S.phase !== 'over') { const st = JSON.parse(JSON.stringify(S)); delete st.resumeId; delete st.pause; releasePaused(S.resumeId, st); }
@@ -1405,10 +1406,7 @@ function onlineHTML() {
       : `<div class="prow"><input class="txt" data-f="name" value="${esc(form.name)}" maxlength="14" placeholder="Your name"></div>`}
     <div class="row"><button class="btn go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button></div>
     ${pickCodeButton()}
-    <p style="margin-top:18px">…or join someone’s room:</p>
-    <div class="prow"><input class="txt" data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
-      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>
-    <p class="soft" style="font-size:15px">👀 Watch: see the game without playing.</p>
+    ${joinBox(form.code, NET.busy)}
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="row"><button class="btn gray" data-a="go" data-v="menu">↩️ Back</button></div>`;
 }
@@ -1440,7 +1438,7 @@ function lobbyHTML() {
     ${x.bot ? (host ? `<button class="chip${x.level === 'easy' ? ' on' : ''}" data-a="botLvl" data-v="${i}:easy">🐣 Easy</button><button class="chip${x.level === 'smart' ? ' on' : ''}" data-a="botLvl" data-v="${i}:smart">🦉 Smart</button><button class="chip" data-a="botDel" data-v="${i}" aria-label="Remove">✖</button>` : `<span class="soft">${x.level === 'easy' ? '🐣 Easy' : '🦉 Smart'}</span>`) : ''}</div>`).join('');
   const media = NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'green' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'green' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : '';
   return `${gameNameTag(GAME_LABEL)}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
-    <p>Others open <b>James Games → Island Builders → 🌐 Play online</b> and type this code, or open the link.</p>
+    <p>Others open <b>James Games</b>, tap <b>🔑 Join with a code</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
     <div style="margin:12px 0;text-align:left">${rows}</div>
     ${host && L.length < MAX ? '<div class="row"><button class="btn small" data-a="botAdd">➕ Add a computer</button></div>' : ''}
@@ -1729,7 +1727,7 @@ function layout() {
 }
 function render() {
   if (practice) coach.show(practiceTip()); else coach.close();
-  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start', NET.mode === 'offline' ? 'solo' : 'online'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns
   // (players who left and were taken over by the computer still count as people: they started the game)
   if (NET.mode === 'host' && S?.phase === 'over') logGameLength('island-builders', S.id, lengthGuess(S.target, S.players.length, S.players.filter((p) => p.kind === 'human' || p.sub).length, S.turnTime || 0, S.kids), S.startedAt, { skip: !!S.resumed });
@@ -1783,7 +1781,7 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
 } else {
   S = savedGame(); seenSeq = S ? S.seq ?? null : null;
   if (S && S.seq == null) Object.assign(S, { id: S.id || newId(), startedAt: S.startedAt || Date.now(), seq: 0, ev: null, offer: null });
-  ui = 'menu';
+  ui = { offline: 'setup' }[startScreen(S)] || startScreen(S);   // the way you played last
   pump();
 }
 verify().then(() => { render(); flushPending(); }).catch(() => {});

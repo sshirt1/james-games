@@ -17,7 +17,7 @@ import { usageGame, usageStart } from '../pinochle/js/usage.js';
 import '../pinochle/js/coach.js';
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink, joinBox } from '../pinochle/js/lobbyhelp.js';
 import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 import { notifications } from '../pinochle/js/async.js';
@@ -721,6 +721,7 @@ function leaveOnline(quiet) {
   Object.assign(NET, { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false, skew: 0, watch: null, watching: quiet ? NET.watching : false });
   until = 0;
   if (quiet) return;
+  form.code = '';
   if (was === 'host') {
     localStorage.removeItem(ONLINE_KEY);
     if (S?.resumeId && S.phase !== 'over') { const st = JSON.parse(JSON.stringify(S)); delete st.resumeId; delete st.pause; delete st.goNow; releasePaused(S.resumeId, st); }
@@ -1015,8 +1016,8 @@ function leftText(t) {
 const asyncQ = () => !!(AQ && !S);
 
 function render() {
-  if (lesson) { /* 🎓 not counted */ } else if (S && !S.local && !watching()) usageGame(S.id, NET.mode === 'client' ? 'join' : 'start');
-  else if (S) usageGame(S.id, 'start');
+  if (lesson) { /* 🎓 not counted */ } else if (S && !S.local && !watching()) usageGame(S.id, NET.mode === 'client' ? 'join' : 'start', 'online');
+  else if (S) usageGame(S.id, 'start', 'solo');
   if (isHost() && S?.phase === 'over') logGameLength(GAME.folder, S.id, lengthGuess(S.cfg, S.players.length), S.startedAt, { skip: !!S.wasPaused });
   syncDraft();
   renderTop(); renderBar(); renderPlayers(); renderList(); renderModal(); renderMedia(); renderHostTools();
@@ -1321,10 +1322,7 @@ function menuHTML() {
       <button class="big" data-a="practice">🙂 Practice<small>Play alone on this device</small></button>
     </div>
     ${pickCodeButton()}
-    <p style="margin-top:16px">…or join with a code:</p>
-    <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Code" maxlength="6" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
-      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>
-    <p class="hint" style="margin:2px 0 0">👀 Watch: see a live game without playing.</p>
+    ${joinBox(form.code, NET.busy)}
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     ${mineHTML()}
     <div class="menugrid">
@@ -1377,7 +1375,7 @@ function lobbyHTML() {
   wantAvatars(L.map((x) => x.userId));
   const people = L.map((x, i) => `<div class="prow lob"><span class="av" data-vid="${i}" style="font-size:26px">${avatarHTML(x.userId, '🙂')}</span><span class="nm2">${esc(x.name)}${x.host ? ' <span class="you">host</span>' : ''}${i === NET.seat ? ' <span class="you">you</span>' : ''}${mediaTags(x)}</span></div>`).join('');
   return `${NAME_TAG}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
-    <p>Others open <b>James Games → ${GAME.name}</b> and type this code, or open the link.</p>
+    <p>Others open <b>James Games</b>, tap <b>🔑 Join with a code</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="shareRoom">📤 Share link</button></div>
     <div style="margin:14px 0">${people}</div>
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
@@ -1701,7 +1699,6 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   const t = e.target;
   if (t.id === 'myAns') { e.preventDefault(); if (draft.c == null) { toast('Now tap a number: how sure are you? 🎯'); t.blur(); return; } act('lock'); return; }
-  if (t.dataset?.f === 'code') act('join');
 });
 $('helpBtn').onclick = () => { if (isLocal()) pauseLocal(); act('help'); };
 $('micBtn').onclick = () => act('mic');

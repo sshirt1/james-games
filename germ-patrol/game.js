@@ -10,12 +10,12 @@ import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinoc
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { Media } from '../pinochle/js/media.js';
 import { HostTools, TurnClock, TURN_TIMES, TURN_DEFAULT, okTurnTime } from '../pinochle/js/hosttools.js';
-import { usageGame } from '../pinochle/js/usage.js';
+import { usageGame, lastWay } from '../pinochle/js/usage.js';
 // 🎓 Learn to play: a coached practice game with a pretend teammate (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
-import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink } from '../pinochle/js/lobbyhelp.js';
+import { tip, settingsList, lobbyHelpButton, inviteButton, friendButton, roomToOpen, openRoom, joinFromLink, joinBox } from '../pinochle/js/lobbyhelp.js';
 import { pickCodeButton, changeCodeButton, peerRoomCode } from '../pinochle/js/roomcode.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 👀 Watch mode: people who join only to watch (no seat, no turn; they can read the chat but not type in it).
@@ -596,6 +596,7 @@ function leaveOnline(quiet) {
   Object.assign(NET, { mode: 'none', seat: 0, code: '', peer: null, net: null, lobby: null, lost: false, chat: [], watch: null, watching: quiet ? NET.watching : false });
   turnUntil = 0; turnClock.reset(); chatSeen = 0;
   if (quiet) return;
+  form.code = '';
   if (was === 'host') {
     localStorage.removeItem(ONLINE_KEY);
     if (S?.resumeId && !over()) { const st = JSON.parse(JSON.stringify(S)); delete st.resumeId; delete st.pause; delete st.goNow; releasePaused(S.resumeId, st); }
@@ -1136,7 +1137,7 @@ function renderLobby() {
   const L = NET.lobby, host = NET.mode === 'host';
   const media = NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : '';
   const h = `${gameNameTag(GAME_LABEL)}<h2 style="margin:0">🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
-    <p>Others open <b>James Games → Germ Patrol → 🌐 Join</b> and type this code, or open the link.</p>
+    <p>Others open <b>James Games</b>, tap <b>🔑 Join with a code</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="shareRoom">📤 Share link</button></div>
     ${media}
     <p class="soft">${L.length} of 4 people here. ${L.length < 2 ? 'You need at least 2.' : ''}</p>
@@ -1299,10 +1300,7 @@ function onlineHTML() {
          ${account.enabled ? '<p class="soft" style="font-size:14px">Playing as a guest. To keep stats, sign in from the menu first (optional).</p>' : ''}`}
     <div class="row"><button class="btn go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button></div>
     ${pickCodeButton()}
-    <p style="margin-top:18px">…or join someone’s room:</p>
-    <div class="prow"><input data-f="code" value="${esc(form.code)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800">
-      <button class="btn" data-a="join" ${NET.busy ? 'disabled' : ''}>🔑 Join</button><button class="btn gray" data-a="watch" ${NET.busy ? 'disabled' : ''}>👀 Watch</button></div>
-    <p class="soft" style="font-size:15px">👀 Watch: see the game without playing.</p>
+    ${joinBox(form.code, NET.busy)}
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="row"><button class="btn gray" data-a="go" data-v="menu">↩️ Back</button></div>`;
 }
@@ -1361,7 +1359,7 @@ function render() {
   document.body.classList.toggle('jgw-pad', !!S && (watching() || watcherCount() > 0));   // 👀 make room for the watch pill
   document.body.classList.toggle('jgw-me', !!S && watching());
   if (practice) { coach.show(practiceTip()); practiceLeo(); $('roomTag').textContent = '🎓 Practice'; } else coach.close();
-  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start'); // counts this game once for the 📈 Usage page
+  if (!watching() && !practice) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start', NET.mode === 'offline' ? 'solo' : 'online'); // counts this game once for the 📈 Usage page
   // ⏱ the host sends how long the online game took, so the waiting room's time guess learns (not for a resumed ⏸️ game)
   if (NET.mode === 'host' && !practice && over()) logGameLength('germ-patrol', S.id, lengthGuess(S.level, S.players.length, S.turnTime), S.startedAt, { skip: S.id === resumedId });
 }
@@ -1531,7 +1529,7 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   ui = 'online'; form.code = q.get('watch').toUpperCase();
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else {
-  ui = 'menu';
+  ui = lastWay() === 'online' ? 'online' : 'menu';   // the way you played last
   render();
 }
 verify().then(() => { render(); flushPending(); }).catch(() => {});

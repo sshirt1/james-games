@@ -4,7 +4,7 @@
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { BREEDS, BREED_BY_ID, dogSVG } from './dogs.js';
-import { usageStart } from '../pinochle/js/usage.js';
+import { usageStart, noteWay, lastWay, scrollToLast } from '../pinochle/js/usage.js';
 import { placeHTML } from '../pinochle/js/place.js';
 import { gameNameTag } from '../pinochle/js/gamename.js';
 // 🎓 Learn to play: a coached puzzle (shared box: pinochle/js/coach.js).
@@ -186,6 +186,7 @@ function saveGame() {
   if (G.mode !== 'replay' && !G.over) store(playKey(G.mode), G);
 }
 function startGame(g) {
+  if (g.mode !== 'lesson') noteWay(g.mode === 'practice' ? 'practice' : 'solo');
   G = g; P = puzzleFor(g); t0 = Date.now(); tool = 'mark'; lastTap = null;
   screen = 'play'; saveGame(); render(); showLevelInfo();
   // closed the page right as the level ended: finish it now
@@ -637,7 +638,7 @@ function menuHTML() {
   const hero = `<div class="hero"><p class="title">Sudogku</p><div class="dogs">${pick.map((id) => dogSVG(id, { cls: 'tongue-out' })).join('')}</div>
     <p style="margin:6px 0 0;font-weight:800;font-size:19px">Find the hidden dogs! 🐾</p></div>`;
   const pp = load(playKey('practice'));
-  const practice = `<div class="card"><h2>🎯 Quick play</h2>
+  const practice = `<div class="card" id="quick"><h2>🎯 Quick play</h2>
     ${pp && !pp.over && pp.diff in D.PRACTICE && (pp.found?.length || pp.bad?.length) ? `<button class="btn huge blue" data-a="resumePractice" style="margin-bottom:10px">▶ Keep going (${esc(D.PRACTICE[pp.diff].label)})</button>` : ''}
     <div class="diffs">${Object.entries(D.PRACTICE).map(([k, d]) => `<button data-a="practice" data-v="${k}" style="background:${DIFF_COLORS[k]}">${DIFF_EMOJI[k]} ${d.label}<small>${d.n}×${d.n}</small>${best[k] != null ? `<small>🏆 ${fmtTime(best[k])}</small>` : ''}</button>`).join('')}</div>
     ${account.user ? '' : '<p class="note">🔑 Sign in to play the <b>Dog Path</b>: new levels every time, win streaks, ⭐ perfect streaks, badges and new dogs to meet!</p>'}</div>`;
@@ -645,7 +646,7 @@ function menuHTML() {
   const race = `<div class="card racecard"><h2>🏁 Race friends</h2>
     <p style="margin:0 0 10px;font-weight:700">2 to 8 players, each on their own device. Everyone gets the same puzzle: find all the dogs first to win!</p>
     <a class="btn huge green" href="../dogdoku-race/">🏁 Start a race</a>
-    <div class="row" style="flex-wrap:nowrap;margin-top:10px"><input data-f="raceCode" value="${esc(form.raceCode)}" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:4px;font-weight:800"><button class="btn blue" data-a="raceJoin">🔑 Join</button></div></div>`;
+    <p style="margin:10px 0 0;text-align:center"><a href="../#join" style="color:inherit;font-weight:700">🔑 Got a room code?</a></p></div>`;
   return `${hero}${account.user ? pathCard() : ''}${race}${practice}
     <div class="card">${accountHTML()}</div>
     <div class="menugrid">
@@ -682,7 +683,7 @@ function pathCard() {
     ${L > 1 ? `<div class="row" style="margin-top:10px"><button class="btn small gray" data-a="replayPick">🔁 Replay a level</button></div>` : ''}
     ${note}</div>`;
 }
-const form = { signName: '', pin: '', showSignIn: false, msg: '', raceCode: '' };
+const form = { signName: '', pin: '', showSignIn: false, msg: '' };
 function accountHTML() {
   if (!account.enabled) return '<p class="soft" style="margin:0">Accounts aren’t available right now. You can still play Quick play!</p>';
   if (account.user) return `<div class="acct"><button class="avbtn" data-a="avatar" aria-label="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button>
@@ -739,11 +740,6 @@ async function act(a, v) {
     case 'badges': screen = 'badges'; render(); $('view').scrollTop = 0; return;
     case 'dog': showDog(v); return;
     case 'bark': bark(BREED_BY_ID[v]); return;
-    case 'raceJoin': {
-      const c = (form.raceCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
-      if (c.length !== 5) { toast('Type the 5-letter room code'); return; }
-      location.href = `../dogdoku-race/?join=${c}`; return;
-    }
     case 'tool': tool = v; document.querySelectorAll('[data-a="tool"]').forEach((b) => b.classList.toggle('on', b.dataset.v === v)); blip(); return;
     case 'hint':
       // on the Dog Path, the first sniff of a level still going perfectly spoils the ⭐ perfect: ask first
@@ -878,6 +874,7 @@ onAvatars(() => { if (screen === 'menu') render(); });
 addEventListener('online', flushPending);
 
 render();
+if (lastWay() === 'practice') scrollToLast(() => $('quick'));   // 🎯 Quick play was the last thing played
 if (account.user) wantAvatars([account.user.id]);
 verify().then(() => { if (account.user) wantAvatars([account.user.id]); switchedUser(); }).catch(() => flushPending());
 // for automated tests and the browser console

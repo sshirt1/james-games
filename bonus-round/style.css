@@ -27,7 +27,6 @@ h1,#msg{color:#fff}h1{text-align:left}
 #keys button:active{transform:translateY(2px)}#keys .vow{background:#ffd9d2}#keys .now{background:var(--gold)}#keys .used{background:#5b7f99;color:#c3d6e4}#keys button:disabled{background:#2b5575;color:#7fa0b8;box-shadow:none;cursor:default}
 #keys .del{flex-grow:1.6;max-width:120px}
 .logo{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 16px;margin:4px 0 10px;--s:clamp(34px,9.5vw,58px)}.logo .t{box-shadow:0 0 0 2px var(--ink)}
-.join{display:flex;gap:10px;margin-top:10px}.join input{flex:1;width:0;min-height:56px;border:3px solid #a9c3d4;border-radius:16px;background:#fff;padding:0 10px;font-size:20px;font-weight:700;text-align:center;letter-spacing:3px;text-transform:uppercase;-webkit-user-select:auto;user-select:auto}.join input::placeholder{letter-spacing:0;text-transform:none;font-weight:600;color:#54697a}.join button{min-height:56px;padding:0 18px;border-radius:16px;background:#1c5fae;color:#fff;font-size:19px;font-weight:700}
 .lv{display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:8px;margin-top:12px}
 .lv button{min-height:60px;border-radius:15px;background:var(--soft);font-size:21px;font-weight:700;line-height:1.1;padding:4px 0}.lv small{display:block;font-size:14px;letter-spacing:-2px;min-height:17px}
 .lv .d{background:#bfe8cd}.lv .nx{background:var(--gold);box-shadow:0 0 0 3px var(--ink)}.lv button:disabled{opacity:.5;cursor:default}
