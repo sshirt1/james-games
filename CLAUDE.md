@@ -85,7 +85,7 @@ Shared by Cryptograms, Calc Quest and Bonus Round, on top of `async.js` (only th
 
 ## Levels open one at a time
 The owner wants no skipping ahead in games with levels, so people can compare how far they are: only the first unsolved level is open, and solved ones can be replayed (Bonus Round, Calc Quest, Cryptograms, Comet Keys, Treat Tray, Sudogku). A new game with levels should do the same.
-**🏅 Your place:** each of these games also tells signed-in players their place among everyone who has solved a level, on its start screen and in the "you solved it" box: `placeHTML('<game>', <levels solved>)` from `pinochle/js/place.js` (`stats/supabase/path_place.sql`, numbers only, no names), and how many levels ahead the next player is. Call it when the box is shown, not before. A new game with levels needs a line in `jg_path_levels()` there.
+**🏅 Your place:** each of these games also tells signed-in players their place among everyone who has solved a level, on its start screen and in the "you solved it" box: `placeHTML('<game>', <levels solved>)` from `pinochle/js/place.js` (`stats/supabase/path_place.sql`, numbers only, no names), and how many levels ahead the next player is (or, in first place, how far in front of the next player they are). Call it when the box is shown, not before. A new game with levels needs a line in `jg_path_levels()` there.
 
 ## Sound on a silent iPhone
 `pinochle/js/loud.js`: call `loud()` from a tap to play sounds with the silent switch on (Firework Night, Jam Room). An iPhone can't also let another app's music keep playing, so `loud(true)` is the other way (Firework Night's 🎵 My own music switch). Not in games that use the mic.

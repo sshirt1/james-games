@@ -19,7 +19,7 @@ const save = (g, d) => one('select jg_small_save($1, $2)', [g, JSON.stringify(d)
 const medals = async (p) => (await db.query('select medal from jg_medals where player_id = $1 order by 1', [p])).rows.map((x) => x.medal);
 const place = (g, n = 0) => one('select jg_path_place($1, $2)', [g, n]), lv = (n, s = 3) => Object.fromEntries(Array.from({ length: n }, (_, i) => [i + 1, { s, t: 50, u: 1 }]));
 // levels, stars and tries
-await as(A); await save('bonus_round', { done: {}, tr: {} }); assert.equal(await row(), undefined); assert.deepEqual(await place('bonus_round'), { n: 0, place: null, players: 0, tied: 0, next: null });
+await as(A); await save('bonus_round', { done: {}, tr: {} }); assert.equal(await row(), undefined); assert.deepEqual(await place('bonus_round'), { n: 0, place: null, players: 0, tied: 0, next: null, lead: null });
 await save('bonus_round', { done: { 1: { s: 3 }, 2: { s: 1 }, 3: { s: 2 } }, tr: { 2: '300', 4: '210' } });
 assert.deepEqual(await row(), { id: A, name: 'Ann', games: 9, wins: 3, level: 3, stars: 6, perfects: 1, duels: 0, duelWins: 0 });   // 1 + 3 + 2 tries, and 3 at level 4
 assert.deepEqual(await medals(A), ['bonusround.level.1']);
@@ -31,13 +31,13 @@ const duel = async (state, w) => { const id = await one(`insert into jg_async_ga
 await duel({ r: [1, 2, 3] }, [B]); await duel({ r: [1], quit: A }, [B]); await duel({ r: [1, 2, 3] }, [A, B]);
 await as(B); assert.deepEqual(await row(), { id: B, name: 'Ben', games: 2, wins: 1, level: 0, stars: 0, perfects: 0, duels: 2, duelWins: 1 }); assert.deepEqual(await medals(B), ['bonusround.duelWins.1']);
 // places: only people with a solved level count, ties share a place, and the device's own count is believed until the save arrives
-assert.deepEqual(await place('bonus_round'), { n: 0, place: null, players: 1, tied: 0, next: 12 });
-assert.deepEqual(await place('bonus_round', 5), { n: 5, place: 2, players: 2, tied: 0, next: 7 }); assert.deepEqual(await place('bonus_round', 12), { n: 12, place: 1, players: 2, tied: 1, next: null });
-await save('bonus_round', { done: lv(20, 1) }); assert.deepEqual(await place('bonus_round', 3), { n: 20, place: 1, players: 2, tied: 0, next: null });
-await as(A); assert.deepEqual(await place('bonus_round'), { n: 12, place: 2, players: 2, tied: 0, next: 8 });
+assert.deepEqual(await place('bonus_round'), { n: 0, place: null, players: 1, tied: 0, next: 12, lead: null });
+assert.deepEqual(await place('bonus_round', 5), { n: 5, place: 2, players: 2, tied: 0, next: 7, lead: null }); assert.deepEqual(await place('bonus_round', 12), { n: 12, place: 1, players: 2, tied: 1, next: null, lead: null });
+await save('bonus_round', { done: lv(20, 1) }); assert.deepEqual(await place('bonus_round', 3), { n: 20, place: 1, players: 2, tied: 0, next: null, lead: 8 });
+await as(A); assert.deepEqual(await place('bonus_round'), { n: 12, place: 2, players: 2, tied: 0, next: 8, lead: null });
 await save('comet_keys', { lv: { 0: { s: 3 }, 1: { s: 2 } } }); assert.equal((await place('comet_keys')).n, 2); await save('cryptograms', { done: lv(4) }); assert.equal((await place('cryptograms')).n, 4); await save('calc_quest', { done: lv(6) }); assert.equal((await place('calc_quest')).n, 6);
 await one('select treat_tray_save($1, null)', [JSON.stringify({ 0: 2, 1: 1 })]); assert.equal((await place('treat_tray')).n, 2);
-await one('select dogdoku_report($1)', [JSON.stringify({ id: 'abcdefgh1', level: 1, won: true, livesLost: 0 })]); assert.deepEqual(await place('dogdoku'), { n: 1, place: 1, players: 1, tied: 0, next: null });
+await one('select dogdoku_report($1)', [JSON.stringify({ id: 'abcdefgh1', level: 1, won: true, livesLost: 0 })]); assert.deepEqual(await place('dogdoku'), { n: 1, place: 1, players: 1, tied: 0, next: null, lead: null });
 assert.equal((await place('jam_room')).n, 0); await as(''); await assert.rejects(place('dogdoku'));
 // the live game
 await as(A); const g = { id: 'race-00001', rounds: 3, diff: 'mix', clock: 20, startedAt: 1798000000000, players: [{ userId: A, name: 'Ann', place: 1, stars: 9, firsts: 3, solved: 3, bestMs: 4200 }, { userId: B, name: 'Ben', place: 2, stars: 99, firsts: 0, solved: 2, bestMs: null }, { name: 'Guest', place: 3, stars: 0 }] };
