@@ -57,7 +57,7 @@ export const starsFor = (acc, hearts, max) => (acc >= .93 && hearts >= max - 1 ?
 export const times = (streak) => (streak >= 50 ? 4 : streak >= 25 ? 3 : streak >= 10 ? 2 : 1);
 export const newPace = (p, won, hearts) => Math.round(Math.min(2.2, Math.max(.5, p * (!won ? .82 : hearts >= 5 ? 1.08 : hearts >= 3 ? 1 : .94))) * 100) / 100;
 export const total = (d) => Object.values(d.lv).reduce((t, x) => t + x.s, 0);
-export const open = (d, id) => id % 5 === 0 || !!d.lv[id - 1];
+export const open = (d, id) => id === 0 || !!d.lv[id] || !!d.lv[id - 1];   // one flight at a time, so friends can compare how far they are
 export const empty = () => ({ lv: {}, best: 0, miss: {}, pace: 1, t: 0, ship: 0, who: null, tests: [] });
 export function merge(a, b) {
   const o = empty(), n = (v, hi) => Math.min(hi, Math.max(0, Math.floor(+v) || 0));

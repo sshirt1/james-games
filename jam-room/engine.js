@@ -1,14 +1,23 @@
 // 🎹 Jam Room: notes, songs and song links, with no page code (test/engine.test.js).
 // A song is a list of [when in ms, sound]. Sounds: 0–24 piano (C4 to C6), 25–34 bells (33 is F#, 34 is Bb), 40–45 a strummed guitar chord,
-// 50–85 one guitar string (50 + chord × 6 + string), 90–97 drums. Links hold these numbers: never change what one means.
+// 50–85 one guitar string (50 + chord × 6 + string), 90–97 drums.
+// The piano keys again with other sounds: 100–124 music box, 130–154 strings, 160–184 organ, 190–214 space keys. Links hold these numbers: never change what one means.
 export const MAX_MS = 90000, MAX_NOTES = 600, MAX_SONGS = 20;
 export const BELLS = [72, 74, 76, 77, 79, 81, 83, 84, 78, 82];
 export const CHORDS = [['C', [43, 48, 52, 55, 60, 64]], ['G', [43, 47, 50, 55, 59, 67]], ['D', [45, 50, 54, 57, 62, 66]], ['Am', [45, 48, 52, 57, 60, 64]], ['Em', [40, 47, 52, 55, 59, 64]], ['F', [41, 48, 53, 57, 60, 65]]];
 export const DRUMS = [['Boom', '🥁'], ['Snap', '🪘'], ['Tss', '🎩'], ['Tshh', '✨'], ['High', '🔵'], ['Low', '🟣'], ['Crash', '💥'], ['Clap', '👏']];
-export const okSound = (c) => Number.isInteger(c) && ((c >= 0 && c <= 34) || (c >= 40 && c <= 45) || (c >= 50 && c <= 85) || (c >= 90 && c <= 97));
-export const kindOf = (c) => (c < 25 ? 'piano' : c < 40 ? 'bells' : c < 90 ? 'guitar' : 'drums');
-// backing beats: 8 steps, each a list of drums
-export const BEATS = { Off: null, Rock: { ms: 260, steps: [[90, 92], [92], [91, 92], [92], [90, 92], [90, 92], [91, 92], [92]] }, Dance: { ms: 230, steps: [[90], [93], [90, 97], [93], [90], [93], [90, 97], [93, 92]] }, March: { ms: 250, steps: [[90], [91], [91], [91], [90], [91], [91, 95], [91]] } };
+export const okSound = (c) => Number.isInteger(c) && ((c >= 0 && c <= 34) || (c >= 40 && c <= 45) || (c >= 50 && c <= 85) || (c >= 90 && c <= 97) || (c >= 100 && c <= 214 && (c - 100) % 30 < 25));
+// sounds for the piano keys: [name, emoji, what to add to the key's number]
+export const VOICES = [['Piano', '🎹', 0], ['Music box', '🎠', 100], ['Strings', '🎻', 130], ['Organ', '⛪', 160], ['Space', '🛸', 190]];
+export const keyOf = (c) => (c < 25 ? c : c >= 100 ? (c - 100) % 30 : null);   // which piano key a sound belongs to
+// one key, a whole chord: 'fit' uses only the white keys (always sounds right together), or always happy (major) or sad (minor)
+const ROOTS = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'], FIT = { 0: 'M', 2: 'm', 4: 'm', 5: 'M', 7: 'M', 9: 'm', 11: 'd' }, UPS = { M: [0, 4, 7], m: [0, 3, 7], d: [0, 3, 6] };
+export function chordOn(key, mode) { const k = mode === 'happy' ? 'M' : mode === 'sad' ? 'm' : FIT[key % 12] || 'M'; return { name: ROOTS[key % 12] + { M: '', m: ' minor', d: ' dim' }[k], keys: UPS[k].map((u) => (key + u > 24 ? key + u - 12 : key + u)) }; }
+export const kindOf = (c) => (c < 25 || c >= 100 ? 'piano' : c < 40 ? 'bells' : c < 90 ? 'guitar' : 'drums');
+// backing beats: 8 steps (6 for a waltz), each a list of drums. ms: how long a step takes before anyone changes the speed
+export const BEATS = { Off: null, Rock: { ms: 260, steps: [[90, 92], [92], [91, 92], [92], [90, 92], [90, 92], [91, 92], [92]] }, Dance: { ms: 230, steps: [[90], [93], [90, 97], [93], [90], [93], [90, 97], [93, 92]] }, March: { ms: 250, steps: [[90], [91], [91], [91], [90], [91], [91, 95], [91]] },
+  'Hip hop': { ms: 330, steps: [[90, 92], [92], [91, 92], [90, 92], [92], [90, 92], [91, 92], [92, 93]] }, Waltz: { ms: 230, steps: [[90], [], [92], [], [92], []] }, Tropical: { ms: 240, steps: [[90, 92], [94], [92, 95], [90], [91, 92], [94], [90, 92], [95]] } };
+export const SLOW = 50, FAST = 200, bpmOf = (b) => Math.round(30000 / BEATS[b].ms), msOf = (bpm) => 30000 / bpm;   // beats a minute: two steps are one beat
 // Follow-along tunes: only old ones that belong to everyone (written before 1929, or declared public domain like Happy Birthday).
 // Notes only, never lyrics. Piano keys: 0 = C4; # and b are black keys; c d e are the high ones. Easiest first.
 const KEY = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, Bb: 10, B: 11, c: 12, 'c#': 13, d: 14, 'd#': 15, e: 16 };
@@ -55,7 +64,11 @@ export const toBells = (notes) => (notes.every((n) => BELL.has(n)) ? notes.map((
 // what each instrument can learn: [emoji, name, the sounds to play in order]
 export const lessons = (kind) => (kind === 'piano' ? TUNES : kind === 'bells' ? TUNES.map(([e, n, t]) => [e, n, toBells(t)]).filter((x) => x[2]) : kind === 'guitar' ? STRUMS : LOOPS);
 // your own song as a lesson: the notes of this instrument, in order
-export const fromSong = (song, kind) => song.map(([, c]) => c).filter((c) => kindOf(c) === kind && !(c >= 50 && c <= 85)).slice(0, 200);
+export function fromSong(song, kind) {
+  const out = []; let last = -1;   // of notes played by one tap (chords, two sounds at once), only the first counts
+  for (const [t, c] of song) if (kindOf(c) === kind && !(c >= 50 && c <= 85) && (kind !== 'piano' || t !== last)) { out.push(kind === 'piano' ? keyOf(c) : c); last = t; }
+  return out.slice(0, 200);
+}
 export function clean(song) {
   return (Array.isArray(song) ? song : []).filter((n) => Array.isArray(n) && okSound(n[1]) && n[0] >= 0 && n[0] <= MAX_MS).map(([t, c]) => [Math.round(t / 10) * 10, c]).sort((a, b) => a[0] - b[0]).slice(0, MAX_NOTES);
 }

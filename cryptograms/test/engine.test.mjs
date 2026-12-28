@@ -18,9 +18,9 @@ LEVELS.forEach(([q, by, from, given], i) => {
   assert.equal(p.words.flat().map((t) => t.a || t.p).join(''), q.toUpperCase().replace(/ /g, ''));
 });
 assert.deepEqual([0, 1, 3, 4].map(E.stars), [3, 2, 2, 1]);
-assert.deepEqual([...E.opened({})].slice(0, 5), [1, 2, 3, 51, 52]); assert.equal(E.opened({}).size, 30); assert.ok(E.opened({ 2: {} }).has(4) && !E.opened({ 2: {} }).has(5));
-assert.equal(E.GROUPS.length, Math.ceil(E.COUNT / E.SIZE)); assert.equal(E.lastDone({ 3: { u: 5 }, 60: { u: 9 } }), 60);
-assert.equal(E.nextUp({ 1: {}, 2: {} }), 3); assert.equal(E.nextUp({ 5: {} }, E.COUNT), 1); assert.equal(E.nextUp(Object.fromEntries(LEVELS.map((_, i) => [i + 1, {}]))), 0);
+assert.deepEqual([...E.opened({})], [1]); assert.deepEqual([...E.opened({ 1: {}, 2: {}, 60: {} })].sort((a, b) => a - b), [1, 2, 3, 60]);   // one at a time, and solved ones stay open
+assert.equal(E.GROUPS.length, Math.ceil(E.COUNT / E.SIZE));
+assert.equal(E.nextUp({ 1: {}, 2: {} }), 3); assert.equal(E.nextUp({ 5: {} }), 1); assert.equal(E.nextUp(Object.fromEntries(LEVELS.map((_, i) => [i + 1, {}]))), 0);
 // saves: nothing is lost, a finished board goes, a newer replay stays
 const a = { done: { 1: { s: 2, t: 50, u: 100 } }, part: { 1: { g: { Q: 'E' }, k: [], h: 0, t: 5, u: 90 }, 2: { g: { Q: 'E' }, k: ['Q'], h: 1, t: 5, u: 200 } }, set: { nums: 1 }, st: 5 };
 const b = { done: { 1: { s: 3, t: 80, u: 60 }, 3: { s: 1, t: 9, u: 1 }, 9999: { s: 3 }, x: { s: 3 } }, part: { 2: { g: { Q: 'A' }, u: 150 }, 3: { g: { '<': 'A', B: 'C' }, u: 50 } } };

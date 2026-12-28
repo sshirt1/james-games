@@ -28,7 +28,7 @@ const PAGES = {
   'doodle-telephone': ['free online drawing game with friends', 'Draw it, guess it, pass it on, and see how your word changed by the end. A free online drawing party game to play with friends.'],
   'draw-guess': ['free online drawing and guessing game', 'Draw a secret word while everyone races to guess it. A free online drawing game to play with friends, with teams too.'],
   'dream-house': ['free 3D house decorating game', 'Build and decorate a 3D dream house room by room, then share it with a link. A free decorating game that plays right in the browser.'],
-  'firework-night': ['free fireworks show maker', 'Tap the night sky to set off realistic fireworks: hearts, smiley faces, golden willows and a grand finale. Record your own show and share it with a link. A free fireworks game for kids that plays right in the browser.'],
+  'firework-night': ['free fireworks show maker', 'Tap the night sky to set off realistic fireworks: hearts, smiley faces, golden willows and grand finales over Chicago, New York, Paris and more. Record your own show and share it with a link. A free fireworks game for kids that plays right in the browser.'],
   'echo-cave': ['free online word clue game', 'Give a one-word clue, but if two clues match they echo away! A free online team word game to play with friends.'],
   'family-game': ['free online party question game', 'Answer funny, open-ended questions, then vote for the best answer. A free online party game to play with friends.'],
   'fill-the-blank': ['free online party word game', 'Everyone sees the same clue and secretly writes one word to finish it. Try to match another player! A free online party word game.'],
