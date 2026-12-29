@@ -105,6 +105,7 @@ function keepScroll(draw) { const y = $('sheet').scrollTop; draw(); $('sheet').s
 function closeSheet() { $('overlay').classList.add('hidden'); $('sheet').innerHTML = ''; sheetKind = null; }
 $('overlay').addEventListener('click', (e) => { if (e.target === $('overlay') || e.target.closest('[data-close]')) closeSheet(); });
 
+let playing = false, counted = false;
 let view = 'main'; // 'main' (the season) or 'event'
 const eventOn = () => S.level >= EVENTS_FROM && S.event && S.event.board;
 const board = () => (view === 'event' && eventOn() ? S.event.board : S.main);
@@ -285,18 +286,20 @@ function renderSide(force) {
   if (ai) ai.innerHTML = ar > 0 ? `🧢 Coaches earn <b>🪙 ${fmt(ar)}</b>/sec, even while you're away (up to ${FF.awayCap(S) / 3600e3} hours).`
     : '🧢 Hire coaches and your money makers run by themselves, even when the game is closed!';
 }
+let evOpen = false;   // the event's other prizes and its explanation: folded until asked for, so the money makers stay in sight
 function renderEventSide(force) {
   const ev = S.event, info = FF.eventInfo(ev.slot), tp = FF.eventTierProgress(S), B = ev.board;
-  const sig = 'e' + ev.slot + '|' + tp.given;
+  const sig = 'e' + ev.slot + '|' + tp.given + '|' + evOpen;
   const star = FF.CARD['ev-' + ev.id];
   if (force || sig !== sideSig) {
     sideSig = sig;
     $('side').innerHTML = `<div class="panel">
         <div class="lvhead"><div class="big">${info.def.emoji}</div><div><h2>${esc(info.def.name)}</h2><p>Ends in <span id="evLeft"></span></p></div></div>
-        <p class="away">${whenText(info)}</p>
-        <p class="away">Earn event coins to win 30 prizes, including <b>${esc(star.name)}</b> (${esc(star.team)} #${star.num}), a legend who boosts everything!</p>
+        ${evOpen ? `<p class="away">${whenText(info)}</p>
+        <p class="away">Earn event coins to win 30 prizes, including <b>${esc(star.name)}</b> (${esc(star.team)} #${star.num}), a legend who boosts everything!</p>` : ''}
         <button class="evlb" data-evlb>🏆 Event leaderboard</button></div>
-      <div class="panel tasks"><h3>🎁 Event prizes</h3><div class="tiers">${tp.goals.map((g, i) => {
+      <div class="panel tasks"><button class="evfold" data-evfold aria-expanded="${evOpen}"><b>🎁 Event prizes</b><small>${tp.given} of ${tp.goals.length}</small><span>${evOpen ? 'Less ▴' : 'See all ▾'}</span></button><div class="tiers">${tp.given >= tp.goals.length && !evOpen ? '<div class="tier"><span class="tn">🎉</span><span class="tg">You won every prize!</span></div>' : ''}${tp.goals.map((g, i) => {
+        if (!evOpen && i !== tp.given) return '';
         const r = FF.eventReward(ev.E, i), got = i < tp.given; // (fame shown with the gems)
         return `<div class="tier${got ? ' got' : i === tp.given ? ' next' : ''}${r.star ? ' startier' : ''}"><span class="tn">${got ? '✅' : i + 1}</span><span class="tg">🪙 ${fmt(g)}</span>
           <span class="tr">💎${r.gems}${r.fame ? ' 🌟' + r.fame : ''}${r.box ? ' ' + FF.BOXES[r.box].emoji : ''}${r.star ? ` ⭐${esc(star.name)}${r.star > 1 ? ' ×' + r.star : ''}` : ''}</span>
@@ -582,6 +585,7 @@ document.addEventListener('click', async (e) => {
   if (d.task != null) { pointAt(FF.tasksFor(S.level)[+d.task]); return; }
   if (d.win != null) { winSeason(); return; }
   if (d.franchise != null) { franchiseSheet(); return; }
+  if (d.evfold != null) { evOpen = !evOpen; renderSide(true); return; }
   if (d.evlb != null) { eventBoardSheet(); return; }
   if (d.rename != null) { renameSheet(false); return; }
   if (d.dice != null) { $('fCity').value = FF.CITIES[Math.floor(Math.random() * FF.CITIES.length)]; $('fMascot').value = FF.MASCOTS[Math.floor(Math.random() * FF.MASCOTS.length)]; return; }
@@ -659,7 +663,20 @@ function accountHTML() {
     ${form.msg ? `<p class="soft2">${esc(form.msg)}</p>` : ''}
     <div><button class="btn small grey" id="hideSignIn">Cancel</button><button class="btn small" id="signInBtn">Sign in</button><button class="btn small green" id="newAccountBtn">New account</button></div></div>`;
 }
+// ❓ How to play and 🎓 Learn to play move into the corner ❓ from level 5 on (pinochle/js/corner.js reads data-played).
+// The level can change after corner.js has looked (a save from the account, a season won): a fresh 🏠 link makes it look again.
+let knewIt = null;
+function cornerHelp() {
+  const how = $('howBtn'), knows = S.level + 1 >= 5;
+  how.dataset.played = S.level + 1;
+  if (playing || knows === knewIt) return;
+  knewIt = knows;
+  for (const b of [how, $('learnBtn')]) b.classList.remove('jgc-hide');
+  const a = document.querySelector('#start .btns a[href="../"]'), fresh = a.cloneNode(true);
+  fresh.classList.remove('jgc-hide'); delete fresh.dataset.jgc; a.replaceWith(fresh);
+}
 function updateStart() {
+  cornerHelp();
   const li = FF.levelInfo(S.level);
   $('startSub').innerHTML = S.level === 0 && !S.lifetime ? 'Build a sports franchise from the backyard to the Dynasty League!'
     : `<b>${esc(teamName())}</b> · Level ${S.level + 1} · ${li.sport.emoji} ${esc(li.league.name)} · 🏆 ${S.trophies}`;
@@ -669,7 +686,6 @@ function updateStart() {
   if (focused && $(focused)) $(focused).focus();
   if (playing) renderTop();
 }
-let playing = false, counted = false;
 function showStart() { playing = false; closeSheet(); $('start').classList.remove('hidden'); $('app').classList.add('hidden'); updateStart(); }
 function startPlaying() {
   $('start').classList.add('hidden'); $('app').classList.remove('hidden');
