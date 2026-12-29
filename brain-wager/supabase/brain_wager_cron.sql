@@ -17,5 +17,10 @@ select cron.schedule('brain-wager-push', '2-59/5 * * * *', $job$
     url := 'https://nktcagxllusndvldkdxn.supabase.co/functions/v1/jg-push',
     headers := '{"Content-Type": "application/json"}'::jsonb,
     body := '{"action": "trivia_due"}'::jsonb
-  );
+  )
+  -- only when one is due (the same tests as brain_wager_due()), so an empty check costs nothing
+  where exists (select 1 from public.brain_wager_rounds rd join public.brain_wager_events e on e.id = rd.event_id
+    where not e.deleted and rd.closes_at > now() and (
+      (rd.pushed_at is null and rd.opens_at <= now() and rd.opens_at > now() - interval '1 day' and (rd.no > 1 or rd.opens_at > e.created_at + interval '10 minutes'))
+      or (rd.reminded_at is null and rd.closes_at <= now() + interval '12 hours' and rd.closes_at - rd.opens_at >= interval '36 hours')));
 $job$);

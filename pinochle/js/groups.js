@@ -102,13 +102,6 @@ export async function spotsInfo() {
 }
 export const holdForNight = (id, n) => rpc('jg_spots_night', { p_night: id, p_n: n });
 export const moveNight = (id, startsAt) => rpc('jg_night_move', { p_id: id, p_starts: new Date(startsAt).toISOString(), p_tz: myTimeZone() });
-// Ask for the ⏰ reminders that are due (game_nights_cron.sql does it every 5 minutes; this is a back-up). Safe to call often.
-let dueAt = 0;
-export function remindersDue() {
-  if (Date.now() - dueAt < 4 * 60000) return;
-  dueAt = Date.now();
-  push({ action: 'nights_due' });
-}
 
 // "Fri, Dec 26 at 7:00 PM" in this device's own time zone.
 export function whenText(iso, { weekday = 'long' } = {}) {

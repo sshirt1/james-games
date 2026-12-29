@@ -33,3 +33,8 @@ if (typeof document !== 'undefined') {
   setInterval(() => report(), 60000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') report(true); });
 }
+// ⏰ A page asked a background helper (jg-push) to send an alert: 500,000 a month on the free plan.
+export function countCall() {
+  if (off || !SUPABASE_URL) return;
+  fetch(`${SUPABASE_URL}/rest/v1/rpc/jg_call_add`, { method: 'POST', keepalive: true, headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => { /* only a count */ });
+}

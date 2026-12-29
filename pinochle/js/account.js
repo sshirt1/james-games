@@ -1,7 +1,7 @@
 // Player accounts and lifetime stats, stored in the game's own Supabase project.
 // People sign in with just a name and a PIN: behind the scenes the name becomes a
 // pretend email address (no email is ever sent), like the family's other apps do.
-import { countBytes } from './meter.js';
+import { countBytes, countCall } from './meter.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -11,6 +11,7 @@ const EMAIL_DOMAIN = 'players.clabyosh-pinochle.app';
 const configured = !/PASTE_/.test(SUPABASE_URL + SUPABASE_KEY) && !!window.supabase;
 // counts about how much data comes from Supabase, for the owner's 🚦 Limits (meter.js)
 const counted = async (...a) => {
+  if (String(a[0]?.url || a[0]).includes('/functions/v1/')) countCall();
   const r = await fetch(...a);
   try { r.clone().arrayBuffer().then((b) => countBytes(b.byteLength + 600), () => {}); } catch (e) { /* only a count */ }
   return r;
