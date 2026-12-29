@@ -123,7 +123,7 @@ function noteSeen(ids) {
   const r = loadJSON(RECENT_KEY) || {};
   const now = Date.now();
   for (const id of ids) r[id] = now;
-  const keep = Object.entries(r).sort((a, b) => b[1] - a[1]).slice(0, 1500);
+  const keep = Object.entries(r).sort((a, b) => b[1] - a[1]).slice(0, 5000);
   try { localStorage.setItem(RECENT_KEY, JSON.stringify(Object.fromEntries(keep))); } catch (e) { /* */ }
 }
 async function seenFor(userIds) {
