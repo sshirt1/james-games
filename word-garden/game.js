@@ -44,7 +44,7 @@ const lists = {};
 function wordList(key) {
   if (!lists[key]) {
     const L = (lists[key] = {});
-    L.p = fetch(W.WORD_LISTS[key].file).then((r) => { if (!r.ok) throw new Error('Couldn’t load the word list.'); return r.text(); })
+    L.p = fetch(key === 'common' ? W.COMMON_FILE : W.WORD_LISTS[key].file).then((r) => { if (!r.ok) throw new Error('Couldn’t load the word list.'); return r.text(); })
       .then((t) => { L.text = t; L.set = W.loadWords(t); return L; })
       .catch((e) => { delete lists[key]; throw e; });
   }
@@ -196,7 +196,7 @@ function choices(key, opts) {
 }
 const boardChoices = () => choices('layout', [['small', '🌱 Small', '11×11, quicker'], ['big', '🌳 Big', '15×15, longer']]);
 const wordChoices = () => `<label class="lbl">Which words count? <button class="info" data-a="wordsInfo" aria-label="What do these mean?">❓</button></label>
-  ${choices('words', [['everyday', W.WORD_LISTS.everyday.label, 'Real words people use'], ['all', W.WORD_LISTS.all.label, 'Odd ones like QI and ZA too']])}`;
+  ${choices('words', [['everyday', W.WORD_LISTS.everyday.label, 'Real words people know'], ['all', W.WORD_LISTS.all.label, 'Odd ones like QI and ZA too']])}`;
 
 function soloHTML() {
   return `<div class="card"><h2>🤖 Play the computer</h2>
@@ -525,9 +525,11 @@ async function runBots() {
     while (G?.mode === 'solo' && !G.state.over && G.state.players[G.state.turn].bot) {
       render();
       await sleep(900);
-      await wordList(G.state.words);
+      // In Everyday games the computers stick to the simplest words.
+      const botWords = G.state.words === 'everyday' ? 'common' : G.state.words;
+      await Promise.all([wordList(G.state.words), wordList(botWords)]);
       if (G?.mode !== 'solo') return;
-      const s = G.state, p = s.turn, T = trieFor(s.words);
+      const s = G.state, p = s.turn, T = trieFor(botWords);
       const mv = G.lesson && s.moves.length === 1 ? { kind: 'play', placed: LESSON_BOT } : W.botMove(s, p, T, s.players[p].bot);
       let next;
       if (mv.kind === 'play') next = W.play(s, p, mv.placed, dict());
@@ -643,9 +645,9 @@ function showMoves() {
 }
 function showWordsInfo() {
   overlay(`<h2>Which words count?</h2>
-    <p><b>${W.WORD_LISTS.everyday.label}</b>: only common words people really say and write, like CAT, JUMP, GARDEN and HAPPY. Best for kids and quick, friendly games.</p>
+    <p><b>${W.WORD_LISTS.everyday.label}</b>: words people really know (about 61,000), like CAT, JUMP and GARDEN, and handy ones for tricky letters like ZIT, AQUA and AXE. Best for most games.</p>
     <p><b>${W.WORD_LISTS.all.label}</b>: every word in a big word list (about 168,000), even odd ones most people never use, like QI, ZA, XU and AA. Best for word-game fans.</p>
-    <p class="soft" style="font-size:15px">Whoever starts the game picks, and it stays the same for the whole game. The computer and 💡 hints only use words from the list you picked.</p>
+    <p class="soft" style="font-size:15px">Whoever starts the game picks, and it stays the same for the whole game. 💡 Hints use the list you picked. With Everyday words, the computer sticks to the simplest ones.</p>
     <button class="btn big gray" data-ov="">👍 Got it</button>`);
 }
 function showHelp() {

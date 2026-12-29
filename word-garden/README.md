@@ -11,11 +11,12 @@ A take-your-time crossword tile word game for 2–4 players, in the spirit of th
 - 🌱 **Small** garden: 11×11 with 61 tiles (quicker). 🌳 **Big**: 15×15 with 101 tiles.
 
 ## Which words count
-Whoever starts the game picks, and it stays for the whole game (the computer and 💡 hints use the same list):
-- 🗣️ **Everyday words** (`everyday.txt`, about 39,000): common words people really use. From SCOWL sizes 10–35 (Kevin Atkinson's Spell Checker Oriented Word Lists, copyright notice in [`SCOWL-COPYRIGHT.txt`](SCOWL-COPYRIGHT.txt)).
+Whoever starts the game picks, and it stays for the whole game (💡 hints use the same list):
+- 🗣️ **Everyday words** (`everyday.txt`, about 61,000): words people really know, with enough short ones for tricky letters (ZIT, AQUA, JAVA, AXE), but no spelled-out letters (AITCH, CEE) or words only word-game fans know (QAT, XU). Made from the two other lists by `tools/build-everyday.py`, using SCOWL sizes up to 60 and how often each word turns up in real writing ([wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer, data CC BY-SA 4.0); every 2 to 4-letter word added was picked by hand.
+- `common.txt` (about 39,000) is not a choice for players: it's the simplest words, which the computer players use in Everyday games (and Word Shake uses for its grids and computers), so a wider Everyday list doesn't make them harder. From SCOWL sizes 10–35 (Kevin Atkinson's Spell Checker Oriented Word Lists, copyright notice in [`SCOWL-COPYRIGHT.txt`](SCOWL-COPYRIGHT.txt)).
 - 📚 **All words** (`words.txt`, about 168,000): everything above plus the public-domain ENABLE list and a few newer game words (QI, ZA…), so odd words like XU and AA count too.
 
-Both lists leave out swear words, slurs and grown-up words. Rebuild them with `node word-garden/tools/build-words.js enable1.txt scowl-2020.12.07/final` after editing the lists in that file.
+All lists leave out swear words, slurs and grown-up words. To let a word into Everyday words or keep one out, edit the lists in `tools/build-everyday.py` and run it (the commands are at its top). To change the other two, edit and run `node word-garden/tools/build-words.js enable1.txt scowl-2020.12.07/final`, then `build-everyday.py`.
 
 ## Ways to play
 - **🤖 The computer:** 1–3 computer players, 🐣 Easy (shorter, smaller words) or 🦉 Smart (its best word). Saved on the device after every move (▶️ Keep playing). Unlimited 💡 hints.

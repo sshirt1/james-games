@@ -6,7 +6,8 @@ const W = require('../engine.js');
 
 const words = fs.readFileSync(path.join(__dirname, '..', 'words.txt'), 'utf8');
 const everyday = fs.readFileSync(path.join(__dirname, '..', 'everyday.txt'), 'utf8');
-const ALL = W.loadWords(words), EVERY = W.loadWords(everyday);
+const common = fs.readFileSync(path.join(__dirname, '..', W.COMMON_FILE), 'utf8');
+const ALL = W.loadWords(words), EVERY = W.loadWords(everyday), COMMON = W.loadWords(common);
 const P2 = [{ id: 'a', name: 'Ann' }, { id: 'b', name: 'Bob' }];
 
 // ── word lists: odd words only in All words, no rude words anywhere, everyday ⊂ all
@@ -16,6 +17,11 @@ for (const w of ['cat', 'garden', 'happy', 'jump', 'hello']) assert.ok(EVERY.has
 for (const w of ['damn', 'crap', 'hell', 'sexy']) assert.ok(!ALL.has(w) && !EVERY.has(w), `${w} is out`);
 for (const w of ['class', 'assist', 'hello', 'cocoon', 'title', 'condominium']) assert.ok(ALL.has(w), `${w} stays in`);
 for (const w of EVERY) assert.ok(ALL.has(w), `${w} is in both lists`);
+
+// words people know for tricky letters count; spelled-out letters and word-game-only words don't
+for (const w of 'java aqua zit zits zen axe zap zapped yum jazzy oats quid lynx wifi emoji'.split(' ')) assert.ok(EVERY.has(w), `${w} is an everyday word`);
+for (const w of 'qat aitch cee ess zed eff em mu cs xu qi za cwm vug zax suq'.split(' ')) assert.ok(!EVERY.has(w), `${w} is not an everyday word`);
+for (const w of COMMON) assert.ok(EVERY.has(w), `${w} (common) is in Everyday words`);
 
 // ── bonus squares are symmetric and the start is in the middle
 for (const L of ['small', 'big']) {
@@ -89,7 +95,7 @@ assert.strictEqual(fin.over.adj[0], W.VALUES.Q + W.VALUES.Z);
 assert.ok(fin.stats[0].plays >= 1);
 
 // ── the move finder only finds real moves, and the computer finishes whole games
-const T = W.buildTrie(everyday.split('\n').filter(Boolean));
+const T = W.buildTrie(common.split('\n').filter(Boolean));
 const moves = W.findMoves(s2, s2.racks[1], T);
 assert.ok(moves.length > 0);
 for (const m of moves.slice(0, 200)) assert.ok(W.evaluate(s2, m.placed, EVERY).ok, m.words.join('/'));

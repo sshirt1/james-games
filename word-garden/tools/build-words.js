@@ -1,6 +1,7 @@
-// Builds Word Garden's two word lists (the person who starts a game picks one):
+// Builds two of Word Garden's word lists:
 //   words.txt     📚 All words: every word in the word list, odd ones like QI, ZA and XU too (about 168,000).
-//   everyday.txt  🗣️ Everyday words: only common words people really use (about 39,000).
+//   common.txt   the simplest words (about 39,000), for the computer players and Word Shake's grids.
+// The list people play with, everyday.txt (🗣️ Everyday words), is made from these two by build-everyday.py: run it next.
 //
 //   node word-garden/tools/build-words.js path/to/enable1.txt path/to/scowl-2020.12.07/final
 //
@@ -41,7 +42,10 @@ spic spics spick spicks
 gook gooks gooky
 retard retards retarded
 nazi nazis
-cum cums
+cum cums cumming
+fag fags fagot fagots abo abos wog wogs jew jews jewed jewing spaz spazzes gyp gyps gypped gypping gypper gyppers
+mulatto mulattos mulattoes lez lezzy lezzes lezzie lezzies darkey darkeys poon shiksa shiksas shikse shikses
+anal anally anus anuses bollocks boner boners douche douched douches douching foreskin foreskins genital genitalia genitally genitals nipple nippled nipples orgies orgy smegma smegmas sodom sodomies sodomist sodomists sodomite sodomites sodomitic sodomitical sodomize sodomized sodomizes sodomizing sodoms sodomy
 `.trim().split(/\s+/);
 
 // Word beginnings that are taken out with every word that starts with them.
@@ -64,7 +68,17 @@ const KEEP = new Set(['japan', 'japans', 'japanned', 'japanning', 'jape', 'japed
 const ALL_EXTRA = 'qi qis za zas ew zen zens ok'.split(' ');
 const BOTH_EXTRA = `emoji emojis selfie selfies app apps blog blogs blogged blogger bloggers blogging email emails emailed emailing
   online website websites texted texting texter texters podcast podcasts download downloads downloaded downloading upload uploads
-  uploaded uploading username usernames hashtag hashtags smartphone smartphones laptop laptops`.trim().split(/\s+/);
+  uploaded uploading username usernames hashtag hashtags smartphone smartphones laptop laptops
+  duh fab vid vids meh doh eww bling glam emo wifi vlog vlogs vlogger vloggers vlogging meme memes gif gifs mic mics wiki wikis
+  googled googling retweet retweets unfriend sudoku manga hangry staycation staycations frenemy frenemies bestie besties
+  panini paninis boba matcha kombucha sriracha guac pho ramen chai chais queso kippah webpage webpages webcam webcams touchscreen
+  touchscreens screenshot screenshots podcaster podcasters spam spams spammed spammer spammers spamming unfollow login logins logout
+  scrunchie scrunchies ebook ebooks earbud earbuds cosplay emoticon emoticons spork sporks yoyo yoyos tweens velociraptor
+  velociraptors photobomb barista baristas chillax ginormous upcycle upcycled crowdfund wannabe wannabes facepalm autocorrect
+  cellphone cellphones skatepark skateparks jacuzzi jacuzzis pizzazz kaboom boink ribbit`.trim().split(/\s+/);
+
+// In SCOWL's common words, but not something people would call a word (they stay in "All words" if ENABLE has them).
+const NOT_COMMON = new Set('cs ms mes hes hims sames yous em mu sangs scotchs whiskys spreed swines weeing'.split(' '));
 
 const [enableFile, scowlDir] = process.argv.slice(2);
 if (!enableFile || !scowlDir) {
@@ -75,16 +89,16 @@ const drop = new Set(WORDS);
 const ok = (w) => /^[a-z]{2,15}$/.test(w) && (KEEP.has(w) || (!drop.has(w) && !ROOTS.some((r) => w.startsWith(r))));
 const lines = (file, encoding = 'utf8') => fs.readFileSync(file, encoding).split(/\r?\n/).map((w) => w.trim());
 // SCOWL sizes 10, 20 and 35 are its "common words" (size 35 is what small spell checkers use). Latin-1 files.
-const everyday = new Set();
+const common = new Set();
 for (const kind of ['english', 'american']) {
-  for (const size of [10, 20, 35]) for (const w of lines(path.join(scowlDir, `${kind}-words.${size}`), 'latin1')) if (ok(w)) everyday.add(w);
+  for (const size of [10, 20, 35]) for (const w of lines(path.join(scowlDir, `${kind}-words.${size}`), 'latin1')) if (ok(w) && !NOT_COMMON.has(w)) common.add(w);
 }
-for (const w of BOTH_EXTRA) if (ok(w)) everyday.add(w);
-const all = new Set(everyday);
+for (const w of BOTH_EXTRA) if (ok(w)) common.add(w);
+const all = new Set(common);
 for (const w of lines(enableFile)) if (ok(w.toLowerCase())) all.add(w.toLowerCase());
 for (const w of ALL_EXTRA) all.add(w);
 const dir = path.join(__dirname, '..');
-for (const [name, set] of [['words.txt', all], ['everyday.txt', everyday]]) {
+for (const [name, set] of [['words.txt', all], ['common.txt', common]]) {
   fs.writeFileSync(path.join(dir, name), [...set].sort().join('\n') + '\n');
   console.log(`${set.size} words written to ${name}`);
 }

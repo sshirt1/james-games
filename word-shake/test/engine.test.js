@@ -6,6 +6,7 @@ const E = require('../engine.js');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', '..', 'word-garden', f), 'utf8');
 let t0 = Date.now();
 const everyday = new E.Dict(read('everyday.txt'));
+const common = new E.Dict(read('common.txt'));
 const all = new E.Dict(read('words.txt'));
 console.log(`word lists: ${everyday.size} everyday, ${all.size} all (${Date.now() - t0} ms)`);
 
@@ -34,7 +35,7 @@ assert.strictEqual(E.points('cat'), 1); assert.strictEqual(E.points('cats'), 2);
 for (const size of [4, 5, 6]) {
   t0 = Date.now();
   let min = 1e9;
-  for (let i = 0; i < 20; i++) { const gr = E.makeGrid(size, everyday, { seed: 'x' + size + i }); assert.strictEqual(gr.length, size * size); min = Math.min(min, E.solve(gr, size, everyday).size); }
+  for (let i = 0; i < 20; i++) { const gr = E.makeGrid(size, common, { seed: 'x' + size + i }); assert.strictEqual(gr.length, size * size); min = Math.min(min, E.solve(gr, size, everyday).size); }
   console.log(`${size}x${size}: fewest everyday words in 20 grids ${min}, ${((Date.now() - t0) / 20).toFixed(0)} ms per grid`);
   assert(min >= (size === 4 ? 15 : 40));
 }
@@ -43,7 +44,7 @@ assert.deepStrictEqual(E.makeGrid(4, everyday, { seed: 'same' }), E.makeGrid(4, 
 // a whole game: 2 people and a computer
 const S = E.newGame({ players: [{ name: 'Ann' }, { name: 'Ben' }, { name: 'Robo', kind: 'bot', level: 'hard' }], cfg: { rounds: 3 } });
 for (let r = 1; r <= 3; r++) {
-  E.startRound(S, { list: everyday, everyday }, 1000);
+  E.startRound(S, { list: everyday, common }, 1000);
   assert.strictEqual(S.phase, 'play');
   const words = [...E.solve(S.grid, 4, everyday).keys()];
   assert(words.length > 5);
