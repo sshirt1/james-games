@@ -64,10 +64,12 @@
   const rackValue = (rack) => [...rack].reduce((t, ch) => t + VALUES[ch], 0);
 
   // Which words count: 'all' (every word in words.txt, odd ones like QI and ZA too) or
-  // 'everyday' (only common words people really use, everyday.txt). The person who starts the game picks.
+  // 'everyday' (words people really know, everyday.txt). The person who starts the game picks.
+  // In Everyday games the computer players only use the simplest ones (COMMON_FILE, common.txt).
+  const COMMON_FILE = 'common.txt';
   const WORD_LISTS = {
     all: { file: 'words.txt', label: '📚 All words', sub: 'Every word in the word list, even odd ones like QI, ZA and XU.' },
-    everyday: { file: 'everyday.txt', label: '🗣️ Everyday words', sub: 'Only words people really use, like CAT, JUMP and HAPPY.' },
+    everyday: { file: 'everyday.txt', label: '🗣️ Everyday words', sub: 'Words people really know, like CAT, JUMP and ZIT.' },
   };
 
   // ── a new game. players: [{ id, name, bot? }] in turn order (the first one moves first).
@@ -444,7 +446,7 @@
   }
 
   const api = { RACK, BINGO, VALUES, BONUS, LAYOUTS, WORD_LISTS, bonusMap, rng, shuffle, tileValue, rackValue, newGame, evaluate, takeFromRack, play, pass,
-    swap, resign, nextTurn, gameStats, loadWords, buildTrie, walk, findMoves, botMove, isEmptyBoard };
+    swap, resign, nextTurn, gameStats, loadWords, buildTrie, walk, findMoves, botMove, isEmptyBoard, COMMON_FILE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WordGarden = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

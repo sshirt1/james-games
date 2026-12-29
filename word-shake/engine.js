@@ -7,7 +7,7 @@
   'use strict';
 
   const WORD_LISTS = {
-    everyday: { file: '../word-garden/everyday.txt', label: '🗣️ Everyday words', sub: 'Common words people really use, like CAT, JUMP and HAPPY.' },
+    everyday: { file: '../word-garden/everyday.txt', label: '🗣️ Everyday words', sub: 'Words people really know, like CAT, JUMP and ZIT.' },
     all: { file: '../word-garden/words.txt', label: '📚 All words', sub: 'Every word in the big list, odd ones like QI, ZA and XU too.' },
   };
 
@@ -22,6 +22,8 @@
 
   // ───────── word lists
   // A sorted list of lowercase words: has(word) and hasPrefix(start) by binary search.
+  // The simplest everyday words: for making grids and for the computer players.
+  const COMMON_FILE = '../word-garden/common.txt';
   class Dict {
     constructor(text) {
       this.w = Array.isArray(text) ? text.slice() : String(text).split(/\r?\n/).map((s) => s.trim().toLowerCase()).filter((s) => /^[a-z]+$/.test(s));
@@ -61,7 +63,7 @@
       if (v >= Math.round(n * 0.3) && v <= Math.round(n * 0.45)) return g;
     }
   }
-  // A grid with plenty of words to find (counted in `dict`, usually the everyday list).
+  // A grid with plenty of words to find (counted in `dict`, usually the common list).
   function makeGrid(size, dict, { seed, minLen = 3, rand } = {}) {
     const r = rand || rng(seed ?? Math.random());
     const want = size >= 5 ? 70 : 30;
@@ -173,13 +175,13 @@
       grid: [], found: players.map(() => []), done: players.map(() => false), last: null, winners: [], history: [],
     };
   }
-  // A new round: a fresh grid. `dicts` = { list: the game's word list, everyday: for the computers }.
+  // A new round: a fresh grid. `dicts` = { list: the game's word list, common: the simplest words, for the grid and the computers }.
   // Start of writing is `goAt` (a short countdown first), end `endsAt`.
   function startRound(S, dicts, now = Date.now(), seed) {
     S.round++;
     S.phase = 'play';
     S.seed = seed ?? newId();
-    S.grid = makeGrid(S.cfg.size, dicts.everyday || dicts.list, { seed: S.seed, minLen: S.cfg.minLen });
+    S.grid = makeGrid(S.cfg.size, dicts.common || dicts.list, { seed: S.seed, minLen: S.cfg.minLen });
     S.found = S.players.map(() => []);
     S.done = S.players.map(() => false);
     S.goAt = now + 3500;
@@ -209,12 +211,12 @@
   // ───────── computer players
   // Each computer gets a list of words to "find" at set times. Easy ones find a few short words,
   // hard ones lots of words, long ones too, and
-  // ultra ones about 30% more than hard. They only use everyday words, so they often pick
+  // ultra ones about 30% more than hard. They only use the simplest words (common.txt), so they often pick
   // the same words as people (and get crossed out!).
   const BOT = { easy: { share: 0.12, max: 6, len: 4 }, medium: { share: 0.25, max: 14, len: 5 }, hard: { share: 0.45, max: 30, len: 9 }, ultra: { share: 0.585, max: 39, len: 9 } };
   function planBots(S, dicts) {
     S.plan = {};
-    const d = dicts.everyday || dicts.list;
+    const d = dicts.common || dicts.list;
     if (!d) return;
     const all = [...solve(S.grid, S.cfg.size, d, S.cfg.minLen).keys()];
     const total = S.endsAt - S.goAt;
@@ -288,7 +290,7 @@
   const places = (S) => S.scores.map((s) => 1 + S.scores.filter((x) => x > s).length);
   const isLastRound = (S) => S.round >= S.cfg.rounds;
 
-  const api = { WORD_LISTS, DEFAULT_CFG, SAME, sameOf, Dict, rng, newId, rollGrid, makeGrid, neighbors, adjacent, wordOf, validPath, solve, findPath, points,
+  const api = { WORD_LISTS, COMMON_FILE, DEFAULT_CFG, SAME, sameOf, Dict, rng, newId, rollGrid, makeGrid, neighbors, adjacent, wordOf, validPath, solve, findPath, points,
     cleanCfg, newGame, startRound, check, addWord, allDone, planBots, botTick, score, finish, places, isLastRound };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.WordShakeEngine = api;

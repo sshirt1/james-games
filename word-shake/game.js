@@ -127,10 +127,10 @@ function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } 
 /* ───────── word lists (Word Garden's, fetched once) ───────── */
 const DICTS = {};
 function loadDict(key) {
-  key = E.WORD_LISTS[key] ? key : 'everyday';
+  key = key === 'common' || E.WORD_LISTS[key] ? key : 'everyday';   // common: the simplest words, for grids and computers
   if (!DICTS[key]) {
     DICTS[key] = { d: null };
-    DICTS[key].p = fetch(E.WORD_LISTS[key].file).then((r) => { if (!r.ok) throw new Error('Couldn’t load the word list. Check your internet.'); return r.text(); })
+    DICTS[key].p = fetch(key === 'common' ? E.COMMON_FILE : E.WORD_LISTS[key].file).then((r) => { if (!r.ok) throw new Error('Couldn’t load the word list. Check your internet.'); return r.text(); })
       .then((t) => { DICTS[key].d = new E.Dict(t); render(); return DICTS[key].d; })
       .catch((e) => { delete DICTS[key]; throw e; });
   }
@@ -186,9 +186,9 @@ async function beginRound() {
   if (!S || starting) return;
   starting = true;
   try {
-    const [list, everyday] = await Promise.all([loadDict(S.cfg.words), loadDict('everyday')]);
+    const [list, common] = await Promise.all([loadDict(S.cfg.words), loadDict('common')]);
     if (!S) return;
-    E.startRound(S, { list, everyday });
+    E.startRound(S, { list, common });
     pending = []; showWord = null;
   } catch (e) { toast(e.message || String(e)); } finally { starting = false; }
   pump();
@@ -401,9 +401,9 @@ async function startLesson() {
   lesson = { intro: 0 };
   lastReport = ''; ui = null;
   try {
-    const [list, everyday] = await Promise.all([loadDict(S.cfg.words), loadDict('everyday')]);
+    const [list, common] = await Promise.all([loadDict(S.cfg.words), loadDict('common')]);
     if (!lesson) return;
-    E.startRound(S, { list, everyday });
+    E.startRound(S, { list, common });
   } catch (e) { toast(e.message || String(e)); endLesson(); return; }
   S.grid = LGRID.slice();
   S.plan = { 1: [{ w: 'cat', at: S.goAt + 8000 }, { w: 'dog', at: S.goAt + 20000 }] };   // Robo also finds CAT, so it gets crossed out
@@ -1234,7 +1234,7 @@ const CFG_HELP = {
   size: 'How big the letter grid is. 4×4 has 16 letters and is good for younger kids. 5×5 and 6×6 have more letters, so there are more (and longer) words to find.',
   time: 'How long everyone has to find words each round. When the time runs out, the words get scored.',
   rounds: 'How many rounds to play. Each round shakes a new grid. The most points after the last round wins.',
-  words: 'Which words count. 🗣️ Everyday words: common words people really use, like CAT, JUMP and HAPPY. 📚 All words: every word in the big word list, even odd ones like QI, ZA and XU.',
+  words: 'Which words count. 🗣️ Everyday words: words people really know, like CAT, JUMP and ZIT. 📚 All words: every word in the big word list, even odd ones like QI, ZA and XU.',
   minLen: 'The shortest word that counts. 3 letters lets words like CAT and DOG count. 4, 5 or 6 letters makes it harder. With 5 or 6, a bigger grid gives you more words to find.',
   cancel: 'What happens when two people find the same word. ❌ Crossed out: nobody scores it, so look for words nobody else will find! 👯 Both score: everyone who found it gets the points. ✨ Only-you ×2: everyone who found it gets the points, and words that only you found score double.',
   nextTime: 'How long the round’s scores stay on the screen before the next round starts by itself. “👆 Host taps” means the next round only starts when the host taps 🎲 Shake a new grid.',
