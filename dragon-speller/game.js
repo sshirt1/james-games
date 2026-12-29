@@ -1,7 +1,9 @@
 // 🐉 Dragon Speller: the screens. Words and saves are in engine.js, the dragons in dragon.js, photos of lists in photo.js.
+import { speak, hush, ready } from './voice.js';
+import { SENTENCES, blank } from './sentences.js';
 import { GRADES, PER_EGG, DRAGONS, choose, kindFor, extras, rightSoFar, answer, strength, readWords, lists, learned, due, eggs, empty, merge, reorder, sortNames, label, round, toLearn, nextList } from './engine.js';
 import { dragon, egg, NAMES } from './dragon.js';
-import { $, esc, box, toast, note, good, oops, tada, confetti, shuffle, canSay } from '../pinochle/js/kidkit.js';
+import { $, esc, box, toast, note, good, oops, tada, confetti, shuffle } from '../pinochle/js/kidkit.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
 import { packOf, load, send, stop, forget, linkFor } from './packs.js';
 const save = smallSave({ game: 'dragon_speller', key: 'dragonSpeller.v1', empty, merge, changed: () => { if (!G) menu(); refresh(); } });
@@ -9,7 +11,7 @@ let G = null, Q = null, coach = null;
 const D = () => save.data, put = () => { D().t = Date.now(); save.put(); }, gradeWords = () => GRADES[D().g ?? 1][1];
 
 function menu() {
-  G = Q = null; clearTimeout(next.t); try { speechSynthesis.cancel(); } catch (e) { /* no voice here */ } const d = D(), n = eggs(d), L = lists(d), old = learned(d), dd = due(d, Date.now()), top = focus(d.cur) || find(L.at(-1)?.[0]) || focus(sets().flatMap((s) => s.l.map(([k]) => s.pre + k))[0]), left = PER_EGG - (d.warm % PER_EGG);
+  G = Q = null; clearTimeout(next.t); hush(); const d = D(), n = eggs(d), L = lists(d), old = learned(d), dd = due(d, Date.now()), top = focus(d.cur) || find(L.at(-1)?.[0]) || focus(sets().flatMap((s) => s.l.map(([k]) => s.pre + k))[0]), left = PER_EGG - (d.warm % PER_EGG);
   $('start').hidden = false; $('start').innerHTML = `<div class="card"><div class="egg" style="display:grid;place-items:center">${n >= DRAGONS ? dragon(d.warm % DRAGONS) : egg(n, (d.warm % PER_EGG) / PER_EGG)}</div><h2>Dragon Speller</h2><p>${n >= DRAGONS ? 'You hatched every dragon!' : `Spell ${left} more word${left === 1 ? '' : 's'} to hatch this egg!`}</p>
     ${top ? `<button class="wide go" data-list="${top.key}">▶️ ${esc(label(top.n))}<br><small>${top.set ? `${esc(top.set)} · ` : ''}${tally(top.w)}</small></button>` : ''}<button class="wide ${top ? '' : 'go'}" data-do="grade">${top ? '🎒' : '▶️'} ${d.g == null ? 'Pick a grade' : `${GRADES[d.g][0]}${d.g ? ' grade' : ''} words`}</button>
     ${old.length >= 6 ? `<button class="wide" data-do="mix">🌀 Big Mix<br><small>${dd.length ? `${dd.length} old word${dd.length === 1 ? '' : 's'} ready to practice` : 'All the words you’ve learned'}</small></button><button class="wide" data-do="zap">⚡ Lightning Round<br><small>How many can you spell in 90 seconds?${d.zap ? ` Your best: ${d.zap}` : ''}</small></button>` : ''}
@@ -29,7 +31,7 @@ $('start').onclick = async (e) => {
   if (x.do === 'grade') D().g == null ? box('<h2>🎒 What grade?</h2><p>You can change it any time.</p>', GRADES.map(([g], i) => [i ? `${g} grade` : 'Kindergarten', () => { D().g = i; put(); go(gradeWords()); }])) : go(gradeWords()); if (x.do === 'mix') { const dd = due(D(), Date.now()); go(dd.length >= 6 ? dd.slice(0, 14) : learned(D())); }
   if (x.do === 'zap') zap(); if (x.do === 'add') add(); if (x.do === 'learn') learn();
   if (x.do === 'sign' && await save.signIn('Your words and dragons will be there on any device.')) menu();
-  if (x.do === 'how') box('<h2>❓ How to play</h2><p>🔊 Listen to the word, spell it, then tap ✅. 🐢 says it slowly, twice.</p><p>🥚 Every word you spell warms the egg. Warm it up to hatch a dragon!</p><p>💪 Miss one? You see what you got right and try again, and the word comes back later.</p><p>📷 Take a photo of your school list to practice those words. Tap a list to practice it, add words from the lists before it, or take a test. A word is <b>learned</b> when you spell it right twice, or once on a test. 🔗 shares your lists with a class.</p>', [['👍 Got it', null, 'go']]);
+  if (x.do === 'how') box('<h2>❓ How to play</h2><p>🔊 Listen to the word, spell it, then tap ✅. 🐢 says it slowly, twice. 💬 says it in a sentence.</p><p>🥚 Every word you spell warms the egg. Warm it up to hatch a dragon!</p><p>💪 Miss one? You see what you got right and try again, and the word comes back later.</p><p>📷 Take a photo of your school list to practice those words. Tap a list to practice it, add words from the lists before it, or take a test. A word is <b>learned</b> when you spell it right twice, or once on a test. 🔗 shares your lists with a class.</p>', [['👍 Got it', null, 'go']]);
 };
 
 // ---- adding a list ----
@@ -120,24 +122,15 @@ async function openLink(code) {   // ?lists=<code>
 // ---- an adventure ----
 function go(words, n = 8, more = () => go(words)) { G = { mode: 'go', q: choose(D(), words, n).map((w) => ({ w })), n: 0, right: 0, all: words, more, warm0: D().warm }; G.len = G.q.length; $('start').hidden = true; window.jgUsage?.start(); ask(); }
 function test(words) { G = { mode: 'test', q: shuffle(words).map((w) => ({ w })), n: 0, right: 0, all: words, wrote: [] }; G.len = G.q.length; $('start').hidden = true; window.jgUsage?.start(); ask(); }
-// Say a word. Slow is a different kind of slow: a voice kept on the device (online ones often ignore speed), stretched out,
-// then said a second time after a pause.
-function speakWord(slow) {
-  if (!Q) return; if (!canSay()) return toast('This device can’t read words aloud. Try another one.', 3000);
-  try {
-    const all = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang)), us = all.filter((v) => /^en[-_]US/i.test(v.lang)), best = (l) => l.find((v) => /samantha|ava|allison/i.test(v.name)) || l[0], voice = slow ? best(us.filter((v) => v.localService)) || best(all.filter((v) => v.localService)) || best(us) : best(us) || best(all), w = Q.w, id = ++speakWord.n;
-    const one = (rate, then) => { const u = new SpeechSynthesisUtterance(w); u.lang = 'en-US'; u.rate = rate; if (voice) u.voice = voice; if (then) u.onend = then; speechSynthesis.speak(u); speakWord.u = u; };
-    speechSynthesis.cancel(); setTimeout(() => { if (id !== speakWord.n) return; one(slow ? .35 : .85, slow ? () => setTimeout(() => { if (id === speakWord.n && Q?.w === w) one(.35); }, 700) : null); }, 60);
-  } catch (e) { toast('The voice didn’t work. Try again.'); }
-}
-speakWord.n = 0;
+// how: see speak() in voice.js. The clock is short in a Lightning Round, so there a word is just said.
+async function speakWord(how = 'word') { if (Q && !(await speak(Q.w, how, SENTENCES[Q.w]))) toast('This device can’t read words aloud. Try another one.', 3000); }
 function top() { $('title').textContent = { go: '🐉 Dragon Speller', test: '📝 Practice test', zap: '⚡ Lightning Round', learn: '🎓 Practice' }[G.mode]; $('prog').firstElementChild.style.width = (G.mode === 'zap' ? G.left / ZAP : G.n / G.len) * 100 + '%'; $('hud').textContent = G.mode === 'go' || G.mode === 'learn' ? `🔥 ${G.streak || 0}` : G.mode === 'zap' ? `⚡ ${G.right}` : `${G.n + 1} of ${G.len}`; }
 function ask() {
   const it = G.q[0]; if (!it) return end(); const w = it.w, kind = it.kind || (G.mode === 'go' ? kindFor(strength(D(), w), D().help) : 'type');
   Q = { w, kind, got: [], tries: 0, first: true, again: it.again }; if (kind !== 'type') { Q.tiles = shuffle([...w.replace(/[^a-z]/g, ''), ...(kind === 'extra' ? extras(w, 3) : [])]); Q.fill = [...w].map((c) => (/[a-z]/.test(c) ? null : c)); }
   const d = D(), n = eggs(d), pic = G.mode === 'go' || G.mode === 'learn'; $('play').className = w.length > 7 || kind === 'type' ? 'long' : '';
-  $('play').innerHTML = `${pic ? `<div class="egg">${n < DRAGONS ? egg(n, (d.warm % PER_EGG) / PER_EGG) : dragon(d.warm % DRAGONS)}</div>` : ''}<div class="acts"><button id="hear" aria-label="Hear the word">🔊</button><button data-a="slow">🐢 Slow</button></div><div id="ask">${kind === 'extra' ? 'Careful: extra letters!' : 'Listen, then spell the word'}</div><div id="body"></div>`;
-  body(); top(); setTimeout(() => speakWord(), 250); tips();
+  $('play').innerHTML = `${pic ? `<div class="egg">${n < DRAGONS ? egg(n, (d.warm % PER_EGG) / PER_EGG) : dragon(d.warm % DRAGONS)}</div>` : ''}<div class="acts"><button id="hear" aria-label="Hear the word">🔊</button><button data-a="slow">🐢 Slow</button>${SENTENCES[w] ? '<button data-a="sentence">💬 Sentence</button>' : ''}</div>${SENTENCES[w] ? `<p id="sent">${esc(blank(w))}</p>` : ''}<div id="ask">${kind === 'extra' ? 'Careful: extra letters!' : 'Listen, then spell the word'}</div><div id="body"></div>`;
+  body(); top(); clearTimeout(ask.t); ask.t = setTimeout(() => speakWord(G?.mode === 'zap' ? 'word' : 'ask'), 250); ready([...G.q.map((x) => x.w), ...(G.bag || []).slice(-4)]); tips();
 }
 const ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 function body() {
@@ -155,7 +148,7 @@ function letter(c, i) {   // a letter was chosen
 }
 const shake = () => { const e = $('slots'); e.classList.remove('shake'); void e.offsetWidth; e.classList.add('shake'); };
 function check() {
-  if (!Q || Q.done || Q.kind !== 'type') return; const got = Q.got.join(''), ok = got === Q.w; if (!got) return toast('Spell it first!');
+  if (!Q || Q.done || Q.kind !== 'type') return; const got = Q.got.join(''), ok = got === Q.w; if (!got) return toast('Spell it first!'); hush();
   if (G.mode === 'test') { G.wrote.push([Q.w, got]); if (ok) G.right++; answer(D(), Q.w, ok, Date.now(), true); G.q.shift(); G.n++; put(); ask(); return; }
   if (G.mode === 'zap') { answer(D(), Q.w, ok, Date.now()); put(); if (ok) { G.right++; good(); zapAsk(); } else { G.missed.add(Q.w); Q.done = true; oops(); Q.note = `It’s <b>${esc(Q.w)}</b>`; body(); clearTimeout(next.t); next.t = setTimeout(zapAsk, 1500); } top(); return; }
   if (ok) return done();
@@ -163,7 +156,7 @@ function check() {
   if (Q.tries >= 3) { Q.note = `It’s spelled <b>${esc(Q.w)}</b>. Look closely, then it’s your turn!`; Q.done = true; body(); clearTimeout(next.t); next.t = setTimeout(() => { if (!Q) return; Q.done = false; Q.got = []; Q.keep = 0; Q.tries = 1; Q.note = 'Now you try it.'; body(); }, 1800 + Q.w.length * 220); return; }
   Q.got = Q.got.slice(0, Q.keep); Q.note = Q.keep ? `Good start! The green letters are right. ${got.length > Q.keep ? 'Fix the rest.' : 'Keep going, there’s more.'}` : 'Not quite. Listen again!'; body(); shake(); speakWord();
 }
-function done() {
+function done() { hush();
   Q.done = true; Q.show = true; const ok = Q.first, w = Q.w; if (Q.kind === 'type') { Q.note = ''; body(); } for (const e of document.querySelectorAll('.slot')) e.classList.add('ok');
   G.q.shift(); if (G.mode === 'go') { if (!Q.again) { answer(D(), w, ok, Date.now()); if (ok) { G.right++; G.streak = (G.streak || 0) + 1; } else { G.streak = 0; G.q.push({ w, again: true }); G.len++; } } G.n++;
     const a = eggs(D()); D().warm++; put(); const hatched = eggs(D()) > a && a < DRAGONS; $('play').querySelector('.egg')?.classList.add('warm'); good(); if (ok && G.streak % 5 === 0) toast(`🔥 ${G.streak} in a row!`); top();
@@ -174,7 +167,7 @@ function next() { /* holds the timer */ }
 function hatch(i) { tada(); confetti(); box(`<h2>🎉 An egg hatched!</h2><div class="egg pop" style="display:grid;place-items:center">${dragon(i)}</div><p style="font-size:24px">Meet <b>${NAMES[i]}</b>!</p>`, [['🐉 Hello!', () => ask(), 'go']]); }
 $('play').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || !Q) return; const x = b.dataset;
-  if (b.id === 'hear') speakWord(); if (x.a === 'slow') speakWord(true); if (x.t) letter(x.t); if (x.i != null) letter(Q.tiles[x.i], +x.i);
+  if (b.id === 'hear') speakWord(); if (x.a === 'slow' || x.a === 'sentence') speakWord(x.a); if (x.t) letter(x.t); if (x.i != null) letter(Q.tiles[x.i], +x.i);
   if (x.a === 'check') check(); if (x.a === 'skip' && !Q.done) { G.missed.add(Q.w); zapAsk(); }
 });
 addEventListener('keydown', (e) => { if (!Q || document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey || !$('start').hidden) return; const c = e.key.toLowerCase();
@@ -183,7 +176,7 @@ addEventListener('keydown', (e) => { if (!Q || document.querySelector('dialog[op
 $('back').onclick = () => { if (!G) return menu(); if (G.mode === 'learn') return coach.exit(); clearTimeout(next.t); clearInterval(G.t); if (G.mode === 'go') return menu(); box('<h2>Stop now?</h2>', [['☰ Yes, stop', menu], ['▶️ Keep going', () => { if (G.mode === 'zap') zapTime(); }, 'go']]); };
 
 function end() {
-  clearInterval(G.t); const g = G; Q = null; if (g.mode === 'learn') return tips(); tada();
+  clearInterval(G.t); const g = G; Q = null; hush(); if (g.mode === 'learn') return tips(); tada();
   // a list was practiced: how much of it is learned, and the next one once it all is
   const l = g.key && find(g.key), nx = l && !toLearn(D(), l.w).length && focus(g.key), next1 = nx && nx.key !== g.key ? [[`➡️ Next: ${esc(label(nx.n))}`, () => pickRound(nx.key), 'go']] : [], told = l ? `<p>📋 <b>${esc(label(l.n))}</b>: ${tally(l.w)}</p>` : '', again = (f) => () => { f(); G.key = g.key; };
   if (g.mode === 'test') { const bad = g.wrote.filter(([w, o]) => w !== o); if (!bad.length) confetti();
@@ -205,6 +198,5 @@ function tips() {
   if (!G.q.length && !Q) return coach.done({ title: '🎉 You’re ready!', body: '<p>Spell words to warm the egg and hatch your first dragon.</p>', buttons: [['▶️ Play for real', () => { coach.close(); menu(); $('start').querySelector('[data-list], [data-do="grade"]').click(); }], ['🔁 Practice again', learn]] });
   coach.show({ key: 'a', title: '👂 Listen, then spell', body: '<p>Tap 🔊 to hear the word. This one is <b>cat</b>. Type it, then tap ✅ <b>Check</b>.</p>', point: '#hear' });
 }
-if (canSay()) speechSynthesis.getVoices();
 menu();
 const shared = new URLSearchParams(location.search).get('lists'); if (/^[0-9a-f]{10}$/.test(shared || '')) openLink(shared);
