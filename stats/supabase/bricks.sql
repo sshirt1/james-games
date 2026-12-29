@@ -132,7 +132,7 @@ create or replace function public.jg_brick_duel() returns trigger language plpgs
 declare p uuid;
 begin
   begin
-    if new.game not in ('cryptograms', 'calc-quest', 'bonus-round') or new.status <> 'done' or old.status = 'done' or new.state ? 'quit' or jsonb_array_length(new.state -> 'r') < 2 then return null; end if;
+    if new.game not in ('cryptograms', 'calc-quest', 'bonus-round', 'daily-five') or new.status <> 'done' or old.status = 'done' or new.state ? 'quit' or jsonb_array_length(new.state -> 'r') < 2 then return null; end if;
     foreach p in array new.players loop
       perform public.jg_brick_play(p);
       perform public.jg_give_bricks(p, 'game', public.jg_brick_rule('game'), 'a:' || new.id);
@@ -142,14 +142,14 @@ begin
   end;
   return null;
 end $$;
--- 🧩 Daily Fours: each day's own puzzle, once
+-- 🧩 Daily Fours and 🖐️ Daily Five: each day's own puzzle, once each. Daily Five saves guesses (7 is a miss), Daily Fours mistakes (-1 is a miss).
 create or replace function public.jg_brick_daily() returns trigger language plpgsql security definer set search_path = '' as $$
-declare r record;
+declare r record; five boolean := tg_table_name = 'daily_five_progress';
 begin
   begin
     for r in select key, value::int as v from jsonb_each_text(new.days) where tg_op = 'INSERT' or not (old.days ? key) loop
       perform public.jg_brick_play(new.player_id);
-      perform public.jg_give_bricks(new.player_id, 'daily', public.jg_brick_rule(case when r.v >= 0 then 'daily' else 'daily_try' end), 'd:' || r.key);
+      perform public.jg_give_bricks(new.player_id, 'daily', public.jg_brick_rule(case when (five and r.v < 7) or (not five and r.v >= 0) then 'daily' else 'daily_try' end), case when five then 'd5:' else 'd:' end || r.key);
     end loop;
   exception when others then null;
   end;
@@ -185,6 +185,8 @@ do $$ begin
     drop trigger if exists jg_bricks on public.jg_async_games; create trigger jg_bricks after update of status on public.jg_async_games for each row execute function public.jg_brick_duel(); end if;
   if to_regclass('public.daily_fours_progress') is not null then
     drop trigger if exists jg_bricks on public.daily_fours_progress; create trigger jg_bricks after insert or update of days on public.daily_fours_progress for each row execute function public.jg_brick_daily(); end if;
+  if to_regclass('public.daily_five_progress') is not null then
+    drop trigger if exists jg_bricks on public.daily_five_progress; create trigger jg_bricks after insert or update of days on public.daily_five_progress for each row execute function public.jg_brick_daily(); end if;
   if to_regclass('public.jg_small_saves') is not null then
     drop trigger if exists jg_bricks on public.jg_small_saves; create trigger jg_bricks after insert or update of data on public.jg_small_saves for each row execute function public.jg_brick_solo(); end if;
   if to_regclass('public.treat_tray_saves') is not null then
