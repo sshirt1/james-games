@@ -12,6 +12,7 @@ const root = new URL('../', import.meta.url), at = (f) => new URL(f, root);
 const HOME = ['James Games: free online games to play solo or with friends',
   'James Games is a free website of card, board, word, guessing and kids’ games. Play solo or online with friends using a room code, on a phone, tablet or computer. No ads and nothing to download.'];
 // folder: [what follows the name in the title, description]. No other company's game names here.
+// (Mystery Colors has no tile, it's inside Color Corner, but people can still find it here)
 const PAGES = {
   bingo: ['free online bingo with friends', 'Play free online bingo together. Start a room, share the code, and everyone marks their own card while the calls are read aloud. Great for small groups and big parties.'],
   'bonus-round': ['free word puzzle game', 'Pick a category, choose your letters, then solve the hidden phrase before time runs out! 1,500 free word puzzles to solve on your own, plus live games and challenges with friends.'],
@@ -52,6 +53,7 @@ const PAGES = {
   'dragon-speller': ['free spelling game for kids', 'Spell words to hatch dragon eggs. A free spelling game for kids: use your own school spelling list or words picked by grade.'],
   'tick-tock-shop': ['free clock and money game for kids', 'Read clocks, count coins and make change to run your own little shop. A free game for kids learning to tell time and count money.'],
   'jam-room': ['free music maker for kids', 'Tap to play a piano, guitar, drums and bells, record your own song and share it with a link. A free music maker for kids that plays right in the browser.'],
+  'color-corner': ['free coloring pages and drawing for kids', 'Color a picture, draw on a blank page or color by number. Free online coloring for kids: tap to fill a shape, or use pens, chalk, glitter and more, then save your art and share it.'],
   'mystery-colors': ['free color by number for kids', 'Color the numbered squares and find out what’s hiding. Free color by number for kids, where the picture is a secret until you finish it.'],
   'treat-tray': ['free logic puzzle for kids', 'Read the clues and work out where every treat goes in the tray. A free logic puzzle that plays right in the browser.'],
   'two-truths': ['play online free with friends', 'Write two true things and one fib, then see who can spot the lie. A free online party game and icebreaker for friends and groups.'],
@@ -85,8 +87,8 @@ function save(f, text) {
 }
 const home = read('index.html');
 const GAMES = new Function(`return ${/const GAMES = (\[[\s\S]*?\n\]);/.exec(home)[1]}`)();
-const shown = GAMES.filter((g) => !g.hidden).sort((a, b) => a.name.localeCompare(b.name));
-const missing = GAMES.filter((g) => !(g.card ? OTHER : g.hidden ? PRIVATE : PAGES)[g.folder]).map((g) => g.folder);
+const shown = GAMES.filter((g) => !g.hidden || PAGES[g.folder]).sort((a, b) => a.name.localeCompare(b.name));
+const missing = GAMES.filter((g) => !(g.card ? OTHER : g.hidden && !PAGES[g.folder] ? PRIVATE : PAGES)[g.folder]).map((g) => g.folder);
 if (missing.length) { console.error(`Add a line to PAGES in tools/seo.mjs for: ${missing.join(', ')}`); process.exit(1); }
 
 function tags({ path, title, desc, img, app, hide, more = '' }) {

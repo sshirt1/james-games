@@ -120,7 +120,8 @@ function rainbow(c, s, from) {
     c.beginPath(); c.moveTo(p[i], p[i + 1]); c.lineTo(p[i + 2] ?? p[i], p[i + 3] ?? p[i + 1]); c.stroke();
   }
 }
-function paintStroke(c, s, from) {
+// (color-corner/ uses this too: there s.c can be a pattern, and then s.pale is the marker's version of it)
+export function paintStroke(c, s, from) {
   if (from === 0) paintFill(c, s);
   if (s.b === 'crayon') return scatter(c, s, from, { step: Math.max(2, s.w / 5), count: 7, reach: s.w * 0.6, dot: Math.max(1.6, s.w / 9) });
   if (s.b === 'spray') return scatter(c, s, from, { step: 5, count: 9, reach: s.w * 1.4, dot: 2.4 });
@@ -129,7 +130,7 @@ function paintStroke(c, s, from) {
   if (s.b === 'marker') {
     // 'darken' keeps black lines showing through, and going over the same spot doesn't change it.
     c.save(); c.globalCompositeOperation = 'darken';
-    paintLine(c, { c: pale(s.c), w: s.w * 1.8, p: s.p }, from);
+    paintLine(c, { c: s.pale || pale(s.c), w: s.w * 1.8, p: s.p }, from);
     c.restore();
     return;
   }
