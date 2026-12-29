@@ -1,0 +1,121 @@
+// 📬 Daily Five challenges: two friends get the same five words and play whenever they like, even at the same time. Until both have
+// finished all five, each only sees how many words the other has finished: the results stay in the database (daily_five_duel() in
+// supabase/daily_five.sql, which also decides who won). Fewest guesses wins, a miss is 7, and time only breaks a tie.
+// Each guess is saved as it's made, so leaving or changing devices never gives a word back.
+import * as E from './engine.js';
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const clock = (ms) => { const s = Math.floor(ms / 1000); return s < 3600 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 3600)} hr ${Math.floor(s / 60) % 60} min`; };
+const HEAD = '<h3>📬 Challenge a friend</h3><p>You both get the same 5 words. Play whenever you can! You won’t see how the other did until you’ve both finished.</p>';
+
+export class Duels {
+  // o: { screen(html), menu(), open(board), title(), signIn(why), me(), client(), inMenu() }
+  constructor(o) {
+    this.o = o; this.games = null; this.row = null; this.mine = []; this.err = ''; this.view = ''; this.busy = false; this.push = 'off'; this.asked = new URLSearchParams(location.search).get('g');
+    document.addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (b && !b.disabled) this.tap(b.dataset.d, b.dataset.v); });
+  }
+  // async.js and avatar.js need the accounts, so they load only for someone signed in (the game still opens offline)
+  async lib() { return (this.L ||= await Promise.all([import('../pinochle/js/async.js'), import('../pinochle/js/avatar.js')]).then(([a, v]) => { v.onAvatars(() => this.redraw()); return { ...a, ...v }; })); }
+  seat(g = this.row) { return g.players.findIndex((p) => p.id === this.o.me()); }
+  them(g = this.row) { return g.players[1 - this.seat(g)]; }
+  face(id) { return `<span class="av">${this.L?.avatarHTML(id, '🙂') || '🙂'}</span>`; }
+  async rpc(args) { const { data, error } = await this.o.client().sb.rpc('daily_five_duel', args); if (error) throw new Error(/fetch|network/i.test(error.message) ? 'Couldn’t reach the games server. Check your internet and try again.' : error.message); return data; }
+
+  // ---- the start screen's box
+  card() {
+    if (!this.o.me()) return `${HEAD}<button class="wide" data-d="sign">🔑 Sign in to challenge a friend</button>`;
+    const L = (this.games || []).filter((g) => g.state?.v === 1), left = (g) => E.ROUNDS - (g.state.c?.[this.seat(g)] || 0), open = L.filter((g) => g.status === 'active');
+    const list = [...open.filter(left), ...open.filter((g) => !left(g)), ...L.filter((g) => g.status === 'done').slice(0, 3)];
+    this.L?.wantAvatars([...new Set(list.flatMap((g) => g.players.map((p) => p.id)))]);
+    return `${HEAD}${this.err ? `<p class="err">${esc(this.err)}</p>` : ''}${list.map((g) => {
+      const t = this.them(g), done = g.status === 'done', my = !done && left(g), tie = g.winners?.length > 1, won = g.winners?.includes(this.o.me());
+      return `<button class="row ${my ? 'hot' : ''}" data-d="open" data-v="${esc(g.id)}">${this.face(t.id)}<span>${esc(t.name)}<small>${done ? (tie ? '🤝 It’s a tie' : won ? '🏆 You won' : 'They won') : `You: ${E.ROUNDS - left(g)} of 5 · Them: ${g.state.c?.[1 - this.seat(g)] || 0} of 5`}</small></span><b>${done ? '👀 See' : my ? '▶️ Play' : '⏳ Waiting'}</b></button>`;
+    }).join('')}<button class="wide" data-d="new">📬 New challenge</button>`;
+  }
+  redraw() { if (this.o.inMenu()) document.getElementById('duels').innerHTML = this.card(); else if (this.view) this.draw(); }
+  async pull() { try { this.games = await (await this.lib()).listGames('daily-five'); this.err = ''; } catch (e) { this.err = e.message; } if (this.o.inMenu()) this.redraw(); }
+  async start() {
+    await this.lib(); this.stop ||= this.L.watchGames(() => (this.view === 'game' ? this.look() : this.o.inMenu() && this.pull()), null, { live: false });   // checks now and then: no live connection needed
+    if (this.asked) this.link(); else await this.pull();
+  }
+  link() { const id = this.asked; if (!id) return; this.asked = null; if (this.o.me()) this.openGame(id); else { this.asked = id; if (!this.told) { this.told = true; this.o.signIn('A friend sent you a challenge.'); } } }
+
+  // ---- its screens
+  shut() { this.view = ''; this.row = null; clearInterval(this.tick); if (/[?&]g=/.test(location.search) && !this.asked) history.replaceState(null, '', location.pathname); }
+  back() { clearInterval(this.tick); this.view = 'game'; this.draw(); }
+  draw() {
+    const err = this.err ? `<p class="err" role="alert">${esc(this.err)}</p>` : '';
+    this.o.screen(`<div class="card">${this.view === 'new' ? this.newHTML(err) : this.row ? this.gameHTML(err) : `<p>⏳ One moment…</p>${err}<button class="wide" data-d="close">☰ Back</button>`}</div>`);
+  }
+  newHTML(err) {
+    const P = this.people; if (P) this.L.wantAvatars(P.map((p) => p.id));
+    return `<h2>📬 New challenge</h2>${err}<p>Who gets the same 5 words as you?</p>${!P ? '<p>⏳ Finding your friends…</p>' : P.length ? P.map((p) => `<button class="row" data-d="create" data-v="${esc(p.id)}" ${this.busy ? 'disabled' : ''}>${this.face(p.id)}<span>${esc(p.name)}</span><b>📬 Send</b></button>`).join('') : '<p>You don’t have any friends here yet. Add one by their username, or play a live game together first.</p><a class="wide play" href="../#friends">👥 Add a friend</a>'}<button class="wide" data-d="close">☰ Back</button>`;
+  }
+  gameHTML(err) {
+    const g = this.row, st = g.state, k = this.seat(), them = this.them(), n = esc(them.name), over = g.status === 'done', fin = this.mine.filter((x) => x.t), mid = this.mine.length > fin.length, theirs = st.c?.[1 - k] || 0;
+    this.L.wantAvatars(g.players.map((p) => p.id));
+    const how = (x) => (x.n < E.MISS ? `${x.n} guess${x.n > 1 ? 'es' : ''}` : 'missed it'), dots = (x, w) => `<pre aria-hidden="true">${(x.g || []).map((t) => E.marks(t, w).map((m) => E.DOTS[m]).join('')).join('\n')}</pre>`;
+    let head, body, table;
+    if (over && st.r) {
+      const T = E.totals(st.r), tie = g.winners?.length > 1, won = g.winners?.includes(this.o.me()), byTime = !tie && T[0].n === T[1].n;
+      head = tie ? '🤝 It’s a tie!' : won ? '🏆 You won!' : `${n} won this time`;
+      body = `<p><b>${T[k].n}</b> guesses to <b>${T[1 - k].n}</b>${byTime ? `, so time decided it: <b>${clock(T[k].t)}</b> to <b>${clock(T[1 - k].t)}</b>` : ''}.</p>`;
+      table = st.r.map((x, i) => `<div class="t"><span class="${x[k].n < x[1 - k].n ? 'w' : ''}">${how(x[k])}<br><small>⏱️ ${clock(x[k].t)}</small>${dots(x[k], st.w[i])}</span><b>${esc(st.w[i])}</b><span class="${x[1 - k].n < x[k].n ? 'w' : ''}">${how(x[1 - k])}<br><small>⏱️ ${clock(x[1 - k].t)}</small>${dots(x[1 - k], st.w[i])}</span></div>`).join('');
+    } else {
+      head = over ? (g.winners?.includes(this.o.me()) ? '🏆 You win!' : `${n} wins`) : fin.length === E.ROUNDS ? '✅ All 5 done!' : fin.length || mid ? `Word ${fin.length + 1} of 5` : `You and ${n}`;
+      body = over ? `<p>${st.quit === k ? 'You' : n} ended the challenge.</p>` : fin.length === E.ROUNDS ? `<p>Now it’s up to ${n}. We’ll show who won as soon as they finish.</p>`
+        : `<p>${theirs ? `${n} has finished <b>${theirs} of 5</b>. ` : ''}Fewest guesses wins, and time only breaks a tie. The clock starts when you see a word and <b>keeps going</b> if you leave it. Stop between words any time.</p>`;
+      table = Array.from({ length: E.ROUNDS }, (_, i) => { const x = this.mine[i]; return `<div class="t"><span>${x?.t ? how(x) : x ? '✏️ playing' : '·'}</span><b>${x?.t ? esc(st.w[i]) : `Word ${i + 1}`}</b><span>${i < theirs ? '✅ done' : '·'}</span></div>`; }).join('');
+    }
+    const sum = fin.reduce((a, x) => a + x.n, 0);
+    return `<h2>${head}</h2>${err}<div class="vs"><div>${this.face(this.o.me())}You</div><strong>vs</strong><div>${this.face(them.id)}${n}</div></div>${body}
+      ${!over && fin.length < E.ROUNDS ? `<button class="wide play" data-d="play" ${this.busy ? 'disabled' : ''}>${this.busy ? '⏳ One moment…' : mid ? '▶️ Keep going' : `▶️ Play word ${fin.length + 1}`}</button>` : ''}${over ? `<button class="wide play" data-d="create" data-v="${esc(them.id)}" ${this.busy ? 'disabled' : ''}>🔁 Challenge ${n} again</button>` : ''}
+      <div style="margin-top:14px"><div class="t" style="border:0"><b style="text-transform:none">You${!over && sum ? ` (${sum})` : ''}</b><span></span><b style="text-transform:none">${n}</b></div>${table}</div>
+      ${!over && fin.length === E.ROUNDS && ['off', 'install'].includes(this.push) ? '<button class="wide" data-d="bell">🔔 Tell me when they finish</button>' : ''}<button class="wide" data-d="close">☰ Back</button>${over ? '<button class="wide" data-d="hide">🗑️ Take off my list</button>' : '<button class="wide" data-d="quit">🏳️ End the challenge</button>'}`;
+  }
+
+  // ---- what the buttons do
+  async work(f) { if (this.busy) return null; this.busy = true; this.err = ''; this.draw(); try { return await f(); } catch (e) { this.err = e.message; return null; } finally { this.busy = false; if (this.view) this.draw(); } }
+  got(d) { this.row = d.game; this.mine = d.mine; }
+  async tap(a, v) {
+    if (a === 'sign') { await this.o.signIn('Challenges need an account, so your friend can find you.'); return; }
+    if (a === 'open') { this.openGame(v); return; }
+    if (a === 'close') { this.view = ''; this.o.menu(); this.pull(); return; }
+    if (a === 'new') { this.err = ''; this.people = null; this.row = null; this.view = 'new'; this.draw(); try { this.people = await (await this.lib()).friendPeople(); } catch (e) { this.people = []; this.err = e.message; } if (this.view === 'new') this.draw(); return; }
+    if (a === 'create') {
+      const meId = this.o.me(), row = await this.work(() => this.L.createGame({ game: 'daily-five', label: '🖐️ Daily Five', players: [meId, v], turn: v, state: { v: 1, w: E.pick(E.ROUNDS), c: [0, 0] }, summary: `${this.o.client().account.user.name} sent you 5 words.` }));
+      if (row) { window.jgUsage?.start('duel'); await this.openGame(row.id); } return;
+    }
+    if (a === 'play') { this.play(); return; }
+    if (a === 'bell') { try { this.push = await this.L.notifications.enable(); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
+    if (a === 'hide') { const id = this.row.id; await this.L.hideGame(id).catch(() => {}); this.view = ''; this.o.menu(); this.pull(); return; }
+    if (a === 'quit') { document.querySelector('[data-d=quit]').outerHTML = '<p style="margin:14px 0 0"><b>End it? Your friend wins.</b></p><button class="wide" data-d="quit2">🏳️ Yes, end it</button><button class="wide" data-d="keep">Keep playing</button>'; return; }
+    if (a === 'keep') { this.draw(); return; }
+    if (a === 'quit2') await this.work(async () => { const d = await this.rpc({ p_id: this.row.id }); this.got(d); if (d.game.status !== 'active') return; const k = this.seat(); this.row = await this.L.makeMove(d.game, { state: { ...d.game.state, quit: k }, done: true, winners: [this.them().id], resign: true, summary: `${this.o.client().account.user.name} ended the challenge.` }); });
+  }
+  async openGame(id) {
+    this.err = ''; this.row = null; this.view = 'game'; this.draw();
+    try { await this.lib(); const d = await this.rpc({ p_id: id }); if (this.view !== 'game') return; this.got(d); history.replaceState(null, '', `${location.pathname}?g=${id}`); this.L.notifications.status().then((s) => { this.push = s; if (this.view === 'game') this.draw(); }).catch(() => {}); } catch (e) { this.err = e.message; }
+    if (this.view === 'game') this.draw();
+  }
+  async look() { const r = this.row; if (!r || this.busy) return; try { const d = await this.rpc({ p_id: r.id }); if (this.view === 'game' && this.row?.id === r.id && !this.busy && d.game.version > this.row.version) { this.got(d); this.draw(); } } catch (e) { /* later */ } }
+  // The word's start goes to the database first (that's when its clock starts), then it shows
+  async play() {
+    const n = this.mine.filter((x) => x.t).length, was = this.mine[n], d = await this.work(() => this.rpc({ p_id: this.row.id, p_n: n, p_tries: was?.g || [] })); if (!d) return; this.got(d);
+    const x = this.mine[n], id = this.row.id; if (!x || x.t || this.row.status !== 'active') { this.draw(); return; }
+    this.view = ''; const t0 = was ? Math.min(Date.now(), x.s) : Date.now(), b = { mode: 'duel', w: this.row.state.w[n], tries: [...x.g], title: '' }; let end = 0;
+    const show = () => { b.title = `📬 Word ${n + 1} of 5 · ${clock((end || Date.now()) - t0)}`; this.o.title(); }; show(); clearInterval(this.tick); this.tick = setInterval(show, 1000);
+    b.guess = (tries, s) => { if (s.over) { end = Date.now(); clearInterval(this.tick); show(); } this.save({ p_id: id, p_n: n, p_tries: [...tries], p_ms: Math.max(1, (end || Date.now()) - t0) }); };
+    b.done = async (s) => { this.view = 'game'; this.busy = true; this.draw(); await this.saving; this.busy = false; if (this.view === 'game') this.draw(); if (n === E.ROUNDS - 1 && !this.err) this.L.notifyMove(id); };
+    this.o.open(b); window.jgUsage?.way?.('duel');
+  }
+  // One at a time, in order. A guess that can't be sent is tried again for as long as the page is open; the next one carries it too.
+  save(args) {
+    this.saving = (this.saving || Promise.resolve()).then(async () => {
+      for (let i = 0; ; i++) {
+        try { const d = await this.rpc(args); if (this.row?.id === args.p_id) this.got(d); this.err = ''; return; }
+        catch (e) { if (i > 4 && args.p_tries.length < E.TRIES && args.p_tries[args.p_tries.length - 1] !== this.row?.state.w[args.p_n]) return; this.err = `Your guesses haven’t been sent yet. ${e.message}`; if (this.view === 'game') this.draw(); await new Promise((ok) => setTimeout(ok, Math.min(15000, 1500 * (i + 1)))); }
+      }
+    });
+    return this.saving;
+  }
+}

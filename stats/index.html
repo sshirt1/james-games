@@ -166,6 +166,9 @@ const GAMES = [
   // Daily Fours: a game is a puzzle played on its own day, a win is one solved.
   { key: 'dailyfours', fn: 'daily_fours_leaderboard', name: 'Daily Fours', emoji: '🧩', color: '#17586b',
     extras: [['bestStreak', '🔥 Longest day streak'], ['perfects', '💯 No mistakes'], ['caughtUp', '📅 Past puzzles solved']] },
+  // Daily Five: a game is a daily word, a win is one found. avg is text: lower is better, so it's no trophy.
+  { key: 'dailyfive', fn: 'daily_five_leaderboard', name: 'Daily Five', emoji: '🖐️', color: '#6741d9',
+    extras: [['avg', '📊 Average guesses', (v) => v.toFixed(2)], ['bestStreak', '🔥 Longest day streak'], ['quick', '⚡ Found in 3 or fewer']] },
   { key: 'dogdoku',    fn: 'dogdoku_leaderboard',    name: 'Sudogku',     emoji: '🐶', color: '#ff8a3d',
     extras: [['level', '🐾 Dog Path levels beaten'], ['bestStreak', '🔥 Longest win streak'], ['bestPerfect', '⭐ Longest perfect streak'], ['breeds', '🐕 Breeds met']] },
   // Sudogku Race: wins are races won (most 🦴); firsts are puzzles finished first.
@@ -355,6 +358,7 @@ function awardList() {
     { ico: '🏰', what: 'Most castles (Island Builders)', c: '#1c7ed6', t: T(G('islandbuilders'), 'castles', (p) => num(p.islandbuilders?.castles)), fmt: (v) => `${v} castles` },
     { ico: '🛤️', what: 'Longest road ever (Island Builders)', c: '#1c7ed6', t: T(G('islandbuilders'), 'bestRoad', (p) => num(p.islandbuilders?.bestRoad)), fmt: (v) => `${v} roads long` },
     { ico: '🧩', what: 'Longest Daily Fours streak', c: '#17586b', t: T(G('dailyfours'), 'bestStreak', (p) => num(p.dailyfours?.bestStreak)), fmt: (v) => `${v} days in a row` },
+    { ico: '🖐️', what: 'Longest Daily Five streak', c: '#6741d9', t: T(G('dailyfive'), 'bestStreak', (p) => num(p.dailyfive?.bestStreak)), fmt: (v) => `${v} days in a row` },
     { ico: '🔥', what: 'Longest Sudogku win streak', c: '#ff8a3d', t: T(G('dogdoku'), 'bestStreak', (p) => num(p.dogdoku?.bestStreak)), fmt: (v) => `${v} levels in a row` },
     { ico: '⭐', what: 'Longest Sudogku perfect streak', c: '#ff8a3d', t: T(G('dogdoku'), 'bestPerfect', (p) => num(p.dogdoku?.bestPerfect)), fmt: (v) => `${v} perfect in a row` },
     { ico: '🎁', what: 'Most Bonus Round levels', c: '#12395b', t: T(G('bonusround'), 'level', (p) => num(p.bonusround?.level)), fmt: (v) => `${v} levels solved` },
