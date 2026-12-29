@@ -1,5 +1,6 @@
 // 🎨 Mystery Colors: the screens. The rules are in engine.js; the pictures (all our own) come from make-pictures.mjs.
 // The picture's name and look stay secret until every square is colored.
+// It's played from inside 🖍️ Color Corner (color-corner/), so the home page has no tile for it.
 import { COLORS, PICTURES } from './pictures.js';
 import { empty, merge, toHex, fromHex, paints, squareAt } from './engine.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
@@ -20,7 +21,7 @@ function menu() {
   G = null; $('start').hidden = false; const d = save.data, started = PICTURES.findIndex((_, i) => d.part[i]), next = started >= 0 ? started : PICTURES.findIndex((_, i) => !d.done[i]);
   $('start').innerHTML = `<div class="card"><div style="font-size:54px">🎨</div><h2>Mystery Colors</h2><p>Color the numbers and find out what’s hiding!</p>
     <button class="wide go" data-open="${Math.max(0, next)}">▶️ ${started >= 0 ? 'Keep going' : 'Play'}</button><button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
-    ${save.user() ? '<p>☁️ Your pictures are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your pictures</button>'}<a class="wide" href="../">🏠 All games</a></div>`
+    ${save.user() ? '<p>☁️ Your pictures are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your pictures</button>'}<a class="wide" href="../color-corner/">🖍️ Back to Color Corner</a><a class="wide" href="../">🏠 All games</a></div>`
     + GROUPS.map(([e, name, n]) => { const list = PICTURES.map((p, i) => [p, i]).filter(([p]) => p.n === n);
       return `<div class="card"><h3>${e} ${name}<span>${list.filter(([, i]) => d.done[i]).length} of ${list.length}</span></h3><div class="pics">${list.map(([p, i], k) => {
         const part = d.part[i] && fromHex(d.part[i], p.g.length).filter(Boolean).length / p.g.length;

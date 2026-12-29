@@ -39,7 +39,7 @@ window.JG_FITS = {
   'letter-lists': { solo: 1, on: [2, 8], min: 12, age: 7 },
   'mind-match': { on: [2, 8], min: 15, age: 6 },
   'mind-meter': { on: [2, 10], min: 15, age: 8 },
-  'mystery-colors': { solo: 1, min: 10, age: 5 },
+  'color-corner': { solo: 1, min: 10, age: 4 },
   'pinochle': { solo: 1, on: [2, 4], min: 45, age: 12 },
   'pocket-pet': { solo: 1, min: 5, age: 4 },
   'secret-agents': { on: [2, 12], min: 20, age: 8 },
