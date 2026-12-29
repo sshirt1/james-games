@@ -107,6 +107,9 @@ The owner wants no skipping ahead in games with levels, so people can compare ho
 ## Sound on a silent iPhone
 `pinochle/js/loud.js`: call `loud()` from a tap to play sounds with the silent switch on (Firework Night, Jam Room). An iPhone can't also let another app's music keep playing, so `loud(true)` is the other way (Firework Night's 🎵 My own music switch). Not in games that use the mic.
 
+## Jam Room: songs added from a file
+`jam-room/midi.js` reads a MIDI file on the device (parts, best guess at the tune, one note at a time, onto the two octaves, cut into short parts). `node jam-room/test/midi.test.mjs <file.mid>` shows what it makes of a file. Only the notes of the picked part are saved, in their own small save (`jam_room_songs`, up to 20), never the file, its words or its other parts. Many are songs somebody owns, so they are **private: no 📤, no links, no list of them anywhere**, and none may be added to the built-in songs or put in this repo (tests make their own files). The save's format (`packTune()`) is in people's accounts: never change what it means.
+
 ## Firework Night
 `firework-night/engine.js` has the kinds, colors and scenes, saved in links and shows by their number: only add at the end. Letters sit in the middle of the kinds, so kinds go on from 64 (`MORE`). A finale is one entry whose fireworks come from `finale()` / `special()`, so changing those changes finales in old shows: add a new finale instead. `sky.js` draws and makes all the sounds; `places.js` draws the places (a new one: a name at the end of `SCENES`, a sky color and a function in `paint`). Shared shows live only in the link: the owner doesn't want things stored that don't need to be.
 

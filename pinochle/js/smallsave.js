@@ -24,7 +24,7 @@ export function smallSave({ game, key, empty, merge, changed }) {
     local(); changed?.();
   }
   const api = {
-    get data() { return S.data; }, user,
+    get data() { return S.data; }, user, sync,   // sync: only needed after signing in through another save on the same page
     put() { S.dirty = Date.now(); local(); if (user()) { clearTimeout(timer); timer = setTimeout(sync, 4000); } },
     async signIn(why) { const ok = await openSignIn(why); acct = await accounts(); if (ok) await sync(); return ok; },
   };

@@ -21,7 +21,7 @@
 <meta property="og:image:height" content="600">
 <meta name="twitter:card" content="summary_large_image">
 <!-- /seo -->
-<meta name="claude:search" content="Jam Room is a music maker for kids on James Games: tap to play a piano (two octaves on big screens, one at a time on phones), a strings section (violin, viola and cello, bowed for as long as you hold), an acoustic or electric guitar (six chords that strum with one tap, and strings to pluck or slide across), drums (eight pads) and bells. Mix two sounds into one so every note plays both. Switch instruments any time, turn on a backing beat, record up to 90 seconds, add more instruments on top, and share the song as a link that holds the whole song (nothing is stored for it). Follow-along lights teach 25 traditional and classical tunes on the piano (like Happy Birthday, Ode to Joy and Für Elise), most of them on the bells too, 12 songs to strum on the guitar and 3 drum beats, and players can follow their own recorded songs. Up to 20 songs are saved on the player’s account. All sounds are made by the game itself. Has a practice round with a coach.">
+<meta name="claude:search" content="Jam Room is a music maker for kids on James Games: tap to play a piano (two octaves on big screens, one at a time on phones), a strings section (violin, viola and cello, bowed for as long as you hold), an acoustic or electric guitar (six chords that strum with one tap, and strings to pluck or slide across), drums (eight pads) and bells. Mix two sounds into one so every note plays both. Switch instruments any time, turn on a backing beat, record up to 90 seconds, add more instruments on top, and share the song as a link that holds the whole song (nothing is stored for it). Follow-along lights teach 25 traditional and classical tunes on the piano (like Happy Birthday, Ode to Joy and Für Elise), most of them on the bells too, 12 songs to strum on the guitar and 3 drum beats, and players can follow their own recorded songs. ➕ Add a song reads a MIDI file, finds the tune, and teaches it as a whole song or in short parts, which can be heard slowly first and repeated (up to 20, seen only by the player who added them). Up to 20 recorded songs are saved on the player’s account. All sounds are made by the game itself. Has a practice round with a coach.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./style.css">
@@ -30,12 +30,12 @@
 <div id="app">
   <header><a class="ic" href="../" aria-label="All games">🏠</a><button class="ic" id="back" aria-label="Menu">☰</button><h1 id="title">🎹 Jam Room</h1><button class="ic" id="share" aria-label="Share my song">📤</button><button class="ic" id="keep" aria-label="Save my song">💾</button></header>
   <div id="tabs"></div>
-  <div id="stage"><div id="extra"></div><div id="inst"></div></div>
+  <div id="stage"><div id="extra"></div><div id="parts" hidden></div><div id="inst"></div></div>
   <div id="beats" hidden></div>
   <div id="bar"><button class="act" id="rec"></button><button class="act" id="play"></button><button class="act" id="beat"></button><button class="act" id="clear"><span>🗑️</span>Clear</button></div>
 </div>
 <div id="start"></div>
-<dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<input type="file" id="file" hidden><dialog id="dlg"></dialog><div id="toast" role="status"></div>
 <script src="../pinochle/js/coach.js"></script>
 <script src="../pinochle/vendor/supabase.js"></script>
 <script type="module" src="./game.js"></script>
