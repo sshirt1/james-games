@@ -652,7 +652,7 @@ function menuHTML() {
     <div class="menugrid">
       <button class="btn blue" data-a="book">🐕 Dog Book</button>
       ${account.user ? '<button class="btn" data-a="badges">🏅 Badges</button>' : ''}
-      <button class="btn green" data-a="help">❓ How to play</button>
+      <button class="btn green" data-a="help" data-played="${account.user ? progress.level - 1 : 0}">❓ How to play</button>
       <button class="btn huge learn" style="grid-column:1/-1;margin:0" data-a="learn">🎓 Learn to play</button>
       <a class="btn white" href="../stats/">🏆 Leaderboard</a>
       <a class="btn gray" href="../">🏠 All games</a>

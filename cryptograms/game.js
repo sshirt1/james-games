@@ -24,7 +24,7 @@ function menu(stay) {
   $('start').innerHTML = `<div class="card"><h2 class="logo" aria-label="Cryptograms">${[...'CRYPTOGRAMS'].map((c) => `<span aria-hidden="true"><b>${c}</b><i>${key[c]}</i></span>`).join('')}</h2>
     <p>Crack the secret code to read a famous quote!</p>${many() ? `<p><b>${many()} of ${E.COUNT}</b> solved · ⭐ <b>${total()}</b></p>` : ''}${placeHTML('cryptograms', many())}
     <button class="wide go" data-n="${up || 1}">${mid ? `▶️ Keep going: level ${mid}` : up ? `▶️ Play level ${up}` : '👑 All solved! Play again'}</button>
-    <button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
+    <button class="wide" data-do="how" data-played="${many()}">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your stars are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your stars</button>'}<a class="wide" href="../">🏠 All games</a></div>
     <div class="card"><h3>🏁 Race friends</h3><p>2 to 8 players, each on their own device. Everyone gets the same secret quote. Crack it first to win!</p><a class="wide go" href="../cryptograms-race/">🏁 Start a race</a><p style="margin:10px 0 0"><a href="../#join" style="color:inherit;font-weight:700">🔑 Got a room code?</a></p></div>
     <div class="card" data-duel>${duel ? duel.card() : '<h3>📬 Challenge a friend</h3><p>⏳ One moment…</p>'}</div>

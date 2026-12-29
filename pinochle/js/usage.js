@@ -14,6 +14,8 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 // 🔄 every page also checks for a newer version of the site (see update.js)
 import('./update.js').catch(() => {});
+// ⬅️ and has the same corner buttons (see corner.js)
+import('./corner.js').catch(() => {});
 
 const DEVICE_KEY = 'jamesGames.device';
 // Nothing is counted from browsers run by test tools (Claude's own browser checks, for example), so they
@@ -105,6 +107,7 @@ export function usageStart(kind = 'start', gid = null, way = kind === 'join' || 
   noteWay(way);
   if (Date.now() - lastStart < 5000) return; // one tap can fire more than one start
   lastStart = Date.now();
+  try { const k = 'jamesGames.plays', n = JSON.parse(localStorage.getItem(k)) || {}, g = gameName(); n[g] = (n[g] || 0) + 1; localStorage.setItem(k, JSON.stringify(n)); } catch (e) { /* */ }   // for corner.js
   try { localStorage.setItem('jamesGames.played', '1'); } catch (e) { /* */ }
   send(kind === 'join' ? 'join' : 'start', gameName(), gid);
 }

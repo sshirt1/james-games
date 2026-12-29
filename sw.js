@@ -2,10 +2,10 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v192';   // also the site's version: pinochle/js/update.js compares it with the server's
+const CACHE = PREFIX + 'v193';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
-  './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/update.js',
+  './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/update.js', './pinochle/js/corner.js',
   './profile/', './profile/index.html', './support/', './support/index.html', './support/link.js',
   './brain-wager/', './brain-wager/index.html', './brain-wager/engine.js', './brain-wager/game.js', './brain-wager/net.js', './brain-wager/questions.js', './brain-wager/thumb.jpg',
   './casino/', './casino/index.html', './casino/engine.js', './casino/game.js', './casino/net.js', './casino/thumb.jpg',
