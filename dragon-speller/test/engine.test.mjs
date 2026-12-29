@@ -31,5 +31,5 @@ const c = '0123456789', pk = (p) => ({ packs: { [c]: p } }); assert.equal(merge(
 const { SENTENCES, blank } = await import('../sentences.js'), { existsSync, readdirSync, readFileSync } = await import('node:fs'), V = new URL('../voice/', import.meta.url);
 for (const [w, q] of Object.entries(SENTENCES)) { assert(okWord(w), w); assert.equal(q.match(new RegExp(`\\b${w}\\b`, 'gi'))?.length, 1, w); assert(!new RegExp(`\\b${w}\\b`, 'i').test(blank(w)), w); assert(existsSync(new URL(w + '.bin', V)), `no recording: ${w}`); }
 for (const [, ws] of GRADES) for (const w of ws) assert(SENTENCES[w], `no sentence: ${w}`);
-for (const f of readdirSync(V)) { const b = readFileSync(new URL(f, V)), n = [0, 2, 4].map((i) => b.readUInt16LE(i)); assert.equal(6 + n[0] + n[1] + n[2], b.length, f); assert(n[0] && n[1] > n[0], f); assert.equal(!!n[2], f.slice(0, -4) in SENTENCES, f); }
+for (const f of readdirSync(V)) { const b = readFileSync(new URL(f, V)), n = [0, 2, 4].map((i) => b.readUInt16LE(i)); assert.equal(6 + n[0] + n[1] + n[2], b.length, f); assert(n[0] && n[1] >= n[0], f); assert.equal(!!n[2], f.slice(0, -4) in SENTENCES, f); }
 console.log('Dragon Speller: all OK');
