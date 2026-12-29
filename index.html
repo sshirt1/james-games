@@ -270,6 +270,9 @@ body.searching .hcard{display:none}
 .dcard .bk{flex:1 0 100%;align-self:flex-end;font-size:18px;font-weight:800;background:#17586b;color:#fff;border-radius:14px;padding:9px 10px;text-align:center;white-space:nowrap}#daily5 .bk{background:#6741d9}
 .dcard.done{background:rgba(255,255,255,.14);color:#fff;box-shadow:none}.dcard.done .e{font-size:24px}.dcard.done b{font-size:17px}
 body.searching .puzzles{display:none}
+.puzzles .pzbar{display:none;width:100%;min-height:52px;padding:4px 8px 4px 16px;border:0;border-radius:18px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-size:17px;font-weight:800;align-items:center;gap:10px;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.puzzles .pzbar i{margin-left:auto;font-style:normal;width:44px;height:40px;display:grid;place-items:center}
+section.puzzles.alldone:not(.open){padding:0;background:none}.puzzles.alldone h2{display:none}.puzzles.alldone .pzbar{display:flex}.puzzles.alldone.open .pzbar{margin-bottom:9px}.puzzles.alldone:not(.open)>div{display:none}
 @media (max-width:640px){.puzzles{margin-bottom:14px}.puzzles>div{gap:9px}.dcard{padding:9px 10px;gap:7px}.dcard .e{font-size:26px}.dcard b{font-size:17px}.dcard .w span{font-size:13px}.dcard .bk{font-size:16px}}
 /* 👤 Sign in, top left, for guests */
 .signtop{right:auto;left:max(14px,env(safe-area-inset-left))}
@@ -283,7 +286,7 @@ body.signedin .signtop{display:none}
 <nav class="kinds" id="kinds" aria-label="Jump to a kind of game"></nav>
 <section id="results" hidden></section>
 <script src="search.js" defer></script>
-<section class="puzzles" aria-label="Today’s puzzles"><h2>📅 Today’s puzzles</h2><div>
+<section class="puzzles" aria-label="Today’s puzzles"><h2>📅 Today’s puzzles</h2><button class="pzbar" type="button" aria-expanded="false" aria-controls="pzlist"><span>✅ Today’s puzzles: all done!</span><i aria-hidden="true">▸</i></button><div id="pzlist">
 <a class="dcard" id="daily" href="daily-fours/"><span class="e" aria-hidden="true">🧩</span><span class="w"><b>Daily Fours</b><span>Find 4 secret groups</span></span><span class="bk">▶️ Play</span></a>
 <a class="dcard" id="daily5" href="daily-five/"><span class="e" aria-hidden="true">🖐️</span><span class="w"><b>Daily Five</b><span>Guess the secret word</span></span><span class="bk">▶️ Play</span></a>
 </div></section>
@@ -883,6 +886,13 @@ async function refreshHome() {
      (stats/supabase/async_games.sql) and pinochle/js/pause.js (stats/supabase/paused_games.sql). -->
 <script type="module">
 // ⏱ each game's usual length (from real online games) as a ⏱️ pill on its picture; the page redraws once they arrive
+(function foldPuzzles() {   // once today's puzzles are all done, the box folds to one line; a tap opens it
+  const box = document.querySelector('.puzzles'), bar = box.querySelector('.pzbar'), cards = ['daily', 'daily5'].map((id) => document.getElementById(id));
+  const open = (on) => { box.classList.toggle('open', on); bar.setAttribute('aria-expanded', on); bar.querySelector('i').textContent = on ? '▾' : '▸'; };
+  const check = () => { const all = cards.every((c) => c.classList.contains('done')); if (all !== box.classList.contains('alldone')) { box.classList.toggle('alldone', all); open(false); } };
+  bar.onclick = () => open(!box.classList.contains('open'));
+  const seen = new MutationObserver(check); for (const c of cards) seen.observe(c, { attributes: true, attributeFilter: ['class'] }); check();
+})();
 const daily = Promise.all(['fours', 'five'].map((f) => import(`./daily-${f}/home.js`).catch(() => null)));   // 📅 today's puzzles, at the top
 import('./pinochle/js/gametime.js').then((m) => m.typicalLengths()).then((t) => {
   if (t && Object.keys(t).length) { window.JG_LENGTHS = t; render(); }

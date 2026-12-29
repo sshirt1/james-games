@@ -155,7 +155,7 @@ function initHome() {
   $('#soloBtn').onclick = startSolo;
   $('#keepBtn').onclick = resumeSolo;
   $('#keepBtn').classList.toggle('hidden', !soloSave());
-  if (soloSave()) $('#soloBtn').firstChild.textContent = 'New solo game';
+  if (soloSave()) $('#soloBtn').firstChild.textContent = '🤖 New game';
   $('#tutorialBtn').onclick = startTutorial;
   $('#hostBtn').onclick = () => startHost();   // not startHost itself: the click event isn't a takeOver
   $('#joinBtn').onclick = () => startClient($('#codeInput').value.trim().toUpperCase());
@@ -1567,15 +1567,13 @@ function renderAccount() {
   const box = $('#acctBox');
   if (!account.enabled) { box.classList.add('hidden'); return; }
   if (account.user) {
-    box.innerHTML = `<button class="avbtn" id="avBtn" aria-label="Change my avatar" title="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button> Signed in as <b>${esc(account.user.name)}</b> <button class="btn small" id="avBtn2">🎨 Avatar</button> <button class="btn small" id="myStats">My stats</button> <button class="btn small" id="signOutBtn">Sign out</button>`;
+    box.innerHTML = `<button class="avbtn" id="avBtn" aria-label="Change my avatar" title="Change my avatar">${avatarHTML(account.user.id, '🎨', '100%')}</button> Signed in as <b>${esc(account.user.name)}</b> <button class="btn small" id="avBtn2">🎨 Avatar</button> <button class="btn small" id="signOutBtn">Sign out</button>`;
     $('#avBtn').onclick = $('#avBtn2').onclick = async () => { if (await openAvatarBuilder()) { renderAccount(); if (app.view) render(); } };
-    $('#myStats').onclick = openStats;
     $('#signOutBtn').onclick = async () => { await signOut(); renderAccount(); };
     if (!$('#nameInput').value) $('#nameInput').value = account.user.name.slice(0, 16);
   } else {
-    box.innerHTML = '<span class="muted">Playing as a guest — games aren\'t recorded.</span> <button class="btn small primary" id="signOpen">Sign in / create account</button> <button class="btn small" id="allStats">Stats</button>';
+    box.innerHTML = '<button class="btn small" id="signOpen">🔑 Sign in to keep your stats</button><small>Same name and PIN in every James Games game.</small>';
     $('#signOpen').onclick = () => { $('#signMsg').textContent = ''; $('#signName').value = $('#nameInput').value; $('#signDlg').showModal(); };
-    $('#allStats').onclick = openStats;
   }
 }
 function openStats() {
@@ -1599,7 +1597,8 @@ function initAccount() {
   $('#signForm').onsubmit = (e) => { e.preventDefault(); doSign(false); };
   $('#signCreate').onclick = () => doSign(true);
   $$('#signDlg [data-close]').forEach((b) => (b.onclick = () => $('#signDlg').close()));
-  $('#statsBtnMenu').onclick = openStats;
+  $('#statsBtnMenu').onclick = $('#statsBtn').onclick = openStats;
+  $('#statsBtn').classList.toggle('hidden', !account.enabled);
   $('#statsBtnMenu').classList.toggle('hidden', !account.enabled);
   renderAccount();
   verify().then(renderAccount);
@@ -1627,6 +1626,6 @@ renderMediaButtons();
 }
 // Auto-join if opened with an invite link and a saved name.
 if (new URLSearchParams(location.search).get('room') && store.get('name', '')) {
-  $('#homeMsg').style.color = '#1e7a4f';
+  $('#homeMsg').style.color = '#fff';
   $('#homeMsg').textContent = 'Invite link detected — press Join game.';
 }
