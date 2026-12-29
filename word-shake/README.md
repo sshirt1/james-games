@@ -17,6 +17,9 @@ Grid size, round time, rounds, shortest word (3 or 4 letters), same words (cross
 
 Online the host also picks how long the scores stay up before the next round (host taps, 15 s, 30 s or 1 min), and during a game can **➕ add time**, **⏹️ end the round**, **✋ wait** on the scores, and use **👥** to take out someone who is stuck (their points are kept; they come back by joining with the code). The waiting room has the shared ❓ How to play button and tappable settings.
 
+## 📬 Challenges
+Challenge a friend from the start screen: both get the **same grids** (1, 3 or 5 rounds, with the usual choices) and each plays whenever they like, even at the same time. The clock starts when you tap Start and keeps going if you leave. Until both have finished, nobody sees the other's words, only how many rounds they've finished; then everyone's words are scored just like a live round. Finished challenges count for stats, medals and Bricks. The code is `duel.js`; the words are kept in `word_shake_duels` (`supabase/word_shake_duel.sql`), which no page can read.
+
 ## Computers
 1–7, each Easy, Medium or Hard. They only use the simplest words (`common.txt`), so they often find the same words as people (and get crossed out). Easy ones find a few short words; Hard ones find lots, long ones too. Against computers the game is saved as you go; ☰, ❓ or leaving the page pauses the clock.
 
@@ -25,8 +28,10 @@ Online the host also picks how long the scores stay up before the next round (ho
 |---|---|
 | `engine.js` | The rules: grids, finding words (solver), checking, scoring, computer players (no screen code; also runs in Node) |
 | `game.js` | Screens, swiping and tapping, online play and stats |
+| `duel.js` | 📬 Challenges: the screens, and sending words as they're found |
 | `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
 | `supabase/word_shake.sql` | Stats tables, security rules and functions |
+| `supabase/word_shake_duel.sql` | 📬 Challenges: the hidden words, and who won (run after `word_shake.sql`; test: `test/database.test.mjs`) |
 | `test/engine.test.js` | Rules checks: `node word-shake/test/engine.test.js` |
 
 It also loads `../pinochle/vendor/peerjs.min.js`, `../pinochle/vendor/supabase.js` and Pinochle’s `account.js`, `avatar.js`, `media.js`, `hosttools.js`, `lobbyhelp.js` and `usage.js`, so one sign-in works across the games.

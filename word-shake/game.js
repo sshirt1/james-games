@@ -2,6 +2,7 @@
 // The rules live in engine.js (window.WordShakeEngine). The word lists are Word Garden's.
 // Ways to play:
 //  - against computers on this device (the game runs here and is saved, so it can be picked up later);
+//  - 📬 a challenge: a friend gets the same grids and plays when they like (duel.js; S.duel is set while a round is played or looked at);
 //  - online with a room code: the host's browser runs the game and everyone else connects to it over
 //    PeerJS (like Letter Lists). Sign-in uses the same accounts as Pinochle.
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId, probeRoom } from './net.js';
@@ -22,6 +23,7 @@ import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTM
 import { Reactions } from '../pinochle/js/reactions.js';
 import { foldPlayers } from '../pinochle/js/playersfold.js';
 import { Rematch } from '../pinochle/js/rematch.js';
+import { Duels } from './duel.js';   // 📬 challenges: the same grids at different times
 const GAME_LABEL = '🔠 Word Shake';
 
 const E = window.WordShakeEngine;
@@ -51,7 +53,7 @@ if (!localStorage.getItem(TOKEN_KEY)) localStorage.setItem(TOKEN_KEY, Math.rando
 const myToken = localStorage.getItem(TOKEN_KEY);
 
 let S = null;          // the game (on a joined device: the host's copy, with other players' words hidden while playing)
-let ui = 'menu';       // screen on top: 'menu' | 'setup' | 'stats' | 'help' | 'confirmLeave' | 'confirmNew' | 'confirmEnd' | null
+let ui = 'menu';       // screen on top: 'menu' | 'duel' | 'duelDone' | 'duelLeave' | 'setup' | 'stats' | 'help' | 'confirmLeave' | 'confirmNew' | 'confirmEnd' | null
 let uiBack = null;
 let statsView = null;
 let pending = [];      // words this device sent to the host that haven't come back yet
@@ -166,7 +168,7 @@ function myWords() {
 
 /* ───────── saving ───────── */
 function save() {
-  if (lesson) return;   // 🎓 the practice round is never saved
+  if (lesson || S?.duel) return;   // 🎓 the practice round is never saved, and 📬 a challenge saves its own way (duel.js)
   try {
     if (isLocal()) localStorage.setItem(LOCAL_KEY, JSON.stringify(S));
     else if (isHost() && S) localStorage.setItem(ONLINE_KEY, JSON.stringify(S));
@@ -195,6 +197,7 @@ async function beginRound() {
 }
 function finishRound() {
   if (!S || S.phase !== 'play') return;
+  if (S.duel) { endDuelRound(); return; }
   E.score(S, dictNow(listKey()));
   pump();
 }
@@ -229,6 +232,7 @@ function handle(seat, msg) {
       const w = String(msg.w || '').toLowerCase().slice(0, 20);
       const err = E.addWord(S, seat, w, dictNow(listKey()));
       if (err && err !== 'again') { if (seat !== mySeat()) NET.net?.send(seat, { t: 'bad', w, why: err }); return null; }
+      if (S.duel) duels.found(S.found[0]);
       pumpSoon(); return null;
     }
     case 'done':
@@ -361,7 +365,7 @@ function resumeLocal() {
 }
 // ☰, ❓ or leaving the page during a game on this device stops the clock.
 function pauseLocal(force) {
-  if (!isLocal() || S.phase !== 'play' || S.paused != null) return;
+  if (!isLocal() || S.duel || S.phase !== 'play' || S.paused != null) return;
   const now = Date.now();
   S.paused = { left: Math.max(force ? 15000 : 0, S.endsAt - now), go: Math.max(0, S.goAt - now), at: now };
   clearPick(); save();
@@ -379,6 +383,31 @@ function resumeClock() {
   lastTick = -1;
   pump();
 }
+/* ───────── 📬 challenges (duel.js) ───────── */
+const signInFor = (why) => { ui = 'menu'; form.showSignIn = true; form.signName = form.signName || form.name; NET.msg = why; render(); $('modal').querySelector('[data-f="signName"]')?.scrollIntoView({ block: 'center' }); };
+const duels = new Duels({
+  sb, me: () => account.user?.id || null, name: () => account.user?.name || 'A friend', signIn: signInFor,
+  inMenu: () => ui === 'menu' && !S && !online(), changed: () => render(),
+  // a round, or a finished challenge's words, gives way to the challenge's own screens
+  show: (on) => { if (S?.duel) { S = null; pending = []; showWord = null; clearPick(); } ui = on ? 'duel' : 'menu'; render(); },
+  cfg: () => cfg, settings: (c) => settingsHTML(c, true), summary: (c) => settingsHTML(c, false).replace('The host’s settings', 'This challenge'),
+  grids: async (c) => { const [list, common] = await Promise.all([loadDict(c.words), loadDict('common')]); return Array.from({ length: c.rounds }, () => E.makeGrid(c.size, common || list, { seed: E.newId(), minLen: c.minLen })); },
+  ready: (c) => loadDict(c.words),
+  play: ({ row, k, n, words, goAt, endsAt }) => {
+    const st = row.state, them = row.players[1 - k];
+    S = E.newGame({ players: [{ name: myName() || 'You' }, { name: them.name }], cfg: { ...st.cfg, rounds: st.grids.length }, id: `duel-${row.id}` });
+    S.players[0].userId = account.user.id; Object.assign(S.players[1], { userId: them.id, away: true });
+    Object.assign(S, { local: true, duel: { them: them.name, theirs: st.c?.[1 - k] || 0 }, round: n + 1, grid: st.grids[n].slice(), found: [words, []], done: [false, false], goAt, endsAt });
+    pending = []; showWord = null; clearPick(); lastTick = -1; ui = null; pump();
+  },
+  review: (row, k, n) => {
+    S = Object.assign(E.replay(row.state, row.players.map((p) => p.name), k)[n], { local: true, phase: 'reveal', duel: { row: row.id, n, k, all: row } });
+    const mine = row.players[k], them = row.players[1 - k]; S.players[0].userId = mine.id; S.players[1].userId = them.id;
+    S.id = `see-${row.id}`; showWord = null; pending = []; ui = null; render(); $('modal').scrollTop = 0;
+  },
+});
+function endDuelRound() { const w = [...S.found[0]]; clearPick(); S = null; pending = []; ui = 'duel'; duels.finish(w); }
+
 function endLocal() { localStorage.removeItem(LOCAL_KEY); S = null; pending = []; ui = 'menu'; render(); }
 
 
@@ -904,7 +933,7 @@ let toastTimer = 0;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3500); }
 
 function render() {
-  if (!watching() && !lesson) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start', NET.mode === 'offline' ? 'solo' : 'online'); // counts this game once for the 📈 Usage page (not for 👀 watchers)
+  if (!watching() && !lesson && !(S?.duel && S.phase !== 'play')) usageGame(S?.id, NET.mode === 'client' ? 'join' : 'start', S?.duel ? 'duel' : NET.mode === 'offline' ? 'solo' : 'online'); // counts this game once for the 📈 Usage page (not for 👀 watchers)
   renderTop();
   renderMain();
   renderModal();
@@ -923,6 +952,7 @@ function renderTop() {
       else if (S.paused != null) t = '⏸️ Paused';
       else if (shaking()) t = '🎲 Shaking the letters…';
       else if (timeLeft() <= 0) t = '⏰ Time’s up!';
+      else if (S.duel) t = `📬 Challenge with ${esc(S.duel.them)}`;
       else if (watching()) t = '👀 Watching';
       else if (iAmDone()) {
         const wait = S.players.map((p, k) => k).filter((k) => S.players[k].kind === 'human' && !S.done[k] && !S.players[k].away && !S.players[k].out && k !== mySeat());
@@ -1041,6 +1071,7 @@ function renderActs() {
 function renderPlayers() {
   if (!S) { $('players').innerHTML = ''; return; }
   wantAvatars(S.players.map((p) => p.userId));
+  if (S.duel) { $('players').innerHTML = ''; return; }   // 📬 the top bar says who it's with, and their words are secret
   const me = mySeat();
   const count = (k) => (k === me ? myWords().length : S.counts ? S.counts[k] : S.found[k].length);
   $('players').innerHTML = S.players.map((p, k) => {
@@ -1073,6 +1104,9 @@ addEventListener('resize', () => { if (S) { sizeGrid(); } renderModal(); });
 function renderModal() {
   let h = '', wide = false;
   if (ui === 'stats') h = statsHTML();
+  else if (ui === 'duel') h = duels.html();
+  else if (ui === 'duelDone') h = '<h2>🏁 Finish this round?</h2><p>You can’t come back to these letters. The clock is still running!</p><div class="row"><button class="btn go" data-a="close">🔎 Keep looking</button><button class="btn gray" data-a="duelDone">🏁 I’m done</button></div>';
+  else if (ui === 'duelLeave') h = `${gameNameTag(GAME_LABEL)}<h2>Leave the round?</h2><p>Your words are saved, but the clock <b>keeps going</b>.</p><div class="row"><button class="btn go" data-a="close">▶️ Keep playing</button><button class="btn gray" data-a="duelLeave">☰ Leave</button></div>`;
   else if (ui === 'help') h = helpHTML();
   else if (ui === 'setup') h = setupHTML();
   else if (ui === 'confirmLeave') h = `${gameNameTag(GAME_LABEL)}<h2>Leave the game?</h2><p>${isHost() ? (again.hostLeaveNote() || backup.note()) || 'You are the host, so the game ends for everyone.' : 'You can join again with the same code.'}</p><div class="row"><button class="btn gray" data-a="close">↩️ Stay</button><button class="btn red" data-a="leave">🚪 Leave</button></div>`;
@@ -1182,7 +1216,10 @@ function resultsHTML() {
   }).join('') + '</div>';
   const rank = S.players.map((_, k) => k).sort((a, b) => S.scores[b] - S.scores[a]);
   h += `<h3>${final ? '🏆 Final scores' : '⭐ Scores'}</h3>` + rank.map((k) => `<div class="rank ${final && pl[k] === 1 ? 'win' : ''}"><span>${placeTxt(pl[k])} <span class="av">${pAvatar(S.players[k])}</span> ${esc(nameOf(k))} <small>+${L.roundPts[k]} this round</small></span><b>${S.scores[k]}</b></div>`).join('');
-  if (final) {
+  if (S.duel) {
+    const n = S.duel.n, R = S.cfg.rounds;
+    h += `<div class="row">${n > 0 ? `<button class="btn gray small" data-d="see" data-v="${n - 1}">⬅️ Round ${n}</button>` : ''}<button class="btn go" data-a="duelBack">↩️ Back</button>${n < R - 1 ? `<button class="btn gray small" data-d="see" data-v="${n + 1}">Round ${n + 2} ➡️</button>` : ''}</div>`;
+  } else if (final) {
     if (!watching()) h += reportNote();
     if (!watching()) h += friendButton(S.players);   // 👥 ask the other players to be friends
     if (isLocal()) h += '<div class="row"><button class="btn go" data-a="again">🔄 Play again</button><button class="btn gray" data-a="toMenu">☰ Menu</button></div>';
@@ -1199,18 +1236,21 @@ function resultsHTML() {
 function menuHTML() {
   const saved = !S && savedLocal();
   const inGame = isLocal() && S.phase !== 'over';
+  const duelCard = inGame ? '' : duels.card(), first = duels.waiting() || lastWay() === 'duel';
   return `<h2 class="title">🔠 Word Shake</h2><p class="soft">Shake the letters. Find words. Find the ones <b>nobody else</b> finds!</p>
     ${inGame ? '<button class="big go" data-a="close">▶️ Back to the game<small>The clock is paused</small></button><div class="row" style="margin:8px 0 4px"><button class="btn gray small" data-a="askEnd">🗑️ End this game</button></div>' : ''}
     ${saved ? `<button class="big go" data-a="resume">▶️ Keep playing<small>Round ${saved.round} of ${saved.cfg.rounds}</small></button>` : ''}
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
+    ${first ? duelCard : ''}
     <div class="menugrid">
       <button class="big ${inGame || saved || lastWay() === 'online' ? '' : 'go'}" data-a="setup">🤖 Play vs computers<small>On this device</small></button>
       <button class="big ${!inGame && !saved && lastWay() === 'online' ? 'go' : ''}" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Start a room<small>2 to 8 players, each on their own device</small></button>
     </div>
     ${pickCodeButton()}
     ${joinBox(form.code, NET.busy)}
-    ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
+    ${first ? '' : duelCard}
+    ${NET.msg && !form.showSignIn ? `<p class="note">${esc(NET.msg)}</p>` : ''}
     <div class="menugrid">
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Yours and everyone’s' : 'Everyone’s'}</small></button>
       <button class="big" data-a="help">❓ How to play<small>With examples</small></button>
@@ -1263,7 +1303,7 @@ function settingsHTML(c, edit) {
     <p class="soft" style="font-size:14px">During a round you can ➕ add time or ⏹️ end it. 👥 lets you take out someone who’s stuck.</p>` : ''}
   </div>`;
 }
-const editCfg = () => (online() ? NET.cfg : cfg);
+const editCfg = () => (ui === 'duel' && duels.cfg ? duels.cfg : online() ? NET.cfg : cfg);
 
 function setupHTML() {
   const rows = bots.map((b, i) => `<div class="botrow"><span class="av">🤖</span><span class="nm2">${BOT_NAMES[i]}</span>${seg(LEVELS, b.level, `botLevel${i}`)}<button class="btn gray small" data-a="botRemove" data-v="${i}" ${bots.length <= 1 ? 'disabled' : ''} aria-label="Remove">❌</button></div>`).join('');
@@ -1324,6 +1364,8 @@ function helpHTML() {
   <h3>🔍 After each round</h3>
   <p>See everyone’s words. Tap any word to see what it means and where it was on the grid.</p>
   <p class="soft" style="font-size:14px">📖 Meanings come from Open English WordNet and Webster’s 1913 dictionary.</p>
+  <h3>📬 Challenge a friend</h3>
+  <p>You both get the <b>same letters</b>, but you each play whenever you want. The other player’s words stay secret until you’ve both finished. Then you see who won!</p>
   <h3>🏁 The end</h3>
   <p>After the last round, the most points wins. 🤖 Play against the computer, or 🌐 online with friends.</p>
   <div class="row"><button class="btn go" data-a="close">👍 Got it</button></div></div>`;
@@ -1336,7 +1378,10 @@ async function act(a, v) {
   switch (a) {
     case 'clear': clearPick(); renderWordBox(); return;
     case 'enter': { const w = typed || (path.length ? E.wordOf(S.grid, path) : ''); clearPick(); tryWord(w); return; }
-    case 'done': clearPick(); send({ t: 'done', on: true }); return;
+    case 'done': clearPick(); if (S?.duel) { ui = 'duelDone'; render(); return; } send({ t: 'done', on: true }); return;
+    case 'duelDone': if (S?.duel && S.phase === 'play') endDuelRound(); return;
+    case 'duelLeave': S = null; pending = []; duels.away(); return;
+    case 'duelBack': S = null; showWord = null; ui = 'duel'; render(); return;
     case 'undone': send({ t: 'done', on: false }); return;
     case 'endNow': send({ t: 'endNow' }); return;
     case 'more': send({ t: 'more' }); return;
@@ -1404,7 +1449,7 @@ async function act(a, v) {
       else if (a === 'cfgWords' && E.WORD_LISTS[v]) { c.words = v; loadDict(v).catch(() => {}); }
       else if (a === 'cfgMinLen') c.minLen = [3, 4, 5, 6].includes(n) ? n : 3;
       else if (a === 'cfgSame' && E.SAME.includes(v)) { c.same = v; c.cancel = v === 'cross'; }
-      if (!online()) saveCfg(cfg);
+      if (!online() && c === cfg) saveCfg(cfg);
       if (isHost()) pump(); else render();
       return;
     }
@@ -1414,7 +1459,7 @@ async function act(a, v) {
     case 'hideSignIn': form.showSignIn = false; NET.msg = ''; render(); return;
     case 'signIn':
       NET.msg = n ? 'Making your account…' : 'Signing in…'; render();
-      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); }
+      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); duels.start(); }
       catch (e) { NET.msg = e.message || String(e); }
       render(); return;
     case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; render(); return;
@@ -1438,6 +1483,8 @@ $('menuBtn').onclick = () => {
   if (lesson) { coach.exit(); return; }
   NET.msg = '';
   if (online()) { ui = 'confirmLeave'; render(); return; }
+  if (S?.duel) { if (S.phase === 'play') ui = 'duelLeave'; else { act('duelBack'); return; } render(); return; }
+  if (ui === 'duel') { duels.leave(); return; }
   if (isLocal()) pauseLocal();
   ui = 'menu'; render();
 };
@@ -1459,7 +1506,8 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
 } else if (q.get('watch')) { // 👀 a watch link
   form.code = q.get('watch').toUpperCase();
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
-} else if (lastWay() === 'solo' && !savedLocal()) act('setup');   // the way you played last
+} else if (q.get('g')) render();   // 📬 a challenge: duels.start() opens it
+else if (lastWay() === 'solo' && !savedLocal()) act('setup');   // the way you played last
 else render();
-verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__ws = { get S() { return S; }, NET, E, act, tryWord, get ui() { return ui; }, get path() { return path; }, watching, get lesson() { return lesson; } };
+verify().then(() => { render(); flushPending(); }).catch(() => {}).then(() => duels.start()).catch(() => {});
+window.__ws = { duels, get S() { return S; }, NET, E, act, tryWord, get ui() { return ui; }, get path() { return path; }, watching, get lesson() { return lesson; } };
