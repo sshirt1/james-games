@@ -82,13 +82,31 @@ h2{margin:26px 0 12px;font-size:clamp(24px,4vw,34px)}
 .tile .ico{font-size:34px}.tile .big{font-size:34px;font-weight:800;line-height:1.1}.tile .lab{font-size:15px;color:var(--soft);font-weight:700}
 .mehead{display:flex;align-items:center;gap:14px;justify-content:center;font-size:clamp(24px,4vw,34px);font-weight:800;margin:6px 0 16px}
 .mehead .face{font-size:64px;line-height:1;width:72px;height:72px}
-.gcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.gcards{display:grid;align-items:start;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
 .gcard{background:var(--card);color:var(--dark);border-radius:24px;padding:16px 18px;border-top:8px solid var(--c);box-shadow:0 8px 0 rgba(0,0,0,.22)}
 .gcard h3{margin:0 0 8px;font-size:24px}
 .gcard .line{display:flex;justify-content:space-between;gap:10px;font-size:18px;padding:4px 0;border-top:2px solid #eef1f7}
 .gcard .line b{font-size:20px}
 .gcard .bar{margin:6px 0 10px}
 .notyet{margin-top:16px;text-align:center;opacity:.8;font-size:17px}
+/* folding parts: fold() */
+.foldall{display:flex;justify-content:flex-end;gap:8px;margin:12px 0 4px}
+.foldall button{min-height:44px;padding:0 14px;border:0;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+details>summary{display:flex;align-items:center;gap:8px;min-height:56px;cursor:pointer;list-style:none;font-weight:800}
+details>summary::-webkit-details-marker{display:none}
+details>summary small{font-size:15px;font-weight:700;opacity:.8}
+details>summary::after{content:'▾';margin-left:auto;opacity:.7;transition:transform .15s}
+details:not([open])>summary::after{transform:rotate(-90deg)}
+.fold{margin:14px 0}
+.fold>summary{font-size:clamp(22px,4vw,34px);line-height:1.15}
+.fold>summary small{white-space:nowrap}
+.gcard>summary,.shelf>summary{font-size:22px;min-height:48px;line-height:1.15}
+.gcard>summary small,.shelf>summary small{color:var(--soft);opacity:1;white-space:nowrap}
+details.gcard,details.shelf{padding-top:6px;padding-bottom:6px}
+details.gcard[open],details.shelf[open]{padding-bottom:16px}
+.pickgame{margin:0 0 12px}
+.pickgame>summary{padding:0 18px;border-radius:18px;background:rgba(255,255,255,.14);font-size:19px}
+.pickgame[open]>summary{margin-bottom:12px}
 footer{text-align:center;opacity:.6;font-size:14px;margin-top:30px}
 /* medals (medals.js) */
 .mdisc{display:inline-grid;place-items:center;border-radius:50%;line-height:1;flex:none;
@@ -124,6 +142,8 @@ footer{text-align:center;opacity:.6;font-size:14px;margin-top:30px}
   .row .wp{grid-column:2 / -1}
   .row.head .wp{display:none}
   .rank{font-size:24px}.name{font-size:20px}
+  .note,footer{display:none}
+  .awards{gap:12px}.award{padding:10px 14px}.award .ico{font-size:36px}.award .who{font-size:20px}
 }
 </style>
 </head>
@@ -248,6 +268,22 @@ const dollars = (m) => '$' + Math.round(m).toLocaleString();
 let me = account.user?.id || null;
 
 const WHO_KEY = 'jamesGames.leaderboardWho';
+// Every part folds. Open or closed is remembered on this device (FOLD_KEY); until then `open` decides, and on a phone everything
+// but the standings starts closed. cls: 'fold' for a section, or a card's own class.
+const FOLD_KEY = 'jamesGames.leaderboardFold', phone = matchMedia('(max-width:640px)');
+let folds = {}; try { folds = JSON.parse(localStorage.getItem(FOLD_KEY)) || {}; } catch (e) { /* */ }
+const saveFolds = () => { try { localStorage.setItem(FOLD_KEY, JSON.stringify(folds)); } catch (e) { /* private mode */ } };
+function fold(id, title, small, body, { open = !phone.matches, cls = 'fold', style = '' } = {}) {
+  return `<details class="${cls}" data-fold="${id}"${style ? ` style="${style}"` : ''}${folds[id] ?? open ? ' open' : ''}><summary><span>${title}</span>${small ? `<small>${small}</small>` : ''}</summary>${body}</details>`;
+}
+const foldAll = '<div class="foldall"><button data-all="1">⬇️ Open all</button><button data-all="">⬆️ Close all</button></div>';
+addEventListener('click', (e) => {
+  const s = e.target.closest('summary'), d = s?.parentElement.closest('[data-fold]');
+  if (d && d.dataset.fold !== 'pick') { folds[d.dataset.fold] = !d.open; saveFolds(); }   // (it's still as it was before this tap)
+  const all = e.target.closest('[data-all]'); if (!all) return;
+  for (const x of document.querySelectorAll('#out [data-fold]')) if (x.dataset.fold !== 'pick') { x.open = !!all.dataset.all; folds[x.dataset.fold] = x.open; }
+  saveFolds();
+});
 const view = { game: 'all', sort: 'wins', who: ['me', 'medals'].includes(localStorage.getItem(WHO_KEY)) ? localStorage.getItem(WHO_KEY) : 'all' };
 $('foot').textContent = 'Stats come from ' + GAMES.map((g) => g.emoji + ' ' + g.name).join(', ') + '.';
 let players = [];   // you and your 👥 friends: [{ id, name, all: {games, wins}, yaniv: {...summary}, pinochle: {...}, tiletycoon: {...} }]
@@ -333,11 +369,11 @@ function T(fn, field, local, opts) {
 const G = (key) => GAMES.find((g) => g.key === key).fn;
 function awardList() {
   const list = [
-    { ico: '🎮', what: 'Most games played', c: '#ffb703', t: T('all', 'games', (p) => p.all.games), fmt: (v) => `${v} games` },
-    { ico: '🏆', what: 'Most wins', c: '#ffd43b', t: T('all', 'wins', (p) => p.all.wins), fmt: (v) => `${v} wins` },
-    { ico: '🎯', what: 'Best win rate', c: '#2bb673', t: T('all', 'pct', (p) => (contests(p, 'all') >= MIN_FOR_PCT ? Math.round(rate(p, 'all')) : null)),
+    { kind: 'top', ico: '🎮', what: 'Most games played', c: '#ffb703', t: T('all', 'games', (p) => p.all.games), fmt: (v) => `${v} games` },
+    { kind: 'top', ico: '🏆', what: 'Most wins', c: '#ffd43b', t: T('all', 'wins', (p) => p.all.wins), fmt: (v) => `${v} wins` },
+    { kind: 'top', ico: '🎯', what: 'Best win rate', c: '#2bb673', t: T('all', 'pct', (p) => (contests(p, 'all') >= MIN_FOR_PCT ? Math.round(rate(p, 'all')) : null)),
       fmt: (v) => `${v}% (${MIN_FOR_PCT}+ games)` },
-    ...GAMES.map((g) => ({ ico: g.emoji, what: `${g.name} champ`, c: g.color, t: T(g.fn, 'wins', (p) => num(p[g.key]?.wins)), fmt: (v) => `${v} wins` })),
+    ...GAMES.map((g) => ({ kind: 'champ', ico: g.emoji, what: `${g.name} champ`, c: g.color, t: T(g.fn, 'wins', (p) => num(p[g.key]?.wins)), fmt: (v) => `${v} wins` })),
     { ico: '📣', what: 'Most Yanivs called', c: '#e8590c', t: T(G('yaniv'), 'yanivs', (p) => num(p.yaniv?.yanivs)), fmt: (v) => `${v} Yanivs` },
     { ico: '🫵', what: 'Most Assafs', c: '#e8590c', t: T(G('yaniv'), 'assafs', (p) => num(p.yaniv?.assafs)), fmt: (v) => `caught ${v} times` },
     { ico: '🔨', what: 'Biggest Pinochle bid made', c: '#1f7a4d', t: T(G('pinochle'), 'bestBid', (p) => num(p.pinochle?.bestBid)), fmt: (v) => `bid ${v}` },
@@ -367,13 +403,18 @@ function awardList() {
     { ico: '🔤', what: 'Most letters tapped (Letter Dash)', c: '#ff5c8a', t: T(G('letterdash'), 'letters', (p) => num(p.letterdash?.letters)), fmt: (v) => `${v} letters` },
     { ico: '🙋', what: 'Best Letter Dash solo score', c: '#ff5c8a', t: T(G('letterdash'), 'bestSolo', (p) => num(p.letterdash?.bestSolo)), fmt: (v) => `${v} letters in one go` },
     { ico: '🏟️', what: 'Highest Franchise Frenzy level', c: '#f08c00', t: T(G('franchisefrenzy'), 'level', (p) => num(p.franchisefrenzy?.level)), fmt: (v) => `level ${v}` },
-    { ico: '🏅', what: 'Most medals', c: '#ffd43b', t: T('all', 'medals', (p) => num(medals.counts[p.id])), fmt: (v) => `${v} medals` },
+    { kind: 'top', ico: '🏅', what: 'Most medals', c: '#ffd43b', t: T('all', 'medals', (p) => num(medals.counts[p.id])), fmt: (v) => `${v} medals` },
     { ico: '🧱', what: 'Most Casino builds', c: '#14774a', t: T(G('casino'), 'builds', (p) => num(p.casino?.builds)), fmt: (v) => `${v} builds` },
   ];
   return list.filter((a) => a.t);
 }
-function awards(onlyMine) {
-  return awardList().filter((a) => !onlyMine || a.t.who.some((p) => p.id === me)).map((a) => {
+// Everyone's trophies, in three parts
+function trophyFolds() {
+  const L = awardList(), part = (id, title, list) => (list.length ? fold(id, title, list.length, `<div class="awards">${awards(list)}</div>`) : '');
+  return part('top', '🌟 Top trophies', L.filter((a) => a.kind === 'top')) + part('champs', '👑 Game champs', L.filter((a) => a.kind === 'champ')) + part('records', '🎉 Fun records', L.filter((a) => !a.kind));
+}
+function awards(list) {
+  return list.map((a) => {
     const mine = a.t.who.some((p) => p.id === me);
     return `<div class="award${mine ? ' me' : ''}" style="--c:${a.c}"><div class="ico">${a.ico}</div><div>
       <div class="what">${a.what}</div>
@@ -427,8 +468,7 @@ function meView() {
   const p = players.find((x) => x.id === me);
   if (!p) return `<div class="mehead"><span class="face">${avatarHTML(me, '🙂', '100%')}</span>${esc(account.user.name)}</div>
     <div class="msg">You haven't finished a game while signed in yet. Go play! 🎲</div>`;
-  const mine = awards(true);
-  const nTroph = awardList().filter((a) => a.t.who.some((q) => q.id === me)).length;
+  const won = awardList().filter((a) => a.t.who.some((q) => q.id === me)), mine = awards(won), nTroph = won.length;
   const played = GAMES.filter((g) => num(p[g.key]?.games)).sort((a, b) => num(p[b.key].games) - num(p[a.key].games));
   const notYet = GAMES.filter((g) => !num(p[g.key]?.games) && !missing.includes(g));
   const tile = (ico, big, lab) => `<div class="tile"><div class="ico">${ico}</div><div class="big">${big}</div><div class="lab">${lab}</div></div>`;
@@ -436,17 +476,15 @@ function meView() {
     const s2 = p[g.key], G = num(s2.games), W = num(s2.wins), P = rate(p, g.key);
     const extras = (g.extras || []).filter(([f]) => s2[f] != null && num(s2[f]) !== 0)
       .map(([f, lab, fmt]) => `<div class="line"><span>${lab}</span><b>${fmt ? fmt(num(s2[f])) : num(s2[f])}</b></div>`).join('');
-    return `<div class="gcard" style="--c:${g.color}"><h3>${g.emoji} ${esc(g.name)}</h3>
-      <div class="line"><span>🏆 Wins</span><b>${W} of ${G}</b></div>
+    return fold(`me.${g.key}`, `${g.emoji} ${esc(g.name)}`, `🏆 ${W} of ${G}`, `<div class="line"><span>🏆 Wins</span><b>${W} of ${G}</b></div>
       ${P == null ? '' : `<div class="line"><span>🎯 Win rate</span><b>${rateTxt(P)}</b></div><div class="bar"><i style="width:${P.toFixed(1)}%"></i></div>`}
-      <div class="line"><span>📋 Place among friends</span><b>${placeTxt(rankOf(p, g.key))}</b></div>${extras}</div>`;
+      <div class="line"><span>📋 Place among friends</span><b>${placeTxt(rankOf(p, g.key))}</b></div>${extras}`, { cls: 'gcard', style: `--c:${g.color}` });
   }).join('');
   return `<div class="mehead"><span class="face">${avatarHTML(me, '🙂', '100%')}</span>${esc(p.name)}<a class="btn" href="../profile/" style="font-size:18px;min-height:52px">👤 My profile</a></div>
     <div class="tiles">${tile('🎮', p.all.games, 'games played')}${tile('🏆', p.all.wins, 'wins')}${tile('🎯', rateTxt(rate(p, 'all')), 'win rate')}${tile('📋', placeTxt(rankOf(p, 'all')), 'place among friends')}${tile('🏅', nTroph, nTroph === 1 ? 'trophy' : 'trophies')}${tile('🎲', played.length, played.length === 1 ? 'game played' : 'different games')}</div>
-    <h2>🏅 My trophies</h2>
-    ${mine ? `<div class="awards">${mine}</div>` : '<div class="msg">No trophies yet. Keep playing! 💪</div>'}
-    <h2>🎲 My games</h2>
-    <div class="gcards">${cards}</div>
+    ${foldAll}
+    ${fold('mytrophies', '🏅 My trophies', nTroph || '', mine ? `<div class="awards">${mine}</div>` : '<div class="msg">No trophies yet. Keep playing! 💪</div>')}
+    ${fold('mygames', '🎲 My games', played.length, `<div class="gcards">${cards}</div>`, { open: true })}
     ${notYet.length ? `<p class="notyet">Not played yet: ${notYet.map((g) => g.emoji + ' ' + esc(g.name)).join(' · ')}</p>` : ''}`;
 }
 
@@ -456,11 +494,11 @@ function render() {
   if (view.who === 'me') { $('out').innerHTML = whoChips + warn + meView(); return; }
   if (view.who === 'medals') {
     $('out').innerHTML = whoChips + (account.user
-      ? `<div class="mehead"><span class="face">${avatarHTML(me, '🙂', '100%')}</span>${esc(account.user.name)}’s medals</div>` + medalCaseHTML(GAMES, (k) => num(players.find((p) => p.id === me)?.[k]?.games))
+      ? `<div class="mehead"><span class="face">${avatarHTML(me, '🙂', '100%')}</span>${esc(account.user.name)}’s medals</div>` + medalCaseHTML(GAMES, (k) => num(players.find((p) => p.id === me)?.[k]?.games), fold, foldAll)
       : '<div class="msg">🔑 Sign in inside any game (same name and PIN everywhere), then come back to see your medals.</div>');
     return;
   }
-  const trophies = awards();
+  const trophies = trophyFolds();
   if (!players.length && !trophies) {
     $('out').innerHTML = whoChips + srcChips() + `<div class="msg">${srcGroup() ? `Nobody in ${esc(srcGroup().name)} has finished a game while signed in yet. Plan a 📅 game night and play!` : 'Nobody has finished a game while signed in yet. Sign in inside a card game and play! 🎲'}</div>`;
     return;
@@ -470,16 +508,16 @@ function render() {
     ? '<div class="msg">🔑 Sign in (on the home page or in any game) to see how you and your 👥 friends are doing.</div>'
     : players.filter((p) => p.id !== me).length ? ''
     : '<div class="msg" style="margin-bottom:14px">👥 Add friends on the home page to see them here too.</div>';
+  const g0 = GAMES.find((g) => g.key === view.game), picked = g0 ? `${g0.emoji} ${g0.name}` : '🎲 All';
   const chip = (group, val, label) => `<button class="chip${view[group] === val ? ' on' : ''}" data-g="${group}" data-v="${val}">${label}</button>`;
   $('out').innerHTML = `${whoChips}${warn}
     ${srcChips()}
-    ${trophies ? `<h2>🌟 ${grp ? `${esc(grp.name)} trophies` : 'Trophies'}</h2>
-    <div class="awards">${trophies}</div>` : ''}
-    <h2>📋 ${grp ? `${esc(grp.emoji)} ${esc(grp.name)}` : 'You and your friends'}</h2>
-    ${friendsNote}${!account.user ? '' : `
-    <div class="chips">${chip('game', 'all', '🎲 All')}${GAMES.map((g) => chip('game', g.key, `${g.emoji} ${g.name}`)).join('')}</div>
+    ${foldAll}
+    ${trophies}
+    ${fold('board', `📋 ${grp ? `${esc(grp.emoji)} ${esc(grp.name)}` : 'You and your friends'}`, '', `${friendsNote}${!account.user ? '' : `
+    ${fold('pick', `Game: ${picked}`, '', `<div class="chips">${chip('game', 'all', '🎲 All')}${GAMES.map((g) => chip('game', g.key, `${g.emoji} ${g.name}`)).join('')}</div>`, { cls: 'pickgame', open: false })}
     <div class="chips"><span class="chiplabel">Sort:</span>${chip('sort', 'wins', '🏆 Wins')}${chip('sort', 'games', '🎮 Games')}${chip('sort', 'pct', '🎯 Win %')}</div>
-    <div class="board">${board()}</div>`}`;
+    <div class="board">${board()}</div>`}`, { open: true })}`;
 }
 
 // 👥 Friends or one of your 🏘️ groups (only when you're in a group)
