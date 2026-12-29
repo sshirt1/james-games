@@ -42,3 +42,5 @@ dialog ol{text-align:left;padding-left:24px;margin:8px 0}dialog li{margin:8px 0}
 @media(max-height:560px){#keys button{height:40px}#rack{min-height:46px}.slot{height:42px}.ic{height:42px}}
 @media(prefers-reduced-motion:reduce){.won .t,.show .t.pick,.no #board{animation:none}}
 .say{display:flex;justify-content:center;align-items:center;gap:10px}#pickT{color:#fff;font-size:24px;line-height:26px;white-space:nowrap;font-variant-numeric:tabular-nums}#pickT[hidden]{display:none}#pickT.low{color:#ff8a78}
+
+.card .first{font-size:20px}.card .first b{font-size:28px}.card .stars{line-height:1.6;margin-bottom:0}
