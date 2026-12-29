@@ -383,7 +383,7 @@ function gameOfTable(t) {
 // what adds to a limit: [[key, number]…], biggest first
 function parts(key) {
   const src = key === 'site' ? siteSize : lastLimits?.by?.[key], sum = {};
-  for (const [k, v] of Object.entries(src || {})) { const g = k.startsWith('t:') ? gameOfTable(k.slice(2)) : k; sum[g] = (sum[g] || 0) + n(v); }
+  for (const [k, v] of Object.entries(src || {})) { const g = k.startsWith('t:') ? gameOfTable(k.slice(2)) : /^[ps]:/.test(k) ? k : k.replace(/_/g, '-'); sum[g] = (sum[g] || 0) + n(v); }
   return Object.entries(sum).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
 }
 const partName = (k) => (k.startsWith('p:') ? `📁 ${esc(k.slice(2))}` : k.startsWith('s:') ? esc(k.slice(2)) : k === 'home' ? '🏠 Home page' : nameOf(k));
