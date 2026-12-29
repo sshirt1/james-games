@@ -6,9 +6,10 @@
 // without this file (it couldn't load) the buttons are simply where they always were.
 //
 // Who knows the game: 5 games played (usage.js counts them on this device; the account's own number, from the profile, is
-// added once a week), or, in a game with levels, 50 levels solved. Such a game says how many on its How to play button:
+// added once a week). In a game with levels, 5 levels solved count too. Such a game says how many on its How to play button,
+// since its levels are on the account and the count of games isn't:
 //   <button data-played="${solved}">❓ How to play</button>
-export const KNOWS = { games: 5, levels: 50 };
+export const KNOWS = 5;
 const PLAYS = 'jamesGames.plays', MINE = 'jamesGames.playsAccount', WEEK = 7 * 864e5;
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const root = new URL('../../', import.meta.url).pathname;
@@ -27,7 +28,6 @@ const CSS = `.jgc-hide{display:none!important}
 .jgc-back svg{width:13px;height:20px;flex:none}.jgc-back:active,.jgc-help:active{transform:scale(.96)}
 .jgc-back:focus-visible,.jgc-help:focus-visible{outline:3px solid #ffd43b;outline-offset:2px}
 
-.homelink.jgc-back{position:fixed;z-index:30;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top))}
 .jgc-help.jgc-help{width:46px;padding:0;font-size:21px}.jgc>:only-child.jgc-help{margin-left:auto}
 .jgc-menu{position:fixed;z-index:2147483000;display:grid;gap:8px;padding:10px;border-radius:22px;background:#fff;color:#1b2a4a;box-shadow:0 10px 34px rgba(10,15,40,.4);border:2px solid rgba(20,30,60,.14)}
 .jgc-menu button{min-width:210px;min-height:56px;border:0;border-radius:16px;background:#e6ecf6;color:inherit;font:inherit;font-family:inherit;font-size:19px;font-weight:700;cursor:pointer;padding:6px 16px}
@@ -95,7 +95,7 @@ function start(a) {
   const box = boxOf(a), screen = box || a.closest('main, .page, .screen, .wrap') || a.parentElement.parentElement;
   const help = [...screen.querySelectorAll('button')].filter((b) => HELP.test(b.textContent.trim()) && !b.closest('.jgc-menu'));
   const lv = help.find((b) => b.dataset.played != null), solved = +lv?.dataset.played || 0;
-  const knows = help.length && (solved >= KNOWS.levels || plays() >= (lv ? KNOWS.levels : KNOWS.games));
+  const knows = help.length && Math.max(solved, plays()) >= KNOWS;
   const link = headLink(screen), made = [], inPage = link && !covers(box, link);
   if (!isHome(a) && !knows) return;   // no "All games" on this screen (its 🏠 is in sight): only the ❓ could be added
   if (inPage) {
