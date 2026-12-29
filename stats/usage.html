@@ -144,6 +144,9 @@ summary::-webkit-details-marker{display:none}
 .bygame td.top{background:#fff3bf;font-weight:800}
 .tr{font-size:15px;font-weight:800;color:var(--soft);white-space:nowrap}.tr.up{color:#2b8a3e}.tr.down{color:#c92a2a}
 .bygame td:first-child,.bygame th:first-child{position:sticky;left:0;background:#fff;z-index:1}.bygame th:first-child{background:#eef1f7}
+.players .who{display:flex;align-items:center;gap:6px;width:100%;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:800;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.players .who::before{content:'▸';color:var(--soft)}.players .who[aria-expanded=true]::before{content:'▾'}
+.players td.more{text-align:left;background:#f6f8fc;font-size:16px}.players .pd{padding:8px 0;border-top:2px solid var(--grid)}.players .pd:first-of-type{border:0}
 .quiet{display:flex;flex-wrap:wrap;gap:8px}
 .quiet span{padding:8px 12px;border-radius:999px;background:#eef1f7;font-size:16px;font-weight:700}
 @media (max-width:640px){
@@ -168,7 +171,7 @@ summary::-webkit-details-marker{display:none}
     <a class="btn" href="../inbox/" aria-label="Feedback inbox"><span class="big">📬</span></a>
     <button class="btn" id="refresh" aria-label="Refresh"><span class="big">🔄</span></button>
   </header>
-  <p class="note">Just for you, the site owner. Counts devices, not people, and no names.</p>
+  <p class="note">Just for you, the site owner. Most numbers count devices, not people. Only 👤 Players shows names.</p>
   <div id="out"><div class="msg">⏳ Loading…</div></div>
   <footer>Counts come from every page of the site (see pinochle/js/usage.js).</footer>
 </div>
@@ -270,6 +273,7 @@ async function load(keep) {
     return;
   }
   render(data);
+  sb.rpc('jg_usage_players', games ? { p_games: games } : {}).then(({ data: l, error: e }) => { if (my !== loadNo) return; players = l || null; playersBad = !!e; details = {}; renderPlayers(); if (openPlayer) loadPlayer(openPlayer); });
   if (keep) return;   // only the game types changed
   sb.rpc('jg_live_summary', { p_tz: tz }).then(({ data: l }) => { if (l) { lastLive = l; renderLimits(); } });
   sb.rpc('jg_limits_page').then(({ data: l, error: e }) => { if (l) lastLimits = l; else limitsBad = !!e; renderLimits(); });
@@ -277,6 +281,31 @@ async function load(keep) {
   loadSpots();
   sb.rpc('jg_bricks_admin').then(({ data: b }) => { if (b) { lastBricks = b; renderBricks(); } });
 }
+
+// 👤 Players: signed-in people by name, and guests together (jg_usage_players() in stats/supabase/usage.sql). Tap a name for each day.
+let players = null, playersBad = false, openPlayer = '', details = {};   // details: player id -> their days, or 'bad'
+async function loadPlayer(id) { const { data } = await sb.rpc('jg_usage_player', { p: id }); details[id] = data?.days || 'bad'; renderPlayers(); }
+const playDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+function playerDays(id) {
+  const d = details[id]; if (!d) return '⏳ Loading…'; if (d === 'bad') return '📡 Couldn’t load this player. Tap 🔄 to try again.';
+  const back = { today: 0, week: 6, month: 29 }[period], g = pickedGames(), set = g && new Set(g);
+  const t = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }) + 'T12:00:00Z'); if (back != null) t.setUTCDate(t.getUTCDate() - back);
+  const from = back == null ? '' : t.toISOString().slice(0, 10);
+  const days = d.filter((x) => x.day >= from).map((x) => ({ day: x.day, games: x.games.filter(([k]) => !set || set.has(k)) })).filter((x) => x.games.length);
+  return days.map((x) => `<div class="pd"><b>${esc(playDay(x.day))}</b>: ${x.games.map(([k, c]) => `${nameOf(k)} ${n(c)}`).join(' · ')}</div>`).join('') || 'Nothing in this period.';
+}
+function renderPlayers() {
+  const el = $('players'); if (!el) return;
+  if (!players) { el.innerHTML = `<div class="msg">${playersBad ? '📡 Couldn’t load the players. Tap 🔄 to try again.' : '⏳ Loading…'}</div>`; return; }
+  const p = players.periods?.[period] || {}, list = p.players || [], g = p.guests || {}, top = (k) => (k ? nameOf(k) : '–');
+  const since = players.since && playDay(players.since);
+  el.innerHTML = `<div class="tablewrap players"><table><thead><tr><th>Player</th><th>Games</th><th>Days</th><th>Most played</th></tr></thead><tbody>
+    ${list.map((x) => { const on = openPlayer === x.id; return `<tr><td><button class="who" data-player="${esc(x.id)}" aria-expanded="${on}">${esc(x.name)}</button></td><td>${n(x.n)}</td><td>${n(x.days)}</td><td>${top(x.top)}</td></tr>${on ? `<tr><td class="more" colspan="4">${playerDays(x.id)}</td></tr>` : ''}`; }).join('')
+      || `<tr><td colspan="4" class="z">No signed-in players ${esc(PERIOD_TEXT[period])}.</td></tr>`}
+    ${n(g.n) ? `<tr><td><span class="soft">Guests (${n(g.devices)} device${n(g.devices) === 1 ? '' : 's'})</span></td><td>${n(g.n)}</td><td>–</td><td>${top(g.top)}</td></tr>` : ''}</tbody></table></div>
+    <p class="note" style="margin-top:12px">Tap a name to see each day. Someone signed in on two devices counts once, and an online game counts for everyone in it.${since ? ` Names are counted from ${esc(since)} on.` : ''}</p>`;
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-player]'); if (!b) return; const id = b.dataset.player; openPlayer = openPlayer === id ? '' : id; renderPlayers(); document.querySelector(`[data-player="${id}"]`)?.focus(); if (openPlayer && !details[id]) loadPlayer(id); });
 
 // 🧱 Bricks (stats/supabase/bricks.sql): is more coming in than going out?
 let lastBricks = null;
@@ -514,6 +543,7 @@ function render(d) {
       <thead><tr><th>Game</th><th>Games</th><th>Trend</th><th>Devices</th><th>Online<br>games</th><th>Devices<br>per game</th></tr></thead>
       <tbody>${rows || '<tr><td colspan="6" class="z">No games played yet.</td></tr>'}</tbody></table></div>
     <p class="note" style="margin-top:12px">${TREND_TEXT[period]}</p>`)}
+    ${fold('players', '👤 Players', '<div id="players"></div>')}
     ${fold('quiet', `😴 Not played ${esc(PERIOD_TEXT[period])} <small>(${quiet.length})</small>`, quiet.length ? `<div class="card"><div class="quiet">${quiet.map((g) => `<span>${nameOf(g.folder)}</span>`).join('')}</div></div>` : '<div class="msg">🎉 Every game was played.</div>', false)}
     ${fold('visitors', '📱 Visitors', `<div class="tiles">
       ${tile(n(p.today), 'today', compare(d.since, 1, p.today, p.todayPrev, 'vs this time yesterday'))}
@@ -547,7 +577,7 @@ function render(d) {
     <p class="note" style="margin-top:12px">From each device’s time zone setting, so it’s the area, not the exact place. Counts the whole site, whichever game types are picked.</p>`, false)}
     ${fold('bricks', '🧱 Bricks', '<div id="bricks"></div>', false)}
     </div>`;
-  renderLimits(); renderSpots(); renderBricks();
+  renderLimits(); renderSpots(); renderBricks(); renderPlayers();
 }
 
 // ---------------------------------------------------------------- tabs and folding sections, kept as they were left on this device

@@ -326,7 +326,7 @@ function render() {
   if (state === 'off') { out.innerHTML = '<div class="msg">🛠️ Profiles aren’t switched on yet. Check back soon!</div>'; return; }
   if (state === 'error') { out.innerHTML = '<div class="msg">📡 Couldn’t load the profile. Check the internet and tap 🔄.</div>'; return; }
   out.innerHTML = heroHTML() + favsHTML() + whenHTML() + showcaseHTML() + (mine ? peopleHTML() : '') + recentHTML() + (mine ? accountHTML() : '')
-    + `<p class="privacy">${mine ? '👀 Only you and your 👥 friends can see your profile.' : `👀 Only ${esc(P.user.name)} and their 👥 friends can see this profile.`}</p>`;
+    + `<p class="privacy">${mine ? '👀 Only you and your 👥 friends can see your profile.<br>📈 The person who runs James Games can see which games each account plays, and on which days.' : `👀 Only ${esc(P.user.name)} and their 👥 friends can see this profile.`}</p>`;
 }
 
 function heroHTML() {
