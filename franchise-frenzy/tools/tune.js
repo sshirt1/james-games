@@ -40,7 +40,7 @@ function playBoard(L, event, t0, hours, pr, onTick, onEvent) {
   const st = Array.from({ length: n }, (_, k) => ({ lv: k === 0 ? 1 : 0, coach: false }));
   let coins = 0, earned = 0, t = t0, hypeUntil = -1, hypeReady = -1;
   const end = t0 + hours * H;
-  let mults = FF.cardMults(P.cards, sport);
+  let mults = FF.boardMults({ cards: P.cards }, { L, event, stations: Array(n) });
   const P_ = (k, lv) => FF.profitAt(L, k, lv, mults, pr.tier[k]), C_ = (k, lv, m) => FF.costOf(L, k, lv, m, pr.tier[k]), CC = (k) => FF.coachCost(L, k, pr.coach[k]);
   const rate = (active) => st.reduce((s, x, k) => s + ((x.lv > 0 && (active || x.coach)) ? P_(k, x.lv) / FF.STATIONS[k].time : 0), 0);
   let stopped = false;
@@ -83,7 +83,7 @@ function playBoard(L, event, t0, hours, pr, onTick, onEvent) {
       continue;
     }
     if (t >= hypeReady) { hypeUntil = t + FF.HYPE_LENGTH / 1000; hypeReady = t + FF.HYPE_EVERY / 1000; }
-    if (!event) { openAll(t); mults = FF.cardMults(P.cards, sport); }
+    if (!event) { openAll(t); mults = FF.boardMults({ cards: P.cards }, { L, event, stations: Array(n) }); }
     const stop = Math.min(b, end);
     while (t < stop && !stopped) {
       shop(t); if (stopped) break;
@@ -206,7 +206,7 @@ for (let L = 0; L < TARGET.length; L++) {
     // when each money maker opened (o) and got its coach (c), in minutes from the level's start,
     // and each one's share of the money at the end
     const m = (x) => Math.round((x - t) / 60);
-    const mults = FF.cardMults(P.cards, L % 5), rates = r.st.map((x, k) => x.lv ? FF.profitAt(L, k, x.lv, mults, pr.tier[k]) / FF.STATIONS[k].time : 0), tot = rates.reduce((a, b) => a + b, 0);
+    const mults = FF.boardMults({ cards: P.cards }, { L, stations: Array(8) }), rates = r.st.map((x, k) => x.lv ? FF.profitAt(L, k, x.lv, mults, pr.tier[k]) / FF.STATIONS[k].time : 0), tot = rates.reduce((a, b) => a + b, 0);
     diag.push(`L${L + 1} ${target}h | ` + r.st.map((_, k) => {
       const o = k === 0 ? t : (ev.find((e) => e.task.t === 'open' && e.task.s === k) || {}).time, c = (ev.find((e) => e.task.t === 'coach' && e.task.s === k) || {}).time;
       return `${k}:o${o != null ? m(o) : '-'}/c${c != null ? m(c) : '-'}/${Math.round(rates[k] / tot * 100)}%`;
@@ -233,7 +233,7 @@ smooth(events, (d) => d.goals, 0.5);
 for (const e of events) for (let i = 1; i < e.goals.length; i++) if (e.goals[i] <= e.goals[i - 1]) e.goals[i] = FF.niceNum(e.goals[i - 1] * 1.3);
 // Levels people are already playing keep their tasks and prices exactly (saves hold which tasks are done by number),
 // and so do the old events' goals. KEEP=0 makes everything new.
-const KEEP = process.env.KEEP == null ? 10 : +process.env.KEEP;
+const KEEP = process.env.KEEP == null ? 9 : +process.env.KEEP;
 if (KEEP) { const old = require('../levels.js'); levels.splice(0, KEEP, ...old.levels.slice(0, KEEP)); events.splice(0, events.length, ...old.events); }
 // Past the tuned levels the last five repeat in bigger leagues (prices ×10 each league, same game),
 // with goals a bit higher each time round since athletes keep getting better.

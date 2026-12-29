@@ -36,7 +36,7 @@
   const MASCOTS = ['Lions', 'Rockets', 'Hawks', 'Bulldogs', 'Comets', 'Wolves', 'Sharks', 'Eagles', 'Dragons', 'Bears',
     'Panthers', 'Storm', 'Titans', 'Falcons', 'Thunder', 'Mustangs', 'Owls', 'Gators', 'Knights', 'Foxes'];
 
-  // ── The 8 money makers. Every level uses the first n of them (more in later levels). ──
+  // ── The 8 places for money makers. Every level uses the first n of them (more in later levels); what's in each, see KINDS. ──
   // cost: first buy · grow: price grows this much each level · time: seconds per run · profit: per run at level 1 · coach: hire price
   const STATIONS = [
     { id: 'tickets',  emoji: '🎟️', name: 'Ticket Booth', cost: 4,      grow: 1.07, time: 1,   profit: 1,       coach: 1000 },
@@ -48,6 +48,40 @@
     { id: 'tv',       emoji: '📺', name: 'TV Deal',      cost: 1.49e7, grow: 1.10, time: 96,  profit: 7.46e6,  coach: 2e11 },
     { id: 'world',    emoji: '🛰️', name: 'World TV',     cost: 1.79e8, grow: 1.09, time: 192, profit: 8.96e7,  coach: 5e12 },
   ];
+  // ── Kinds of money maker. The 8 above are places in the line-up (what things cost and earn); each place has its own kinds,
+  //    which take turns from season to season and event to event. The first kind of each place is there from the start, the
+  //    others join on the way (`from`: the level, 0-based), each with its own athletes, who can't be found any sooner.
+  //    pace: how long a run takes; it earns as much more, so every kind of a place is worth the same over time. ──
+  const KINDS = STATIONS.map((s) => [{ id: s.id, emoji: s.emoji, name: s.name, from: 0, pace: 1 }]);
+  const NEW_KINDS = [ // in the order they join: [place, id, emoji, name, pace, from]
+    [1, 'lemonade', '🍋', 'Lemonade Cart', 0.7, 9],   [3, 'funrun', '🏃', 'Fun Run', 1.5, 10],          [0, 'parking', '🅿️', 'Parking Lot', 2, 11],
+    [6, 'radio', '📻', 'Radio Show', 0.5, 12],        [4, 'scoreboard', '📊', 'Scoreboard Ads', 0.5, 13], [2, 'cards', '🃏', 'Trading Cards', 0.5, 14],
+    [7, 'movie', '🎬', 'Movie Deal', 1.5, 16],        [5, 'diner', '🍽️', 'Stadium Diner', 0.5, 18],      [1, 'icecream', '🍦', 'Ice Cream Truck', 1.5, 21],
+    [3, 'fanclub', '🙌', 'Fan Club', 0.7, 23],        [0, 'fingers', '☝️', 'Foam Fingers', 1.5, 25],     [6, 'podcast', '🎙️', 'Podcast Studio', 0.7, 28],
+    [4, 'bus', '🚌', 'Team Bus Tour', 1.5, 30],       [2, 'photo', '📸', 'Photo Booth', 0.7, 32],        [7, 'park', '🎢', 'Theme Park', 0.5, 35],
+    [5, 'hotel', '🏨', 'Team Hotel', 1.5, 37],        [1, 'candy', '🍭', 'Cotton Candy', 0.5, 40],       [3, 'halftime', '🎆', 'Halftime Show', 2, 43],
+    [0, 'paint', '🎨', 'Face Painting', 3, 45],       [6, 'game', '🎮', 'Video Game', 1.5, 48],          [4, 'sneakers', '👟', 'Sneaker Deal', 0.7, 51],
+    [2, 'plush', '🧸', 'Mascot Plush', 1.5, 54],      [7, 'moon', '🌙', 'Moon Stadium', 2, 58],          [5, 'tours', '🚁', 'Helicopter Tours', 0.7, 62],
+  ];
+  for (const [k, id, emoji, name, pace, from] of NEW_KINDS) KINDS[k].push({ id, emoji, name, pace, from });
+  const KIND = Object.fromEntries(KINDS.flatMap((list, k) => list.map((x) => [x.id, { ...x, place: k }])));
+  // The line-up of season L: kinds that have joined take turns, each place at its own point in the round, never the same one
+  // twice running. A new one plays in the season it joins.
+  const lineups = [];
+  function lineup(L) {
+    for (let l = lineups.length; l <= L; l++) lineups.push(KINDS.map((list, k) => {
+      const have = k < stationCount(l) ? list.filter((x) => x.from <= l) : [list[0]], fresh = l > 0 && have.find((x) => x.from === l);
+      let i = (l + k) % have.length; if (have.length > 1 && l > 0 && have[i].id === lineups[l - 1][k]) i = (i + 1) % have.length;
+      return (fresh || have[i]).id;
+    }));
+    return lineups[L];
+  }
+  // An event's line-up: the kinds the player has, taking turns from event to event (not the same ones as the season's).
+  const eventLineup = (slot, level) => KINDS.map((list, k) => { const have = list.filter((x) => x.from <= level); return have[(((slot + k * 2) % have.length) + have.length) % have.length].id; });
+  const itemsOf = (B) => B.items || (B.event ? KINDS.map((x) => x[0].id) : lineup(B.L));
+  const itemOf = (B, k) => KIND[itemsOf(B)[k]];
+  const runTime = (B, k) => STATIONS[k].time * itemOf(B, k).pace;   // seconds
+  const joining = (L) => Object.values(KIND).filter((x) => x.from === L && L > 0);
   // Reaching one of these levels doubles a money maker's profit (and every 100 after 1000).
   const MILESTONES = [10, 25, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900, 1000];
   const milestonesHit = (lv) => { let n = 0; for (const m of MILESTONES) if (lv >= m) n++; else break; if (lv >= 1100) n += Math.floor((lv - 1000) / 100); return n; };
@@ -98,8 +132,8 @@
       ['Q. Hughes', 'VAN', '#00205B', '#fff', 43, 'Defense'], ['S. Crosby', 'PIT', '#000000', '#FCB514', 87, 'Center'], ['A. Vasilevskiy', 'TBL', '#002868', '#fff', 88, 'Goalie'],
       ['M. Marner', 'VGK', '#B4975A', '#333F42', 93, 'Right Wing'], ['C. Bedard', 'CHI', '#CF0A2C', '#fff', 98, 'Center'], ['B. Orr', 'BOS', '#000000', '#FFB81C', 4, 'Hall of Famer']],
   };
-  // All-time greats, in two more sets that join the boxes, deals and signings later (SETS), so there's always somebody new to
-  // find for months. For money makers 0–7 in order, then a legend (boosts everything). Saves hold the ids: only add at the end.
+  // All-time greats: three sets, each with one athlete per sport for one new kind of money maker in every place (0–7 in order),
+  // then a legend (boosts everything). They can be found from the season their money maker joins. Saves hold the ids: only add at the end.
   const GREATS = {
     baseball: [
       [['O. Smith', 'STL', '#C41E3A', '#fff', 1, 'Shortstop'], ['T. Gwynn', 'SD', '#2F241D', '#FFC425', 19, 'Right Field'], ['R. Johnson', 'ARI', '#A71930', '#E3D4AD', 51, 'Pitcher'],
@@ -108,6 +142,9 @@
       [['W. Boggs', 'BOS', '#BD3039', '#fff', 26, 'Third Base'], ['R. Henderson', 'OAK', '#003831', '#EFB21E', 24, 'Left Field'], ['N. Ryan', 'TEX', '#003278', '#fff', 34, 'Pitcher'],
         ['C. Jones', 'ATL', '#13274F', '#fff', 10, 'Third Base'], ['M. Piazza', 'NYM', '#002D72', '#FF5910', 31, 'Catcher'], ['P. Martínez', 'BOS', '#BD3039', '#fff', 45, 'Pitcher'],
         ['S. Koufax', 'LAD', '#005A9C', '#fff', 32, 'Pitcher'], ['M. Mantle', 'NYY', '#0C2340', '#fff', 7, 'Center Field'], ['J. Robinson', 'LAD', '#005A9C', '#fff', 42, 'Legend']],
+      [['F. Valenzuela', 'LAD', '#005A9C', '#fff', 34, 'Pitcher'], ['I. Rodríguez', 'TEX', '#003278', '#fff', 7, 'Catcher'], ['C. Biggio', 'HOU', '#002D62', '#EB6E1F', 7, 'Second Base'],
+        ['T. Glavine', 'ATL', '#13274F', '#fff', 47, 'Pitcher'], ['F. Thomas', 'CHW', '#27251F', '#C4CED4', 35, 'First Base'], ['J. Bench', 'CIN', '#C6011F', '#fff', 5, 'Catcher'],
+        ['A. Pujols', 'STL', '#C41E3A', '#fff', 5, 'First Base'], ['T. Williams', 'BOS', '#BD3039', '#fff', 9, 'Left Field'], ['L. Gehrig', 'NYY', '#0C2340', '#fff', 4, 'Legend']],
     ],
     soccer: [
       [['L. Donovan', 'LA Galaxy', '#00245D', '#FFD200', 10, 'Forward'], ['P. Čech', 'Chelsea', '#034694', '#fff', 1, 'Goalkeeper'], ['Xavi', 'Barcelona', '#A50044', '#EDBB00', 6, 'Midfielder'],
@@ -116,6 +153,9 @@
       [['T. Howard', 'Everton', '#003399', '#fff', 24, 'Goalkeeper'], ['C. Dempsey', 'Fulham', '#FFFFFF', '#000', 23, 'Forward'], ['F. Lampard', 'Chelsea', '#034694', '#fff', 8, 'Midfielder'],
         ['S. Gerrard', 'Liverpool', '#C8102E', '#fff', 8, 'Midfielder'], ['D. Drogba', 'Chelsea', '#034694', '#fff', 11, 'Striker'], ['P. Maldini', 'AC Milan', '#FB090B', '#000', 3, 'Defender'],
         ['G. Buffon', 'Juventus', '#000000', '#fff', 1, 'Goalkeeper'], ['A. Wambach', 'USA', '#0A3161', '#fff', 20, 'Forward'], ['F. Beckenbauer', 'Bayern', '#DC052D', '#fff', 5, 'Legend']],
+      [['A. Shearer', 'Newcastle', '#241F20', '#fff', 9, 'Striker'], ['A. Cole', 'Chelsea', '#034694', '#fff', 3, 'Defender'], ['X. Alonso', 'Real Madrid', '#FFFFFF', '#00529F', 14, 'Midfielder'],
+        ['I. Casillas', 'Real Madrid', '#FFFFFF', '#00529F', 1, 'Goalkeeper'], ['L. Figo', 'Real Madrid', '#FFFFFF', '#00529F', 10, 'Winger'], ['A. Pirlo', 'Juventus', '#000000', '#fff', 21, 'Midfielder'],
+        ['W. Rooney', 'Man United', '#DA291C', '#fff', 10, 'Forward'], ['C. Lloyd', 'USA', '#0A3161', '#fff', 10, 'Midfielder'], ['Eusébio', 'Portugal', '#DA291C', '#fff', 13, 'Legend']],
     ],
     basketball: [
       [['V. Carter', 'TOR', '#753BBD', '#fff', 15, 'Guard'], ['T. Parker', 'SAS', '#C4CED4', '#000', 9, 'Guard'], ['D. Rodman', 'CHI', '#CE1141', '#fff', 91, 'Forward'],
@@ -124,6 +164,9 @@
       [['S. Nash', 'PHX', '#1D1160', '#E56020', 13, 'Guard'], ['P. Pierce', 'BOS', '#007A33', '#fff', 34, 'Forward'], ['K. Garnett', 'MIN', '#0C2340', '#78BE20', 21, 'Forward'],
         ['P. Ewing', 'NYK', '#006BB6', '#F58426', 33, 'Center'], ['J. Stockton', 'UTA', '#002B5C', '#F9A01B', 12, 'Guard'], ['C. Barkley', 'PHX', '#1D1160', '#E56020', 34, 'Forward'],
         ['D. Wade', 'MIA', '#98002E', '#fff', 3, 'Guard'], ['L. Leslie', 'LA Sparks', '#552583', '#FDB927', 9, 'Center'], ['W. Chamberlain', 'LAL', '#552583', '#FDB927', 13, 'Legend']],
+      [['M. Ginóbili', 'SAS', '#C4CED4', '#000', 20, 'Guard'], ['C. Webber', 'SAC', '#5A2D81', '#fff', 4, 'Forward'], ['D. Mutombo', 'DEN', '#0E2240', '#FEC524', 55, 'Center'],
+        ['T. McGrady', 'ORL', '#0077C0', '#fff', 1, 'Guard'], ['G. Payton', 'SEA', '#00653A', '#FFC200', 20, 'Guard'], ['D. Robinson', 'SAS', '#C4CED4', '#000', 50, 'Center'],
+        ['J. Erving', 'PHI', '#006BB6', '#fff', 6, 'Forward'], ['S. Bird', 'SEA Storm', '#2C5234', '#FEE11A', 10, 'Guard'], ['O. Robertson', 'MIL', '#00471B', '#EEE1C6', 1, 'Legend']],
     ],
     football: [
       [['D. Hester', 'CHI', '#0B162A', '#C83803', 23, 'Returner'], ['M. Strahan', 'NYG', '#0B2265', '#fff', 92, 'Defensive End'], ['T. Polamalu', 'PIT', '#101820', '#FFB612', 43, 'Safety'],
@@ -132,6 +175,9 @@
       [['T. Gonzalez', 'KC', '#E31837', '#FFB81C', 88, 'Tight End'], ['B. Urlacher', 'CHI', '#0B162A', '#C83803', 54, 'Linebacker'], ['E. Reed', 'BAL', '#241773', '#fff', 20, 'Safety'],
         ['R. Lewis', 'BAL', '#241773', '#fff', 52, 'Linebacker'], ['D. Brees', 'NO', '#D3BC8D', '#101820', 9, 'Quarterback'], ['B. Favre', 'GB', '#203731', '#FFB612', 4, 'Quarterback'],
         ['D. Marino', 'MIA', '#008E97', '#fff', 13, 'Quarterback'], ['J. Elway', 'DEN', '#FB4F14', '#002244', 7, 'Quarterback'], ['J. Brown', 'CLE', '#311D00', '#FF3C00', 32, 'Legend']],
+      [['W. Welker', 'NE', '#002244', '#fff', 83, 'Wide Receiver'], ['J. Witten', 'DAL', '#041E42', '#fff', 82, 'Tight End'], ['D. Ware', 'DAL', '#041E42', '#fff', 94, 'Linebacker'],
+        ['C. Woodson', 'GB', '#203731', '#FFB612', 21, 'Cornerback'], ['L. Tomlinson', 'SD', '#002A5E', '#FFC20E', 21, 'Running Back'], ['T. Owens', 'SF', '#AA0000', '#B3995D', 81, 'Wide Receiver'],
+        ['A. Peterson', 'MIN', '#4F2683', '#FFC62F', 28, 'Running Back'], ['C. Johnson', 'DET', '#0076B6', '#fff', 81, 'Wide Receiver'], ['D. Butkus', 'CHI', '#0B162A', '#C83803', 51, 'Legend']],
     ],
     hockey: [
       [['C. Chelios', 'CHI', '#CF0A2C', '#fff', 7, 'Defense'], ['T. Selänne', 'ANA', '#532D6D', '#fff', 8, 'Right Wing'], ['M. Modano', 'DAL', '#006847', '#fff', 9, 'Center'],
@@ -140,9 +186,12 @@
       [['H. Lundqvist', 'NYR', '#0038A8', '#fff', 30, 'Goalie'], ['M. St. Louis', 'TBL', '#002868', '#fff', 26, 'Right Wing'], ['B. Hull', 'STL', '#002F87', '#FCB514', 16, 'Right Wing'],
         ['P. Forsberg', 'COL', '#6F263D', '#A2AAAD', 21, 'Center'], ['N. Lidström', 'DET', '#CE1126', '#fff', 5, 'Defense'], ['P. Coffey', 'EDM', '#041E42', '#FF4C00', 7, 'Defense'],
         ['R. Bourque', 'BOS', '#000000', '#FFB81C', 77, 'Defense'], ['H. Wickenheiser', 'Canada', '#D80621', '#fff', 22, 'Center'], ['J. Béliveau', 'MTL', '#AF1E2D', '#fff', 4, 'Legend']],
+      [['J. Thornton', 'SJS', '#006D75', '#fff', 19, 'Center'], ['Z. Chára', 'BOS', '#000000', '#FFB81C', 33, 'Defense'], ['P. Kariya', 'ANA', '#532D6D', '#fff', 9, 'Left Wing'],
+        ['C. Joseph', 'TOR', '#00205B', '#fff', 31, 'Goalie'], ['J. Iginla', 'CGY', '#C8102E', '#F1BE48', 12, 'Right Wing'], ['B. Leetch', 'NYR', '#0038A8', '#fff', 2, 'Defense'],
+        ['P. Bure', 'VAN', '#000000', '#FFB81C', 10, 'Right Wing'], ['D. Gilmour', 'TOR', '#00205B', '#fff', 93, 'Center'], ['M. Bossy', 'NYI', '#00539B', '#F47D30', 22, 'Legend']],
     ],
   };
-  const SETS = [{ name: 'Stars of today', from: 0 }, { name: 'All-Time Greats', from: 10 }, { name: 'Golden Legends', from: 20 }]; // from: the level (0-based) that opens them
+  const LEGENDS_FROM = [10, 30, 45]; // each set's legends join one season after another, in their own sport's season
   const CARDS = [];
   SPORTS.forEach((sp, si) => ROSTER[sp.id].forEach(([name, team, color, ink, num, pos], i) => {
     const slot = i < 9 ? i : i - 9, hof = i === 17; // 0–8 the first set, 9–16 the second, 17 the Hall of Famer
@@ -170,7 +219,7 @@
     rivalry:  [['W. Payton', 'CHI', '#0B162A', '#C83803', 34, 'Rivalry Legend', 3], ['P. Manning', 'IND', '#002C5F', '#fff', 18, 'Rivalry Legend', 3], ['E. Smith', 'DAL', '#041E42', '#fff', 22, 'Rivalry Legend', 3]],
   };
   SPORTS.forEach((sp, si) => GREATS[sp.id].forEach((list, g) => list.forEach(([name, team, color, ink, num, pos], i) => {
-    CARDS.push({ id: ['bb', 'sc', 'bk', 'fb', 'hk'][si] + (18 + g * 9 + i), name, team, color, ink, num, pos, sport: si, rarity: SLOT_RARITY[i], station: i < 8 ? STATIONS[i].id : null, hof: false, set: g + 1 });
+    CARDS.push({ id: ['bb', 'sc', 'bk', 'fb', 'hk'][si] + (18 + g * 9 + i), name, team, color, ink, num, pos, sport: si, rarity: SLOT_RARITY[i], station: i < 8 ? KINDS[i][g + 1].id : null, hof: false, set: g + 1, from: i < 8 ? KINDS[i][g + 1].from : LEGENDS_FROM[g] + si });
   })));
   for (const ev of EVENTS) MORE_STARS[ev.id].forEach(([name, team, color, ink, num, pos, look], i) => {
     CARDS.push({ id: `ev-${ev.id}-${i + 2}`, name, team, color, ink, num, pos, sport: null, look, event: ev.id, rarity: 'legendary', station: null, special: true }); });
@@ -180,7 +229,7 @@
     const turn = slot <= FIRST_STARS_TO ? 0 : (Math.floor((slot - FIRST_STARS_TO - 1) / EVENTS.length) + 1) % 4;
     return `ev-${id}${turn ? '-' + (turn + 1) : ''}`;
   }
-  const openAt = (c) => SETS[c.set || 0].from;           // the level (0-based) from which this athlete can be found
+  const openAt = (c) => c.from || 0; // the level (0-based) from which this athlete can be found
   const CARD = Object.fromEntries(CARDS.map((c) => [c.id, c]));
   const EVENT_EPOCH = Date.UTC(2026, 0, 5); // a Monday
   const EVENT_LENGTH = 84 * 3600e3;         // 3½ days: Monday → Thursday noon → Monday (UTC)
@@ -306,8 +355,8 @@
     const f = S.franchise || {}; return `${f.city || 'Lakeside'} ${f.mascot || 'Lions'}`;
   }
   function stationInfo(B, k) {
-    const s = STATIONS[k];
-    if (s.id !== 'snacks') return s;
+    const x = itemOf(B, k), s = { ...STATIONS[k], ...x, time: runTime(B, k) };
+    if (x.id !== 'snacks') return s;
     if (B.event) return { ...s, emoji: '🍔', name: 'Burger Grill' };
     const sp = SPORTS[B.L % SPORTS.length]; return { ...s, emoji: sp.snack[0], name: sp.snack[1] };
   }
@@ -318,15 +367,17 @@
   // 📈 Marketing multiplied each money maker by when it started (B.size) gives a small head start (×HEAD_START at most),
   // and what you add during the event helps too, but toned down (or boxes saved up for it would win it in a day).
   const HEAD_START = 1.25, ADDED = 0.4;
-  const sizeFor = (S, n) => { const m = boostMults(S, null); return STATIONS.slice(0, n).map((s) => +m[s.id].toPrecision(6)); };
-  // What each money maker on this board is multiplied by now.
+  const placeMults = (S, B) => { const m = boostMults(S, boardSport(B)); return itemsOf(B).slice(0, B.stations.length).map((id) => m[id]); };
+  const sizeFor = (S, B) => placeMults(S, B).map((x) => +x.toPrecision(6));
+  // What each money maker on this board is multiplied by now (by its place's id, whichever kind is there).
   function boardMults(S, B) {
-    const m = boostMults(S, boardSport(B));
-    if (B.size) B.size.forEach((x, k) => { const id = STATIONS[k].id; m[id] = Math.min(HEAD_START, Math.pow(x, 0.15)) * Math.pow(Math.max(1, m[id] / x), ADDED); });
-    return m;
+    const out = {};
+    placeMults(S, B).forEach((m, k) => { const x = B.size && B.size[k];
+      out[STATIONS[k].id] = x ? Math.min(HEAD_START, Math.pow(x, 0.15)) * Math.pow(Math.max(1, m / x), ADDED) : m; });
+    return out;
   }
   function cardMults(cards, sport) {
-    const m = Object.fromEntries(STATIONS.map((s) => [s.id, 1])); let all = 1;
+    const m = Object.fromEntries(Object.keys(KIND).map((id) => [id, 1])); let all = 1;
     for (const c of CARDS) {
       const lv = cardLevel((cards && cards[c.id]) || 0); if (!lv) continue;
       if (c.station) m[c.station] *= cardBoost(c, lv, sport); else all *= cardBoost(c, lv, sport);
@@ -362,7 +413,7 @@
   // (Only the 🧢 Coaching Clinic front-office upgrade changes it, and only down.)
   const coachCost = (L, k, cm = 1) => STATIONS[k].coach * cm * levelScale(L);
   // The same, for a board (using its level's or event's prices).
-  const bProfit = (B, k, lv, mults) => profitAt(B.L, k, lv, mults, pricesFor(B).tier[k]);
+  const bProfit = (B, k, lv, mults) => profitAt(B.L, k, lv, mults, pricesFor(B).tier[k]) * itemOf(B, k).pace;
   const bCost = (B, k, lv, n) => costOf(B.L, k, lv, n, pricesFor(B).tier[k]);
   const bCoach = (S, B, k) => coachCost(B.L, k, pricesFor(B).coach[k]) * Math.pow(0.85, perkLevel(S, 'coach'));
 
@@ -410,7 +461,7 @@
       const before = earned;
       B.stations.forEach((st, k) => {
         if (st.lv <= 0 || (!st.coach && !st.run)) return;
-        const t = STATIONS[k].time * 1000, p = bProfit(B, k, st.lv, mults) * hype;
+        const t = runTime(B, k) * 1000, p = bProfit(B, k, st.lv, mults) * hype;
         st.prog += ms / t;
         if (st.coach) {
           const runs = Math.floor(st.prog); st.prog -= runs; st.run = true;
@@ -438,7 +489,7 @@
   // Coins per second from coached stations (what a board earns while you're away).
   function awayRate(S, B) {
     const mults = boardMults(S, B);
-    return B.stations.reduce((sum, st, k) => sum + (st.coach && st.lv > 0 ? bProfit(B, k, st.lv, mults) / STATIONS[k].time : 0), 0);
+    return B.stations.reduce((sum, st, k) => sum + (st.coach && st.lv > 0 ? bProfit(B, k, st.lv, mults) / runTime(B, k) : 0), 0);
   }
 
   function tap(B, k) { const st = B.stations[k]; if (st.lv > 0 && !st.coach && !st.run) { st.run = true; st.prog = 0; return true; } return false; }
@@ -562,7 +613,7 @@
     if (S.event && S.event.board) owed = grantEventTiers(S);
     const E = Math.max(0, S.level - 1);
     S.event = { slot: info.slot, id: info.def.id, endsAt: info.endsAt, E, tier: 0, board: newBoard(E, true) };
-    if (info.slot >= CHALLENGES_FROM) S.event.board.size = sizeFor(S, S.event.board.stations.length);
+    if (info.slot >= CHALLENGES_FROM) { S.event.board.items = eventLineup(info.slot, S.level); S.event.board.size = sizeFor(S, S.event.board); }
     if (owed && owed.length) return owed;
     return null;
   }
@@ -647,7 +698,7 @@
     teamName, stationInfo, boardSport, profitAt, costOf, maxAffordable, coachCost, pricesFor, bProfit, bCost, bCoach, newBoard, newGame, migrate, further, progressScore,
     advance, advanceBoard, awayRate, tap, buyCount, buy, hire, taskProgress, taskDone, visibleTasks, taskReward, levelReward, claimTask,
     levelComplete, nextLevel, seasonsBySport, eventSlot, eventInfo, eventReward, eventScore, ensureEvent, eventTierProgress, grantEventTiers,
-    SETS, openAt, eventStar, CHALLENGES_FROM, CHALLENGES, eventPrizes, eventTasks, prizeFor, challengeReward, starsOf, sizeFor,
+    KINDS, KIND, lineup, eventLineup, itemsOf, itemOf, runTime, joining, openAt, eventStar, CHALLENGES_FROM, CHALLENGES, eventPrizes, eventTasks, prizeFor, challengeReward, starsOf, sizeFor,
     SCOUT, scoutPrice, canScout, scout, PERKS, PERK, perkLevel, perkPrice, buyPerk, freeBoxEvery, hypeLength, awayCap, boostMults, boardMults,
     DEAL_PRICE, dealDay, dealsFor, buyDeal, dealBought,
     rollCards, openBox, buyBox, claimFreeBox, startHype, timeWarp, athletesOwned, niceNum, fmt, fmtTime };
