@@ -1,4 +1,4 @@
-// Anonymous usage counts for the site owner's 📈 Usage page (stats/usage.html; see stats/supabase/usage.sql).
+// Usage counts for the site owner's 📈 Usage page (stats/usage.html; see stats/supabase/usage.sql).
 // Every page loads this file: <script type="module" src="../pinochle/js/usage.js"></script>
 // (the home page uses "pinochle/js/usage.js"). Loading it counts one page open.
 // When a game starts on this device, a game calls usageGame(S.id, NET.mode === 'client' ? 'join' : 'start')
@@ -8,7 +8,8 @@
 // What is sent: a made-up device number kept only in this browser, the game's folder name,
 // 'open' / 'start' / 'join', whether someone is signed in, the device's time zone setting (like
 // America/Chicago, for "where people are") and, for usageGame, a scrambled number made from the game's id,
-// so the host and everyone who joined one online game can be counted together. No names, nothing typed in the games.
+// so the host and everyone who joined one online game can be counted together. When someone signed in starts or joins a
+// game, their account's id goes too, for the owner's 👤 Players list (guests send nothing about who they are). Nothing typed in the games.
 // Nothing is sent when testing on localhost or from a test tool's browser (add ?usageTest to the address to send anyway).
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 // 🔄 every page also checks for a newer version of the site (see update.js)
@@ -43,6 +44,9 @@ function gameName() {
 
 function signedIn() { try { return !!JSON.parse(localStorage.getItem('pinochle.account') || 'null'); } catch (e) { return false; } }
 
+// the signed-in account's id, or null for a guest
+function playerId() { try { const id = JSON.parse(localStorage.getItem('pinochle.account') || 'null')?.id; return /^[0-9a-f-]{36}$/i.test(id || '') ? id : null; } catch (e) { return null; } }
+
 function timeZone() {
   try { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(z || '') && z.length <= 40 ? z : null; }
   catch (e) { return null; }
@@ -61,7 +65,7 @@ function send(kind, game = gameName(), gid = null) {
   fetch(`${SUPABASE_URL}/rest/v1/rpc/jg_log`, {
     method: 'POST', keepalive: true,
     headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ p_device: d, p_kind: kind, p_game: game, p_signed: signedIn(), p_gid: gid, p_tz: timeZone() }),
+    body: JSON.stringify({ p_device: d, p_kind: kind, p_game: game, p_signed: signedIn(), p_gid: gid, p_tz: timeZone(), ...(kind !== 'open' && playerId() ? { p_player: playerId() } : {}) }),
   }).catch(() => { /* offline or stats not set up: never bother the player */ });
 }
 
