@@ -23,7 +23,7 @@ const COACH = 0.12, HALF = 6;
 const niceDown = (n) => (n < 10 ? (n >= 5 ? 5 : 0) : n < 100 ? Math.floor(n / 5) * 5 : Math.floor(n / 10) * 10);
 
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-const some = (k, copies) => Object.fromEntries(FF.CARDS.filter((c, i) => !c.set && !c.special && !c.hof && i % k === 0).map((c) => [c.id, copies]));
+const some = (k, copies) => Object.fromEntries(FF.CARDS.filter((c, i) => !c.from && !c.special && !c.hof && i % k === 0).map((c) => [c.id, copies]));
 // Players: when they look at the game, in seconds from the event's start (which is 18:00 or 6:00 where the owner lives).
 function sessions(kind, startHour = 18) {
   const out = [], first = { keen: 75, steady: 40, daily: 20, light: 8 }[kind], len = { keen: 120, steady: 150, daily: 240, light: 180 }[kind];
@@ -40,7 +40,7 @@ function play(S, ses, on, { until = LEN, warps = 0, boxes = false } = {}) {
   const tapAll = () => { for (let k = 0; k < n; k++) FF.tap(B, k); };
   function shop() {
     for (let g = 0; g < 4000; g++) {
-      const m = FF.boardMults(S, B), rate = B.stations.reduce((a, st, k) => a + (st.lv ? FF.bProfit(B, k, st.lv, m) / FF.STATIONS[k].time : 0), 0);
+      const m = FF.boardMults(S, B), rate = B.stations.reduce((a, st, k) => a + (st.lv ? FF.bProfit(B, k, st.lv, m) / FF.runTime(B, k) : 0), 0);
       let did = false;
       for (let k = 0; k < n; k++) if (B.stations[k].lv && !B.stations[k].coach && FF.hire(S, B, k)) did = true;
       const want = S.event.board.goAfter && FF.eventTasks(S.event)[S.event.tier]; // the challenge being worked on comes first
@@ -50,7 +50,7 @@ function play(S, ses, on, { until = LEN, warps = 0, boxes = false } = {}) {
       for (let k = 0; k < n; k++) {
         const lv = B.stations[k].lv, before = lv ? FF.bProfit(B, k, lv, m) : 0;
         for (const x of lv === 0 ? [1] : [1, FF.nextMilestone(lv) - lv]) {
-          const c = FF.bCost(B, k, lv, x), score = c * FF.STATIONS[k].time / (FF.bProfit(B, k, lv + x, m) - before);
+          const c = FF.bCost(B, k, lv, x), score = c * FF.runTime(B, k) / (FF.bProfit(B, k, lv + x, m) - before);
           if (!isFinite(c) || (c > reach && !(lv === 0 && c <= B.coins * 20))) continue;
           if (!best || score < best.score) best = { k, x, c, score };
         }

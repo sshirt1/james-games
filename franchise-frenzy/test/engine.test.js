@@ -58,7 +58,7 @@ S.cards = { [hank.id]: 3 }; // level 2
 assert.equal(FF.cardMults(S.cards, 0).snacks, 1 + 0.25 * 2 * 2);
 assert.equal(FF.cardMults(S.cards, 1).snacks, 1 + 0.25 * 2);
 assert.equal(FF.cardMults(S.cards, null).snacks, 1.5);
-assert.equal(FF.CARDS.filter((c) => !c.special).length, 180);
+assert.equal(FF.CARDS.filter((c) => !c.special).length, 225);
 assert.equal(new Set(FF.CARDS.map((c) => c.id)).size, FF.CARDS.length, 'athlete ids are unique');
 for (const st of FF.STATIONS) for (let sp = 0; sp < 5; sp++) assert.equal(FF.CARDS.filter((c) => c.sport === sp && c.station === st.id && !c.set).length, 2, 'two stars per money maker per sport');
 // a coach's price stays the same whatever athletes you have or money makers you upgrade
@@ -127,12 +127,23 @@ assert.equal(FF.eventInfo(FF.CHALLENGES_FROM).startsAt, Date.UTC(2026, 11, 31, 1
   assert(FF.eventScore(S) >= 1 && FF.eventScore(S) < 12.001);
   B2.stations.forEach((x) => { x.lv = 5000; x.coach = true; }); B2.earned = B2.hyped = 1e300; B2.hypes = 99; FF.grantEventTiers(S); assert.equal(FF.eventScore(S), 12); assert.equal(S.cards['ev-winter'], 4);
 }
-// Later sets of athletes: only from their level on, in boxes, deals and signings
-assert.equal(FF.CARDS.length, 200); assert.equal(new Set(FF.CARDS.map((c) => c.name)).size, 200);
-for (let i = 0; i < 300; i++) { assert(FF.rollCards('big', rnd, 0, 9).every((id) => !FF.CARD[id].set)); assert(FF.rollCards('big', rnd, 0, 19).every((id) => (FF.CARD[id].set || 0) < 2)); }
-assert(new Set(Array.from({ length: 300 }, () => FF.rollCards('big', rnd, 0, 20)).flat().map((id) => FF.CARD[id].set || 0)).size === 3);
-S = FF.newGame(0); S.fame = 9999; S.level = 9; assert(!FF.scout(S, 'bb18')); S.level = 10; assert(FF.scout(S, 'bb18'));
-for (let x = 1; x < 99; x++) assert(FF.dealsFor(x, 9).every((q) => !FF.CARD[q.id].set));
+// Kinds of money maker: the first seasons as always, then a new line-up every season, each new kind with its own athletes
+assert.equal(FF.CARDS.length, 245); assert.equal(new Set(FF.CARDS.map((c) => c.name)).size, 245); assert.equal(Object.keys(FF.KIND).length, 32);
+for (let L = 0; L < 9; L++) assert.deepEqual(FF.lineup(L), FF.STATIONS.map((x) => x.id));
+for (let L = 1; L < 150; L++) { const now = FF.lineup(L), was = FF.lineup(L - 1), n0 = FF.stationCount(L);
+  assert.equal(new Set(now).size, 8); now.forEach((id, k) => { assert(FF.KIND[id].place === k && FF.KIND[id].from <= L);
+    if (k < n0 && FF.KINDS[k].filter((x) => x.from < L).length > 1) assert(id !== was[k], `level ${L + 1} place ${k} changes`); });
+  for (const x of FF.joining(L)) assert(now.includes(x.id), `${x.id} plays in the season it joins`); assert(FF.joining(L).length < 2); }
+for (const x of Object.values(FF.KIND)) { const who = FF.CARDS.filter((c) => c.station === x.id); assert.equal(who.length, x.from ? 5 : 10); for (let q = 0; q < 5; q++) assert(who.some((c) => c.sport === q)); assert(who.every((c) => FF.openAt(c) === x.from)); }
+for (let x = 103; x < 160; x++) for (const L of [2, 9, 30, 70]) FF.eventLineup(x, L).forEach((id, k) => assert(FF.KIND[id].place === k && FF.KIND[id].from <= L));
+{ const B0 = { L: 9 }, k = FF.itemsOf(B0).indexOf('lemonade'); assert(k === 1); // a quicker run pays less, so it earns the same over time
+  assert(Math.abs(FF.bProfit(B0, k, 1, null) / FF.runTime(B0, k) - FF.profitAt(9, k, 1, null, FF.pricesFor(B0).tier[k]) / FF.STATIONS[k].time) < 1e-6 * FF.bProfit(B0, k, 1, null));
+  const who = FF.CARDS.find((c) => c.station === 'lemonade'), Q = FF.newGame(0); Q.cards = { [who.id]: 1 };
+  assert(FF.boardMults(Q, FF.newBoard(9)).snacks > 1); assert.equal(FF.boardMults(Q, FF.newBoard(8)).snacks, 1); }
+// Athletes can only be found, bought and signed from their season on
+for (const L of [0, 9, 14, 40]) for (let i = 0; i < 200; i++) assert(FF.rollCards('big', rnd, 0, L).every((id) => FF.openAt(FF.CARD[id]) <= L));
+S = FF.newGame(0); S.fame = 9999; const lemon = FF.CARDS.find((c) => c.station === 'lemonade').id; S.level = 8; assert(!FF.scout(S, lemon)); S.level = 9; assert(FF.scout(S, lemon));
+for (let x = 1; x < 99; x++) assert(FF.dealsFor(x, 8).every((q) => !FF.openAt(FF.CARD[q.id])));
 assert.equal(FF.eventStar(102), 'ev-worldcup'); assert.equal(FF.eventStar(104), 'ev-rivalry'); assert.equal(FF.eventStar(105), 'ev-allstar-2'); assert.equal(FF.eventStar(125), 'ev-allstar-2');
 for (let x = 90; x < 160; x++) assert(FF.CARD[FF.eventStar(x)].special);
 
