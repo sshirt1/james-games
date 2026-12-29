@@ -60,15 +60,16 @@ export function rng(text) { let a = 7; for (const c of String(text)) a = (Math.i
 
 // ---- the save ----
 // done: { level: { s: stars, t: best time in tenths of a second, u: when } }
-// tr: { level: '102' } how often each of its 3 puzzles has been tried (the letters were shown), for the stars
+// tr: { level: '102' } how often each of its 3 puzzles has been tried (the letters were shown), until the level is solved. All 3 count together for the stars
 // set: { clock: seconds, mute }, st: when set last changed. race: the MORE puzzles this player has had, one bit each, as hex
 export const empty = () => ({ done: {}, tr: {}, set: { clock: 30, mute: 0 }, st: 0, race: '' });
-export const stars = (tries) => (tries <= 1 ? 3 : tries === 2 ? 2 : 1);   // solved on the 1st try, the 2nd, or later
+export const stars = (tries) => (tries <= 1 ? 3 : tries === 2 ? 2 : 1);   // level solved on the 1st try, the 2nd, or later
 export function joinSeen(a, b) { const ok = (h) => (typeof h === 'string' && /^[0-9a-f]{0,2000}$/.test(h) ? h : ''); a = ok(a); b = ok(b); let o = ''; for (let i = 0; i < Math.max(a.length, b.length); i++) o += ((parseInt(a[i] || 0, 16) | parseInt(b[i] || 0, 16)) >>> 0).toString(16); return o; }
 export const hasSeen = (h, q) => !!(parseInt(h?.[q >> 2] || 0, 16) & (1 << (q & 3)));
 export function addSeen(h, q) { const a = [...h.padEnd((q >> 2) + 1, '0')]; a[q >> 2] = (parseInt(a[q >> 2], 16) | (1 << (q & 3))).toString(16); return a.join(''); }
 const int = (v, hi) => Math.min(hi, Math.max(0, Math.floor(+v) || 0)), when = (v) => int(v, 9e15), lvl = (k) => /^\d{1,4}$/.test(k) && +k >= 1 && +k <= COUNT;
 export const tries = (d, n, k) => +(d.tr[n]?.[k] || 0);
+export const tried = (d, n) => tries(d, n, 0) + tries(d, n, 1) + tries(d, n, 2);   // tries at the level, whichever category
 export function setTries(d, n, k, t) { const a = [...(d.tr[n] || '000')]; a[k] = String(Math.min(9, t)); d.tr[n] = a.join(''); }
 export function merge(a, b) {
   const o = empty();
@@ -79,7 +80,7 @@ export function merge(a, b) {
     o.race = joinSeen(o.race, x.race);
     if ((+x.st || 0) >= o.st) { o.st = when(x.st); o.set = { clock: CLOCKS.includes(x.set?.clock) ? x.set.clock : 30, mute: x.set?.mute ? 1 : 0 }; }
   }
-  for (const k of Object.keys(o.tr)) if (o.done[k]?.s === 3) delete o.tr[k];   // nothing left to win there
+  for (const k of Object.keys(o.tr)) if (o.done[k]) delete o.tr[k];   // the first solve decides the stars
   return o;
 }
 // One level at a time, like Cryptograms: only the first unsolved one is open, plus all the solved ones.
