@@ -5,6 +5,8 @@
 #   sent.json: SENTENCES from sentences.js as JSON. extra.txt: other words, one a line, that get no sentence.
 #   v/bin/python make-voice.py 0 & … 1 & … 2 & … 3 &      (4 at once, about 1 word a second in all; words already in out/ are skipped)
 # Then copy out/*.bin to dragon-speller/voice/ and read log*.txt: a 0 is a word that was never heard right (often only a sound-alike).
+# Last, listen to the finished files too: a take that's clear when fresh can turn into another word as an mp3 or when stretched (beach!).
+# Words that never came out right (read, end, ease, hence, bidder…) have no recording on purpose: the device says them.
 import sherpa_onnx as S, numpy as np, glob, re
 K='kokoro-en-v0_19/'; W='sherpa-onnx-whisper-small.en/small.en-'
 def tts(): return S.OfflineTts(S.OfflineTtsConfig(model=S.OfflineTtsModelConfig(kokoro=S.OfflineTtsKokoroModelConfig(model=K+'model.onnx',voices=K+'voices.bin',tokens=K+'tokens.txt',data_dir=K+'espeak-ng-data'),num_threads=1)))
