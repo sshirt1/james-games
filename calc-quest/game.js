@@ -18,7 +18,7 @@ function menu(stay) {
   $('start').innerHTML = `<div class="card"><div style="font-size:54px;line-height:1.2">🧮</div><h2>Calc Quest</h2>
     <p>This calculator is missing most of its keys! Can you still get to the goal?</p>${many() ? `<p><b>${many()} of ${E.COUNT}</b> solved</p><p>✅ <b>${own()}</b> with no hints${many() > own() ? ` · 💡 <b>${many() - own()}</b> with a hint` : ''}</p>` : ''}${placeHTML('calc_quest', many())}
     <button class="wide go" data-n="${up || 1}">${up ? `▶️ Play level ${up}` : '👑 All solved! Play again'}</button>
-    <button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
+    <button class="wide" data-do="how" data-played="${many()}">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your levels are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your levels</button>'}<a class="wide" href="../">🏠 All games</a></div>
     <div class="card"><h3>🏁 Race friends</h3><p>2 to 8 players, each on their own device. Everyone gets the same puzzles at the same time!</p><a class="wide go" href="../calc-quest-race/">🏁 Start a race</a><p style="margin:10px 0 0"><a href="../#join" style="color:inherit;font-weight:700">🔑 Got a room code?</a></p></div>
     <div class="card" data-duel>${duel ? duel.card() : '<h3>📬 Challenge a friend</h3><p>⏳ One moment…</p>'}</div>

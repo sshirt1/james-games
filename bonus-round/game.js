@@ -26,7 +26,7 @@ function menu(stay) {
   $('start').innerHTML = `<div class="card">${sign('h2', 'Bonus Round')}
     <p>Pick a category, pick your letters, then beat the clock!</p>${many() ? `<p class="first"><b>🎯 ${first()}</b> solved on the first try</p><p>${many()} of ${E.COUNT} levels solved · ⭐ ${total()}</p>` : ''}${placeHTML('bonus_round', first(), 'first')}
     <button class="wide go" data-n="${up || 1}">${up ? `▶️ Play level ${up}` : '👑 All solved! Play again'}</button>
-    <button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
+    <button class="wide" data-do="how" data-played="${many()}">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your stars are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your stars</button>'}<a class="wide" href="../">🏠 All games</a></div>
     <div class="card"><h3>🏁 Play live with friends</h3><p>2 to 8 players, each on their own device. Same puzzle, your own letters. Solve it first to win!</p><a class="wide go" href="../bonus-round-race/">🏁 Start a room</a><p style="margin:10px 0 0"><a href="../#join" style="color:inherit;font-weight:700">🔑 Got a room code?</a></p></div>
     <div class="card" data-duel>${duel ? duel.card() : '<h3>📬 Challenge a friend</h3><p>⏳ One moment…</p>'}</div>
