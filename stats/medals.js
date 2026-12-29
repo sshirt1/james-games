@@ -42,8 +42,8 @@ export function medalDisc(m, size = 92) {
   return `<span class="mdisc" style="--mc:${t.c};--mc2:${t.c2};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.46)}px">${m.ico}</span>`;
 }
 
-// games: the Leaderboard page's GAMES list ({ key, name, emoji, color }).
-export function medalCaseHTML(games, played) {
+// games: the Leaderboard page's GAMES list ({ key, name, emoji, color }). fold, foldAll: that page's folding parts.
+export function medalCaseHTML(games, played, fold, foldAll) {
   if (!medals.ok) return `<div class="msg">${esc(medals.error || '⏳ Loading medals…')}</div>`;
   const total = medals.defs.length, have = medals.mine.size;
   const shelves = games.map((g) => {
@@ -52,14 +52,12 @@ export function medalCaseHTML(games, played) {
     return { g, list, got };
   }).filter((s) => s.list.length)
     .sort((a, b) => b.got.length - a.got.length || (played(b.g.key) - played(a.g.key)) || a.g.name.localeCompare(b.g.name));
-  const shelf = ({ g, list, got }) => `<div class="shelf" style="--c:${g.color}">
-      <h3>${g.emoji} ${esc(g.name)} <small>${got.length} of ${list.length}</small></h3>
-      <div class="medalrow">${list.map((m) => {
+  const shelf = ({ g, list, got }) => fold(`medal.${g.key}`, `${g.emoji} ${esc(g.name)}`, `${got.length} of ${list.length}`, `<div class="medalrow">${list.map((m) => {
         const mine = medals.mine.get(m.id);
         return mine
           ? `<button class="medal got" data-medal="${esc(m.id)}">${medalDisc(m)}<b>${esc(m.name)}</b><small>${esc(fmtDate(mine.earnedAt))}</small></button>`
           : `<div class="medal locked">${medalDisc(m)}<b>${esc(m.name)}</b><small>${esc(m.need)}</small></div>`;
-      }).join('')}</div></div>`;
+      }).join('')}</div>`, { cls: 'shelf', style: `--c:${g.color}` });
   const started = shelves.filter((s) => s.got.length || played(s.g.key));
   const notYet = shelves.filter((s) => !s.got.length && !played(s.g.key));
   const recent = [...medals.mine.values()].sort((a, b) => b.earnedAt.localeCompare(a.earnedAt)).slice(0, 6)
@@ -69,11 +67,11 @@ export function medalCaseHTML(games, played) {
       <div class="tile"><div class="ico">🎯</div><div class="big">${total - have}</div><div class="lab">still to win</div></div>
       ${[4, 3].map((t) => `<div class="tile"><div class="ico">${medalDisc({ ico: t === 4 ? '💎' : '🥇', tier: t }, 40)}</div><div class="big">${[...medals.mine.keys()].filter((id) => medals.byId.get(id)?.tier === t).length}</div><div class="lab">${TIERS[t].name.toLowerCase()} medals</div></div>`).join('')}
     </div>
-    ${recent.length ? `<h2>✨ Newest medals</h2><div class="medalrow big">${recent.map((m) => { const x = medals.mine.get(m.id); const g = games.find((q) => q.key === m.game); return `<button class="medal got" data-medal="${esc(m.id)}">${medalDisc(m, 110)}<b>${esc(m.name)}</b><small>${g ? g.emoji + ' ' + esc(g.name) : ''} · ${esc(fmtDate(x.earnedAt))}</small></button>`; }).join('')}</div>
-      <p class="soft2">Tap a medal to see it big and 📤 share it.</p>` : '<div class="msg">No medals yet. Play a game while signed in and win your first one! 💪</div>'}
-    <h2>🏅 Medal case</h2>
-    ${started.map(shelf).join('')}
-    ${notYet.length ? `<h2>🔒 Games to try</h2>${notYet.map(shelf).join('')}` : ''}`;
+    ${foldAll}
+    ${recent.length ? fold('newest', '✨ Newest medals', '', `<div class="medalrow big">${recent.map((m) => { const x = medals.mine.get(m.id); const g = games.find((q) => q.key === m.game); return `<button class="medal got" data-medal="${esc(m.id)}">${medalDisc(m, 110)}<b>${esc(m.name)}</b><small>${g ? g.emoji + ' ' + esc(g.name) : ''} · ${esc(fmtDate(x.earnedAt))}</small></button>`; }).join('')}</div>
+      <p class="soft2">Tap a medal to see it big and 📤 share it.</p>`, { open: true }) : '<div class="msg">No medals yet. Play a game while signed in and win your first one! 💪</div>'}
+    ${started.length ? fold('case', '🏅 Medal case', '', started.map(shelf).join(''), { open: true }) : ''}
+    ${notYet.length ? fold('totry', '🔒 Games to try', notYet.length, notYet.map(shelf).join(''), { open: false }) : ''}`;
 }
 
 // The big view of one medal, with Share.
