@@ -13,7 +13,7 @@ const save = smallSave({ game: 'jam_room', key: 'jamRoom.v1', empty, merge, chan
 // ➕ songs added from a file: their own row on the account, seen only by the player (no links, no sharing: many belong to someone)
 const added = smallSave({ game: 'jam_room_songs', key: 'jamRoom.songs.v1', empty: emptyTunes, merge: mergeTunes, changed: () => { if (!$('start').hidden) menu(); } });
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), ADDED = ['piano', 'strings', 'bells'];   // what can play them
-let slow = .75, again = false;   // 👂 how fast to hear a part, 🔁 the same part over and over
+let slow = .75, again = false, whole = false;   // 👂 how fast to hear it, 🔁 the same part over and over, 🎵 the whole song instead of short parts
 function toast(t, ms = 1900) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), ms); }
 function box(html, btns) {
   const d = $('dlg'); d.innerHTML = html + btns.map(([t, , c], k) => `<button class="wide ${c || ''}" data-k="${k}">${t}</button>`).join('');
@@ -40,7 +40,7 @@ function tap(c) {
   if (c < 25) all = ps.map((k) => k + VOICES[voice][2]); if (kind === 'guitar' && amp) all = [c + ELEC]; if (kind === 'strings') all = bowed(section, bowMidi(c));
   if (mix != null) all = [...new Set([...all, ...ps.map((k) => k + VOICES[mix][2])])];   // ➕ the same notes in a second sound, at the same moment
   const off = hit(all);
-  if (tune && c === tune[2][at]) { at++; const P = tune[3]?.parts, i = P ? P.indexOf(at) : -1, end = at >= tune[2].length; if (P && again && (end || i > 0)) { at = P[(end ? P.length : i) - 1]; toast('👏 Again!', 1100); } else if (end) { toast(`🎉 You played ${tune[1]}!`, 3000); at = 0; } else if (i > 0) toast(`👏 Now part ${i + 1}!`, 1300); marks(); if (P) strip(); }
+  if (tune && c === tune[2][at]) { at++; const P = whole ? null : tune[3]?.parts, i = P ? P.indexOf(at) : -1, end = at >= tune[2].length; if (P && again && (end || i > 0)) { at = P[(end ? P.length : i) - 1]; toast('👏 Again!', 1100); } else if (end) { toast(`🎉 You played ${tune[1]}!`, 3000); at = 0; } else if (i > 0) toast(`👏 Now part ${i + 1}!`, 1300); marks(); if (tune[3]) strip(); }
   if (practice) tips(c); return off;
 }
 
@@ -57,7 +57,7 @@ function draw() {
   if (kind === 'strings') x += BOWS.map(([n], i) => `<button class="chip${i === section ? ' on' : ''}" data-bow="${i}">${n}</button>`).join('');
   if (kind === 'guitar') x += ['🎸 Acoustic', '⚡ Electric'].map((n, i) => `<button class="chip${+amp === i ? ' on' : ''}" data-amp="${i}">${n}</button>`).join('');
   if (picks && kind !== 'drums' && !(tune?.[3] && small())) x += `<button class="chip${mix != null ? ' on' : ''}" data-x="mix">➕ ${mix != null ? `${VOICES[mix][1]} ${VOICES[mix][0]}` : 'Mix a sound in'}</button>`;
-  x += `<button class="chip${tune ? ' on' : ''}" data-x="tune">${tune ? `<span class="nm">${tune[0]} ${esc(tune[1])}</span> ✖️` : kind === 'drums' ? '💡 Follow a beat' : '💡 Follow a song'}</button>${tune ? '<span id="far"></span>' : ''}`;
+  x += `<button class="chip${tune ? ' on' : ''}" data-x="tune">${tune ? `<span class="nm">${tune[0]} ${esc(tune[1])}</span> ✖️` : kind === 'drums' ? '💡 Follow a beat' : '💡 Follow a song'}</button>${tune?.[3] ? `<button class="chip" data-x="whole">${whole ? '🧩 Short parts' : '🎵 Whole song'}</button>` : tune ? '<span id="far"></span>' : ''}`;
   $('extra').innerHTML = x; $('inst').innerHTML = instrument(kind); if (!chords) $('title').textContent = '🎹 Jam Room'; marks(); bar(); strip();
 }
 function instrument(k) {
@@ -86,6 +86,7 @@ $('extra').onclick = (e) => {
   const a = e.target.closest('[data-amp]')?.dataset.amp; if (a != null) { amp = a === '1'; ready(); draw(); }
   const x = e.target.closest('[data-x]')?.dataset.x;
   if (x === 'oct') { oct = oct ? 0 : 1; if (oct) tune = null; draw(); }
+  if (x === 'whole') { if (playing?.hear) stopPlay(); whole = !whole; if (whole) at = 0; draw(); toast(whole ? '🎵 The whole song, start to finish' : '🧩 One short part at a time', 1700); }
   if (x === 'mix') pickSound(true);
   if (x === 'chords') { const set = (m) => () => { chords = m; draw(); }; box('<h2>🎶 One-finger chords</h2><p>Tap one key and hear three notes that go together.</p>', [['🙂 Chords that fit together', set('fit'), 'go'], ['😊 Happy chords (major)', set('happy')], ['😢 Sad chords (minor)', set('sad')], ['1️⃣ Off: just one note', set('')]]); }
   if (x === 'voice') pickSound(false);
@@ -176,36 +177,43 @@ const toBow = (keys) => keys.map((k) => { let m = k + BOWS[section][3]; if (m < 
 function learnTune(v) {
   const T = openTune(v.s); if (!T) return; stopPlay(); if (!ADDED.includes(kind)) kind = 'piano'; let keys = T.map((n) => n[1]);
   if (kind === 'bells') { keys = toBells(keys); if (!keys) { kind = 'piano'; keys = T.map((n) => n[1]); if ($('start').hidden) toast('🎹 This one needs the piano.'); } } if (kind === 'strings') keys = toBow(keys);
-  chords = ''; tune = ['🎼', v.n, keys, { when: T.map((n) => n[0]), parts: partsOf(T) }]; at = 0; oct = 0; again = false; if ($('start').hidden) { ready(); draw(); } else enter();
+  chords = ''; tune = ['🎼', v.n, keys, { when: T.map((n) => n[0]), parts: partsOf(T) }]; at = 0; oct = 0; again = false; whole = false; if ($('start').hidden) { ready(); draw(); } else enter();
 }
 const partNow = () => { const P = tune[3].parts; let i = 0; while (i + 1 < P.length && P[i + 1] <= at) i++; return i; };
-function strip() {   // which part, hear it, how fast, over and over
-  const el = $('parts'), X = tune?.[3]; el.hidden = !X; $('app').classList.toggle('learning', !!X); $('app').classList.toggle('hearing', !!(X && playing?.hear)); if (!X) return; const i = partNow(), h = !!playing?.hear;
-  el.innerHTML = `<button class="chip" data-p="-1" aria-label="Part before"${i || at ? '' : ' disabled'}>⏮️</button><b>Part ${i + 1}<i> of ${X.parts.length}</i></b><button class="chip" data-p="1" aria-label="Next part"${i + 1 < X.parts.length ? '' : ' disabled'}>⏭️</button><button class="chip${h ? ' on' : ''}" data-p="hear">${h ? '⏹️ Stop' : '👂 Hear it'}</button><button class="chip" data-p="slow" aria-label="Speed: ${{ .5: 'slow', .75: 'medium', 1: 'full speed' }[slow]}">${{ .5: '🐢 Slow', .75: '🚶 Medium', 1: '🐇 Full' }[slow]}</button><button class="chip${again ? ' on' : ''}" data-p="again" aria-pressed="${again}" aria-label="Repeat this part">🔁</button>`;
+function strip() {   // which part (or the whole song), hear it, how fast, over and over
+  const el = $('parts'), X = tune?.[3], h = !!playing?.hear; el.hidden = !X; $('app').classList.toggle('learning', !!X); $('app').classList.toggle('hearing', !!X && h); if (!X) return;
+  const i = partNow(), n = tune[2].length, listen = `<button class="chip${h ? ' on' : ''}" data-p="hear">${h ? '⏹️ Stop' : whole ? '👂 Hear it all' : '👂 Hear it'}</button><button class="chip" data-p="slow" aria-label="Speed: ${{ .5: 'slow', .75: 'medium', 1: 'full speed' }[slow]}">${{ .5: '🐢 Slow', .75: '🚶 Medium', 1: '🐇 Full' }[slow]}</button>`;
+  el.innerHTML = whole ? `<button class="chip" data-p="0" aria-label="Back to the start"${at ? '' : ' disabled'}>⏮️</button><b id="count">${at} of ${n}</b>${listen}`
+    : `<button class="chip" data-p="-1" aria-label="Part before"${i || at ? '' : ' disabled'}>⏮️</button><b>Part ${i + 1}<i> of ${X.parts.length}</i></b><button class="chip" data-p="1" aria-label="Next part"${i + 1 < X.parts.length ? '' : ' disabled'}>⏭️</button>${listen}<button class="chip${again ? ' on' : ''}" data-p="again" aria-pressed="${again}" aria-label="Repeat this part">🔁</button>`;
 }
 const withOffs = (N) => N.flatMap(([t, c], i) => (isBow(c) ? [[t, c], [Math.min(t + 1500, N[i + 1]?.[0] ?? t + 900) - 1, c + OFF]] : [[t, c]]));   // bowed notes last until the next one
-function hear() {
-  const X = tune[3], i = partNow(), a = X.parts[i], b = X.parts[i + 1] ?? tune[2].length, add = kind === 'piano' ? VOICES[voice][2] : 0; wake(); letGo(); setBeat('Off');
-  run(withOffs(tune[2].slice(a, b).map((c, j) => [(X.when[a + j] - X.when[a]) / slow, c + add])), true, () => { at = a; marks(); strip(); }); playing.hear = true; $('play').disabled = true; strip();
+// plays the part, or the whole song, lighting up the keys. from: go on from this note (after a change of speed)
+function hear(from) {
+  const X = tune[3], i = partNow(), all = whole, a = from ?? (all ? 0 : X.parts[i]), b = all ? tune[2].length : X.parts[i + 1] ?? tune[2].length, add = kind === 'piano' ? VOICES[voice][2] : 0, back = all ? at : X.parts[i]; wake(); letGo(); setBeat('Off');
+  run(withOffs(tune[2].slice(a, b).map((c, j) => [(X.when[a + j] - X.when[a]) / slow, c + add])), true, () => { at = back; marks(); strip(); if (all) toast('👏 That’s the whole song! Now you try.', 2600); });
+  const p = playing; p.hear = true; p.note = () => Math.min(b - 1, a + Math.max(0, (kind === 'strings' ? Math.ceil(p.i / 2) : p.i) - 1)); $('play').disabled = true; strip(); awake(p);
+  if (all) { const show = () => { if (playing !== p) return; const c = $('count'); if (c) c.textContent = `${p.note() + 1} of ${b}`; setTimeout(show, 200); }; show(); }
 }
+async function awake(p) { try { const w = await navigator.wakeLock?.request('screen'); if (!w) return; const t = setInterval(() => { if (playing !== p) { clearInterval(t); w.release(); } }, 500); } catch (e) { /* the screen may dim, that's all */ } }   // a whole song is longer than most phones stay lit
 $('parts').onclick = (e) => {
   const p = e.target.closest('[data-p]')?.dataset.p; if (!p || !tune?.[3]) return; const P = tune[3].parts, i = partNow(), was = playing?.hear;
   if (p === 'hear') { if (was) { stopPlay(); bar(); } else hear(); return; }
-  if (p === 'slow') { slow = slow === .5 ? .75 : slow === .75 ? 1 : .5; if (was) hear(); else strip(); return; }
+  if (p === 'slow') { const here = was ? playing.note() : 0; slow = slow === .5 ? .75 : slow === .75 ? 1 : .5; if (was) hear(here); else strip(); return; }
   if (p === 'again') { again = !again; toast(again ? '🔁 This part, over and over' : '🔁 Off', 1300); strip(); return; }
-  if (was) { stopPlay(); bar(); } at = p === '1' ? P[Math.min(P.length - 1, i + 1)] : at > P[i] ? P[i] : P[Math.max(0, i - 1)]; marks(); strip();
+  if (was) { stopPlay(); bar(); } at = p === '0' ? 0 : p === '1' ? P[Math.min(P.length - 1, i + 1)] : at > P[i] ? P[i] : P[Math.max(0, i - 1)]; marks(); strip();
 };
 const WRONG = {
-  picture: 'That’s a picture or a PDF of the music. Jam Room needs a <b>MIDI</b> file, which has the notes inside.', xml: 'Jam Room can’t open this kind of music file yet. If the site also has <b>MIDI</b>, pick that one.',
+  picture: 'That’s a picture or a PDF of the music. Jam Room needs a <b>MIDI</b> file, which has the notes inside.', xml: 'That’s a MusicXML or zip file, and Jam Room can’t open those yet. Look for a <b>MIDI</b> download of the same song. Its name ends in <b>.mid</b>.',
   sound: 'That’s a sound recording. Jam Room needs a <b>MIDI</b> file, which has the notes inside.', empty: 'There are no notes to learn in that file. Try another version of the song.',
   big: 'That file is too big to be a MIDI file.', broken: 'That file looks damaged. Try downloading it again, or try another version.', other: 'That isn’t a MIDI file. Its name should end in <b>.mid</b>.', full: '',
 };
+const APPLE = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
 function addSong() {
   if (listTunes(added.data).length >= MAX_TUNES) { box(`<h2>You have ${MAX_TUNES} songs</h2><p>Throw one away first, then add a new one.</p>`, [['👍 OK', null, 'go']]); return; }
   const user = !!added.user();
-  box(`<h2>➕ Add a song</h2><ol class="how"><li>Find the song as a <b>MIDI</b> file. Its name ends in <b>.mid</b>. Try searching for the song’s name and the word MIDI.</li><li>Download it to this device.</li><li>Tap the button and pick the file.</li></ol><p class="sm">🔒 Only you can see songs you add.${user ? '' : ' Sign in to keep them on every device.'}</p>`, [['📂 Pick the file', () => pick(), 'go'], ...(user ? [] : [['🔑 Sign in first', async () => { await signIn('Songs you add will be there on any device.'); addSong(); }]]), ['↩️ Back', null]]);
+  box(`<h2>➕ Add a song</h2><div class="yes"><p>✅ <b>You need a MIDI file</b><br>Its name ends in <b>.mid</b>, like <b>my-song.mid</b></p><p>❌ <b>These won’t work</b><br>PDF, photo, MP3, video, MusicXML, zip or a link</p></div><ol class="how"><li>Search the web for the <b>song’s name + MIDI file</b>.</li><li>Tap <b>Download</b> on the site. If it asks what kind, choose <b>MIDI</b>.</li><li>Tap 📂 below and pick the file. ${APPLE ? 'It’s in <b>Downloads</b>. Files that won’t work are gray.' : 'It’s usually in <b>Downloads</b>.'}</li></ol><p class="sm">Sounds wrong? Try another version of the song.</p><p class="sm">🔒 Only you can see songs you add.${user ? '' : ' Sign in to keep them on every device.'}</p>`, [['📂 Pick the file', () => pick(), 'go'], ...(user ? [] : [['🔑 Sign in first', async () => { await signIn('Songs you add will be there on any device.'); addSong(); }]]), ['↩️ Back', null]]);
 }
-const pick = () => { const f = $('file'); f.value = ''; if (/iPhone|iPad|Macintosh/.test(navigator.userAgent)) f.accept = '.mid,.midi,audio/midi,audio/x-midi'; else f.removeAttribute('accept'); f.click(); };   // some Android phones gray out .mid files, so they show every file
+const pick = () => { const f = $('file'); f.value = ''; if (APPLE) f.accept = '.mid,.midi,audio/midi,audio/x-midi'; else f.removeAttribute('accept'); f.click(); };   // some Android phones gray out .mid files, so they show every file
 $('file').onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return; let m;
   try { if (f.size > MAX_FILE) { const h = new Uint8Array(await f.slice(0, 64).arrayBuffer()), k = sniff(h); throw new Error(k === 'midi' || k === 'other' ? 'big' : k); } m = readMidi(new Uint8Array(await f.arrayBuffer())); m.parts = m.parts.filter((p) => lineOf(p).length >= 4).slice(0, 12); if (!m.parts.length) throw new Error('empty'); }
@@ -245,7 +253,7 @@ function menu() {
   $('start').hidden = false; $('start').innerHTML = `<div class="card"><div style="font-size:54px">🎹🎻🎸🥁</div><h2>Jam Room</h2><p>Tap to play anything you like, then record your own song!</p>
     <button class="wide go" data-do="go">▶️ ${song.length ? 'Keep playing' : 'Play'}</button><button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your songs are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your songs</button>'}<a class="wide" href="../">🏠 All games</a></div>
-    <div class="card"><h3>🎼 Songs I added</h3>${A.length ? A.map(([k, v]) => `<div class="song"><b>${esc(v.n)}</b><button class="ic" data-learn="${k}" aria-label="Learn ${esc(v.n)}">▶️</button><button class="ic" data-drop="${k}" aria-label="Throw away ${esc(v.n)}">🗑️</button></div>`).join('') : '<p>Have a song you want to learn? Add its music file and the keys will show you how to play it.</p>'}<button class="wide" data-do="add">➕ Add a song</button></div>
+    <div class="card"><h3>🎼 Songs I added</h3>${A.length ? A.map(([k, v]) => `<div class="song"><b>${esc(v.n)}</b><button class="ic" data-learn="${k}" aria-label="Learn ${esc(v.n)}">▶️</button><button class="ic" data-drop="${k}" aria-label="Throw away ${esc(v.n)}">🗑️</button></div>`).join('') : '<p>Have a song you want to learn? Add its MIDI file (the name ends in .mid) and the keys will show you how to play it.</p>'}<button class="wide" data-do="add">➕ Add a song</button></div>
     ${L.length ? `<div class="card"><h3>🎵 My songs</h3>${L.map(([k, v]) => `<div class="song"><b>${icons(decode(v.s))} Song ${v.n}</b><button class="ic" data-open="${k}" aria-label="Open song ${v.n}">▶️</button><button class="ic" data-share="${k}" aria-label="Share song ${v.n}">📤</button><button class="ic" data-del="${k}" aria-label="Throw away song ${v.n}">🗑️</button></div>`).join('')}</div>` : ''}`;
 }
 const icons = (s) => KINDS.filter(([k]) => s.some(([, c]) => kindOf(c) === k)).map(([, e]) => e).join('');
@@ -257,7 +265,7 @@ $('start').onclick = async (e) => {
   if (d.drop) { const t = added.data.tunes[d.drop]; box(`<h2>Throw away ${esc(t.n)}?</h2>`, [['Keep it', null, 'go'], ['🗑️ Throw away', () => { added.data.tunes[d.drop] = { x: Date.now() }; added.put(); menu(); }]]); }
   if (d.do === 'learn') { if (kept) learn(); else sure(learn); }
   if (d.do === 'sign' && await signIn('Your songs will be there on any device.')) { menu(); }
-  if (d.do === 'how') box('<h2>❓ How to play</h2><p>🎹 Pick an instrument and tap. Slide to play lots of notes!</p><p>⏺️ Record, then ⏹️ Stop. ▶️ plays it back.</p><p>➕ Record again to add another instrument on top.</p><p>💡 Follow a song shows what to play next, on any instrument. Record your own song and others can learn it too!</p><p>➕ Add a song puts in the notes from a MIDI file (a grown-up can help find one), so you can learn almost any song.</p><p>🎶 Chords: one key plays three notes that fit. 🎚️ The sound button changes the piano into an organ, a music box and more. ⚡ makes the guitar electric.</p><p>🎻 On the strings, hold your finger down to keep the bow going, and slide to the next note.</p><p>➕ Mix a sound in: every note plays two sounds as one, like piano and violin.</p><p>🪩 turns on a beat. 🐢 and 🐇 change its speed. 📤 sends your song to a friend.</p><p>No sound? Turn the volume up.</p>', [['👍 Got it', null, 'go']]);
+  if (d.do === 'how') box('<h2>❓ How to play</h2><p>🎹 Pick an instrument and tap. Slide to play lots of notes!</p><p>⏺️ Record, then ⏹️ Stop. ▶️ plays it back.</p><p>➕ Record again to add another instrument on top.</p><p>💡 Follow a song shows what to play next, on any instrument. Record your own song and others can learn it too!</p><p>➕ Add a song puts in the notes from a MIDI file (a grown-up can help find one), so you can learn almost any song, in short parts or the whole song at once. 👂 plays it for you first.</p><p>🎶 Chords: one key plays three notes that fit. 🎚️ The sound button changes the piano into an organ, a music box and more. ⚡ makes the guitar electric.</p><p>🎻 On the strings, hold your finger down to keep the bow going, and slide to the next note.</p><p>➕ Mix a sound in: every note plays two sounds as one, like piano and violin.</p><p>🪩 turns on a beat. 🐢 and 🐇 change its speed. 📤 sends your song to a friend.</p><p>No sound? Turn the volume up.</p>', [['👍 Got it', null, 'go']]);
   if (d.open) { const go = () => { song = decode(v.s); kept = true; enter(); run(song); }; kept ? go() : sure(go); }
   if (d.share) share(v.s);
   if (d.del) box(`<h2>Throw away Song ${v.n}?</h2>`, [['Keep it', null, 'go'], ['🗑️ Throw away', () => { save.data.songs[d.del] = { x: Date.now() }; save.put(); menu(); }]]);
