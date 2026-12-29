@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#1b2a4a">
 <meta name="robots" content="noindex">
 <title>Usage · James Games</title>
-<meta name="claude:search" content="Usage is the James Games site owner's private page (stats/usage.html). Devices: how many opened the site today, last 7 days, last 30 days and all time, each with the % change against the same point in the period before (green up, red down; hidden until counting has covered that whole earlier period), devices signed in over the last 7 days, and the total number of accounts with how many are new. Two filters stay at the top and set everything below them: a period (Today, Last 7 days, Last 30 days, All time) and game types (All games, or any mix of the home page's sections: Board, Word, Guessing, Card, Kids, read from the home page's own GAMES list; Kids starts switched off because its quick one-player games would swamp the rest). Games: games played, online games, devices that played, started or joined a game, devices per online game, how many devices were in each game, and a table per game. Then, for that period: devices each day (each hour for Today) and games played split by the home page's sections, games by time of day and day of the week, and devices by time zone (always every device on the whole site, whatever game types are picked, so it adds up to the Devices tiles). Only accounts listed as owners see numbers (stats/supabase/usage.sql, jg_make_owner); counts come from pinochle/js/usage.js on every page and use a made-up device number, never names or addresses.">
+<meta name="claude:search" content="Usage is the James Games site owner's private page (stats/usage.html), with two tabs. 🚦 Limits: how close the site is to each limit of its free plans (devices connected at once, messages a second and a month, database, file storage, data sent out, accounts signing in, background helpers, website size), each a folding row with a green, yellow or red bar, what each game or other project adds, how it grew and what could bring it down; a table of every game with its share of each; and holding spots for the owner's own games. A notice shows at the top from 50%, with a phone alert at 50% and 80%. 🎲 Popularity: visitors, what is played and what isn't with trends, games by hour or day and by kind, when people play, where devices are, and Bricks, for Today (the default), Last 7 days, Last 30 days or All time, filtered by game type (all on to start with). Every section folds and stays as it was left. Counts devices, no names.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -108,10 +108,54 @@ footer{text-align:center;opacity:.6;font-size:14px;margin-top:30px}
 .hold .h1{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 0;border-top:2px solid var(--grid)}
 .hold .h1 span{flex:1 1 200px}
 .hold .bad{color:#c92a2a;font-weight:700}
+/* two tabs, folding sections, limit bars */
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
+.tabs button{min-height:64px;border:0;border-radius:20px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:21px;font-weight:800;cursor:pointer}
+.tabs button[aria-selected=true]{background:#ffd43b;color:var(--dark)}
+.foldall{display:flex;justify-content:flex-end;gap:8px;margin:0 0 4px}
+.foldall button{min-height:44px;padding:0 14px;border:0;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.alarm{border-radius:20px;padding:14px 18px;margin:0 0 14px;background:#ffe066;color:#3d2f00;font-weight:700}
+.alarm.red{background:#c92a2a;color:#fff}
+.fold{margin:14px 0}
+.fold>summary{display:flex;align-items:center;gap:10px;min-height:56px;cursor:pointer;list-style:none;font-size:clamp(21px,4vw,28px);font-weight:800}
+summary::-webkit-details-marker{display:none}
+.fold>summary::after,.lim>summary .nm::after{content:'▾';margin-left:auto;opacity:.7;transition:transform .15s}
+.fold:not([open])>summary::after,.lim:not([open])>summary .nm::after{transform:rotate(-90deg)}
+.fold>summary small{font-size:15px;font-weight:600;opacity:.8}
+.lims{display:grid;gap:12px}
+.lim{background:var(--card);color:var(--dark);border-radius:20px;box-shadow:0 6px 0 rgba(0,0,0,.22)}
+.lim>summary{padding:14px 16px;cursor:pointer;list-style:none}
+.lim .nm{display:flex;align-items:center;gap:8px;font-size:19px;font-weight:800}
+.lim .val{display:flex;justify-content:space-between;gap:10px;font-size:15px;color:var(--soft);font-weight:700;margin-top:6px}
+.lim .val b{color:var(--dark)}
+.meter{height:16px;border-radius:8px;background:#e4e8f1;overflow:hidden;margin-top:8px}
+.meter i{display:block;height:100%;min-width:4px;border-radius:8px;background:#2b8a3e}
+.meter.y i{background:#f0b400}.meter.r i{background:#c92a2a}
+.lim .in{padding:0 16px 16px;border-top:2px solid var(--grid)}
+.lim h4{margin:14px 0 8px;font-size:16px}
+.lim p{margin:10px 0 0;font-size:16px}
+.lim .hb{grid-template-columns:minmax(110px,36%) 1fr 116px}
+.lim .hb .hl{color:var(--dark)}
+.lim .chart{height:90px}
+.lim .chart .col i{min-height:2px}
+.lim a{color:#1b64be;font-weight:700}
+.bygame th button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;min-height:44px;padding:0 2px}
+.bygame th[aria-sort] button{color:var(--dark);text-decoration:underline}
+.bygame td.top{background:#fff3bf;font-weight:800}
+.tr{font-size:15px;font-weight:800;color:var(--soft);white-space:nowrap}.tr.up{color:#2b8a3e}.tr.down{color:#c92a2a}
+.bygame td:first-child,.bygame th:first-child{position:sticky;left:0;background:#fff;z-index:1}.bygame th:first-child{background:#eef1f7}
+.quiet{display:flex;flex-wrap:wrap;gap:8px}
+.quiet span{padding:8px 12px;border-radius:999px;background:#eef1f7;font-size:16px;font-weight:700}
 @media (max-width:640px){
   header{gap:8px} header h1{font-size:28px}
   .btn{min-width:52px;min-height:52px;padding:0 10px} .btn .big{font-size:24px}
   th,td{padding:10px 6px;font-size:16px} th{font-size:12px}
+  .bygame td:first-child,.bygame th:first-child{padding-left:10px;max-width:118px;font-size:15px} .bygame th,.bygame td{padding:9px 4px}
+  /* one row each, so the filters don't cover the page while scrolling; the kinds slide sideways */
+  .periodbar{padding:8px 16px 0;margin-top:12px} .periodbar .types{flex-wrap:nowrap;width:100%;gap:6px;margin:0 0 8px;overflow-x:auto;scrollbar-width:none}
+  .periodbar .types button{flex:none;white-space:nowrap;min-height:44px;font-size:15px;padding:0 12px}
+  .periodbar .dot{display:none} .periodbar [data-kind=all]{order:-2} .periodbar [data-kind=kids]{order:-1}
+  .periodbar .types button[data-period]{flex:1 0 auto;justify-content:center;padding:0 10px}
 }
 </style>
 </head>
@@ -124,7 +168,7 @@ footer{text-align:center;opacity:.6;font-size:14px;margin-top:30px}
     <a class="btn" href="../inbox/" aria-label="Feedback inbox"><span class="big">📬</span></a>
     <button class="btn" id="refresh" aria-label="Refresh"><span class="big">🔄</span></button>
   </header>
-  <p class="note">Kids games are left out of the game numbers to start with; tap 🧸 Kids to add them. Just for the site owner. These numbers count devices (iPads, phones and computers), not people: someone who uses two devices counts twice. No names are recorded.</p>
+  <p class="note">Just for you, the site owner. Counts devices, not people, and no names.</p>
   <div id="out"><div class="msg">⏳ Loading…</div></div>
   <footer>Counts come from every page of the site (see pinochle/js/usage.js).</footer>
 </div>
@@ -135,7 +179,7 @@ import { account, supabaseClient as sb, verify } from '../pinochle/js/account.js
 
 // Folder → how the game shows here (same names as the home page).
 const NAMES = {
-  home: ['🏠', 'Home page'], stats: ['🏆', 'Leaderboard'], groups: ['🏘️', 'Groups'], profile: ['👤', 'Profile'], night: ['📅', 'Game nights'], 'bonus-round': ['🎁', 'Bonus Round'], 'bonus-round-race': ['🏁', 'Bonus Round Race'], 'firework-night': ['🎆', 'Firework Night'], 'calc-quest': ['🧮', 'Calc Quest'], 'calc-quest-race': ['🏁', 'Calc Quest Race'], cryptograms: ['🔐', 'Cryptograms'], 'cryptograms-race': ['🏁', 'Cryptogram Race'], 'daily-fours': ['🧩', 'Daily Fours'], 'word-garden': ['🌻', 'Word Garden'], 'word-shake': ['🔠', 'Word Shake'],
+  home: ['🏠', 'Home page'], stats: ['🏆', 'Leaderboard'], groups: ['🏘️', 'Groups'], profile: ['👤', 'Profile'], night: ['📅', 'Game nights'], vote: ['🗳️', 'Vote together'], inbox: ['📬', 'Inbox'], support: ['💛', 'Tip page'], 'bonus-round': ['🎁', 'Bonus Round'], 'bonus-round-race': ['🏁', 'Bonus Round Race'], 'firework-night': ['🎆', 'Firework Night'], 'calc-quest': ['🧮', 'Calc Quest'], 'calc-quest-race': ['🏁', 'Calc Quest Race'], cryptograms: ['🔐', 'Cryptograms'], 'cryptograms-race': ['🏁', 'Cryptogram Race'], 'daily-fours': ['🧩', 'Daily Fours'], 'word-garden': ['🌻', 'Word Garden'], 'word-shake': ['🔠', 'Word Shake'],
   'mind-meter': ['🎯', 'Mind Meter'], 'echo-cave': ['🦇', 'Echo Cave'], 'secret-agents': ['🕵️', 'Secret Agents'], 'fill-the-blank': ['🖍️', 'Fill the Blank'], 'if-you-were': ['💭', 'If You Were…'], bingo: ['🎱', 'Bingo'], 'island-builders': ['🏝️', 'Island Builders'], 'pocket-pet': ['🐣', 'Pocket Pet'], 'draw-guess': ['🎨', 'Draw & Guess'], 'doodle-telephone': ['📞', 'Doodle Telephone'], 'letter-dash': ['🔤', 'Letter Dash'],
   dogdoku: ['🐶', 'Sudogku'], 'dogdoku-race': ['🏁', 'Sudogku Race'], 'two-truths': ['🤥', 'Two Truths & a Lie'], 'family-game': ['👨‍👩‍👧‍👦', 'The Family Game'], 'letter-lists': ['📝', 'Letter Lists'], 'gem-hunt': ['💎', 'Gem Hunt'], 'brain-wager': ['💡', 'Brain Wager'],
   'capture-the-flag': ['🚩', 'Capture the Flag'], 'mind-match': ['🧠', 'Mind Match'], 'chinese-patience': ['🐉', 'Chinese Patience'], casino: ['♦️', 'Casino'],
@@ -162,14 +206,14 @@ const TYPES = [
   { id: 'kids', emoji: '🧸', label: 'Kids', color: '#00b894' },
   { id: 'other', emoji: '❔', label: 'Other', color: '#8a94a8' },
 ];
-let lastData = null, period = 'week';
-const picked = new Set();   // game types picked in the filter; none picked = All
-// Kids games start switched off: they're quick one-player games whose numbers would swamp the rest.
-const DEFAULT_OFF = ['kids'];
+let lastData = null, period = 'today';
+const picked = new Set();   // the game types that count; all of them to start with
+const allPicked = () => !SECTIONS.some((sc) => !picked.has(sc.id));
 
 // The home page's own list of games and sections (index.html), so the game types here always match the home page.
 // If it can't be read, the lists above are used.
 let SECTIONS = [{ id: 'board' }, { id: 'word' }, { id: 'guess' }, { id: 'card' }, { id: 'kids' }];
+let HOME = [];           // the home page's games
 let FOLDERS_OF = null;   // type id -> [game folders]
 async function loadHomeGames() {
   try {
@@ -178,7 +222,7 @@ async function loadHomeGames() {
     const games = grab('GAMES'), secs = grab('SECTIONS');
     if (!Array.isArray(games) || !games.length) return;
     if (Array.isArray(secs) && secs.length) SECTIONS = secs;
-    FOLDERS_OF = {};
+    HOME = games.filter((g) => !g.hidden); FOLDERS_OF = {};
     for (const g of games) {
       const sec = g.section || 'kids';
       TYPE_OF[g.folder] = sec;
@@ -190,7 +234,7 @@ async function loadHomeGames() {
 const typeInfo = (id) => TYPES.find((t) => t.id === id) || { id, emoji: '🎮', label: id, color: '#8a94a8' };
 // the game folders the type filter picks, or null for every game
 function pickedGames() {
-  if (!picked.size) return null;
+  if (allPicked()) return null;
   const all = FOLDERS_OF || Object.entries(TYPE_OF).reduce((o, [f, t]) => ((o[t] ||= []).push(f), o), {});
   return [...picked].flatMap((t) => all[t] || []);
 }
@@ -215,7 +259,7 @@ async function load(keep) {
     const m = error.message || '';
     if (games && /jg_usage_summary|schema cache|does not exist|function/i.test(m)) {
       $('out').innerHTML = '<div class="msg">🛠️ The game type filter needs its database update (stats/supabase/usage.sql). Tap 🎮 All games, or try again in a little while.</div>';
-      picked.clear(); return;
+      defaultPick(); return;
     }
     $('out').innerHTML = /not_owner/.test(m)
       ? '<div class="msg">🙈 This page is just for the site owner.</div>'
@@ -226,40 +270,24 @@ async function load(keep) {
     return;
   }
   render(data);
-  sb.rpc('jg_live_summary', { p_tz: tz }).then(({ data: l }) => { if (my === loadNo && l) { lastLive = l; renderLive(); } });
+  if (keep) return;   // only the game types changed
+  sb.rpc('jg_live_summary', { p_tz: tz }).then(({ data: l }) => { if (l) { lastLive = l; renderLimits(); } });
+  sb.rpc('jg_limits_page').then(({ data: l, error: e }) => { if (l) lastLimits = l; else limitsBad = !!e; renderLimits(); });
+  fetch('site-size.json', { cache: 'no-cache' }).then((r) => r.json()).then((j) => { siteSize = j; renderLimits(); }).catch(() => {});
   loadSpots();
-  sb.rpc('jg_bricks_admin').then(({ data: b }) => { if (my === loadNo && b) { lastBricks = b; renderBricks(); } });
-  sb.rpc('jg_messages_summary').then(({ data: m }) => { if (my === loadNo && m) { lastMsgs = m; renderMessages(); } });
+  sb.rpc('jg_bricks_admin').then(({ data: b }) => { if (b) { lastBricks = b; renderBricks(); } });
 }
 
-// 🟢 The most devices connected live at the same moment (stats/supabase/live.sql, pinochle/js/live.js).
-const LIMIT = 200, WARN = 100, HIGH = 150;
 // 🧱 Bricks (stats/supabase/bricks.sql): is more coming in than going out?
 let lastBricks = null;
 function renderBricks() {
   const el = $('bricks'), b = lastBricks; if (!el || !b) return; const num = (v) => Math.round(v || 0).toLocaleString('en-US'), sum = (k) => b.days.reduce((a, d) => a + (+d[k] || 0), 0), inn = sum('in'), out = sum('out');
   const NAMES = { visit: '👋 Visits', daily: '🧩 Daily puzzle', game: '🎮 Finished games', win: '🏆 Wins', medal: '🏅 Medals', friend: '🎁 Gifts from friends' }, rows = Object.entries(NAMES).map(([k, t]) => [t, b.kinds[k] || 0]), max = Math.max(1, ...rows.map((r) => r[1]));
   const bars = (list, m) => `<div class="hbars">${list.map(([t, v]) => `<div class="hb"><span class="hl" style="min-width:150px;text-align:left">${esc(t)}</span><span class="ht"><i style="width:${100 * v / m}%"></i></span><b>${num(v)}</b></div>`).join('')}</div>`;
-  el.innerHTML = `<h2>🧱 Bricks</h2><div class="tiles">${tile(num(inn), 'earned in 30 days', '<div class="vs">not counting welcome gifts</div>')}${tile(num(out), 'spent in 30 days', `<div class="vs">${inn ? Math.round(100 * out / inn) : 0}% of what was earned</div>`)}${tile(num(b.middle), 'a typical player has', `<div class="vs">the most is ${num(b.most)}</div>`)}${tile(num(b.held), 'unspent in all', `<div class="vs">${num(b.wallets)} players</div>`)}${tile(b.active ? `${Math.round(100 * b.capped / b.active)}%` : '–', 'reach the daily limit', `<div class="vs">of ${b.cap}, past 7 days</div>`)}${b.gifts ? tile(num(b.gifts.sent), 'gifts sent in 30 days', `<div class="vs">${num(b.gifts.got)} collected, ${num(b.gifts.gone)} ran out</div>`) + tile(b.gifts.days ? `${Math.round(100 * b.gifts.full / b.gifts.days)}%` : '–', 'reach the gift limit', `<div class="vs">sent ${b.gifts.cap} Bricks in a day, past 30 days</div>`) : ''}</div>
+  el.innerHTML = `<div class="tiles">${tile(num(inn), 'earned in 30 days', '<div class="vs">not counting welcome gifts</div>')}${tile(num(out), 'spent in 30 days', `<div class="vs">${inn ? Math.round(100 * out / inn) : 0}% of what was earned</div>`)}${tile(num(b.middle), 'a typical player has', `<div class="vs">the most is ${num(b.most)}</div>`)}${tile(num(b.held), 'unspent in all', `<div class="vs">${num(b.wallets)} players</div>`)}${tile(b.active ? `${Math.round(100 * b.capped / b.active)}%` : '–', 'reach the daily limit', `<div class="vs">of ${b.cap}, past 7 days</div>`)}${b.gifts ? tile(num(b.gifts.sent), 'gifts sent in 30 days', `<div class="vs">${num(b.gifts.got)} collected, ${num(b.gifts.gone)} ran out</div>`) + tile(b.gifts.days ? `${Math.round(100 * b.gifts.full / b.gifts.days)}%` : '–', 'reach the gift limit', `<div class="vs">sent ${b.gifts.cap} Bricks in a day, past 30 days</div>`) : ''}</div>
     <div class="charts" style="margin-top:16px"><div class="card"><h3>Where Bricks come from</h3><p class="sub">Past 30 days</p>${bars(rows, max)}</div>${b.top.length ? `<div class="card"><h3>What people buy most</h3><p class="sub">Past 60 days</p>${bars(b.top.slice(0, 8).map(([k, v]) => [k === 'room' ? 'a new room' : k, +v]), Math.max(...b.top.map((t) => +t[1])))}</div>` : ''}</div>
     <p class="note" style="margin-top:12px">If people keep earning much more than they spend, add new things to buy before raising what games pay.</p>`;
 }
-let lastLive = null;
-function renderLive() {
-  const el = $('live'), l = lastLive;
-  if (!el || !l) return;
-  const when = (x) => (x ? new Date(x.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
-  const top = n(l.month?.n), state = top >= HIGH ? ['🔴', 'Close to the limit. Time to move to a bigger plan.'] : top >= WARN ? ['🟡', 'Halfway to the limit. Start planning for a bigger plan.'] : ['🟢', 'Plenty of room.'];
-  el.innerHTML = `<h2>🟢 Connected at once</h2>${l.since ? `<p class="note" style="text-align:left">${state[0]} <b>${state[1]}</b></p>
-    <div class="tiles">
-      ${tile(n(l.now), 'right now', `<div class="vs">limit ${LIMIT}</div>`)}
-      ${tile(n(l.today), 'most today')}
-      ${tile(top, 'most, last 30 days', `<div class="vs">${esc(when(l.month))}</div>`)}
-      ${tile(n(l.ever?.n), 'most ever', `<div class="vs">${esc(when(l.ever))}</div>`)}
-    </div>` : '<p class="note">Nothing counted yet. This fills in once people play online games.</p>'}
-    <p class="note" style="margin-top:12px">Devices in an online game or waiting room at the same moment. Past ${LIMIT}, new players can’t connect on the free plan. You get a 🔔 alert and an Inbox note at ${WARN} and ${HIGH}, at most once a day each. A device counts for about 2 minutes after it leaves. Counts James Games only.</p>`;
-}
-
 // 🎟️ Holding some of the 200 spots for the owner's own games (stats/supabase/spots.sql).
 let spots = null;
 const hold = { n: 10, when: 'now', hours: 3, date: '', from: '', to: '', msg: '', busy: false };
@@ -271,7 +299,7 @@ function renderSpots() {
   const when = (x) => { const d = new Date(x); return d.toDateString() === new Date().toDateString() ? time(x) : `${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}, ${time(x)}`; };
   const pick = (key, list, now) => `<div class="types" role="group">${list.map(([v, t]) => `<button data-hold="${key}" data-v="${v}" class="${String(now) === String(v) ? 'on' : ''}" aria-pressed="${String(now) === String(v)}">${t}</button>`).join('')}</div>`;
   const on = s.holds.filter((h) => h.on), extra = on.length && s.held > s.always;
-  el.innerHTML = `<h2>🎟️ Spots for my games</h2><div class="card hold">
+  el.innerHTML = `<div class="card hold">
     <h3>${extra ? `🔒 Holding ${s.held} of the ${s.total} spots` : `🟢 Nothing extra held${s.always ? ` (just the usual ${s.always})` : ''}`}</h3>
     <p class="sub">Held spots are for you and anyone in a room you host or join. ${s.held ? `Other people can’t start or join online games once they’ve filled the other ${s.total - s.held}.` : 'Right now everyone shares all the spots.'} Nobody who is already playing gets put out.${n(s.priority) ? ` In your games now: ${n(s.priority)}.` : ''}</p>
     ${s.holds.map((h) => `<div class="h1"><span><b>${h.on ? '🔒' : '⏰'} ${n(h.n)} spots</b><br>${h.on ? `until ${esc(when(h.to))}` : `${esc(when(h.from))} to ${esc(time(h.to))}`}${h.night ? `<br>📅 ${esc(h.label || 'Game night')}` : ''}</span>
@@ -318,27 +346,95 @@ document.addEventListener('click', async (e) => {
   renderSpots(); loadSpots();
 });
 
-// 📡 How much of Supabase's free allowance the online games use (stats/supabase/messages.sql, pinochle/js/meter.js).
-const MSG_MONTH = 2000000, MSG_SECOND = 100;
-let lastMsgs = null;
-const big = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 10000 ? `${Math.round(v / 1000)}k` : n(v).toLocaleString());
-function renderMessages() {
-  const el = $('messages'), m = lastMsgs;
-  if (!el || !m) return;
-  if (!m.since) { el.innerHTML = '<h2>📡 Free plan allowance</h2><p class="note">Nothing counted yet. This fills in once people play online games.</p>'; return; }
-  const month = n(m.month), days = Math.max(1, n(m.days)), pace = Math.round((month / days) * 30), pc = (100 * month) / MSG_MONTH, pp = (100 * pace) / MSG_MONTH;
-  const peak = n(m.peak?.perSecond), when = m.peak ? new Date(m.peak.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-  const state = pc >= 80 || pp >= 100 || peak >= 80 ? ['🔴', 'Getting close to a limit. Ask Claude to cut it down, or think about a paid plan.'] : pp >= 60 || peak >= 50 ? ['🟡', 'Fine for now, but worth watching.'] : ['🟢', 'Plenty of room.'];
-  const pct = (v) => (v > 0 && v < 1 ? 'under 1%' : `${Math.round(v)}%`);
-  el.innerHTML = `<h2>📡 Free plan allowance</h2><p class="note" style="text-align:left">${state[0]} <b>${state[1]}</b></p>
-    <div class="tiles">
-      ${tile(pct(pc), 'of the month’s messages used', `<div class="vs">${big(month)} of 2M, last 30 days</div>`)}
-      ${tile(days < 3 ? '…' : pct(pp), 'at this pace', `<div class="vs">${days < 3 ? 'needs 3 days of counting' : `about ${big(pace)} in 30 days`}</div>`)}
-      ${tile(m.peak ? peak : '–', 'a second, busiest minute', `<div class="vs">limit ${MSG_SECOND}${when ? ` · ${esc(when)}` : ''}</div>`)}
-      ${tile(big(n(m.today)), 'messages today', `<div class="vs">${big(n(m.week))} in the last 7 days</div>`)}
-    </div>
-    ${(m.games || []).length ? `<div class="tablewrap" style="margin-top:16px"><table><thead><tr><th>Game</th><th>Messages, last 30 days</th><th>Share</th></tr></thead><tbody>${m.games.slice(0, 8).map((g) => `<tr><td><span class="g">${nameOf(g.game)}</span></td><td>${big(n(g.n))}</td><td>${pct((100 * n(g.n)) / Math.max(1, month))}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    <p class="note" style="margin-top:12px">Most online play goes straight between devices and is free. When a network blocks that, it goes through Supabase, which counts it once coming in and once for each device it goes to. The free plan allows 2 million a month and 100 a second. This is the site’s own count since ${esc(dayLabel(m.since))}; Supabase’s own number is in its dashboard, under Usage.</p>`;
+// ---------------------------------------------------------------- 🚦 Limits (stats/supabase/limits.sql)
+// A new limit needs a row in jg_limit_defs, a line in jg_limits_used() and an entry here.
+let lastLimits = null, limitsBad = false, siteSize = null, lastLive = null, sortBy = 'messages';
+const MB = 1048576, GB = 1073741824, SITE_MAX = GB;
+const num = (v) => Math.round(n(v)).toLocaleString('en-US');
+const size = (b) => (b >= GB ? `${(b / GB).toFixed(b >= 10 * GB ? 0 : 1)} GB` : b >= 100 * MB ? `${Math.round(b / MB)} MB` : b >= MB ? `${(b / MB).toFixed(1)} MB` : `${Math.max(b ? 1 : 0, Math.round(b / 1024))} KB`);
+const pct = (v) => (v > 0 && v < 1 ? '&lt;1%' : `${Math.round(v)}%`);
+const LIMITS = [
+  { key: 'live', name: '👥 People connected at once', f: num, about: 'The most devices in online games or waiting rooms at the same moment, last 30 days.',
+    full: 'New players can’t join online games until someone leaves.', fix: 'Hold spots for your own games (below), or move to the paid plan, which allows 500.', by: 'Most at once in each game', peaks: true },
+  { key: 'second', name: '⚡ Messages in one second', f: (v) => (v < 10 ? n(v) : Math.round(v)), about: 'The average each second during the busiest minute of the last 30 days. Short bursts can go higher.',
+    full: 'Online games drop for a moment, then reconnect by themselves.', fix: 'Have the busiest game send less often, or bundle more into each message.', by: 'Busiest minute of each game', peaks: true },
+  { key: 'messages', name: '💬 Messages this month', f: num, about: 'Live messages between devices, last 30 days. Direct links between devices are free and aren’t counted.',
+    full: 'Supabase may limit the site until the next month.', fix: 'Look at the game with the most messages for each online game in the table below. That’s the one to make more efficient.', by: 'Messages from each game' },
+  { key: 'database', name: '🗄️ Database space', f: size, about: 'Everything saved: accounts, results, drawings, houses and counts. This only grows until something is cleared out.',
+    full: 'The database stops saving anything new.', fix: 'Clear out old data in whatever is biggest, like keeping drawings for fewer days.', by: 'What takes the space' },
+  { key: 'files', name: '🖼️ File storage', f: size, about: 'Photos and pictures. The games don’t save any files, so this is your other projects.',
+    full: 'New photos can’t be added.', fix: 'Save smaller photos, or delete ones you don’t need.', by: 'What takes the space' },
+  { key: 'sent', name: '📤 Data sent out this month', f: size, est: true, about: 'About how much the database has sent to people’s devices, last 30 days. James Games only.',
+    full: 'Supabase may limit the site until the next month.', fix: 'Have the biggest game load less at a time, or keep a copy on the device.', by: 'Data sent to each game',
+    note: 'Your other projects share this limit and aren’t counted here. <a href="https://supabase.com/dashboard/org/_/usage" target="_blank" rel="noopener">See Supabase’s exact number ↗</a>' },
+  { key: 'people', name: '🔑 Accounts signing in', f: num, about: 'Different accounts used in the last 30 days, on all your projects in this database.', full: 'New sign-ins may be limited.', fix: 'Nothing to do for a long time.', by: 'Whose accounts' },
+  { key: 'functions', name: '⏰ Background helpers', f: num, est: true, about: 'Reminders and alerts that run by themselves, in a month at the last day’s pace. Alerts sent when someone plays aren’t in it.', full: 'Reminders and alerts may stop until the next month.', fix: 'Have the reminders check less often.', by: 'Runs a month' },
+  { key: 'site', name: '🌐 Website size', f: size, about: 'The site’s own files on GitHub: code, pictures and sounds.', full: 'GitHub may stop publishing updates.', fix: 'Shrink the pictures and sounds in the biggest folder.', by: 'Biggest folders',
+    note: 'GitHub also asks sites to stay under 100 GB of traffic a month. It doesn’t give the site a count, so that isn’t shown.' },
+];
+const color = (p) => (p >= 80 ? ['r', '🔴'] : p >= 50 ? ['y', '🟡'] : ['', '🟢']);
+// a database table → the game it belongs to, from the folder's name; the few that are called something else are listed
+const TABLES = [[/^pinochle_players$/, 's:Accounts, friends and game nights'], [/^tiletycoon_/, 'tile-tycoon'], [/^(my_house_|jg_brick)/, 'dream-house'], [/^domino_rally_/, 'dominoes'],
+  [/^jg_(usage|message|live|limit|data|errors|spot|game_lengths)/, 's:Usage counts and error notes'], [/^jg_medal/, 's:Medals'], [/^jg_/, 's:Accounts, friends and game nights']];
+function gameOfTable(t) {
+  const hit = TABLES.find(([re]) => re.test(t)); if (hit) return hit[1];
+  return Object.keys(NAMES).filter((f) => t.startsWith(f.replace(/-/g, '_') + '_')).sort((a, b) => b.length - a.length)[0] || 's:Other';
+}
+// what adds to a limit: [[key, number]…], biggest first
+function parts(key) {
+  const src = key === 'site' ? siteSize : lastLimits?.by?.[key], sum = {};
+  for (const [k, v] of Object.entries(src || {})) { const g = k.startsWith('t:') ? gameOfTable(k.slice(2)) : /^[ps]:/.test(k) ? k : k.replace(/_/g, '-'); sum[g] = (sum[g] || 0) + n(v); }
+  return Object.entries(sum).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
+}
+const partName = (k) => (k.startsWith('p:') ? `📁 ${esc(k.slice(2))}` : k.startsWith('s:') ? esc(k.slice(2)) : k === 'home' ? '🏠 Home page' : nameOf(k));
+function limitNow(l) {
+  if (l.key === 'site') { const used = parts('site').reduce((a, x) => a + x[1], 0); return used ? { used, lim: SITE_MAX } : null; }
+  const x = lastLimits?.limits?.[l.key]; return x ? { used: n(x.used), lim: n(x.lim) } : null;
+}
+// "at this pace it's full in about 8 months", for the ones that only pile up
+function pace(l, now) {
+  const d = lastLimits?.days?.[l.key] || [];
+  if (!['database', 'files'].includes(l.key)) return '';
+  const days = d.length ? (new Date(d.at(-1)[0]) - new Date(d[0][0])) / 86400000 : 0;
+  if (days < 7) return '<p>📈 How fast this grows shows up after a week of counting.</p>';
+  const per = (n(d.at(-1)[1]) - n(d[0][1])) / days;
+  if (per <= 0) return '<p>📈 Not growing.</p>';
+  const left = (now.lim - now.used) / per;
+  return `<p>📈 Growing about ${size(per * 30)} a month. At this pace it’s full in ${left > 1460 ? 'more than 4 years' : left > 60 ? `about ${Math.round(left / 30)} months` : `about ${Math.round(left)} days`}.</p>`;
+}
+function limitRow(l) {
+  const x = limitNow(l); if (!x) return '';
+  const p = (100 * x.used) / x.lim, [cls, dot] = color(p), list = parts(l.key), top = Math.max(1e-9, list[0]?.[1] || 0), all = list.reduce((a, v) => a + v[1], 0), d = (lastLimits?.days?.[l.key] || []).slice(-30);
+  const since = lastLimits?.since?.[l.key], rest = list.slice(8);
+  const line = (nm, v) => `<div class="hb"><span class="hl">${nm}</span><span class="ht"><i style="width:${(100 * v) / top}%"></i></span><b>${l.f(v)}${l.peaks ? '' : ` <span class="soft">${pct((100 * v) / all)}</span>`}</b></div>`;
+  const live = l.key === 'live' && lastLive ? `<p><b>${n(lastLive.now)}</b> right now, <b>${n(lastLive.today)}</b> at most today, <b>${n(lastLive.ever?.n)}</b> at most ever.</p>` : '';
+  return `<details class="lim" data-fold="lim-${l.key}"${isOpen(`lim-${l.key}`, false) ? ' open' : ''}><summary><div class="nm">${dot} ${l.name}</div><div class="meter ${cls}"><i style="width:${Math.min(100, p)}%"></i></div>
+      <div class="val"><span>${l.est ? 'about ' : ''}${l.f(x.used)} of ${l.f(x.lim)}</span><b>${pct(p)}</b></div></summary>
+    <div class="in"><p>${l.about}</p>${live}
+      <h4>${l.by}</h4>${list.length ? `<div class="hbars">${list.slice(0, 8).map(([k, v]) => line(partName(k), v)).join('')}${rest.length && !l.peaks ? line(`${rest.length} more`, rest.reduce((a, v) => a + v[1], 0)) : ''}</div>` : '<p class="soft">Nothing counted yet. This fills in as people play.</p>'}
+      ${since ? `<p class="soft">Counted by game since ${esc(dayLabel(since))}.</p>` : ''}
+      ${d.length >= 3 ? `<h4>Day by day</h4>${simpleBars(d.map(([day, v]) => ({ value: v, tip: `${dayLabel(day)}: ${l.f(n(v))}` })), [dayLabel(d[0][0]), dayLabel(d.at(-1)[0])], l.f)}` : ''}${pace(l, x)}
+      <p><b>If it fills up:</b> ${l.full}</p><p><b>What helps:</b> ${l.fix}</p>${l.note ? `<p class="soft">${l.note}</p>` : ''}</div></details>`;
+}
+const COLS = [['live', 'Most at<br>once', num], ['messages', 'Messages', num], ['each', 'Messages<br>per online<br>game', num], ['database', 'Database', size], ['sent', 'Data<br>sent', size]];
+function byGameTable() {
+  const rows = {}, put = (c, list) => list.forEach(([k, v]) => { if (!/^[ps]:/.test(k)) (rows[k] ||= {})[c] = v; });
+  for (const c of ['live', 'messages', 'database', 'sent']) put(c, parts(c));
+  for (const [g, r] of Object.entries(rows)) { const o = n(lastLimits.online?.[g]); if (o && r.messages) r.each = r.messages / o; }
+  const list = Object.entries(rows).sort((a, b) => n(b[1][sortBy]) - n(a[1][sortBy]) || n(b[1].database) - n(a[1].database));
+  const best = Object.fromEntries(COLS.map(([c]) => [c, Math.max(0, ...list.map(([, r]) => n(r[c])))]));
+  return `<div class="tablewrap"><table class="bygame"><thead><tr><th>Game</th>${COLS.map(([c, t]) => `<th${sortBy === c ? ' aria-sort="descending"' : ''}><button data-sort="${c}">${t}${sortBy === c ? ' ▾' : ''}</button></th>`).join('')}</tr></thead>
+    <tbody>${list.map(([g, r]) => `<tr><td><span class="g">${partName(g)}</span></td>${COLS.map(([c, , f]) => `<td class="${r[c] ? (r[c] === best[c] ? 'top' : '') : 'z'}">${r[c] ? f(r[c]) : '–'}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="6" class="z">Nothing yet.</td></tr>'}</tbody></table></div>
+    <p class="note" style="margin-top:12px">Tap a heading to sort. Yellow is the highest in each column. Last 30 days, except the database, which is everything saved. A game with many messages for each online game is the one to make more efficient.</p>`;
+}
+function renderLimits() {
+  const el = $('limits'); if (!el) return;
+  if (!lastLimits) { el.innerHTML = `<div class="msg">${limitsBad ? '📡 Couldn’t load the limits. Check the internet and tap 🔄.' : '⏳ Loading…'}</div>`; return; }
+  const at = LIMITS.map((l) => ({ l, x: limitNow(l) })).filter((v) => v.x).map((v) => ({ ...v, p: (100 * v.x.used) / v.x.lim })).sort((a, b) => b.p - a.p), hot = at.filter((v) => v.p >= 50), nm = (v) => v.l.name.replace(/^\S+ /, '');
+  $('alarm').innerHTML = hot.length ? `<div class="alarm${hot[0].p >= 80 ? ' red' : ''}" role="alert">${hot[0].p >= 80 ? '🔴 Close to a limit' : '🟡 Past halfway on a limit'}: ${hot.map((v) => `${esc(nm(v))} ${pct(v.p)}`).join(', ')}</div>` : '';
+  $('limsum').innerHTML = hot.length ? '' : `🟢 <b>Plenty of room.</b> The closest is ${esc(nm(at[0]).toLowerCase())}, at ${pct(at[0].p)}.`;
+  el.innerHTML = `<div class="lims">${LIMITS.map(limitRow).join('')}</div>`;
+  $('bygame').innerHTML = byGameTable();
 }
 
 // Comparing only makes sense once counting has covered the whole earlier period. Before that, this says when it
@@ -364,14 +460,14 @@ function change(cur, prev, vs) {
 const tile = (big, lab, extra = '') => `<div class="tile"><div class="big">${big}</div><div class="lab">${lab}</div>${extra}</div>`;
 
 // A plain bar chart: items [{ value, tip }], with labels under it. Each bar shows its tip on hover or tap.
-function simpleBars(items, axis) {
+function simpleBars(items, axis, f = (v) => v) {
   const max = Math.max(1, ...items.map((x) => n(x.value)));
   const cols = items.map((x, i) => `<div class="col" data-i="${i}" data-tip="${esc(x.tip)}" aria-label="${esc(x.tip)}"><i style="height:${(100 * n(x.value)) / max}%"></i></div>`).join('');
-  return `<div class="chart" role="img">${cols}<span class="max">${max}</span><div class="tip" hidden></div></div>
+  return `<div class="chart" role="img">${cols}<span class="max">${f(max)}</span><div class="tip" hidden></div></div>
     <div class="axis">${axis.map((a) => `<span>${esc(a)}</span>`).join('')}</div>`;
 }
 
-const PERIODS = [['today', 'Today'], ['week', 'Last 7 days'], ['month', 'Last 30 days'], ['all', 'All time']];
+const PERIODS = [['today', 'Today'], ['week', '7 days'], ['month', '30 days'], ['all', 'All time']];
 const PERIOD_TITLE = { today: 'Today, hour by hour', week: 'Last 7 days', month: 'Last 30 days', all: 'All time' };
 const PERIOD_TEXT = { today: 'today', week: 'in the last 7 days', month: 'in the last 30 days', all: 'since counting started' };
 const hourName = (h) => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' });
@@ -386,70 +482,103 @@ function render(d) {
   if (!d.periods || !d.charts) { $('out').innerHTML = '<div class="msg">🛠️ The Usage page needs its database update (stats/supabase/usage.sql) before it can show these numbers.</div>'; return; }
   const pr = d.periods[period] || {}, ch = d.charts[period] || {}, series = ch.series || [];
   const cell = (v, txt) => `<td class="${n(v) ? '' : 'z'}">${txt ?? n(v)}</td>`;
-  const rows = (pr.rows || []).map((g) => `<tr><td><span class="g">${nameOf(g.game)}</span></td>${cell(g.people)}${cell(g.games)}${cell(g.online)}${cell(g.joiners)}${cell(g.avgPeople, g.avgPeople == null ? '–' : g.avgPeople)}</tr>`).join('');
   const sizes = pr.sizes || [0, 0, 0, 0, 0], sizeMax = Math.max(1, ...sizes);
   const sizeLabels = ['1 device', '2 devices', '3 devices', '4 devices', '5 or more'];
   const kindBtn = (t) => `<button data-kind="${t.id}" class="${picked.has(t.id) ? 'on' : ''}" aria-pressed="${picked.has(t.id)}"><span class="dot" style="--c:${t.color}"></span>${t.emoji} ${esc(t.label)}</button>`;
-  const seg = `<div class="periodbar"><span>Everything below shows:</span><div class="types" role="group" aria-label="Time period">${PERIODS.map(([id, lab]) => `<button data-period="${id}" class="${period === id ? 'on' : ''}" aria-pressed="${period === id}">${lab}</button>`).join('')}</div>
-    <div class="types kinds" role="group" aria-label="Game types"><button data-kind="all" class="${picked.size ? '' : 'on'}" aria-pressed="${!picked.size}">🎮 All games</button>${SECTIONS.map((sc) => kindBtn(typeInfo(sc.id))).join('')}</div></div>`;
+  const seg = `<div class="periodbar"><div class="types" role="group" aria-label="Time period">${PERIODS.map(([id, lab]) => `<button data-period="${id}" class="${period === id ? 'on' : ''}" aria-pressed="${period === id}">${lab}</button>`).join('')}</div>
+    <div class="types kinds" role="group" aria-label="Game types"><button data-kind="all" class="${allPicked() ? 'on' : ''}" aria-pressed="${allPicked()}">🎮 All</button>${SECTIONS.map((sc) => kindBtn(typeInfo(sc.id))).join('')}</div></div>`;
+  const played = new Set((pr.rows || []).map((g) => g.game)), quiet = HOME.filter((g) => !played.has(g.folder) && picked.has(g.section || 'kids'));
+  const rows = (pr.rows || []).map((g) => `<tr><td><span class="g">${nameOf(g.game)}</span></td>${cell(g.games)}<td>${trend(d, g.game)}</td>${cell(g.people)}${cell(g.online)}${cell(g.avgPeople, g.avgPeople == null ? '–' : g.avgPeople)}</tr>`).join('');
   $('out').innerHTML = `
-    <h2>📱 Devices</h2>
-    <div class="tiles">
+    <div class="tabs" role="tablist"><button role="tab" data-tab="limits" aria-selected="${tab === 'limits'}">🚦 Limits</button><button role="tab" data-tab="popular" aria-selected="${tab === 'popular'}">🎲 Popularity</button></div>
+    <div id="alarm"></div>
+    <div class="foldall"><button data-all="1">⬇️ Open all</button><button data-all="0">⬆️ Close all</button></div>
+
+    <div id="tab-limits" role="tabpanel"${tab === 'limits' ? '' : ' hidden'}>
+      ${fold('lims', '🚦 How close to each limit', `<p class="note" id="limsum" style="text-align:left"></p><div id="limits"></div><p class="note" style="margin-top:12px">Tap one to see what adds to it. You get a phone alert at 50% and 80%.</p>`)}
+      ${fold('bygame', '🎮 What each game uses', '<div id="bygame"></div>')}
+      ${fold('spots', '🎟️ Hold spots for my games', '<div id="spots"></div>', false)}
+    </div>
+
+    <div id="tab-popular" role="tabpanel"${tab === 'popular' ? '' : ' hidden'}>
+    ${seg}
+    ${fold('games', '🎲 What people play', `<div class="tiles">
+      ${tile(n(pr.games), 'games played')}
+      ${tile(n(pr.people), 'devices played')}
+      ${tile(n(pr.online), 'online games', '<div class="vs">2 or more devices together</div>')}
+      ${tile(pr.avgOnline == null ? '–' : pr.avgOnline, 'devices per online game')}
+    </div>
+    <div class="tablewrap" style="margin-top:16px"><table>
+      <thead><tr><th>Game</th><th>Games</th><th>Trend</th><th>Devices</th><th>Online<br>games</th><th>Devices<br>per game</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="6" class="z">No games played yet.</td></tr>'}</tbody></table></div>
+    <p class="note" style="margin-top:12px">${TREND_TEXT[period]}</p>`)}
+    ${fold('quiet', `😴 Not played ${esc(PERIOD_TEXT[period])} <small>(${quiet.length})</small>`, quiet.length ? `<div class="card"><div class="quiet">${quiet.map((g) => `<span>${nameOf(g.folder)}</span>`).join('')}</div></div>` : '<div class="msg">🎉 Every game was played.</div>', false)}
+    ${fold('visitors', '📱 Visitors', `<div class="tiles">
       ${tile(n(p.today), 'today', compare(d.since, 1, p.today, p.todayPrev, 'vs this time yesterday'))}
       ${tile(n(p.week), 'last 7 days', compare(d.since, 13, p.week, p.weekPrev, 'vs the 7 days before'))}
       ${tile(n(p.month), 'last 30 days', compare(d.since, 59, p.month, p.monthPrev, 'vs the 30 days before'))}
       ${tile(n(p.all), 'all time', `<div class="vs">since ${esc(since)}</div>`)}
       ${tile(n(p.signedWeek), 'signed in, last 7 days', compare(d.since, 13, p.signedWeek, p.signedWeekPrev, 'vs the 7 days before') + `<div class="vs">of ${n(p.week)} devices</div>`)}
       ${tile(n(a.total), 'accounts in all', `<div class="chg ${n(a.newWeek) ? 'up' : ''}">${n(a.newWeek) ? '▲' : ''} ${n(a.newWeek)} new this week</div><div class="vs">${n(a.newMonth)} new in 30 days</div>`)}
-    </div>
-
-    <div id="live"></div>
-    <div id="spots"></div>
-    <div id="messages"></div>
-    <div id="bricks"></div>
-
-    ${seg}
-    <h2>🎲 Games</h2>
-    <div class="tiles">
-      ${tile(n(pr.games), 'games played')}
-      ${tile(n(pr.online), 'online games', '<div class="vs">2 or more devices together</div>')}
-      ${tile(n(pr.people), 'devices played')}
-      ${tile(n(pr.hosts), 'started a game', '<div class="vs">on their own or as the host</div>')}
-      ${tile(n(pr.joiners), 'joined a game', `<div class="vs">${n(pr.joins)} joins in all</div>`)}
-      ${tile(pr.avgOnline == null ? '–' : pr.avgOnline, 'devices per online game')}
-    </div>
-    <div class="charts" style="margin-top:16px">
-      <div class="card"><h3>How many devices in each game</h3><p class="sub">Devices playing the same game together. 1 = on their own, against the computer or passing one iPad.</p>
-        <div class="hbars">${sizes.map((c, i) => `<div class="hb"><span class="hl">${sizeLabels[i]}</span><span class="ht"><i style="width:${(100 * n(c)) / sizeMax}%"></i></span><b>${n(c)}</b></div>`).join('')}</div>
-        <p class="sub" style="margin-top:8px">Counted since this was added in December 2026, and only for games that keep a game number (Sudogku, Charge Rush, Letter Dash, Franchise Frenzy, Capture the Flag and Word Garden don’t).</p></div>
-    </div>
-    <div class="tablewrap" style="margin-top:16px"><table>
-      <thead><tr><th>Game</th><th>Devices</th><th>Games</th><th>Online<br>games</th><th>Devices<br>that joined</th><th>Devices<br>per game</th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="6" class="z">No games played yet.</td></tr>'}</tbody></table></div>
-    <p class="note" style="margin-top:12px">Devices = different devices that played. Games = each game once, however many joined it. Online games = games 2 or more devices played together. Devices that joined = they joined someone else’s game.</p>
-
-    <h2>📅 ${esc(PERIOD_TITLE[period])}</h2>
-    <div class="charts">
-      <div class="card"><h3>Devices ${ch.hourly ? 'each hour' : 'each day'}</h3><p class="sub">Different devices that opened ${picked.size ? 'a game of the types picked above' : 'the site'}</p>
+    </div><p class="note" style="margin-top:12px">Devices that opened the site, whichever game types are picked.</p>`)}
+    ${fold('days', `📅 ${esc(PERIOD_TITLE[period])}`, `<div class="charts">
+      <div class="card"><h3>Devices ${ch.hourly ? 'each hour' : 'each day'}</h3><p class="sub">Different devices that opened ${allPicked() ? 'the site' : 'a game of the types picked above'}</p>
         ${simpleBars(series.map((x) => ({ value: x.people, tip: `${bucketLabel(x.b)}: ${n(x.people)} devices` })), axisFor(series))}</div>
       ${byTypeCard(ch)}
-    </div>
-
-    <h2>🕐 When people play</h2>
-    <div class="charts">
+    </div>`)}
+    ${fold('when', '🕐 When people play', `<div class="charts">
       <div class="card"><h3>By time of day</h3><p class="sub">Games started or joined ${esc(PERIOD_TEXT[period])}, in your time zone</p>
         ${simpleBars((ch.hours || []).map((v, h) => ({ value: v, tip: `${hourName(h)}: ${n(v)} games` })), [hourName(0), hourName(6), hourName(12), hourName(18), hourName(23)])}</div>
       <div class="card"><h3>By day of the week</h3><p class="sub">Games started or joined ${esc(PERIOD_TEXT[period])}</p>
         ${simpleBars((ch.weekdays || []).map((v, i) => ({ value: v, tip: `${DOW[i]}: ${n(v)} games` })), DOW)}</div>
-    </div>
-
-    <h2>🌎 Where devices are</h2>
-    <div class="tablewrap"><table>
+    </div>`, false)}
+    ${fold('together', '👥 Playing together', `<div class="tiles">
+      ${tile(n(pr.hosts), 'started a game', '<div class="vs">on their own or as the host</div>')}
+      ${tile(n(pr.joiners), 'joined a game', `<div class="vs">${n(pr.joins)} joins in all</div>`)}
+    </div><div class="charts" style="margin-top:16px"><div class="card"><h3>How many devices in each game</h3><p class="sub">1 = on their own, against the computer or passing one iPad.</p>
+        <div class="hbars">${sizes.map((c, i) => `<div class="hb"><span class="hl">${sizeLabels[i]}</span><span class="ht"><i style="width:${(100 * n(c)) / sizeMax}%"></i></span><b>${n(c)}</b></div>`).join('')}</div>
+        <p class="sub" style="margin-top:8px">Only games that keep a game number (Sudogku, Charge Rush, Letter Dash, Franchise Frenzy, Capture the Flag and Word Garden don’t).</p></div></div>`, false)}
+    ${fold('where', '🌎 Where devices are', `<div class="tablewrap"><table>
       <thead><tr><th>Time zone</th><th>Devices, ${esc(PERIOD_TEXT[period].replace(/^in /, ''))}</th></tr></thead>
       <tbody>${(ch.places || []).map((x) => `<tr><td><span class="g">${placeName(x.tz)}</span></td>${cell(x.people)}</tr>`).join('') + (n(ch.placesUnknown) ? `<tr><td><span class="soft">Not known</span></td>${cell(ch.placesUnknown)}</tr>` : '')
         || '<tr><td colspan="2" class="z">Nobody yet.</td></tr>'}</tbody></table></div>
-    <p class="note" style="margin-top:12px">From each device’s time zone setting, so it shows the area, not the exact place. No addresses are recorded. This counts every device on the whole site, whichever game types are picked above, so it adds up to the Devices numbers at the top. “Not known” devices were only seen before time zones were added in December 2026.</p>`;
-  renderLive(); renderBricks(); renderMessages();
+    <p class="note" style="margin-top:12px">From each device’s time zone setting, so it’s the area, not the exact place. Counts the whole site, whichever game types are picked.</p>`, false)}
+    ${fold('bricks', '🧱 Bricks', '<div id="bricks"></div>', false)}
+    </div>`;
+  renderLimits(); renderSpots(); renderBricks();
+}
+
+// ---------------------------------------------------------------- tabs and folding sections, kept as they were left on this device
+const KEEP = 'jamesGames.usage';
+let kept = {};
+try { kept = JSON.parse(localStorage.getItem(KEEP)) || {}; } catch (e) { /* start fresh */ }
+let tab = kept.tab === 'popular' ? 'popular' : 'limits';
+const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(kept)); } catch (e) { /* private browsing */ } };
+const isOpen = (id, open) => kept.open?.[id] ?? open;
+const fold = (id, title, body, open = true) => `<details class="fold" data-fold="${id}"${isOpen(id, open) ? ' open' : ''}><summary><span>${title}</span></summary>${body}</details>`;
+$('out').addEventListener('toggle', (e) => { const id = e.target.dataset?.fold; if (id) { (kept.open ||= {})[id] = e.target.open; keep(); } }, true);
+$('out').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.tab) {
+    tab = kept.tab = b.dataset.tab; keep();
+    for (const t of ['limits', 'popular']) { $(`tab-${t}`).hidden = t !== tab; document.querySelector(`[data-tab="${t}"]`).setAttribute('aria-selected', t === tab); }
+  } else if (b.dataset.all) $(`tab-${tab}`).querySelectorAll('details').forEach((x) => { x.open = b.dataset.all === '1'; });
+  else if (b.dataset.sort) { sortBy = b.dataset.sort; $('bygame').innerHTML = byGameTable(); }
+});
+
+// ▲ or ▼ for one game: today against its usual day (the 7 before), or this week or month against the one before
+const TREND_TEXT = { today: 'Trend: today so far against a usual day (the average of the 7 days before).', week: 'Trend: against the 7 days before.', month: 'Trend: against the 30 days before, once there are 60 days of counting.', all: 'Games counts each game once, however many devices joined.' };
+function trend(d, g) {
+  const days = { today: 1, week: 7, month: 30 }[period], ser = d.charts.all?.series || [];
+  if (!days) return '<span class="tr">–</span>';
+  const back = period === 'today' ? 7 : days, idx = new Map(ser.map((x, i) => [x.b, ser.length - 1 - i]));
+  if (ser.length < days + back) return '<span class="tr">–</span>';
+  let cur = 0, prev = 0;
+  for (const r of d.charts.all.seriesGames || []) if (r.game === g) { const ago = idx.get(r.b), v = n(r.starts) + n(r.joins); if (ago < days) cur += v; else if (ago < days + back) prev += v; }
+  if (period === 'today') prev /= 7;
+  if (!prev) return '<span class="tr up">▲ new</span>';
+  const pc = Math.round((100 * (cur - prev)) / prev);
+  return Math.abs(pc) < 10 ? '<span class="tr">= same</span>' : `<span class="tr ${pc > 0 ? 'up' : 'down'}">${pc > 0 ? '▲' : '▼'} ${pc > 300 ? 'a lot' : `${Math.abs(pc)}%`}</span>`;
 }
 
 // "Dec 18" for a day, "3 PM" for an hour of today
@@ -473,7 +602,7 @@ function byTypeCard(ch) {
   // stacked in a fixed order so neighbouring colors stay easy to tell apart
   const order = ['card', 'board', 'kids', 'word', 'guess', 'other'];
   const ids = [...new Set([...SECTIONS.map((sc) => sc.id), 'other'])].sort((x, y) => order.indexOf(x) - order.indexOf(y));
-  const shown = ids.map(typeInfo).filter((t) => (picked.size ? picked.has(t.id) : t.id !== 'other' || bars.some((x) => x.other)));
+  const shown = ids.map(typeInfo).filter((t) => (allPicked() ? t.id !== 'other' || bars.some((x) => x.other) : picked.has(t.id)));
   const vis = shown;
   const total = (x) => vis.reduce((a, t) => a + x[t.id], 0);
   const max = Math.max(1, ...bars.map(total));
@@ -502,11 +631,13 @@ $('out').addEventListener('click', (e) => {
   const b = e.target.closest('.types button'); if (!b || !lastData) return;
   if (b.dataset.period) { period = b.dataset.period; render(lastData); return; }
   const k = b.dataset.kind; if (!k) return;
-  if (k === 'all') picked.clear();
+  if (k === 'all') defaultPick();
   else if (picked.has(k)) picked.delete(k);
   else picked.add(k);
-  if (picked.size && picked.size === SECTIONS.length) picked.clear();   // every type picked = All
+  if (!picked.size) defaultPick();   // none left = all again
+  const x = document.querySelector('.kinds')?.scrollLeft || 0;
   render(lastData);   // show the new choice right away
+  document.querySelector('.kinds').scrollLeft = x;
   load(true);
 });
 
@@ -527,8 +658,8 @@ function tip(col) {
 }
 $('out').addEventListener('pointerleave', () => tip(null));
 
-$('refresh').onclick = () => load(lastData != null);
-function defaultPick() { picked.clear(); for (const sc of SECTIONS) if (!DEFAULT_OFF.includes(sc.id)) picked.add(sc.id); }
+$('refresh').onclick = () => load();
+function defaultPick() { for (const sc of SECTIONS) picked.add(sc.id); }
 Promise.all([verify().catch(() => {}), loadHomeGames()]).then(() => { defaultPick(); load(); }, () => { defaultPick(); load(); });
 </script>
 <script type="module" src="../pinochle/js/usage.js"></script>

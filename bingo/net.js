@@ -71,7 +71,8 @@ export class Room {
   // To everyone (host only).
   send(event, payload) {
     if (!this.main) return Promise.resolve();
-    countMessages(1 + (this.h.people?.() || 0));   // in once, out to everyone listening
+    const to = this.h.people?.() || 0;
+    countMessages(1 + to, false, to * (JSON.stringify(payload || '').length + 150));   // in once, out to everyone listening
     return this.main.send({ type: 'broadcast', event, payload }).catch(() => {});
   }
   // To the host, over HTTPS (works even while this device's live link is reconnecting).

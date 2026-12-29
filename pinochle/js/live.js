@@ -2,6 +2,7 @@
 // free plan. While this page's connection is open it checks in once a minute with a random number made just for this page.
 // These are ordinary web requests, not live messages, and nothing is sent when no live connection is open.
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { game } from './meter.js';
 
 const off = (/^(localhost|127\.|\[::1\])/.test(location.hostname) || navigator.webdriver === true) && !new URLSearchParams(location.search).has('usageTest');
 let started = false;
@@ -36,7 +37,7 @@ export function watchConnection(sb) {
   const check = () => {
     if (Date.now() - last < 55000 || !sb.realtime.isConnected()) return;
     last = Date.now(); remember();
-    fetch(`${SUPABASE_URL}/rest/v1/rpc/jg_live_ping`, { method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_page: page }) }).catch(() => { /* never bother the player */ });
+    fetch(`${SUPABASE_URL}/rest/v1/rpc/jg_live_ping`, { method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_page: page, p_game: game() }) }).catch(() => { /* never bother the player */ });
   };
   setInterval(check, 10000);
 }
