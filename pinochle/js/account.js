@@ -1,6 +1,7 @@
 // Player accounts and lifetime stats, stored in the game's own Supabase project.
 // People sign in with just a name and a PIN: behind the scenes the name becomes a
 // pretend email address (no email is ever sent), like the family's other apps do.
+import { countBytes } from './meter.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -8,8 +9,15 @@ const KEY = 'pinochle.account';
 const EMAIL_DOMAIN = 'players.clabyosh-pinochle.app';
 
 const configured = !/PASTE_/.test(SUPABASE_URL + SUPABASE_KEY) && !!window.supabase;
+// counts about how much data comes from Supabase, for the owner's 🚦 Limits (meter.js)
+const counted = async (...a) => {
+  const r = await fetch(...a);
+  try { r.clone().arrayBuffer().then((b) => countBytes(b.byteLength + 600), () => {}); } catch (e) { /* only a count */ }
+  return r;
+};
 const sb = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: 'pinochle-auth' },
+  global: { fetch: counted },
 }) : null;
 
 // Tile Tycoon reuses this same client for its stats, so both games share one sign-in.

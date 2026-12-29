@@ -21,12 +21,21 @@ alter table public.jg_message_days enable row level security;
 revoke all on public.jg_message_minutes, public.jg_message_days from anon, authenticated;
 
 -- A device adds what it caused in the last minute. Returns the percent of a month's 2 million used in the last 30 days.
-create or replace function public.jg_messages_add(p_game text, p_n int)
+-- p_b: about how many bytes went out to it (jg_data_days, shown by limits.sql).
+create table if not exists public.jg_data_days (day date, game text, b bigint not null, primary key (day, game));
+alter table public.jg_data_days enable row level security;
+revoke all on public.jg_data_days from anon, authenticated;
+drop function if exists public.jg_messages_add(text, int);   -- the old version without p_b
+create or replace function public.jg_messages_add(p_game text, p_n int, p_b int default 0)
 returns int
 language plpgsql security definer set search_path = public as $$
 declare d date := (now() at time zone 'UTC')::date;
 begin
-  if coalesce(p_game, '') !~ '^[a-z0-9-]{1,32}$' or coalesce(p_n, 0) < 1 or p_n > 50000 then return 0; end if;
+  if coalesce(p_game, '') !~ '^[a-z0-9-]{1,32}$' then return 0; end if;
+  if p_b between 1 and 50000000 then
+    insert into jg_data_days as x (day, game, b) values (d, p_game, p_b) on conflict (day, game) do update set b = x.b + excluded.b;
+  end if;
+  if coalesce(p_n, 0) < 1 or p_n > 50000 then return 0; end if;
   insert into jg_message_minutes as m (at, game, n) values (date_trunc('minute', now()), p_game, p_n)
     on conflict (at, game) do update set n = least(m.n::bigint + excluded.n, 2000000000)::int;
   insert into jg_message_days as m (day, game, n) values (d, p_game, p_n)
@@ -37,8 +46,8 @@ begin
   end if;
   return (select coalesce(sum(n), 0) * 100 / 2000000 from jg_message_days where day > d - 30)::int;
 end $$;
-revoke all on function public.jg_messages_add(text, int) from public;
-grant execute on function public.jg_messages_add(text, int) to anon, authenticated;
+revoke all on function public.jg_messages_add(text, int, int) from public;
+grant execute on function public.jg_messages_add(text, int, int) to anon, authenticated;
 
 -- For owners only: the last 30 days' total and by game, when counting began, and the busiest minute.
 create or replace function public.jg_messages_summary()

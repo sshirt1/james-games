@@ -162,7 +162,7 @@ class RelayConn extends Emitter {
   }
   post(event, payload) {
     this.posted = Date.now();
-    countMessages(2);   // in, and out to the other side
+    countMessages(2, false, JSON.stringify(payload || '').length + 150);   // in, and out to the other side
     if (leaving) { lastWord(this.owner.sb, `jg-rt-${this.cid}`, event, { s: this.side, ...payload }); return undefined; }
     return this.ch.send({ type: 'broadcast', event, payload: { s: this.side, ...payload } }).catch?.(() => {});
   }

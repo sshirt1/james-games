@@ -1,7 +1,7 @@
 -- James Games: 🟢 how many devices are connected live at the same moment, for the owner's 📈 Usage page (stats/usage.html).
 -- Supabase's free plan allows 200 at once for the whole project. A page that holds a live connection (pinochle/js/live.js)
 -- checks in once a minute with a random number made for that page: no names, accounts or device numbers.
--- Passing 100 or 150 puts a note in the 📬 Inbox and sends the owners its usual 🔔 alert, at most once a day for each.
+-- Passing 100 or 160 (50% and 80%) puts a note in the 📬 Inbox and sends the owners its usual 🔔 alert, at most once a day for each.
 --
 -- Needs usage.sql, feedback.sql and game_nights_cron.sql (for pg_net). Safe to run again.
 -- After moving to a bigger plan: update LIMIT in stats/usage.html, and the levels: delete from jg_live_levels; insert into jg_live_levels (level) values (250), (400);
@@ -9,17 +9,27 @@
 create table if not exists public.jg_live_now (page text primary key, seen timestamptz not null default now());
 create table if not exists public.jg_live_hours (hour timestamptz primary key, n int not null, at timestamptz not null);   -- the most in each hour
 create table if not exists public.jg_live_levels (level int primary key, told_at timestamptz);
-insert into public.jg_live_levels (level) select v from (values (100), (150)) x(v) where not exists (select 1 from public.jg_live_levels);
+insert into public.jg_live_levels (level) select v from (values (100), (160)) x(v) where not exists (select 1 from public.jg_live_levels);
+create table if not exists public.jg_live_games (day date, game text, n int not null, primary key (day, game));   -- the most at once in each game
+alter table public.jg_live_games enable row level security;
+revoke all on public.jg_live_games from anon, authenticated;
 alter table public.jg_live_now enable row level security;   -- no policies: only the functions below
 alter table public.jg_live_hours enable row level security;
 alter table public.jg_live_levels enable row level security;
 revoke all on public.jg_live_now, public.jg_live_hours, public.jg_live_levels from anon, authenticated;
 
-create or replace function public.jg_live_ping(p_page text) returns void language plpgsql security definer set search_path = '' as $$
-declare c int; top int; fid bigint;
+-- p_game: the game's folder, so the Usage page can show the most at once in each game (jg_live_games, limits.sql).
+alter table public.jg_live_now add column if not exists game text;
+drop function if exists public.jg_live_ping(text);   -- the old version without p_game
+create or replace function public.jg_live_ping(p_page text, p_game text default null) returns void language plpgsql security definer set search_path = '' as $$
+declare c int; top int; fid bigint; g text := case when p_game ~ '^[a-z0-9-]{1,32}$' then p_game end;
 begin
   if coalesce(p_page, '') !~ '^[a-z0-9]{10,24}$' then return; end if;
-  insert into public.jg_live_now as l (page) values (p_page) on conflict (page) do update set seen = now();
+  insert into public.jg_live_now as l (page, game) values (p_page, g) on conflict (page) do update set seen = now(), game = coalesce(excluded.game, l.game);
+  if g is not null then
+    insert into public.jg_live_games as x (day, game, n) select (now() at time zone 'UTC')::date, g, count(*) from public.jg_live_now where game = g and seen > now() - interval '130 seconds'
+      on conflict (day, game) do update set n = excluded.n where x.n < excluded.n;
+  end if;
   if random() < 0.05 then delete from public.jg_live_now where seen < now() - interval '10 minutes'; end if;
   select count(*) into c from public.jg_live_now where seen > now() - interval '130 seconds';
   insert into public.jg_live_hours as h (hour, n, at) values (date_trunc('hour', now()), c, now())
@@ -38,8 +48,8 @@ begin
       body := jsonb_build_object('action', 'feedback', 'id', fid));
   exception when others then null; end;
 end $$;
-revoke all on function public.jg_live_ping(text) from public;
-grant execute on function public.jg_live_ping(text) to anon, authenticated;
+revoke all on function public.jg_live_ping(text, text) from public;
+grant execute on function public.jg_live_ping(text, text) to anon, authenticated;
 
 -- For owners only. p_tz: the owner's time zone, so "today" is their day.
 create or replace function public.jg_live_summary(p_tz text default 'UTC') returns jsonb language plpgsql stable security definer set search_path = '' as $$
