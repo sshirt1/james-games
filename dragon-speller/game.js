@@ -1,5 +1,5 @@
 // 🐉 Dragon Speller: the screens. Words and saves are in engine.js, the dragons in dragon.js, photos of lists in photo.js.
-import { GRADES, PER_EGG, DRAGONS, choose, kindFor, extras, rightSoFar, answer, strength, readWords, lists, learned, due, eggs, empty, merge, reorder, sortNames, label, round } from './engine.js';
+import { GRADES, PER_EGG, DRAGONS, choose, kindFor, extras, rightSoFar, answer, strength, readWords, lists, learned, due, eggs, empty, merge, reorder, sortNames, label, round, toLearn, nextList } from './engine.js';
 import { dragon, egg, NAMES } from './dragon.js';
 import { $, esc, box, toast, note, good, oops, tada, confetti, shuffle, canSay } from '../pinochle/js/kidkit.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
@@ -9,12 +9,12 @@ let G = null, Q = null, coach = null;
 const D = () => save.data, put = () => { D().t = Date.now(); save.put(); }, gradeWords = () => GRADES[D().g ?? 1][1];
 
 function menu() {
-  G = Q = null; clearTimeout(next.t); try { speechSynthesis.cancel(); } catch (e) { /* no voice here */ } const d = D(), n = eggs(d), L = lists(d), old = learned(d), dd = due(d, Date.now()), top = find(d.cur) || find(L.at(-1)?.[0]) || find(sets().flatMap((s) => s.l.map(([k]) => s.pre + k))[0]), left = PER_EGG - (d.warm % PER_EGG);
+  G = Q = null; clearTimeout(next.t); try { speechSynthesis.cancel(); } catch (e) { /* no voice here */ } const d = D(), n = eggs(d), L = lists(d), old = learned(d), dd = due(d, Date.now()), top = focus(d.cur) || find(L.at(-1)?.[0]) || focus(sets().flatMap((s) => s.l.map(([k]) => s.pre + k))[0]), left = PER_EGG - (d.warm % PER_EGG);
   $('start').hidden = false; $('start').innerHTML = `<div class="card"><div class="egg" style="display:grid;place-items:center">${n >= DRAGONS ? dragon(d.warm % DRAGONS) : egg(n, (d.warm % PER_EGG) / PER_EGG)}</div><h2>Dragon Speller</h2><p>${n >= DRAGONS ? 'You hatched every dragon!' : `Spell ${left} more word${left === 1 ? '' : 's'} to hatch this egg!`}</p>
-    ${top ? `<button class="wide go" data-list="${top.key}">▶️ ${esc(label(top.n))}${top.set ? `<br><small>${esc(top.set)}</small>` : ''}</button>` : ''}<button class="wide ${top ? '' : 'go'}" data-do="grade">${top ? '🎒' : '▶️'} ${d.g == null ? 'Pick a grade' : `${GRADES[d.g][0]}${d.g ? ' grade' : ''} words`}</button>
+    ${top ? `<button class="wide go" data-list="${top.key}">▶️ ${esc(label(top.n))}<br><small>${top.set ? `${esc(top.set)} · ` : ''}${tally(top.w)}</small></button>` : ''}<button class="wide ${top ? '' : 'go'}" data-do="grade">${top ? '🎒' : '▶️'} ${d.g == null ? 'Pick a grade' : `${GRADES[d.g][0]}${d.g ? ' grade' : ''} words`}</button>
     ${old.length >= 6 ? `<button class="wide" data-do="mix">🌀 Big Mix<br><small>${dd.length ? `${dd.length} old word${dd.length === 1 ? '' : 's'} ready to practice` : 'All the words you’ve learned'}</small></button><button class="wide" data-do="zap">⚡ Lightning Round<br><small>How many can you spell in 90 seconds?${d.zap ? ` Your best: ${d.zap}` : ''}</small></button>` : ''}
     <button class="wide" data-do="add">📷 Add a spelling list</button><button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>${save.user() ? '<p>☁️ Words and dragons are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your words and dragons</button>'}<a class="wide" href="../">🏠 All games</a></div>
-    ${sets().map((s) => `<div class="card" data-set="${s.code}"><h3>${s.own ? '📋 My spelling lists' : `📚 ${esc(s.n)}`}</h3>${s.l.map(([k, n, w]) => `<div class="li"><button class="wide" data-list="${s.pre}${k}">${esc(label(n))}<br><small>${w.filter((x) => strength(d, x) >= 4).length} of ${w.length} learned</small></button>${s.own ? `<button class="ic" data-edit="${k}" aria-label="Change ${esc(label(n))}">✏️</button>` : ''}</div>`).join('')}
+    ${sets().map((s) => `<div class="card" data-set="${s.code}"><h3>${s.own ? '📋 My spelling lists' : `📚 ${esc(s.n)}`}</h3>${s.l.map(([k, n, w]) => `<div class="li"><button class="wide" data-list="${s.pre}${k}">${esc(label(n))}<br><small>${tally(w)}</small></button>${s.own ? `<button class="ic" data-edit="${k}" aria-label="Change ${esc(label(n))}">✏️</button>` : ''}</div>`).join('')}
       ${s.own ? `${s.l.length > 1 ? '<button class="wide" data-do="order">↕️ Change the order</button>' : ''}<button class="wide" data-do="share">🔗 Share with a link</button>` : `<button class="wide" data-off="${s.code}">✖️ Take these off</button>`}</div>`).join('')}
     <div class="card"><h3>🎒 Pick a grade</h3><div class="gr">${GRADES.map(([g], i) => `<button data-g="${i}" class="${i === d.g ? 'on' : ''}">${g}</button>`).join('')}</div></div>
     <div class="card"><h3>🧩 Letter tiles</h3><p>For beginners: shows the letters to choose from until a word is learned. Leave it off to spell with no hints.</p><div class="two"><button class="wide${d.help ? '' : ' go'}" data-help="0">Off</button><button class="wide${d.help ? ' go' : ''}" data-help="1">On</button></div></div>
@@ -29,7 +29,7 @@ $('start').onclick = async (e) => {
   if (x.do === 'grade') D().g == null ? box('<h2>🎒 What grade?</h2><p>You can change it any time.</p>', GRADES.map(([g], i) => [i ? `${g} grade` : 'Kindergarten', () => { D().g = i; put(); go(gradeWords()); }])) : go(gradeWords()); if (x.do === 'mix') { const dd = due(D(), Date.now()); go(dd.length >= 6 ? dd.slice(0, 14) : learned(D())); }
   if (x.do === 'zap') zap(); if (x.do === 'add') add(); if (x.do === 'learn') learn();
   if (x.do === 'sign' && await save.signIn('Your words and dragons will be there on any device.')) menu();
-  if (x.do === 'how') box('<h2>❓ How to play</h2><p>🔊 Listen to the word, spell it, then tap ✅. 🐢 says it slowly, twice.</p><p>🥚 Every word you spell warms the egg. Warm it up to hatch a dragon!</p><p>💪 Miss one? You see what you got right and try again, and the word comes back later.</p><p>📷 Take a photo of your school list to practice those words. Tap a list to practice it, add words from the lists before it, or take a test. 🔗 shares your lists with a class.</p>', [['👍 Got it', null, 'go']]);
+  if (x.do === 'how') box('<h2>❓ How to play</h2><p>🔊 Listen to the word, spell it, then tap ✅. 🐢 says it slowly, twice.</p><p>🥚 Every word you spell warms the egg. Warm it up to hatch a dragon!</p><p>💪 Miss one? You see what you got right and try again, and the word comes back later.</p><p>📷 Take a photo of your school list to practice those words. Tap a list to practice it, add words from the lists before it, or take a test. A word is <b>learned</b> when you spell it right twice, or once on a test. 🔗 shares your lists with a class.</p>', [['👍 Got it', null, 'go']]);
 };
 
 // ---- adding a list ----
@@ -56,14 +56,18 @@ function sets() {
   return [...(L.length ? [{ own: 1, code: 'mine', pre: '', n: '', l: L.map(([k, l]) => [k, l.n, l.w]) }] : []), ...P.map(([code]) => ({ code, pre: code + '/', ...packOf(code) })).filter((s) => s.l)];
 }
 function find(key) { for (const s of sets()) { const i = s.l.findIndex(([k]) => s.pre + k === key); if (i >= 0) return { key, set: s.n, n: s.l[i][1], w: s.l[i][2], first: s.l[0][1], prev: s.l[i - 1]?.[1], before: s.l.slice(0, i).flatMap((x) => x[2]) }; } return null; }
+const tally = (w) => { const left = toLearn(D(), w).length; return left ? `${w.length - left} of ${w.length} learned` : `✅ All ${w.length} learned`; };
+// the list to work on: this one until it's learned, then the next in its set
+function focus(key) { const s = sets().find((x) => x.l.some(([k]) => x.pre + k === key)); if (!s) return null; const i = nextList(D(), s.l.map((x) => x[2]), s.l.findIndex(([k]) => s.pre + k === key)); return find(i < 0 ? key : s.pre + s.l[i][0]); }
 // tap a list: just that one, or with words from the lists before it; practice or a test
 function pickRound(key) {
   const l = find(key); if (!l) return menu(); D().cur = key; put(); const old = new Set(l.before.filter((w) => !l.w.includes(w))).size, opts = [5, 10, 20].filter((n, i, a) => old >= n || (!i && old) || (i && old > a[i - 1]));
-  const n = () => (old && D().mix ? Math.min(D().mix, old) : 0), words = () => round(D(), l.w, l.before, n(), 40);
-  const start = () => { const w = round(D(), l.w, l.before, n()); go(w, w.length, start); };
+  const n = () => (old && D().mix ? Math.min(D().mix, old) : 0), words = () => round(D(), l.w, l.before, n(), 40), need = toLearn(D(), l.w), some = need.length && need.length < l.w.length;
+  const only = () => { go(need, need.length, start); G.key = key; };
+  const start = () => { const w = round(D(), l.w, l.before, n()); go(w, w.length, start); G.key = key; };
   const e = box(`<h2>📋 ${esc(label(l.n))}</h2>${old ? `<p>Add words from earlier lists (${l.first === l.prev ? esc(label(l.first)) : `${esc(label(l.first))} to ${esc(label(l.prev))}`})?</p><div class="gr mx"></div>` : ''}<p class="cnt"></p>`,
-    [['🐉 Practice', start, 'go'], ['📝 Test, like at school', () => test(words())], ['↩️ Back', menu]]);
-  const draw = () => { if (old) e.querySelector('.mx').innerHTML = [0, ...opts].map((k) => `<button data-m="${k}" class="${n() === Math.min(k, old) ? 'on' : ''}" aria-pressed="${n() === Math.min(k, old)}">${k ? `+${Math.min(k, old)}` : 'None'}</button>`).join(''); e.querySelector('.cnt').innerHTML = `<b>${l.w.length} word${l.w.length === 1 ? '' : 's'}${n() ? ` + ${n()} from earlier lists` : ''}</b>`; };
+    [...(some ? [[`🎯 Just the ${need.length} I still need`, only, 'go']] : []), [`🐉 Practice${some ? ' them all' : ''}`, start, some ? '' : 'go'], ['📝 Test, like at school', () => { test(words()); G.key = key; }], ['↩️ Back', menu]]);
+  const draw = () => { if (old) e.querySelector('.mx').innerHTML = [0, ...opts].map((k) => `<button data-m="${k}" class="${n() === Math.min(k, old) ? 'on' : ''}" aria-pressed="${n() === Math.min(k, old)}">${k ? `+${Math.min(k, old)}` : 'None'}</button>`).join(''); e.querySelector('.cnt').innerHTML = `<b>${l.w.length} word${l.w.length === 1 ? '' : 's'}${n() ? ` + ${n()} from earlier lists` : ''}</b><br><small>${tally(l.w)}</small>`; };
   if (old) e.querySelector('.mx').onclick = (v) => { const b = v.target.closest('[data-m]'); if (b) { D().mix = +b.dataset.m; put(); draw(); } }; draw();
 }
 function order() {
@@ -152,7 +156,7 @@ function letter(c, i) {   // a letter was chosen
 const shake = () => { const e = $('slots'); e.classList.remove('shake'); void e.offsetWidth; e.classList.add('shake'); };
 function check() {
   if (!Q || Q.done || Q.kind !== 'type') return; const got = Q.got.join(''), ok = got === Q.w; if (!got) return toast('Spell it first!');
-  if (G.mode === 'test') { G.wrote.push([Q.w, got]); if (ok) G.right++; answer(D(), Q.w, ok, Date.now()); G.q.shift(); G.n++; put(); ask(); return; }
+  if (G.mode === 'test') { G.wrote.push([Q.w, got]); if (ok) G.right++; answer(D(), Q.w, ok, Date.now(), true); G.q.shift(); G.n++; put(); ask(); return; }
   if (G.mode === 'zap') { answer(D(), Q.w, ok, Date.now()); put(); if (ok) { G.right++; good(); zapAsk(); } else { G.missed.add(Q.w); Q.done = true; oops(); Q.note = `It’s <b>${esc(Q.w)}</b>`; body(); clearTimeout(next.t); next.t = setTimeout(zapAsk, 1500); } top(); return; }
   if (ok) return done();
   Q.first = false; Q.tries++; oops(); Q.keep = rightSoFar(Q.w, got);
@@ -180,10 +184,12 @@ $('back').onclick = () => { if (!G) return menu(); if (G.mode === 'learn') retur
 
 function end() {
   clearInterval(G.t); const g = G; Q = null; if (g.mode === 'learn') return tips(); tada();
+  // a list was practiced: how much of it is learned, and the next one once it all is
+  const l = g.key && find(g.key), nx = l && !toLearn(D(), l.w).length && focus(g.key), next1 = nx && nx.key !== g.key ? [[`➡️ Next: ${esc(label(nx.n))}`, () => pickRound(nx.key), 'go']] : [], told = l ? `<p>📋 <b>${esc(label(l.n))}</b>: ${tally(l.w)}</p>` : '', again = (f) => () => { f(); G.key = g.key; };
   if (g.mode === 'test') { const bad = g.wrote.filter(([w, o]) => w !== o); if (!bad.length) confetti();
-    return box(`<h2>${bad.length ? '📝 All done!' : '💯 Perfect score!'}</h2><p style="font-size:26px">${g.right} of ${g.len} right</p>${bad.length ? `<ul class="test">${bad.map(([w, o]) => `<li><b>${esc(w)}</b><br><s>${esc(o)}</s></li>`).join('')}</ul>` : ''}`, [...(bad.length ? [['🐉 Practice the ones I missed', () => go(bad.map(([w]) => w)), 'go']] : []), ['🔁 Take it again', () => test(g.all)], ['☰ Menu', menu]]); }
+    return box(`<h2>${bad.length ? '📝 All done!' : '💯 Perfect score!'}</h2><p style="font-size:26px">${g.right} of ${g.len} right</p>${told}${bad.length ? `<ul class="test">${bad.map(([w, o]) => `<li><b>${esc(w)}</b><br><s>${esc(o)}</s></li>`).join('')}</ul>` : ''}`, [...(bad.length ? [['🐉 Practice the ones I missed', again(() => go(bad.map(([w]) => w))), 'go']] : []), ...next1, ['🔁 Take it again', again(() => test(g.all))], ['☰ Menu', menu]]); }
   const left = PER_EGG - (D().warm % PER_EGG); if (g.right === g.n) confetti();
-  box(`<div style="font-size:52px">🏕️</div><h2>${g.right >= 7 ? 'Amazing spelling!' : 'Good work!'}</h2><p>You got ${g.right} word${g.right === 1 ? '' : 's'} on the first try.</p>${eggs(D()) < DRAGONS ? `<p>🥚 ${left} more to hatch the next egg.</p>` : ''}`, [['▶️ Keep going', () => g.more(), 'go'], ['☰ Menu', menu]]);
+  box(`<div style="font-size:52px">🏕️</div><h2>${g.right >= 7 ? 'Amazing spelling!' : 'Good work!'}</h2><p>You got ${g.right} word${g.right === 1 ? '' : 's'} on the first try.</p>${told}${eggs(D()) < DRAGONS ? `<p>🥚 ${left} more to hatch the next egg.</p>` : ''}`, [...next1, ['▶️ Keep going', again(() => g.more()), next1.length ? '' : 'go'], ['☰ Menu', menu]]);
 }
 // ---- ⚡ lightning round: hear it, type it, as many as you can ----
 const ZAP = 90;

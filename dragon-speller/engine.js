@@ -42,7 +42,13 @@ export const kindFor = (s, help) => (!help || s >= 3 ? 'type' : s >= 2 ? 'extra'
 export function extras(w, n, r = Math.random) { const a = mix([...'etaoinsrhldcumgpbkwfy'].filter((c) => !w.includes(c)), r); return a.slice(0, n); }
 // how much of a try is right, from the start: "beleive" for "believe" → 3
 export const rightSoFar = (w, got) => { let i = 0; while (i < got.length && got[i] === w[i]) i++; return i; };
-export const answer = (d, w, ok, now) => { const s = strength(d, w); d.words[w] = [ok ? Math.min(5, s + 1) : Math.max(0, s - 1), now]; };
+// Learned (the count on a list) = right twice, or right once on a 📝 test. Missing it on a test means it isn't learned any more.
+export const LEARNED = 2;
+export const known = (d, w) => strength(d, w) >= LEARNED;
+export const toLearn = (d, words) => words.filter((w) => !known(d, w));
+export const answer = (d, w, ok, now, test) => { const s = strength(d, w); d.words[w] = [ok ? Math.min(5, Math.max(s + 1, test ? LEARNED : 0)) : Math.max(0, Math.min(s - 1, test ? LEARNED - 1 : 5)), now]; };
+// which of a set's lists to work on: the one at i until it's learned, then the ones after it, then any before it. -1 when all are.
+export function nextList(d, sets, i) { const n = sets.length; for (let k = 0; k < n; k++) { const j = (i + k) % n; if (toLearn(d, sets[j]).length) return j; } return -1; }
 export const okWord = (w) => /^[a-z][a-z'’-]{0,17}[a-z]$|^[ai]$/.test(w);
 // words out of typed text or a photo: numbers, bullets and labels go
 export function readWords(text) {
