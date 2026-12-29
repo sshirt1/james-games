@@ -176,7 +176,7 @@ const GAMES = [
     extras: [['firsts', '🥇 Puzzles finished first'], ['solved', '🏁 Puzzles finished'], ['dogs', '🐶 Dogs found']] },
   // Bonus Round: wins are levels solved and challenges won; a game is a try at a level or a finished challenge.
   { key: 'bonusround', fn: 'bonus_round_leaderboard', name: 'Bonus Round', emoji: '🎁', color: '#12395b',
-    extras: [['level', '🎁 Levels solved'], ['stars', '⭐ Stars'], ['perfects', '🎯 Solved on the first try'], ['duelWins', '📬 Challenges won']] },
+    extras: [['perfects', '🎯 Solved on the first try'], ['level', '🎁 Levels solved'], ['stars', '⭐ Stars'], ['duelWins', '📬 Challenges won']] },
   { key: 'bonusroundrace', fn: 'bonus_round_race_leaderboard', name: 'Bonus Round Race', emoji: '🏁', color: '#b7791f',
     extras: [['firsts', '🥇 Puzzles solved first'], ['solved', '🏁 Puzzles solved'], ['stars', '⭐ Stars']] },
   // Cryptograms and Calc Quest: like Bonus Round, but their levels can't be lost (`sure`), so those don't count in win rates.
@@ -361,7 +361,7 @@ function awardList() {
     { ico: '🖐️', what: 'Longest Daily Five streak', c: '#6741d9', t: T(G('dailyfive'), 'bestStreak', (p) => num(p.dailyfive?.bestStreak)), fmt: (v) => `${v} days in a row` },
     { ico: '🔥', what: 'Longest Sudogku win streak', c: '#ff8a3d', t: T(G('dogdoku'), 'bestStreak', (p) => num(p.dogdoku?.bestStreak)), fmt: (v) => `${v} levels in a row` },
     { ico: '⭐', what: 'Longest Sudogku perfect streak', c: '#ff8a3d', t: T(G('dogdoku'), 'bestPerfect', (p) => num(p.dogdoku?.bestPerfect)), fmt: (v) => `${v} perfect in a row` },
-    { ico: '🎁', what: 'Most Bonus Round levels', c: '#12395b', t: T(G('bonusround'), 'level', (p) => num(p.bonusround?.level)), fmt: (v) => `${v} levels solved` },
+    { ico: '🎯', what: 'Most Bonus Round first-try solves', c: '#12395b', t: T(G('bonusround'), 'perfects', (p) => num(p.bonusround?.perfects)), fmt: (v) => `${v} solved on the first try` },
     { ico: '🔐', what: 'Most Cryptograms levels', c: '#24503c', t: T(G('cryptograms'), 'level', (p) => num(p.cryptograms?.level)), fmt: (v) => `${v} levels solved` },
     { ico: '🧮', what: 'Most Calc Quest levels', c: '#2b2f6b', t: T(G('calcquest'), 'level', (p) => num(p.calcquest?.level)), fmt: (v) => `${v} levels solved` },
     { ico: '🔤', what: 'Most letters tapped (Letter Dash)', c: '#ff5c8a', t: T(G('letterdash'), 'letters', (p) => num(p.letterdash?.letters)), fmt: (v) => `${v} letters` },
