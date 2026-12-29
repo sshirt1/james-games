@@ -298,6 +298,18 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('dailyfours', 'perfects', 10, 'Sharp as a Tack', '💯', 'Solve 10 daily puzzles with no mistakes', 2, 11),
   ('dailyfours', 'perfects', 50, 'Mastermind', '💯', 'Solve 50 daily puzzles with no mistakes', 4, 12),
   ('dailyfours', 'caughtUp', 10, 'Time Traveler', '📅', 'Solve 10 past Daily Fours puzzles', 1, 13),
+  -- Daily Five (daily-five/supabase/daily_five.sql, which adds these too)
+  ('dailyfive', 'bestStreak', 3, 'High Three', '🔥', 'Solve Daily Five 3 days in a row', 1, 1),
+  ('dailyfive', 'bestStreak', 7, 'Seven-Day Speller', '🔥', 'Solve Daily Five 7 days in a row', 2, 2),
+  ('dailyfive', 'bestStreak', 30, 'Month of Words', '🔥', 'Solve Daily Five 30 days in a row', 3, 3),
+  ('dailyfive', 'bestStreak', 100, 'Unstoppable', '🔥', 'Solve Daily Five 100 days in a row', 4, 4),
+  ('dailyfive', 'wins', 1, 'High Five', '🖐️', 'Solve a Daily Five word on its day', 1, 5),
+  ('dailyfive', 'wins', 10, 'Word Finder', '🖐️', 'Solve 10 Daily Five words', 1, 6),
+  ('dailyfive', 'wins', 50, 'Word Wizard', '🖐️', 'Solve 50 Daily Five words', 2, 7),
+  ('dailyfive', 'wins', 100, 'Hundred Words', '🖐️', 'Solve 100 Daily Five words', 3, 8),
+  ('dailyfive', 'quick', 1, 'Quick Thinker', '⚡', 'Solve Daily Five in 3 guesses or fewer', 1, 9),
+  ('dailyfive', 'quick', 10, 'Lightning Brain', '⚡', 'Solve 10 Daily Five words in 3 guesses or fewer', 2, 10),
+  ('dailyfive', 'quick', 50, 'Mind Reader', '⚡', 'Solve 50 Daily Five words in 3 guesses or fewer', 4, 11),
   -- Franchise Frenzy (franchise-frenzy/supabase/franchise_frenzy.sql): level reached, athletes, events
   ('franchisefrenzy', 'level', 5, 'Rookie Owner', '🧢', 'Reach level 5 in Franchise Frenzy', 1, 1),
   ('franchisefrenzy', 'level', 10, 'Team Builder', '🏟️', 'Reach level 10 in Franchise Frenzy', 1, 2),
@@ -318,7 +330,7 @@ special (game, field, min, name, ico, need, tier, sort) as (values
 all_defs as (
   select g.game, g.fn, c.field, c.min, c.name, c.ico, format(c.need, g.title) as need, c.tier, c.sort from games g cross join common c
   union all
-  select s.game, coalesce(g.fn, case s.game when 'franchisefrenzy' then 'franchise_frenzy_leaderboard' when 'dailyfours' then 'daily_fours_leaderboard' when 'bonusround' then 'bonus_round_leaderboard' when 'cryptograms' then 'cryptograms_leaderboard' when 'calcquest' then 'calc_quest_leaderboard' else 'dogdoku_leaderboard' end), s.field, s.min, s.name, s.ico, s.need, s.tier, s.sort
+  select s.game, coalesce(g.fn, case s.game when 'franchisefrenzy' then 'franchise_frenzy_leaderboard' when 'dailyfours' then 'daily_fours_leaderboard' when 'dailyfive' then 'daily_five_leaderboard' when 'bonusround' then 'bonus_round_leaderboard' when 'cryptograms' then 'cryptograms_leaderboard' when 'calcquest' then 'calc_quest_leaderboard' else 'dogdoku_leaderboard' end), s.field, s.min, s.name, s.ico, s.need, s.tier, s.sort
   from special s left join games g on g.game = s.game)
 insert into public.jg_medal_defs (id, game, fn, field, min, name, ico, need, tier, sort)
 select game || '.' || field || '.' || min, game, fn, field, min, name, ico, need, tier, sort from all_defs
@@ -393,7 +405,7 @@ begin
     ('doodletelephone', 'doodle_telephone_game_players'), ('wordgarden', 'word_garden_game_players'), ('wordshake', 'word_shake_game_players'),
     ('dogdokurace', 'dogdoku_race_game_players'), ('bonusroundrace', 'bonus_round_race_game_players'), ('cryptogramsrace', 'cryptograms_race_game_players'), ('calcquestrace', 'calc_quest_race_game_players'), ('brainwager', 'brain_wager_game_players'), ('ifyouwere', 'if_you_were_game_players'), ('filltheblank', 'fill_the_blank_game_players'), ('secretagents', 'secret_agents_game_players'),
     ('spades', 'spades_game_players'), ('hearts', 'hearts_game_players'),
-    ('dogdoku', 'dogdoku_progress'), ('dailyfours', 'daily_fours_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
+    ('dogdoku', 'dogdoku_progress'), ('dailyfours', 'daily_fours_progress'), ('dailyfive', 'daily_five_progress'), ('franchisefrenzy', 'franchise_frenzy_saves')) as x (game, tbl)
   loop
     if to_regclass('public.' || t.tbl) is null then continue; end if;
     execute format('drop trigger if exists jg_medals on public.%I', t.tbl);

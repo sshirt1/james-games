@@ -1,4 +1,4 @@
-// 🧩 The Daily Fours card at the top of the home page: a reminder until today's puzzle is finished, then a slim line with
+// 🧩 Daily Fours' half of "Today's puzzles" on the home page (the other half is daily-five/home.js): a reminder until today's puzzle is finished, then a slim line with
 // how everyone did. It reads the game's saves on this device (game.js) and asks the database (daily_fours_day()), which
 // also knows when the puzzle was finished on another device.
 import { dayNumber, dayCounts, countsText } from './day.js';
@@ -13,8 +13,8 @@ export function dailyCard() {
   const own = mine >= 0 && mine != null ? 1 : 0, counts = countsText(c && { played: Math.max(c.played || 0, done ? 1 : 0), solved: Math.max(c.solved, own), perfect: Math.max(c.perfect, mine === 0 ? 1 : 0) });
   el.className = `dcard${done ? ' done' : ''}`;
   el.innerHTML = done
-    ? `<span class="e" aria-hidden="true">✅</span><span class="w"><b>${mine === 0 ? 'Daily Fours: no mistakes!' : own ? 'Daily Fours: solved!' : 'Daily Fours: done for today'}</b><span>${counts || 'New puzzle tomorrow!'}</span></span>`
-    : `<span class="e" aria-hidden="true">🧩</span><span class="w"><b>Today’s Daily Fours</b><span>${going ? 'You’re in the middle of it!' : run > 1 ? `🔥 Keep your ${run}-day streak going!` : 'Today’s puzzle is waiting for you!'}</span>${counts ? `<span>${counts}</span>` : ''}</span><span class="bk">▶️ ${going ? 'Finish' : 'Play'}</span>`;
+    ? `<span class="e" aria-hidden="true">✅</span><span class="w"><b>Daily Fours</b><span>${mine === 0 ? 'No mistakes!' : own ? 'Solved!' : 'Done for today'}</span>${counts ? `<span>${counts}</span>` : ''}</span>`
+    : `<span class="e" aria-hidden="true">🧩</span><span class="w"><b>Daily Fours</b><span>${going ? 'You’re in the middle of it!' : run > 1 ? `🔥 Keep your ${run}-day streak!` : 'Find 4 secret groups'}</span>${counts ? `<span>${counts}</span>` : ''}</span><span class="bk">▶️ ${going ? 'Finish' : 'Play'}</span>`;
 }
 // sb: the signed-in client, once there is one
 export async function dailyAsk(sb) {

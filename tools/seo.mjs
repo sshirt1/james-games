@@ -24,6 +24,7 @@ const PAGES = {
   'chinese-patience': ['free online card game', 'A free race to get rid of all your cards. Build up the shared piles and load cards onto the other players. Against the computer or online with friends.'],
   'cube-coach': ['learn to solve a color cube, step by step', 'Solve your real twisty color cube one easy turn at a time. A free guide for kids: match your cube to the picture, then follow the turns.'],
   cryptograms: ['free secret code word puzzles', 'Crack the secret code! 500 free cryptogram puzzles with famous lines, movie quotes and old sayings, from easy ones with letters filled in to tricky ones with none, with hints when you want them. Play solo, race friends online or challenge a friend to beat your time.'],
+  'daily-five': ['free daily 5-letter word game', 'Find the secret 5-letter word in 6 guesses. A new free word every day, the same for everyone, plus unlimited free play and challenges against friends.'],
   'daily-fours': ['free daily word puzzle', 'Sort 16 words into four secret groups. A free word puzzle with a new one every day, the same for everyone, and a result you can share without spoilers.'],
   dogdoku: ['free dog logic puzzle', 'Find the hidden dogs in this free logic puzzle. Climb the Dog Path on your own or race friends online.'],
   dominoes: ['build 3D domino runs free', 'Build giant 3D domino runs and knock them down. A free building game for kids that plays right in the browser.'],

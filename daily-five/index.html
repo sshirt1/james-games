@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Daily Five: free daily 5-letter word game</title>
+<!-- seo: written by tools/seo.mjs -->
+<meta name="description" content="Find the secret 5-letter word in 6 guesses. A new free word every day, the same for everyone, plus unlimited free play and challenges against friends.">
+<meta name="apple-mobile-web-app-title" content="Daily Five">
+<link rel="canonical" href="https://jamesgames.online/daily-five/">
+<meta property="og:site_name" content="James Games">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Daily Five: free daily 5-letter word game">
+<meta property="og:description" content="Find the secret 5-letter word in 6 guesses. A new free word every day, the same for everyone, plus unlimited free play and challenges against friends.">
+<meta property="og:url" content="https://jamesgames.online/daily-five/">
+<meta property="og:image" content="https://jamesgames.online/daily-five/thumb.jpg">
+<meta property="og:image:width" content="960">
+<meta property="og:image:height" content="600">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /seo -->
+<meta name="claude:search" content="Daily Five is a word guessing game on James Games. Find the secret 5-letter word in 6 guesses: purple letters are in the right spot, orange ones are in the word but somewhere else. One daily word that is the same for everyone, with a streak, average guesses, a comparison with friends and a spoiler-free result to share. Also free play with as many random words as you like, blind 5-word challenges against a friend, and a 🎓 practice word. Results are saved on the player's James Games account; guests can play too.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <a class="ic" href="../" aria-label="All games">🏠</a>
+    <button class="ic" id="menu" aria-label="Daily Five menu">☰</button>
+    <h1 id="title">Daily Five</h1>
+    <button class="ic" id="help" aria-label="How to play">❓</button>
+  </header>
+  <main>
+    <p id="msg" role="status"></p>
+    <div id="grid" role="img"></div>
+    <div id="keys"></div>
+    <section id="end" hidden></section>
+  </main>
+</div>
+<div id="start"></div>
+<dialog id="dlg"></dialog>
+<script src="../pinochle/js/coach.js"></script>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

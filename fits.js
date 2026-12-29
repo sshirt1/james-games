@@ -14,6 +14,7 @@ window.JG_FITS = {
   'chinese-patience': { solo: 1, on: [2, 4], min: 20, age: 9 },
   'cryptograms': { solo: 1, on: [2, 8], min: 5, age: 9 },   // 🏁 the race is inside Cryptograms
   'cube-coach': { solo: 1, min: 20, age: 6 },
+  'daily-five': { solo: 1, min: 5, age: 8 },
   'daily-fours': { solo: 1, min: 5, age: 8 },
   'dogdoku': { solo: 1, on: [2, 8], min: 5, age: 6 },   // 🏁 the race is inside Sudogku
   'dominoes': { solo: 1, min: 10, age: 4 },
