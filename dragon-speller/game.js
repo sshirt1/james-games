@@ -1,32 +1,35 @@
 // 🐉 Dragon Speller: the screens. Words and saves are in engine.js, the dragons in dragon.js, photos of lists in photo.js.
-import { GRADES, PER_EGG, DRAGONS, choose, kindFor, extras, rightSoFar, answer, strength, readWords, lists, learned, due, eggs, empty, merge } from './engine.js';
+import { GRADES, PER_EGG, DRAGONS, choose, kindFor, extras, rightSoFar, answer, strength, readWords, lists, learned, due, eggs, empty, merge, reorder, sortNames, label, round } from './engine.js';
 import { dragon, egg, NAMES } from './dragon.js';
 import { $, esc, box, toast, note, good, oops, tada, confetti, shuffle, canSay } from '../pinochle/js/kidkit.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
-const save = smallSave({ game: 'dragon_speller', key: 'dragonSpeller.v1', empty, merge, changed: () => { if (!G) menu(); } });
+import { packOf, load, send, stop, forget, linkFor } from './packs.js';
+const save = smallSave({ game: 'dragon_speller', key: 'dragonSpeller.v1', empty, merge, changed: () => { if (!G) menu(); refresh(); } });
 let G = null, Q = null, coach = null;
 const D = () => save.data, put = () => { D().t = Date.now(); save.put(); }, gradeWords = () => GRADES[D().g ?? 1][1];
 
 function menu() {
-  G = Q = null; clearTimeout(next.t); try { speechSynthesis.cancel(); } catch (e) { /* no voice here */ } const d = D(), n = eggs(d), L = lists(d), old = learned(d), dd = due(d, Date.now()), top = L[0], left = PER_EGG - (d.warm % PER_EGG);
+  G = Q = null; clearTimeout(next.t); try { speechSynthesis.cancel(); } catch (e) { /* no voice here */ } const d = D(), n = eggs(d), L = lists(d), old = learned(d), dd = due(d, Date.now()), top = find(d.cur) || find(L.at(-1)?.[0]) || find(sets().flatMap((s) => s.l.map(([k]) => s.pre + k))[0]), left = PER_EGG - (d.warm % PER_EGG);
   $('start').hidden = false; $('start').innerHTML = `<div class="card"><div class="egg" style="display:grid;place-items:center">${n >= DRAGONS ? dragon(d.warm % DRAGONS) : egg(n, (d.warm % PER_EGG) / PER_EGG)}</div><h2>Dragon Speller</h2><p>${n >= DRAGONS ? 'You hatched every dragon!' : `Spell ${left} more word${left === 1 ? '' : 's'} to hatch this egg!`}</p>
-    ${top ? `<button class="wide go" data-list="${top[0]}">▶️ ${esc(top[1].n)}</button>` : ''}<button class="wide ${top ? '' : 'go'}" data-do="grade">${top ? '🎒' : '▶️'} ${d.g == null ? 'Pick a grade' : `${GRADES[d.g][0]}${d.g ? ' grade' : ''} words`}</button>
+    ${top ? `<button class="wide go" data-list="${top.key}">▶️ ${esc(label(top.n))}${top.set ? `<br><small>${esc(top.set)}</small>` : ''}</button>` : ''}<button class="wide ${top ? '' : 'go'}" data-do="grade">${top ? '🎒' : '▶️'} ${d.g == null ? 'Pick a grade' : `${GRADES[d.g][0]}${d.g ? ' grade' : ''} words`}</button>
     ${old.length >= 6 ? `<button class="wide" data-do="mix">🌀 Big Mix<br><small>${dd.length ? `${dd.length} old word${dd.length === 1 ? '' : 's'} ready to practice` : 'All the words you’ve learned'}</small></button><button class="wide" data-do="zap">⚡ Lightning Round<br><small>How many can you spell in 90 seconds?${d.zap ? ` Your best: ${d.zap}` : ''}</small></button>` : ''}
     <button class="wide" data-do="add">📷 Add a spelling list</button><button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>${save.user() ? '<p>☁️ Words and dragons are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your words and dragons</button>'}<a class="wide" href="../">🏠 All games</a></div>
+    ${sets().map((s) => `<div class="card" data-set="${s.code}"><h3>${s.own ? '📋 My spelling lists' : `📚 ${esc(s.n)}`}</h3>${s.l.map(([k, n, w]) => `<div class="li"><button class="wide" data-list="${s.pre}${k}">${esc(label(n))}<br><small>${w.filter((x) => strength(d, x) >= 4).length} of ${w.length} learned</small></button>${s.own ? `<button class="ic" data-edit="${k}" aria-label="Change ${esc(label(n))}">✏️</button>` : ''}</div>`).join('')}
+      ${s.own ? `${s.l.length > 1 ? '<button class="wide" data-do="order">↕️ Change the order</button>' : ''}<button class="wide" data-do="share">🔗 Share with a link</button>` : `<button class="wide" data-off="${s.code}">✖️ Take these off</button>`}</div>`).join('')}
     <div class="card"><h3>🎒 Pick a grade</h3><div class="gr">${GRADES.map(([g], i) => `<button data-g="${i}" class="${i === d.g ? 'on' : ''}">${g}</button>`).join('')}</div></div>
     <div class="card"><h3>🧩 Letter tiles</h3><p>For beginners: shows the letters to choose from until a word is learned. Leave it off to spell with no hints.</p><div class="two"><button class="wide${d.help ? '' : ' go'}" data-help="0">Off</button><button class="wide${d.help ? ' go' : ''}" data-help="1">On</button></div></div>
-    ${L.length ? `<div class="card"><h3>📋 Spelling lists</h3>${L.map(([k, l]) => `<div class="li"><button class="wide" data-list="${k}">${esc(l.n)}<br><small>${l.w.filter((w) => strength(d, w) >= 4).length} of ${l.w.length} learned</small></button><button class="ic" data-test="${k}" aria-label="Practice test">📝</button><button class="ic" data-edit="${k}" aria-label="Change this list">✏️</button></div>`).join('')}<p>📝 is a practice test, just like at school.</p></div>` : ''}
     <div class="card"><h3>🐉 My dragons: ${Math.min(n, DRAGONS)} of ${DRAGONS}</h3><div class="den">${NAMES.map((x, i) => `<div class="${i < n ? '' : 'no'}">${dragon(i)}${i < n ? x : '?'}</div>`).join('')}</div></div>`;
 }
 $('start').onclick = async (e) => {
-  const b = e.target.closest('button'); if (!b) return; const x = b.dataset, l = D().lists[x.list || x.test || x.edit];
+  const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
   if (x.help) { D().help = +x.help; put(); const y = $('start').scrollTop; menu(); $('start').scrollTop = y; }
   if (x.g != null) { D().g = +x.g; put(); const y = $('start').scrollTop; menu(); $('start').scrollTop = y; }
-  if (x.list) go(l.w); if (x.test) test(l.w); if (x.edit) editor(x.edit);
+  if (x.list) pickRound(x.list); if (x.edit) editor(x.edit); if (x.do === 'order') order(); if (x.do === 'share') share();
+  if (x.off) box('<h2>Take these lists off?</h2><p>Words you’ve learned stay. Open the link again to get the lists back.</p>', [['✖️ Yes, take them off', () => { D().packs[x.off] = { x: 1, t: Date.now() }; forget(x.off); put(); menu(); }], ['↩️ Keep them', null]]);
   if (x.do === 'grade') D().g == null ? box('<h2>🎒 What grade?</h2><p>You can change it any time.</p>', GRADES.map(([g], i) => [i ? `${g} grade` : 'Kindergarten', () => { D().g = i; put(); go(gradeWords()); }])) : go(gradeWords()); if (x.do === 'mix') { const dd = due(D(), Date.now()); go(dd.length >= 6 ? dd.slice(0, 14) : learned(D())); }
   if (x.do === 'zap') zap(); if (x.do === 'add') add(); if (x.do === 'learn') learn();
   if (x.do === 'sign' && await save.signIn('Your words and dragons will be there on any device.')) menu();
-  if (x.do === 'how') box('<h2>❓ How to play</h2><p>🔊 Listen to the word, spell it, then tap ✅. 🐢 says it slowly, twice.</p><p>🥚 Every word you spell warms the egg. Warm it up to hatch a dragon!</p><p>💪 Miss one? You see what you got right and try again, and the word comes back later.</p><p>📷 Take a photo of your school list to practice those words.</p>', [['👍 Got it', null, 'go']]);
+  if (x.do === 'how') box('<h2>❓ How to play</h2><p>🔊 Listen to the word, spell it, then tap ✅. 🐢 says it slowly, twice.</p><p>🥚 Every word you spell warms the egg. Warm it up to hatch a dragon!</p><p>💪 Miss one? You see what you got right and try again, and the word comes back later.</p><p>📷 Take a photo of your school list to practice those words. Tap a list to practice it, add words from the lists before it, or take a test. 🔗 shares your lists with a class.</p>', [['👍 Got it', null, 'go']]);
 };
 
 // ---- adding a list ----
@@ -40,14 +43,78 @@ function add() {
 }
 function editor(id, words, msg) {
   const l = id ? D().lists[id] : null, n = l?.n || `Week of ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
-  const keep = () => { const w = readWords($('ta').value); if (!w.length) { toast('Add at least one word.'); setTimeout(() => editor(id, words, msg)); return; } const k = id || 'l' + Date.now().toString(36); D().lists[k] = { n: $('nm').value.trim().slice(0, 30) || n, w, t: l?.t || Date.now() }; put(); menu(); toast(`📋 Saved ${w.length} words!`); if (!id) box(`<h2>📋 ${w.length} words saved</h2>`, [['▶️ Start spelling', () => go(w), 'go'], ['Later', null]]); };
+  const keep = () => { const w = readWords($('ta').value); if (!w.length) { toast('Add at least one word.'); setTimeout(() => editor(id, words, msg)); return; } const k = id || 'l' + Date.now().toString(36); D().lists[k] = { n: $('nm').value.trim().slice(0, 30) || n, w, t: l?.t || Date.now(), u: Date.now(), ...(l?.o ? { o: l.o } : {}) }; if (!id) D().cur = k; changedLists([k]); put(); menu(); refresh(); toast(`📋 Saved ${w.length} words!`); if (!id) box(`<h2>📋 ${w.length} words saved</h2>`, [['▶️ Start spelling', () => pickRound(k), 'go'], ...mine().map(([c, p]) => [`🔗 Add it to ${esc(p.n)}`, () => { const q = D().packs[c]; q.l = [...new Set([...q.l, k])]; q.d = 1; q.t = Date.now(); put(); refresh(); toast('🔗 Added to your link!'); }]), ['Later', null]]); };
   const d = box(`<h2>${id ? '✏️ Change this list' : '📋 Your words'}</h2><p>${msg || 'Put one word on each line.'}</p><input class="t" id="nm" maxlength="30" aria-label="List name"><p></p><textarea id="ta" aria-label="Words" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea>`,
-    [['💾 Save list', keep, 'go'], ...(id ? [['🗑️ Throw away', () => box('<h2>Throw away this list?</h2><p>Words you’ve learned stay in your Big Mix.</p>', [['🗑️ Yes', () => { D().lists[id] = { x: Date.now() }; put(); menu(); }], ['↩️ Keep it', null]])]] : []), ['↩️ Back', null]]);
+    [['💾 Save list', keep, 'go'], ...(id ? [['🗑️ Throw away', () => box('<h2>Throw away this list?</h2><p>Words you’ve learned stay in your Big Mix.</p>', [['🗑️ Yes', () => { changedLists([id]); D().lists[id] = { x: Date.now() }; put(); menu(); refresh(); }], ['↩️ Keep it', null]])]] : []), ['↩️ Back', null]]);
   d.querySelector('#nm').value = n; d.querySelector('#ta').value = (words || l.w).join('\n');
 }
 
+// ---- the lists: mine first, then each 🔗 link's ----
+const mine = () => Object.entries(D().packs).filter(([, p]) => p.own);
+function sets() {
+  const d = D(), L = lists(d), P = Object.entries(d.packs).filter(([, p]) => !p.own && !p.x).sort((a, b) => a[1].t - b[1].t);
+  return [...(L.length ? [{ own: 1, code: 'mine', pre: '', n: '', l: L.map(([k, l]) => [k, l.n, l.w]) }] : []), ...P.map(([code]) => ({ code, pre: code + '/', ...packOf(code) })).filter((s) => s.l)];
+}
+function find(key) { for (const s of sets()) { const i = s.l.findIndex(([k]) => s.pre + k === key); if (i >= 0) return { key, set: s.n, n: s.l[i][1], w: s.l[i][2], first: s.l[0][1], prev: s.l[i - 1]?.[1], before: s.l.slice(0, i).flatMap((x) => x[2]) }; } return null; }
+// tap a list: just that one, or with words from the lists before it; practice or a test
+function pickRound(key) {
+  const l = find(key); if (!l) return menu(); D().cur = key; put(); const old = new Set(l.before.filter((w) => !l.w.includes(w))).size, opts = [5, 10, 20].filter((n, i, a) => old >= n || (!i && old) || (i && old > a[i - 1]));
+  const n = () => (old && D().mix ? Math.min(D().mix, old) : 0), words = () => round(D(), l.w, l.before, n(), 40);
+  const start = () => { const w = round(D(), l.w, l.before, n()); go(w, w.length, start); };
+  const e = box(`<h2>📋 ${esc(label(l.n))}</h2>${old ? `<p>Add words from earlier lists (${l.first === l.prev ? esc(label(l.first)) : `${esc(label(l.first))} to ${esc(label(l.prev))}`})?</p><div class="gr mx"></div>` : ''}<p class="cnt"></p>`,
+    [['🐉 Practice', start, 'go'], ['📝 Test, like at school', () => test(words())], ['↩️ Back', menu]]);
+  const draw = () => { if (old) e.querySelector('.mx').innerHTML = [0, ...opts].map((k) => `<button data-m="${k}" class="${n() === Math.min(k, old) ? 'on' : ''}" aria-pressed="${n() === Math.min(k, old)}">${k ? `+${Math.min(k, old)}` : 'None'}</button>`).join(''); e.querySelector('.cnt').innerHTML = `<b>${l.w.length} word${l.w.length === 1 ? '' : 's'}${n() ? ` + ${n()} from earlier lists` : ''}</b>`; };
+  if (old) e.querySelector('.mx').onclick = (v) => { const b = v.target.closest('[data-m]'); if (b) { D().mix = +b.dataset.m; put(); draw(); } }; draw();
+}
+function order() {
+  let ids = lists(D()).map(([k]) => k); const e = box('<h2>↕️ Change the order</h2><p>First list at the top. When you practice a list, the ones above it are the earlier ones.</p><button class="wide" data-s>🔢 Sort by name or number</button><div class="ord"></div>', [['💾 Save this order', () => { reorder(D(), ids, Date.now()); changedLists(ids); put(); menu(); refresh(); toast('↕️ Saved!'); }, 'go'], ['↩️ Back', null]]);
+  const draw = () => { e.querySelector('.ord').innerHTML = ids.map((k, i) => `<div class="li"><b>${esc(label(D().lists[k].n))}</b><button class="ic" data-up="${i}" aria-label="Move up" ${i ? '' : 'disabled'}>⬆️</button><button class="ic" data-up="${i + 1}" aria-label="Move down" ${i < ids.length - 1 ? '' : 'disabled'}>⬇️</button></div>`).join(''); };
+  e.querySelector('.ord').onclick = (v) => { const b = v.target.closest('[data-up]'); if (!b || b.disabled) return; const i = +b.dataset.up; [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; draw(); };
+  e.querySelector('[data-s]').onclick = () => { ids = sortNames(D(), ids); draw(); }; draw();
+}
+// ---- 🔗 sharing (packs.js) ----
+function changedLists(ids) { for (const [, p] of mine()) if (p.l.some((k) => ids.includes(k))) { p.d = 1; p.t = Date.now(); } }
+let busy = false;
+async function refresh() {   // send my changes, and get the newest of other people's
+  if (busy) return; busy = true; let news = false;
+  try {
+    if (save.user()) for (const [c, p] of mine()) if (p.d && p.l.some((k) => D().lists[k]?.w)) { const at = p.t; try { await send(D(), c, p.n, p.l); const q = D().packs[c]; if (q?.own && q.t === at) { delete q.d; q.t++; put(); } } catch (e) { console.warn('share', e); } }
+    for (const [c, p] of Object.entries(D().packs)) if (!p.own && !p.x && !refresh.got.has(c)) { refresh.got.add(c); const was = JSON.stringify(packOf(c)); try { const n = await load(c); if (n && JSON.stringify(n) !== was) news = true; } catch (e) { refresh.got.delete(c); } }
+  } finally { busy = false; }
+  if (news && !G) menu();
+}
+refresh.got = new Set();
+async function share() {
+  if (!save.user() && !await save.signIn('Then you can change your lists later and everyone with the link gets the change.')) return;
+  const M = mine(); if (!M.length) return makeLink(); box('<h2>🔗 Share your lists</h2>', [...M.map(([c, p]) => [`🔗 ${esc(p.n)}`, () => linkBox(c), 'go']), ['➕ Make another link', () => makeLink()], ['↩️ Back', null]]);
+}
+function makeLink(code, was) {   // was: what was typed and ticked, after a problem
+  const p = was || D().packs[code], L = lists(D()), e = box(`<h2>🔗 ${code ? 'Change this link' : 'Share your lists'}</h2><p>${was?.err ? esc(was.err) : 'Give them a name, like “5th grade spelling”. Everyone with the link sees it.'}</p><input class="t" id="nm" maxlength="40" aria-label="Name for these lists" placeholder="Name"><p></p><div class="pk">${L.map(([k, l]) => `<label><input type="checkbox" value="${k}" ${!p || p.l.includes(k) ? 'checked' : ''}> ${esc(label(l.n))} <small>${l.w.length} words</small></label>`).join('')}</div>`,
+    [[code ? '💾 Save' : '🔗 Make the link', async () => {
+      const n = e.querySelector('#nm').value.trim(), l = [...e.querySelectorAll('.pk input:checked')].map((x) => x.value), again = (err) => makeLink(code, { n, l, err });
+      if (!n) return again('Give them a name first.'); if (!l.length) return again('Tick at least one list.');
+      box('<h2>🔗 One moment…</h2>', [['↩️ Back', null]]); try { const c = await send(D(), code || null, n, l); D().packs[c] = { n, own: 1, l, t: Date.now() }; put(); linkBox(c); } catch (x) { again(/link gone/.test(x.message) ? 'This link was stopped. Make a new one.' : x.message || 'That didn’t work. Check your internet and try again.'); }
+    }, 'go'], ['↩️ Back', null]]);
+  e.querySelector('#nm').value = p?.n || '';
+}
+function linkBox(c) {
+  const p = D().packs[c], url = linkFor(c), copy = async () => { try { await navigator.clipboard.writeText(url); toast('📋 Copied!'); } catch (e) { toast('Press and hold the link to copy it.', 2500); } linkBox(c); };
+  box(`<h2>🔗 ${esc(p.n)}</h2><p>Anyone who opens this link gets ${p.l.length === 1 ? 'this list' : `these ${p.l.length} lists`}, in your order. No account needed.</p><p class="url">${esc(url)}</p><p><small>When you change a list or the order, they get it too. They can’t change yours.</small></p>`,
+    [['📤 Share', async () => { if (!navigator.share) return copy(); try { await navigator.share({ title: p.n, text: `${p.n}: practice these spelling words in Dragon Speller`, url }); } catch (e) { if (e?.name !== 'AbortError') return copy(); } linkBox(c); }, 'go'], ['📋 Copy the link', copy], ['✏️ Change what’s in it', () => makeLink(c)],
+      ['🗑️ Stop sharing', () => box('<h2>Stop sharing?</h2><p>The link won’t open any more. People who already have the lists keep the copy on their device.</p>', [['🗑️ Yes, stop', async () => { try { await stop(c); D().packs[c] = { x: 1, t: Date.now() }; put(); toast('The link is off.'); } catch (e) { toast('That didn’t work. Check your internet and try again.', 3000); } }], ['↩️ Keep it', () => linkBox(c)]])], ['↩️ Done', menu]]);
+}
+async function openLink(code) {   // ?lists=<code>
+  box('<h2>📚 Getting your lists…</h2>', [['↩️ Back', null]]); let p = null;
+  try { p = await load(code); } catch (e) { return box('<h2>📡 No internet?</h2><p>The lists didn’t load.</p>', [['🔄 Try again', () => openLink(code), 'go'], ['↩️ Not now', null]]); }
+  history.replaceState(null, '', location.pathname);
+  if (!p) return box('<h2>🔗 This link isn’t working any more</h2><p>Ask for a new one.</p>', [['👍 OK', null, 'go']]);
+  const was = D().packs[code]; refresh.got.add(code);
+  if (!was?.own) { D().packs[code] = { n: p.n, t: Date.now() }; put(); } menu(); const words = p.l.reduce((s, x) => s + x[2].length, 0);
+  box(`<h2>📚 ${esc(p.n)}</h2><p>${was?.own ? 'This is your own link. It works!' : `You’ve got ${p.l.length} spelling list${p.l.length === 1 ? '' : 's'} with ${words} words. They stay here, so you don’t need the link again.`}</p>`, [['▶️ Pick a list', () => document.querySelector(`[data-set="${was?.own ? 'mine' : code}"]`)?.scrollIntoView({ block: 'start' }), 'go']]);
+}
+
 // ---- an adventure ----
-function go(words) { G = { mode: 'go', q: choose(D(), words).map((w) => ({ w })), n: 0, right: 0, all: words, warm0: D().warm }; G.len = G.q.length; $('start').hidden = true; window.jgUsage?.start(); ask(); }
+function go(words, n = 8, more = () => go(words)) { G = { mode: 'go', q: choose(D(), words, n).map((w) => ({ w })), n: 0, right: 0, all: words, more, warm0: D().warm }; G.len = G.q.length; $('start').hidden = true; window.jgUsage?.start(); ask(); }
 function test(words) { G = { mode: 'test', q: shuffle(words).map((w) => ({ w })), n: 0, right: 0, all: words, wrote: [] }; G.len = G.q.length; $('start').hidden = true; window.jgUsage?.start(); ask(); }
 // Say a word. Slow is a different kind of slow: a voice kept on the device (online ones often ignore speed), stretched out,
 // then said a second time after a pause.
@@ -116,7 +183,7 @@ function end() {
   if (g.mode === 'test') { const bad = g.wrote.filter(([w, o]) => w !== o); if (!bad.length) confetti();
     return box(`<h2>${bad.length ? '📝 All done!' : '💯 Perfect score!'}</h2><p style="font-size:26px">${g.right} of ${g.len} right</p>${bad.length ? `<ul class="test">${bad.map(([w, o]) => `<li><b>${esc(w)}</b><br><s>${esc(o)}</s></li>`).join('')}</ul>` : ''}`, [...(bad.length ? [['🐉 Practice the ones I missed', () => go(bad.map(([w]) => w)), 'go']] : []), ['🔁 Take it again', () => test(g.all)], ['☰ Menu', menu]]); }
   const left = PER_EGG - (D().warm % PER_EGG); if (g.right === g.n) confetti();
-  box(`<div style="font-size:52px">🏕️</div><h2>${g.right >= 7 ? 'Amazing spelling!' : 'Good work!'}</h2><p>You got ${g.right} word${g.right === 1 ? '' : 's'} on the first try.</p>${eggs(D()) < DRAGONS ? `<p>🥚 ${left} more to hatch the next egg.</p>` : ''}`, [['▶️ Keep going', () => go(g.all), 'go'], ['☰ Menu', menu]]);
+  box(`<div style="font-size:52px">🏕️</div><h2>${g.right >= 7 ? 'Amazing spelling!' : 'Good work!'}</h2><p>You got ${g.right} word${g.right === 1 ? '' : 's'} on the first try.</p>${eggs(D()) < DRAGONS ? `<p>🥚 ${left} more to hatch the next egg.</p>` : ''}`, [['▶️ Keep going', () => g.more(), 'go'], ['☰ Menu', menu]]);
 }
 // ---- ⚡ lightning round: hear it, type it, as many as you can ----
 const ZAP = 90;
@@ -134,3 +201,4 @@ function tips() {
 }
 if (canSay()) speechSynthesis.getVoices();
 menu();
+const shared = new URLSearchParams(location.search).get('lists'); if (/^[0-9a-f]{10}$/.test(shared || '')) openLink(shared);
