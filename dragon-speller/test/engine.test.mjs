@@ -1,6 +1,6 @@
 // node dragon-speller/test/engine.test.mjs
 import assert from 'node:assert';
-import { GRADES, rightSoFar, readWords, choose, answer, empty, merge, lists, due, kindFor, extras, okWord, strength, eggs, DRAGONS } from '../engine.js';
+import { GRADES, rightSoFar, readWords, choose, answer, empty, merge, lists, due, kindFor, extras, okWord, strength, eggs, DRAGONS, reorder, sortNames, label, round, packLists, cleanPack } from '../engine.js';
 import { NAMES, dragon } from '../dragon.js';
 const all = GRADES.flatMap(([, w]) => w); assert.equal(new Set(all).size, all.length); assert.equal(all.length, 180);
 for (const w of all) { const l = w.toLowerCase(); assert(okWord(l), w); assert(extras(l, 3).every((c) => !l.includes(c))); }
@@ -15,4 +15,13 @@ const m = merge({ words: { cat: [1, 5] }, lists: { labc: { n: 'A', w: ['cat', '<
 assert.deepEqual(m.words.cat, [3, 9]); assert.deepEqual(lists(m).map(([k]) => k), ['lxyz']); assert.equal(m.g, 4); assert.equal(eggs(m), 2);
 const big = { words: Object.fromEntries(Array.from({ length: 2000 }, (_, i) => ['w' + [...i.toString(26)].map((c) => String.fromCharCode(97 + parseInt(c, 26))).join('') + 'abcdef', [5, 1798329514000 + i]])), lists: Object.fromEntries(Array.from({ length: 60 }, (_, i) => ['l' + (1000 + i), { n: 'x', w: all.slice(0, 40).map((w) => w.toLowerCase()), t: i + 1 }])) };
 assert(JSON.stringify(merge(null, big)).length < 60000, 'fits the save limit'); assert.equal(NAMES.length, DRAGONS); assert(dragon(23).includes('svg'));
+// order: made first comes first, ↕️ wins, new lists go last; the newest change wins between devices, whichever side it's on
+const o = empty(); [['l20aa', '20', 1], ['l14aa', '14', 2], ['l15aa', '15', 3], ['l9aaa', '9', 4]].forEach(([k, n, t], i) => { o.lists[k] = { n, w: ['cat', 'dog', 'sun'].slice(0, i + 1), t }; });
+const ids = (x) => lists(x).map(([, l]) => l.n).join(); assert.equal(ids(o), '20,14,15,9'); const old = structuredClone(o); reorder(o, sortNames(o, Object.keys(o.lists)), 5000); assert.equal(ids(o), '9,14,15,20'); o.lists.lnew = { n: 'New', w: ['a'], t: 1798504659860 }; assert.equal(ids(o), '9,14,15,20,New');
+for (const x of [merge(o, old), merge(old, o)]) assert.equal(ids(x), '9,14,15,20,New'); assert.equal(label('14'), 'List 14'); assert.equal(label('Week 2'), 'Week 2');
+// a round: the whole list, plus earlier words that aren't in it already
+const r1 = round(empty(), ['aa', 'bb'], ['bb', 'cc', 'dd', 'cc', 'ee'], 5); assert.deepEqual(r1.slice(0, 2), ['aa', 'bb']); assert.deepEqual(r1.slice(2).sort(), ['cc', 'dd', 'ee']); assert.equal(round(empty(), ['aa'], all.map((w) => w.toLowerCase()), 5).length, 6); assert.equal(round(empty(), ['aa'], ['bb'], 0).length, 1);
+// links
+assert.deepEqual(packLists(o, ['l20aa', 'l14aa', 'lgone']).map((x) => x[1]), ['14', '20']); assert.equal(cleanPack({ n: 'x', l: [['bad id', 'n', ['cat']]] }), null); assert.deepEqual(cleanPack({ n: 'x', l: [['labc', 'n', ['cat', '<b>', 3]]] }), { n: 'x', l: [['labc', 'n', ['cat']]] });
+const c = '0123456789', pk = (p) => ({ packs: { [c]: p } }); assert.equal(merge(pk({ n: 'A', t: 1 }), pk({ x: 1, t: 2 })).packs[c].x, 1); assert.equal(merge(pk({ x: 1, t: 2 }), pk({ n: 'A', t: 3, own: 1, l: ['labc', '<'], d: 1 })).packs[c].l.length, 1); assert.deepEqual(merge(null, { packs: { bad: { n: 'A', t: 1 } } }).packs, {});
 console.log('Dragon Speller: all OK');
