@@ -58,9 +58,9 @@ S.cards = { [hank.id]: 3 }; // level 2
 assert.equal(FF.cardMults(S.cards, 0).snacks, 1 + 0.25 * 2 * 2);
 assert.equal(FF.cardMults(S.cards, 1).snacks, 1 + 0.25 * 2);
 assert.equal(FF.cardMults(S.cards, null).snacks, 1.5);
-assert.equal(FF.CARDS.filter((c) => !c.special).length, 90);
+assert.equal(FF.CARDS.filter((c) => !c.special).length, 180);
 assert.equal(new Set(FF.CARDS.map((c) => c.id)).size, FF.CARDS.length, 'athlete ids are unique');
-for (const st of FF.STATIONS) for (let sp = 0; sp < 5; sp++) assert.equal(FF.CARDS.filter((c) => c.sport === sp && c.station === st.id).length, 2, 'two stars per money maker per sport');
+for (const st of FF.STATIONS) for (let sp = 0; sp < 5; sp++) assert.equal(FF.CARDS.filter((c) => c.sport === sp && c.station === st.id && !c.set).length, 2, 'two stars per money maker per sport');
 // a coach's price stays the same whatever athletes you have or money makers you upgrade
 { const B0 = FF.newBoard(0), before = FF.bCoach(FF.newGame(0), B0, 1); B0.stations[0].lv = 80; B0.stations[1].lv = 50;
   assert.equal(FF.bCoach(S, B0, 1), before); assert.equal(FF.coachCost(0, 1), FF.STATIONS[1].coach * FF.levelScale(0)); }
@@ -90,7 +90,7 @@ S.gems = 1000; assert(FF.buyDeal(S, 0, 5e12) && !FF.buyDeal(S, 0, 5e12) && FF.de
 
 // Events: one always on, prizes for tiers, owed prizes paid when it ends
 S = FF.newGame(0); S.level = 4; S.main = FF.newBoard(4);
-const t0 = Date.UTC(2026, 11, 17, 12);
+const t0 = Date.UTC(2026, 11, 17, 12); // (an event from before the challenges)
 FF.ensureEvent(S, t0);
 const ev = S.event, info = FF.eventInfo(ev.slot);
 assert(info.startsAt <= t0 && t0 < info.endsAt); assert.equal(ev.E, 3); assert.equal(ev.board.stations.length, 4);
@@ -106,6 +106,35 @@ assert.equal(owed.length, 3); assert.notEqual(S.event.slot, ev.slot);
 // event board stops when the event ends
 S.cards = {}; S.event.board.coins = FF.bCoach(S, S.event.board, 0); assert(FF.hire(S, S.event.board, 0));
 const e2 = S.event, per = FF.bProfit(e2.board, 0, 1, FF.cardMults({}, null)); FF.advance(S, 10000, e2.endsAt + 5000); assert.equal(e2.board.earned, 5 * per);
+
+// Events with challenges, from slot CHALLENGES_FROM on; one that's already being played stays as it was
+assert.equal(FF.eventInfo(FF.CHALLENGES_FROM).startsAt, Date.UTC(2026, 11, 31, 12));
+{ const C = require('../challenges.js'), from = FF.eventInfo(FF.CHALLENGES_FROM).startsAt;
+  S = FF.newGame(0); S.level = 6; FF.ensureEvent(S, from - 1000); assert(!S.event.board.size && FF.eventTasks(S.event).length === 30);
+  FF.ensureEvent(S, from + 1000); assert(S.event.board.size); assert.equal(FF.eventTasks(S.event).length, FF.CHALLENGES);
+  for (let k = 4; k <= 8; k++) for (const e of FF.EVENTS) { const list = C[k].lists[e.id];
+    assert.equal(list.length, FF.CHALLENGES); assert.equal(list[0].t, 'open');
+    for (let i = 0; i < list.length; i++) { const q = list[i]; if (q.s != null) assert(q.s < k); if (q.n != null) assert(q.n > 0 && isFinite(q.n));
+      if (i) assert(!(q.t === 'earn' && list[i - 1].t === 'earn'), `${k} ${e.id} ${i}: not two earns in a row`); }
+    for (const kind of ['level', 'stars', 'earn', 'haul']) { const by = {}; for (const q of list) if (q.t === kind) { const key = q.s ?? ''; assert(!(by[key] >= q.n), `${k} ${e.id} ${kind} goes up`); by[key] = q.n; } } }
+  // a strong team gets a small head start only, and athletes added during the event help a little
+  const strong = FF.newGame(0); strong.level = 6; for (const c of FF.CARDS) strong.cards[c.id] = 6; FF.ensureEvent(strong, from + 1000);
+  const m1 = FF.boardMults(strong, strong.event.board); for (const id in m1) if (FF.STATIONS.findIndex((x) => x.id === id) < strong.event.board.stations.length) assert(m1[id] <= 1.2501 && m1[id] > 1.2, id);
+  strong.cards['ev-winter'] += 9; assert(FF.boardMults(strong, strong.event.board).tickets > m1.tickets);
+  // challenges come one after the other; Hype counts
+  const B2 = S.event.board, list = FF.eventTasks(S.event); B2.stations[list[0].s].lv = 1; assert.equal(FF.grantEventTiers(S)[0].i, 0);
+  S.hypeReadyAt = 0; FF.startHype(S, from + 2000); assert.equal(B2.hypes, 1); B2.stations[0].coach = true; FF.advance(S, 2000, from + 4000); assert(B2.hyped > 0 && B2.hyped === B2.earned);
+  assert(FF.eventScore(S) >= 1 && FF.eventScore(S) < 12.001);
+  B2.stations.forEach((x) => { x.lv = 5000; x.coach = true; }); B2.earned = B2.hyped = 1e300; B2.hypes = 99; FF.grantEventTiers(S); assert.equal(FF.eventScore(S), 12); assert.equal(S.cards['ev-winter'], 4);
+}
+// Later sets of athletes: only from their level on, in boxes, deals and signings
+assert.equal(FF.CARDS.length, 200); assert.equal(new Set(FF.CARDS.map((c) => c.name)).size, 200);
+for (let i = 0; i < 300; i++) { assert(FF.rollCards('big', rnd, 0, 9).every((id) => !FF.CARD[id].set)); assert(FF.rollCards('big', rnd, 0, 19).every((id) => (FF.CARD[id].set || 0) < 2)); }
+assert(new Set(Array.from({ length: 300 }, () => FF.rollCards('big', rnd, 0, 20)).flat().map((id) => FF.CARD[id].set || 0)).size === 3);
+S = FF.newGame(0); S.fame = 9999; S.level = 9; assert(!FF.scout(S, 'bb18')); S.level = 10; assert(FF.scout(S, 'bb18'));
+for (let x = 1; x < 99; x++) assert(FF.dealsFor(x, 9).every((q) => !FF.CARD[q.id].set));
+assert.equal(FF.eventStar(102), 'ev-worldcup'); assert.equal(FF.eventStar(104), 'ev-rivalry'); assert.equal(FF.eventStar(105), 'ev-allstar-2'); assert.equal(FF.eventStar(125), 'ev-allstar-2');
+for (let x = 90; x < 160; x++) assert(FF.CARD[FF.eventStar(x)].special);
 
 // Which save is further along
 const a = FF.newGame(0), b = FF.newGame(0); b.level = 2;

@@ -1,3 +1,4 @@
+// (Events with challenges, the ones played from Dec 31, 2026 on, are made by tune-events.js.)
 // Plays every level (and an event at every level) with a bot on a daily check-in schedule and writes
 // levels.js, so each level's tasks and each event's prize goals match how far a player gets in the target time.
 //   node franchise-frenzy/tools/tune.js        (writes franchise-frenzy/levels.js and prints a table)
@@ -25,11 +26,11 @@ let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 21474
 const NICE = [5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 175, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900, 1000];
 const niceDown = (n) => { let r = 0; for (const x of NICE) if (x <= n) r = x; return r; };
 
-const P = { cards: {}, gems: 10, boxes: { locker: 1, big: 0 }, nextFree: 16 * H + FF.FREE_BOX_EVERY / 1000 };
+const P = { level: 0, cards: {}, gems: 10, boxes: { locker: 1, big: 0 }, nextFree: 16 * H + FF.FREE_BOX_EVERY / 1000 };
 function openAll(t) {
   while (t >= P.nextFree) { P.boxes.locker++; P.nextFree += FF.FREE_BOX_EVERY / 1000; }
   while (P.gems >= FF.BOXES.locker.price) { P.gems -= FF.BOXES.locker.price; P.boxes.locker++; }
-  for (const k of ['locker', 'big']) while (P.boxes[k] > 0) { P.boxes[k]--; for (const id of FF.rollCards(k, rnd)) P.cards[id] = (P.cards[id] || 0) + 1; }
+  for (const k of ['locker', 'big']) while (P.boxes[k] > 0) { P.boxes[k]--; for (const id of FF.rollCards(k, rnd, 0, P.level)) P.cards[id] = (P.cards[id] || 0) + 1; }
 }
 
 // Play one board from t0 to t0 + hours with the given prices ({ tier, coach }).
@@ -162,11 +163,12 @@ function tuneEvent(E, t) {
   events[E] = { goals, tier: pr.tier, coach: pr.coach };
 }
 // Event prizes the bot collects (it reaches 24 of 30 tiers): added when each event ends.
-let nextEventEnd = 16 * H + EVENT_HOURS * H;
+let slot = 100, nextEventEnd = 16 * H + EVENT_HOURS * H;
 function eventPrizes(t, level) {
   while (t >= nextEventEnd) {
     const E = Math.max(0, level - 1);
-    for (let i = 0; i < 24; i++) { const r = FF.eventReward(E, i); P.gems += r.gems; if (r.box) P.boxes[r.box]++; if (r.star) P.cards['ev-' + FF.EVENTS[0].id] = (P.cards['ev-' + FF.EVENTS[0].id] || 0) + r.star; }
+    for (let i = 0; i < 24; i++) { const r = FF.eventReward(E, i); P.gems += r.gems; if (r.box) P.boxes[r.box]++; if (r.star) { const id = FF.eventStar(slot); P.cards[id] = (P.cards[id] || 0) + r.star; } }
+    slot++;
     nextEventEnd += EVENT_HOURS * H;
   }
 }
@@ -175,6 +177,7 @@ const levels = [], rows = [], diag = [];
 let t = 16 * H;
 for (let L = 0; L < TARGET.length; L++) {
   tuneEvent(Math.max(0, L - 1), t);
+  P.level = L;
   const target = TARGET[L], ev = [], snaps = [], fr = [0.15, 0.3, 0.45, 0.6, 0.75, 0.9];
   const pr = calibrate(L, false, t, target);
   const r = playBoard(L, false, t, target, pr, (time, st, earned) => {
@@ -228,6 +231,10 @@ function smooth(list, goalsOf, step) {
 smooth(levels, (d) => d.tasks.filter((x) => x.t === 'earn').map((x) => x.n), 0.5);
 smooth(events, (d) => d.goals, 0.5);
 for (const e of events) for (let i = 1; i < e.goals.length; i++) if (e.goals[i] <= e.goals[i - 1]) e.goals[i] = FF.niceNum(e.goals[i - 1] * 1.3);
+// Levels people are already playing keep their tasks and prices exactly (saves hold which tasks are done by number),
+// and so do the old events' goals. KEEP=0 makes everything new.
+const KEEP = process.env.KEEP == null ? 10 : +process.env.KEEP;
+if (KEEP) { const old = require('../levels.js'); levels.splice(0, KEEP, ...old.levels.slice(0, KEEP)); events.splice(0, events.length, ...old.events); }
 // Past the tuned levels the last five repeat in bigger leagues (prices ×10 each league, same game),
 // with goals a bit higher each time round since athletes keep getting better.
 const grow = 2, eventGrow = 2;

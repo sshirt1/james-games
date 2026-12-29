@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v197';   // also the site's version: pinochle/js/update.js compares it with the server's
+const CACHE = PREFIX + 'v198';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/update.js', './pinochle/js/corner.js',
@@ -33,7 +33,7 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   './cube-coach/', './cube-coach/index.html', './cube-coach/engine.js', './cube-coach/cube3d.js', './cube-coach/quick.js', './cube-coach/scan.js', './cube-coach/game.js', './cube-coach/thumb.jpg',
   './charge-rush/', './charge-rush/index.html', './charge-rush/thumb.jpg',
   './letter-dash/', './letter-dash/index.html', './letter-dash/net.js', './letter-dash/thumb.jpg',
-  './franchise-frenzy/', './franchise-frenzy/index.html', './franchise-frenzy/engine.js', './franchise-frenzy/levels.js', './franchise-frenzy/game.js', './franchise-frenzy/thumb.jpg',
+  './franchise-frenzy/', './franchise-frenzy/index.html', './franchise-frenzy/engine.js', './franchise-frenzy/levels.js', './franchise-frenzy/challenges.js', './franchise-frenzy/game.js', './franchise-frenzy/thumb.jpg',
   './tile-tycoon/', './tile-tycoon/index.html', './tile-tycoon/engine.js', './tile-tycoon/game.js', './tile-tycoon/net.js', './tile-tycoon/media.js', './tile-tycoon/thumb.jpg',
   './tricks/engine.js', './tricks/game.js', './tricks/net.js', './tricks/style.css',
   './spades/', './spades/index.html', './spades/thumb.jpg', './hearts/', './hearts/index.html', './hearts/thumb.jpg',
