@@ -13,5 +13,7 @@ for (let n = 1; n <= E.COUNT; n++) {
 }
 for (const d of ['easy', 'medium', 'hard', 'mix']) { const t = Date.now(), L = E.makeSet(d, 40, E.rng(9)); console.log(d, Math.round((Date.now() - t) / 40), 'ms each'); for (const p of L) { assert.equal(E.solve(p).length, p[2]); assert.ok(E.okPuzzle(p)); } }
 const full = E.empty(); for (let n = 1; n <= E.COUNT; n++) full.done[n] = { s: 3, t: 86399, u: 1.7e12 }; assert.ok(JSON.stringify(full).length < 30000); assert.deepEqual(E.merge(full, E.empty()).done, full.done);
-assert.deepEqual(E.merge({ done: { 1: { s: 2, t: 9, u: 1 } }, saw: 'd+' }, { done: { 1: { s: 3, t: 20, u: 5 }, 9999: { s: 3 } }, saw: '+zx' }), { ...E.empty(), done: { 1: { s: 3, t: 9, u: 5 } }, saw: 'd+x' });
+assert.deepEqual(E.merge({ done: { 1: { s: 2, t: 9, u: 1 } }, saw: 'd+' }, { done: { 1: { s: 3, t: 20, u: 5 }, 9999: { s: 3 } }, hl: 7, saw: '+zx' }), { ...E.empty(), done: { 1: { s: 3, t: 9, u: 5 } }, hl: 7, saw: 'd+x' });
+// ✅ (3) or 💡 (1): the first solve settles it, and leaving a level doesn't undo a hint
+{ const d = E.empty(); assert.equal(E.mark(d, 1, 0), 3); assert.equal(E.mark(d, 1, 1), 1); d.hl = 1; assert.equal(E.mark(d, 1, 0), 1); assert.equal(E.mark(d, 2, 0), 3); d.done[1] = { s: 1 }; assert.equal(E.mark(d, 1, 0), 1); d.done[2] = { s: 3 }; assert.equal(E.mark(d, 2, 2), 3); }
 console.log('OK', E.COUNT, 'levels, up to', most, 'keys');
