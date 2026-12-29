@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Color Corner: free coloring pages and drawing for kids</title>
+<!-- seo: written by tools/seo.mjs -->
+<meta name="description" content="Color a picture, draw on a blank page or color by number. Free online coloring for kids: tap to fill a shape, or use pens, chalk, glitter and more, then save your art and share it.">
+<meta name="apple-mobile-web-app-title" content="Color Corner">
+<link rel="canonical" href="https://jamesgames.online/color-corner/">
+<meta property="og:site_name" content="James Games">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Color Corner: free coloring pages and drawing for kids">
+<meta property="og:description" content="Color a picture, draw on a blank page or color by number. Free online coloring for kids: tap to fill a shape, or use pens, chalk, glitter and more, then save your art and share it.">
+<meta property="og:url" content="https://jamesgames.online/color-corner/">
+<meta property="og:image" content="https://jamesgames.online/color-corner/thumb.jpg">
+<meta property="og:image:width" content="960">
+<meta property="og:image:height" content="600">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /seo -->
+<meta name="claude:search" content="Color Corner is a coloring and drawing game for kids on James Games with three ways to play: color a picture (37 original coloring pages: animals, make-believe, vehicles, food, places and patterns), draw anything on a blank page, or color by number (Mystery Colors, opened from here). Tap a shape with the paint bucket to fill it, or use a pen, marker, chalk, spray or rainbow brush that can stay inside the lines. 91 paints, including glitter, metal, glowing and magic patterns. Pictures save by themselves in My gallery (on the account when signed in), can be saved as a photo, shared with a link, or sent to friends on the site, who can give a heart.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app" hidden>
+  <header><a class="ic" href="../" aria-label="All games">🏠</a><button class="ic" id="back" aria-label="Menu">☰</button><h1 id="title"></h1>
+    <button class="ic" id="undo" aria-label="Undo">↩️</button><button class="ic" id="redo" aria-label="Do it again">↪️</button><button class="ic" id="zoom" aria-label="Look closer">🔍</button><button class="ic go" id="done">✅</button></header>
+  <main><div id="wrap"><div id="paper" aria-label="Your picture"></div></div><div id="side"><div id="tools" class="row"></div><div id="opts" class="row"></div><div id="tabs" class="row"></div><div id="paints"></div></div></main>
+</div>
+<div id="screen"></div>
+<dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script src="../pinochle/js/coach.js"></script>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

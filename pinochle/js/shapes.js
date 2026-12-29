@@ -25,7 +25,8 @@ function unit(kind) {
   return Array.from({ length: 61 }, (_, i) => { const t = (i % 60) * Math.PI / 30; return kind === 'heart' ? heart(t) : [0.5 + Math.cos(t) / 2, 0.5 + Math.sin(t) / 2]; });
 }
 // The points [x0, y0, x1, y1, …] of a shape dragged from a to b. Nearly round, square, level or upright ones snap.
-export function shapePoints(kind, a, b) {
+// h: how tall the paper is (Color Corner's is square).
+export function shapePoints(kind, a, b, h0 = H) {
   const lim = (v, m) => Math.max(0, Math.min(m, Math.round(v)));
   let [x0, y0] = a, [x1, y1] = b, dx = x1 - x0, dy = y1 - y0;
   const tap = Math.hypot(dx, dy) < TAP;
@@ -33,17 +34,17 @@ export function shapePoints(kind, a, b) {
     if (tap) return null;
     if (Math.abs(dy) < Math.abs(dx) * 0.09) y1 = y0;
     if (Math.abs(dx) < Math.abs(dy) * 0.09) x1 = x0;
-    return [lim(x0, W), lim(y0, H), lim(x1, W), lim(y1, H)];
+    return [lim(x0, W), lim(y0, h0), lim(x1, W), lim(y1, h0)];
   }
   if (tap) { x0 -= READY / 2; y0 -= READY / 2; dx = dy = READY; }
   const r = Math.abs(dx) / Math.max(1, Math.abs(dy));
   if (r > 0.87 && r < 1.15) { const s = Math.max(Math.abs(dx), Math.abs(dy)); dx = Math.sign(dx) * s; dy = Math.sign(dy) * s; }
   const left = Math.min(x0, x0 + dx), top = Math.min(y0, y0 + dy), w = Math.max(6, Math.abs(dx)), h = Math.max(6, Math.abs(dy));
-  return unit(kind).flatMap(([x, y]) => [lim(left + x * w, W), lim(top + y * h, H)]);
+  return unit(kind).flatMap(([x, y]) => [lim(left + x * w, W), lim(top + y * h, h0)]);
 }
 // The colors behind ➕. Both pads add them after their own ten. Never reorder: saved drawings hold the numbers.
 export const MORE = ['#868e96', '#ced4da', '#74c0fc', '#0ca678', '#a9e34b', '#1e5631', '#1b2f6e', '#fcc2d7', '#ffd8a8', '#d2a06d'];
-const NAMES = ['Black', 'Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Pink', 'Brown', 'White',
+export const NAMES = ['Black', 'Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Pink', 'Brown', 'White',
   'Gray', 'Light gray', 'Light blue', 'Teal', 'Lime', 'Dark green', 'Navy', 'Light pink', 'Peach', 'Tan'];
 
 function area(ctx, s, color) {
@@ -59,7 +60,7 @@ const bounds = (p) => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let i
 const isEraser = (s) => s.c === '#ffffff' && s.w === 40;
 const since = (strokes) => { let i = strokes.length - 1; while (i >= 0 && !strokes[i].clear) i--; return i + 1; };   // after the last 🗑️
 // Does this stroke go round something? (Its end is near its start.)
-function closed(s) {
+export function closed(s) {
   const p = s.p, n = p.length;
   if (n < 8 || isEraser(s)) return false;
   const [x0, y0, x1, y1] = bounds(p), w = x1 - x0, h = y1 - y0;
@@ -135,7 +136,7 @@ export function dragShape(pad, a) {
     stop: clean,
   };
 }
-const icon = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${d}"/></svg>`;
+export const icon = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${d}"/></svg>`;
 export const shapesIcon = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M9 3 15 13H3z"/><circle cx="16.5" cy="15.5" r="5"/></svg>';
 // The row of shapes, while the tool is open (tool.shape is the last one picked). extra: more buttons for the row.
 export function shapeRow(tool, extra = '') {
