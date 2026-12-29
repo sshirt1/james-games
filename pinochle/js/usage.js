@@ -18,6 +18,8 @@ import('./update.js').catch(() => {});
 import('./corner.js').catch(() => {});
 
 const DEVICE_KEY = 'jamesGames.device';
+// read before anything makes the device number: a device with none has never been here (or was cleared)
+const firstVisit = (() => { try { return !localStorage.getItem(DEVICE_KEY); } catch (e) { return false; } })();
 // Nothing is counted from browsers run by test tools (Claude's own browser checks, for example), so they
 // don't show up as people.
 const off = (/^(localhost|127\.|\[::1\])/.test(location.hostname) || navigator.webdriver === true)
@@ -67,6 +69,25 @@ function send(kind, game = gameName(), gid = null) {
     headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_device: d, p_kind: kind, p_game: game, p_signed: signedIn(), p_gid: gid, p_tz: timeZone(), ...(kind !== 'open' && playerId() ? { p_player: playerId() } : {}) }),
   }).catch(() => { /* offline or stats not set up: never bother the player */ });
+}
+
+// 🧭 How this visit arrived (pinochle/js/arrive.js, stats/supabase/arrivals.sql): once per tab, only when it came from outside the
+// site (another site, a link in an app, the Home Screen, typed in). Sends the device number, the kind of site it came from (just its
+// name or bare domain), a ?utm_source / ?ref word, what kind of James Games link it was (room code, game night…, never the code),
+// the page, whether the device is new here, and the time zone (to leave out test browsers). Never the addresses themselves.
+function noteArrival() {
+  if (off || !SUPABASE_URL || !SUPABASE_KEY) return;
+  try { if (sessionStorage.getItem('jamesGames.arrived')) return; sessionStorage.setItem('jamesGames.arrived', '1'); } catch (e) { return; }
+  import('./arrive.js').then(({ arrival }) => {
+    const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+    const a = arrival({ referrer: document.referrer, href: location.href, site: new URL('../../', import.meta.url).href, standalone });
+    const d = a && device(); if (!d) return;
+    return fetch(`${SUPABASE_URL}/rest/v1/rpc/jg_arrive`, {
+      method: 'POST', keepalive: true,
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_device: d, p_source: a.source, p_tag: a.tag, p_link: a.link, p_page: gameName(), p_new: firstVisit, p_tz: timeZone() }),
+    });
+  }).catch(() => { /* offline or not set up yet: never bother anyone */ });
 }
 
 // For the home page, kept on this device only (nothing is sent): the games opened last (🕹️ Jump back in), and whether a
@@ -133,3 +154,4 @@ export function usageGame(id, kind = 'start', way = '') {
 window.jgUsage = { start: (way) => usageStart('start', null, way || 'solo'), join: () => usageStart('join'), way: noteWay, last: lastWay, scrollToLast };
 remember();
 send('open');
+noteArrival();
