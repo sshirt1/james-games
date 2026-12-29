@@ -27,4 +27,9 @@ assert.deepEqual(toLearn(e, ['cat', 'dog', 'sun']), ['sun']); const S = [['cat']
 // links
 assert.deepEqual(packLists(o, ['l20aa', 'l14aa', 'lgone']).map((x) => x[1]), ['14', '20']); assert.equal(cleanPack({ n: 'x', l: [['bad id', 'n', ['cat']]] }), null); assert.deepEqual(cleanPack({ n: 'x', l: [['labc', 'n', ['cat', '<b>', 3]]] }), { n: 'x', l: [['labc', 'n', ['cat']]] });
 const c = '0123456789', pk = (p) => ({ packs: { [c]: p } }); assert.equal(merge(pk({ n: 'A', t: 1 }), pk({ x: 1, t: 2 })).packs[c].x, 1); assert.equal(merge(pk({ x: 1, t: 2 }), pk({ n: 'A', t: 3, own: 1, l: ['labc', '<'], d: 1 })).packs[c].l.length, 1); assert.deepEqual(merge(null, { packs: { bad: { n: 'A', t: 1 } } }).packs, {});
+// 💬 sentences: each has its word once, and the blank hides it
+const { SENTENCES, blank } = await import('../sentences.js'), { existsSync, readdirSync, readFileSync } = await import('node:fs'), V = new URL('../voice/', import.meta.url);
+for (const [w, q] of Object.entries(SENTENCES)) { assert(okWord(w), w); assert.equal(q.match(new RegExp(`\\b${w}\\b`, 'gi'))?.length, 1, w); assert(!new RegExp(`\\b${w}\\b`, 'i').test(blank(w)), w); assert(existsSync(new URL(w + '.bin', V)), `no recording: ${w}`); }
+for (const [, ws] of GRADES) for (const w of ws) assert(SENTENCES[w], `no sentence: ${w}`);
+for (const f of readdirSync(V)) { const b = readFileSync(new URL(f, V)), n = [0, 2, 4].map((i) => b.readUInt16LE(i)); assert.equal(6 + n[0] + n[1] + n[2], b.length, f); assert(n[0] && n[1] > n[0], f); assert.equal(!!n[2], f.slice(0, -4) in SENTENCES, f); }
 console.log('Dragon Speller: all OK');
