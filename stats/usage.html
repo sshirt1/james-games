@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#1b2a4a">
 <meta name="robots" content="noindex">
 <title>Usage · James Games</title>
-<meta name="claude:search" content="Usage is the James Games site owner's private page (stats/usage.html), with two tabs. 🚦 Limits: how close the site is to each limit of its free plans (devices connected at once, messages a second and a month, database, file storage, data sent out, accounts signing in, background helpers, website size), each a folding row with a green, yellow or red bar, what each game or other project adds, how it grew and what could bring it down; a table of every game with its share of each; and holding spots for the owner's own games. A notice shows at the top from 50%, with a phone alert at 50% and 80%. 🎲 Popularity: visitors, what is played and what isn't with trends, games by hour or day and by kind, when people play, where devices are, and Bricks, for Today (the default), Last 7 days, Last 30 days or All time, filtered by game type (all on to start with). Every section folds and stays as it was left. Counts devices, no names.">
+<meta name="claude:search" content="Usage is the James Games site owner's private page (stats/usage.html), with two tabs. 🚦 Limits: how close the site is to each limit of its free plans (devices connected at once, messages a second and a month, database, file storage, data sent out, accounts signing in, background helpers, website size), each a folding row with a green, yellow or red bar, what each game or other project adds, how it grew and what could bring it down; a table of every game with its share of each; and holding spots for the owner's own games. A notice shows at the top from 50%, with a phone alert at 50% and 80%. 🎲 Popularity: visitors, how people arrived (where from, through which shared links, and how many went on to play), what is played and what isn't with trends, games by hour or day and by kind, when people play, where devices are, and Bricks, for Today (the default), Last 7 days, Last 30 days or All time, filtered by game type (all on to start with). Every section folds and stays as it was left. Counts devices, no names.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -280,6 +280,7 @@ async function load(keep) {
   fetch('site-size.json', { cache: 'no-cache' }).then((r) => r.json()).then((j) => { siteSize = j; renderLimits(); }).catch(() => {});
   loadSpots();
   sb.rpc('jg_bricks_admin').then(({ data: b }) => { if (b) { lastBricks = b; renderBricks(); } });
+  sb.rpc('jg_usage_arrivals', { p_tz: tz }).then(({ data: a, error: e }) => { arrivals = a || null; arrivalsBad = !!e; renderArrivals(); });
 }
 
 // 👤 Players: signed-in people by name, and guests together (jg_usage_players() in stats/supabase/usage.sql). Tap a name for each day.
@@ -306,6 +307,39 @@ function renderPlayers() {
     <p class="note" style="margin-top:12px">Tap a name to see each day. Someone signed in on two devices counts once, and an online game counts for everyone in it.${since ? ` Names are counted from ${esc(since)} on.` : ''}</p>`;
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-player]'); if (!b) return; const id = b.dataset.player; openPlayer = openPlayer === id ? '' : id; renderPlayers(); document.querySelector(`[data-player="${id}"]`)?.focus(); if (openPlayer && !details[id]) loadPlayer(id); });
+
+// 🧭 How people arrived (jg_usage_arrivals() in stats/supabase/arrivals.sql, sent by pinochle/js/arrive.js). Counts devices that came in
+// from outside the site, by where from, and how many of them then played a game. The whole site, whichever game types are picked.
+let arrivals = null, arrivalsBad = false;
+const FROM = { direct: ['🔗', 'No site shown', 'typed in, a bookmark, or a link in a text or chat app'], homescreen: ['📲', 'Home Screen app'],
+  google: ['🔎', 'Google'], bing: ['🔎', 'Bing'], duckduckgo: ['🦆', 'DuckDuckGo'], yahoo: ['🔎', 'Yahoo'], email: ['📧', 'Email'],
+  facebook: ['📘', 'Facebook'], messenger: ['💬', 'Messenger'], instagram: ['📸', 'Instagram'], whatsapp: ['🟢', 'WhatsApp'], messages: ['💬', 'Messages app'],
+  telegram: ['✈️', 'Telegram'], x: ['✖️', 'X (Twitter)'], reddit: ['👽', 'Reddit'], linkedin: ['💼', 'LinkedIn'], youtube: ['▶️', 'YouTube'],
+  pinterest: ['📌', 'Pinterest'], tiktok: ['🎵', 'TikTok'], discord: ['🎮', 'Discord'], slack: ['💼', 'Slack'], oldlink: ['🔁', 'The old site address'] };
+const LINK_KINDS = { room: '🔑 A room code link', game: '🔔 A take-your-time game or challenge', quiz: '🧠 A Brain Wager quiz', night: '📅 A game night',
+  group: '🏘️ A group invite', share: '📤 Something shared (a picture, house, show, list or album)' };
+const fromName = (k) => (FROM[k] ? `${FROM[k][0]} ${esc(FROM[k][1])}${FROM[k][2] ? ` <span class="soft">(${esc(FROM[k][2])})</span>` : ''}` : `🌐 ${esc(k)}`);
+function renderArrivals() {
+  const el = $('arrivals'); if (!el) return;
+  if (!arrivals) { el.innerHTML = `<div class="msg">${arrivalsBad ? '🛠️ This needs its database update (stats/supabase/arrivals.sql), or the internet dropped. Tap 🔄 to try again.' : '⏳ Loading…'}</div>`; return; }
+  const a = arrivals.periods?.[period] || {}, pct = (x, of) => (n(of) ? `${Math.round((100 * n(x)) / n(of))}%` : '–');
+  const since = arrivals.since && new Date(arrivals.since).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+  if (!since) { el.innerHTML = '<div class="msg">✅ Counting starts with the next visit from outside the site.</div>'; return; }
+  const table = (head, list, name) => `<div class="tablewrap" style="margin-top:16px"><table><thead><tr><th>${head}</th><th>Devices</th><th>New</th><th>Played</th></tr></thead><tbody>
+    ${(list || []).map((x) => `<tr><td><span class="g">${name(x.key)}</span></td><td>${n(x.devices)}</td><td class="${n(x.new) ? '' : 'z'}">${n(x.new)}</td><td class="${n(x.played) ? '' : 'z'}">${n(x.played)} <span class="soft">(${pct(x.played, x.devices)})</span></td></tr>`).join('')
+      || '<tr><td colspan="4" class="z">Nobody yet.</td></tr>'}</tbody></table></div>`;
+  el.innerHTML = `<div class="tiles">
+      ${tile(n(a.devices), 'devices came in', '<div class="vs">from outside the site</div>')}
+      ${tile(n(a.new), 'new devices', `<div class="vs">here for the first time</div>`)}
+      ${tile(pct(a.played, a.devices), 'went on to play', `<div class="vs">${n(a.played)} of ${n(a.devices)} devices</div>`)}
+      ${tile(pct(a.newPlayed, a.new), 'new ones who played', `<div class="vs">${n(a.newPlayed)} of ${n(a.new)}</div>`)}
+    </div>
+    ${table('Where they came from', a.sources, fromName)}
+    ${a.links?.length ? table('Through a shared link', a.links, (k) => esc(LINK_KINDS[k] || k)) : ''}
+    ${a.tags?.length ? table('Link tag (?utm_source or ?ref)', a.tags, (k) => `🏷️ ${esc(k)}`) : ''}
+    ${table('First page they opened', (a.pages || []).slice(0, 10), (k) => (k === 'home' ? '🏠 Home page' : nameOf(k)))}
+    <p class="note" style="margin-top:12px">Counted from ${esc(since)}. A device counts once in each row it fits, so a phone that came from Google and later from the Home Screen is in both. Played means it started or joined a game within a day. Apps like Messages and WhatsApp often hide where a link was tapped, so those land in “No site shown”. Counts the whole site, whichever game types are picked.</p>`;
+}
 
 // 🧱 Bricks (stats/supabase/bricks.sql): is more coming in than going out?
 let lastBricks = null;
@@ -406,7 +440,7 @@ const LIMITS = [
 const color = (p) => (p >= 80 ? ['r', '🔴'] : p >= 50 ? ['y', '🟡'] : ['', '🟢']);
 // a database table → the game it belongs to, from the folder's name; the few that are called something else are listed
 const TABLES = [[/^pinochle_players$/, 's:Accounts, friends and game nights'], [/^tiletycoon_/, 'tile-tycoon'], [/^(my_house_|jg_brick)/, 'dream-house'], [/^domino_rally_/, 'dominoes'],
-  [/^jg_(usage|message|live|limit|data|errors|spot|game_lengths)/, 's:Usage counts and error notes'], [/^jg_medal/, 's:Medals'], [/^jg_/, 's:Accounts, friends and game nights']];
+  [/^jg_(usage|arrivals|message|live|limit|data|errors|spot|game_lengths)/, 's:Usage counts and error notes'], [/^jg_medal/, 's:Medals'], [/^jg_/, 's:Accounts, friends and game nights']];
 function gameOfTable(t) {
   const hit = TABLES.find(([re]) => re.test(t)); if (hit) return hit[1];
   return Object.keys(NAMES).filter((f) => t.startsWith(f.replace(/-/g, '_') + '_')).sort((a, b) => b.length - a.length)[0] || 's:Other';
@@ -553,6 +587,7 @@ function render(d) {
       ${tile(n(p.signedWeek), 'signed in, last 7 days', compare(d.since, 13, p.signedWeek, p.signedWeekPrev, 'vs the 7 days before') + `<div class="vs">of ${n(p.week)} devices</div>`)}
       ${tile(n(a.total), 'accounts in all', `<div class="chg ${n(a.newWeek) ? 'up' : ''}">${n(a.newWeek) ? '▲' : ''} ${n(a.newWeek)} new this week</div><div class="vs">${n(a.newMonth)} new in 30 days</div>`)}
     </div><p class="note" style="margin-top:12px">Devices that opened the site, whichever game types are picked.</p>`)}
+    ${fold('arrived', '🧭 How people arrived', '<div id="arrivals"></div>')}
     ${fold('days', `📅 ${esc(PERIOD_TITLE[period])}`, `<div class="charts">
       <div class="card"><h3>Devices ${ch.hourly ? 'each hour' : 'each day'}</h3><p class="sub">Different devices that opened ${allPicked() ? 'the site' : 'a game of the types picked above'}</p>
         ${simpleBars(series.map((x) => ({ value: x.people, tip: `${bucketLabel(x.b)}: ${n(x.people)} devices` })), axisFor(series))}</div>
@@ -577,7 +612,7 @@ function render(d) {
     <p class="note" style="margin-top:12px">From each device’s time zone setting, so it’s the area, not the exact place. Counts the whole site, whichever game types are picked.</p>`, false)}
     ${fold('bricks', '🧱 Bricks', '<div id="bricks"></div>', false)}
     </div>`;
-  renderLimits(); renderSpots(); renderBricks(); renderPlayers();
+  renderLimits(); renderSpots(); renderBricks(); renderPlayers(); renderArrivals();
 }
 
 // ---------------------------------------------------------------- tabs and folding sections, kept as they were left on this device
