@@ -3,32 +3,32 @@
 -- Run the whole file, then medals.sql (the medals and the race's medal trigger) and bricks.sql (races pay Bricks) again. Safe to run again.
 
 -- ---------------------------------------------------------------- Bonus Round: levels (jg_small_saves) and 📬 challenges (jg_async_games)
--- A win is a level solved or a challenge won; a game is a try at a level (3 stars = 1 try, 2 = 2, 1 = 3) or a challenge finished.
+-- A win is a level solved on the first try (3 stars) or a challenge won; a game is a level tried (solved or not) or a challenge finished.
 -- Every player. Not callable from the site: medals, trophies and groups read it.
 create or replace function public.bonus_round_leaderboard_all()
 returns jsonb
 language sql stable security definer set search_path = public as $$
   with lv as (
-    select s.owner as id, count(*) as level, sum(x.st) as stars, count(*) filter (where x.st = 3) as perfects, sum(4 - x.st) as tries
+    select s.owner as id, count(*) as level, sum(x.st) as stars, count(*) filter (where x.st = 3) as perfects
     from jg_small_saves s, lateral jsonb_each(case when jsonb_typeof(s.data -> 'done') = 'object' then s.data -> 'done' else '{}'::jsonb end) d,
       lateral (select case when d.value ->> 's' in ('1', '2', '3') then (d.value ->> 's')::int else 1 end as st) x
     where s.game = 'bonus_round' and d.key ~ '^\d{1,4}$' group by s.owner),
-  miss as (   -- tries at levels that aren't solved yet
-    select s.owner as id, sum((select sum(least(c::int, 3)) from regexp_split_to_table(t.value, '') c)) as tries
+  miss as (   -- levels tried but not solved yet
+    select s.owner as id, count(*) as n
     from jg_small_saves s, lateral jsonb_each_text(case when jsonb_typeof(s.data -> 'tr') = 'object' then s.data -> 'tr' else '{}'::jsonb end) t
-    where s.game = 'bonus_round' and t.key ~ '^\d{1,4}$' and t.value ~ '^\d{3}$' and not coalesce(s.data -> 'done' ? t.key, false) group by s.owner),
+    where s.game = 'bonus_round' and t.key ~ '^\d{1,4}$' and t.value ~ '^\d{3}$' and t.value <> '000' and not coalesce(s.data -> 'done' ? t.key, false) group by s.owner),
   du as (
     select u.id, count(*) as duels, count(*) filter (where cardinality(g.winners) = 1 and g.winners[1] = u.id) as won
     from jg_async_games g, unnest(g.players) u (id)
     where g.game = 'bonus-round' and g.status = 'done' and not g.state ? 'quit' group by u.id)
-  select coalesce(jsonb_agg(x order by (x ->> 'level')::int desc, (x ->> 'stars')::int desc, x ->> 'name'), '[]'::jsonb)
+  select coalesce(jsonb_agg(x order by (x ->> 'perfects')::int desc, (x ->> 'level')::int desc, x ->> 'name'), '[]'::jsonb)
   from (
     select jsonb_build_object('id', pl.id, 'name', pl.name,
-      'games', coalesce(lv.tries, 0) + coalesce(miss.tries, 0) + coalesce(du.duels, 0), 'wins', coalesce(lv.level, 0) + coalesce(du.won, 0),
+      'games', coalesce(lv.level, 0) + coalesce(miss.n, 0) + coalesce(du.duels, 0), 'wins', coalesce(lv.perfects, 0) + coalesce(du.won, 0),
       'level', coalesce(lv.level, 0), 'stars', coalesce(lv.stars, 0), 'perfects', coalesce(lv.perfects, 0),
       'duels', coalesce(du.duels, 0), 'duelWins', coalesce(du.won, 0)) as x
     from pinochle_players pl left join lv on lv.id = pl.id left join miss on miss.id = pl.id left join du on du.id = pl.id
-    where coalesce(lv.level, 0) + coalesce(miss.tries, 0) + coalesce(du.duels, 0) > 0
+    where coalesce(lv.level, 0) + coalesce(miss.n, 0) + coalesce(du.duels, 0) > 0
   ) s;
 $$;
 -- The standings people see: only you and your 👥 friends.

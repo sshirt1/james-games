@@ -24,13 +24,13 @@ function menu(stay) {
   const d = D(), can = E.opened(d.done), up = E.nextUp(d.done), here = E.groupOf(up || 1);
   $('start').hidden = false;
   $('start').innerHTML = `<div class="card">${sign('h2', 'Bonus Round')}
-    <p>Pick a category, pick your letters, then beat the clock!</p>${many() ? `<p class="first"><b>🎯 ${first()}</b> solved on the first try</p><p>${many()} of ${E.COUNT} levels solved · ⭐ ${total()}</p>` : ''}${placeHTML('bonus_round', many())}
+    <p>Pick a category, pick your letters, then beat the clock!</p>${many() ? `<p class="first"><b>🎯 ${first()}</b> solved on the first try</p><p>${many()} of ${E.COUNT} levels solved · ⭐ ${total()}</p>` : ''}${placeHTML('bonus_round', first(), 'first')}
     <button class="wide go" data-n="${up || 1}">${up ? `▶️ Play level ${up}` : '👑 All solved! Play again'}</button>
     <button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your stars are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your stars</button>'}<a class="wide" href="../">🏠 All games</a></div>
     <div class="card"><h3>🏁 Play live with friends</h3><p>2 to 8 players, each on their own device. Same puzzle, your own letters. Solve it first to win!</p><a class="wide go" href="../bonus-round-race/">🏁 Start a room</a><p style="margin:10px 0 0"><a href="../#join" style="color:inherit;font-weight:700">🔑 Got a room code?</a></p></div>
     <div class="card" data-duel>${duel ? duel.card() : '<h3>📬 Challenge a friend</h3><p>⏳ One moment…</p>'}</div>
-    <div class="card"><h3>⭐ What the stars mean</h3><p class="stars"><b>⭐⭐⭐</b> solved on the first try<br><b>⭐⭐</b> on the second try<br><b>⭐</b> after that</p><p style="margin:8px 0 0">Each category counts its own tries.</p></div>
+    <div class="card"><h3>⭐ What the stars mean</h3><p class="stars"><b>⭐⭐⭐</b> solved on the first try<br><b>⭐⭐</b> on the second try<br><b>⭐</b> after that</p><p style="margin:8px 0 0">All 3 categories count together, so switching is another try.</p></div>
     ${E.GROUPS.map(([name, e], k) => { const L = Array.from({ length: E.SIZE }, (_, i) => k * E.SIZE + i + 1).filter((n) => n <= E.COUNT); return `<details class="card" ${(was ? was[k] : k === here) ? 'open' : ''}><summary>${e} ${name}<span>${L.filter((n) => d.done[n]).length} of ${L.length}</span></summary>
       <div class="lv">${L.map((n) => { const s = d.done[n]?.s; return `<button data-n="${n}" class="${s ? 'd' : ''} ${n === up ? 'nx' : ''}" ${can.has(n) ? '' : 'disabled'} aria-label="Level ${n}${s ? `, ${s} star${s > 1 ? 's' : ''}` : can.has(n) ? '' : ', locked'}">${n}<small>${s ? '⭐'.repeat(s) : can.has(n) ? '' : '🔒'}</small></button>`; }).join('')}</div></details>`; }).join('')}
     <div class="card"><h3>⚙️ Settings</h3><h3>⏱️ Time to solve</h3>${clocks()}<button class="sw" data-set="mute" role="switch" aria-checked="${!d.set.mute}">🔊 Sounds<b>${d.set.mute ? 'Off' : '✅ On'}</b></button></div>`;
@@ -48,14 +48,14 @@ $('start').onclick = async (e) => {
   if (x.do === 'how') how(); if (x.do === 'learn') learn(); if (x.do === 'sign') signIn();
 };
 const signIn = async () => { if (await save.signIn('Your stars will be there on any device.') && !G) menu(); duel?.start(); };
-const how = () => box(`<h2>❓ How to play</h2><ol><li>Pick one of <b>3 categories</b>. A phrase is hidden on the board.</li><li>Every <b>R, S, T, L, N</b> and <b>E</b> shows for free.</li><li>Pick <b>3 more consonants</b> and <b>1 vowel</b>. You have <b>30 seconds</b>, or the rest get picked for you. They turn over too.</li><li>Now the clock starts again! Type the answer. You can type just the missing letters or the whole thing.</li><li>Wrong? Keep trying until time runs out. Tap a space to change its letter.</li><li>Solve a puzzle on the first try for <b>⭐⭐⭐</b>, the second for ⭐⭐, or later for ⭐.</li></ol>`, [['👍 Got it', null, 'go']]);
+const how = () => box(`<h2>❓ How to play</h2><ol><li>Pick one of <b>3 categories</b>. A phrase is hidden on the board.</li><li>Every <b>R, S, T, L, N</b> and <b>E</b> shows for free.</li><li>Pick <b>3 more consonants</b> and <b>1 vowel</b>. You have <b>30 seconds</b>, or the rest get picked for you. They turn over too.</li><li>Now the clock starts again! Type the answer. You can type just the missing letters or the whole thing.</li><li>Wrong? Keep trying until time runs out. Tap a space to change its letter.</li><li>Solve the level on your first try for <b>⭐⭐⭐</b>, the second for ⭐⭐, or later for ⭐. Switching to another category counts as another try.</li></ol>`, [['👍 Got it', null, 'go']]);
 
 // ---- a level: three puzzles to choose from ----
 const catBtn = (p, small) => `${E.CATS[p.cat][1]} <span>${E.CATS[p.cat][0]}${small ? `<br><small>${small}</small>` : ''}</span>`;
 function choose(n) {
-  const L = E.level(n), s = D().done[n]?.s;
-  box(`<h2>Level ${n}</h2><p>Pick a category. Then you have 30 seconds to pick your letters.${s ? ` · best so far ${row(s)}` : ''}</p><p style="margin-bottom:0"><b>⏱️ Time to solve</b></p>${clocks()}`,
-    [...L.map((p, k) => { const t = E.tries(D(), n, k); return [catBtn(p, t ? `worth ${'⭐'.repeat(E.stars(t + 1))} now` : ''), () => { window.jgUsage?.start(); begin({ p, n, k, clock: D().set.clock }); }, 'cat']; }), ['☰ Back', () => menu()]]);
+  const L = E.level(n), s = D().done[n]?.s, t = E.tried(D(), n);
+  box(`<h2>Level ${n}</h2><p>Pick a category. Then you have 30 seconds to pick your letters.${s ? ` · you got ${row(s)}` : t ? ` · worth ${'⭐'.repeat(E.stars(t + 1))} now` : ''}</p><p style="margin-bottom:0"><b>⏱️ Time to solve</b></p>${clocks()}`,
+    [...L.map((p, k) => [catBtn(p), () => { window.jgUsage?.start(); begin({ p, n, k, clock: D().set.clock }); }, 'cat']), ['☰ Back', () => menu()]]);
 }
 function begin(o) {
   G = { phase: 'pick', picks: '', g: {}, sel: -1, goAt: 0, endAt: 0, clock: 30, late: false, beep: 6, pickEnd: 0, ...o };
@@ -93,7 +93,7 @@ function pick(l) {
 function reveal(at = Date.now()) {
   if (G.phase !== 'pick') return; if (!G.duel) delete lookLeft[`${G.n}.${G.k}`];
   G.picks = E.autoPick(G.picks); G.phase = 'show'; G.goAt = at + E.REVEAL_MS; G.endAt = G.goAt + G.clock * 1000;
-  if (!P && !G.duel && D().done[G.n]?.s !== 3) { E.setTries(D(), G.n, G.k, E.tries(D(), G.n, G.k) + 1); save.put(); }
+  if (!P && !G.duel && !D().done[G.n]) { E.setTries(D(), G.n, G.k, E.tries(D(), G.n, G.k) + 1); save.put(); }
   keep(); $('paper').className = 'show'; [440, 554, 659].forEach((f, k) => ping(f, .15, k * .12)); draw(); fit();
 }
 function tick() {
@@ -140,12 +140,12 @@ function win() {
   const me = G, ms = Math.max(100, Date.now() - G.goAt), t = Math.max(1, Math.round(ms / 100)); G.stopped = left(); G.phase = 'over'; G.sel = -1; draw(); $('paper').className = 'won';
   $('msg').textContent = '🎉 You solved it!'; [523, 659, 784, 1047].forEach((f, k) => ping(f, .3, k * .11)); if (P) return; confetti(40);
   if (G.duel) { setTimeout(() => { if (G === me) duel.finish(ms); }, 1600); return; }
-  const was = D().done[G.n], s = was?.s === 3 ? 3 : E.stars(E.tries(D(), G.n, G.k)), best = Math.max(s, was?.s || 0);
-  D().done[G.n] = { s: best, t: Math.min(t, was?.t || 999), u: Date.now() }; if (best === 3) delete D().tr[G.n]; save.put();
+  const was = D().done[G.n], s = was?.s || E.stars(E.tried(D(), G.n));   // the first solve decides
+  D().done[G.n] = { s, t: Math.min(t, was?.t || 999), u: Date.now() }; delete D().tr[G.n]; save.put();
   setTimeout(() => {
     if (G !== me) return; const up = E.nextUp(D().done), btns = [up ? [`▶️ Level ${up}`, () => choose(up), 'go'] : ['👑 You solved them all!', () => menu(), 'go']];
-    if (best < 3) btns.push(['🔁 Another category for more ⭐', () => choose(me.n)]); if (!save.user()) btns.push(['🔑 Sign in to keep your stars', signIn]); btns.push(['☰ All levels', () => menu()]);
-    box(`<div class="big" role="img" aria-label="${s} star${s > 1 ? 's' : ''}">${row(s)}</div><p><b>${was?.s === 3 ? '🎯 You already have all 3 stars here' : ['Solved after a few tries', 'Solved on the second try', '🎯 Solved on the first try!'][s - 1]}</b></p><p class="q">${esc(G.p.text)}</p><p>Solved in <b>${secs(t)}</b>${was ? ` · best ${secs(D().done[me.n].t)}` : ''}</p>${placeHTML('bonus_round', many())}`, btns);
+    if (!save.user()) btns.push(['🔑 Sign in to keep your stars', signIn]); btns.push(['☰ All levels', () => menu()]);
+    box(`<div class="big" role="img" aria-label="${s} star${s > 1 ? 's' : ''}">${row(s)}</div><p><b>${was ? 'Solved again! Your stars stay the same.' : ['Solved after a few tries', 'Solved on the second try', '🎯 Solved on the first try!'][s - 1]}</b></p><p class="q">${esc(G.p.text)}</p><p>Solved in <b>${secs(t)}</b>${was ? ` · best ${secs(D().done[me.n].t)}` : ''}</p>${placeHTML('bonus_round', first(), 'first')}`, btns);
   }, 1500);
 }
 function lose() {
@@ -154,10 +154,10 @@ function lose() {
   setTimeout(() => { if (G === me) again(); }, 900);
 }
 function again() {
-  const me = G, retry = { p: me.p, n: me.n, k: me.k, clock: D().set.clock };
-  box(`<h2>⏰ Time’s up!</h2><p>So close! Try it again with other letters${D().done[me.n]?.s === 3 ? '' : ` for ${'⭐'.repeat(E.stars(E.tries(D(), me.n, me.k) + 1))}`}, or pick another category.</p>`, [
+  const me = G, retry = { p: me.p, n: me.n, k: me.k, clock: D().set.clock }, open = !D().done[me.n], t = E.tried(D(), me.n);
+  box(`<h2>⏰ Time’s up!</h2><p>So close! Try it again with other letters${open ? ` for ${'⭐'.repeat(E.stars(t + 1))}` : ''}, or pick another category.</p>`, [
     ['🔁 Try it again', () => begin(retry), 'go'], ['🗂️ Pick another category', () => choose(me.n)],
-    ['👀 Show me the answer', () => { if (D().done[me.n]?.s !== 3) { E.setTries(D(), me.n, me.k, Math.max(2, E.tries(D(), me.n, me.k))); save.put(); } me.tell = true; draw(); ping(660, .2); setTimeout(() => { if (G === me) box(`<p class="q"><small>${esc(E.catName(me.p.cat))}</small>${esc(me.p.text)}</p>`, [['🗂️ Pick a category', () => choose(me.n), 'go'], ['☰ All levels', () => menu()]]); }, 1200); }],
+    [`👀 Show me the answer${open && t === 1 ? ' (costs a ⭐)' : ''}`, () => { if (open && t === 1) { E.setTries(D(), me.n, me.k, 2); save.put(); } me.tell = true; draw(); ping(660, .2); setTimeout(() => { if (G === me) box(`<p class="q"><small>${esc(E.catName(me.p.cat))}</small>${esc(me.p.text)}</p>`, [['🗂️ Pick a category', () => choose(me.n), 'go'], ['☰ All levels', () => menu()]]); }, 1200); }],
     ['☰ All levels', () => menu()]]);
 }
 

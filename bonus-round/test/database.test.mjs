@@ -21,7 +21,7 @@ const place = (g, n = 0) => one('select jg_path_place($1, $2)', [g, n]), lv = (n
 // levels, stars and tries
 await as(A); await save('bonus_round', { done: {}, tr: {} }); assert.equal(await row(), undefined); assert.deepEqual(await place('bonus_round'), { n: 0, place: null, players: 0, tied: 0, next: null, lead: null });
 await save('bonus_round', { done: { 1: { s: 3 }, 2: { s: 1 }, 3: { s: 2 } }, tr: { 2: '300', 4: '210' } });
-assert.deepEqual(await row(), { id: A, name: 'Ann', games: 9, wins: 3, level: 3, stars: 6, perfects: 1, duels: 0, duelWins: 0 });   // 1 + 3 + 2 tries, and 3 at level 4
+assert.deepEqual(await row(), { id: A, name: 'Ann', games: 4, wins: 1, level: 3, stars: 6, perfects: 1, duels: 0, duelWins: 0 }); assert.equal((await place('bonus_round')).n, 1);   // 3 levels solved, one of them on the first try, and level 4 tried
 assert.deepEqual(await medals(A), ['bonusround.level.1']);
 await save('bonus_round', { done: lv(12), tr: {} }); assert.deepEqual(await medals(A), ['bonusround.level.1', 'bonusround.level.10', 'bonusround.perfects.10']);
 // strange saves break nothing
@@ -33,7 +33,7 @@ await as(B); assert.deepEqual(await row(), { id: B, name: 'Ben', games: 2, wins:
 // places: only people with a solved level count, ties share a place, and the device's own count is believed until the save arrives
 assert.deepEqual(await place('bonus_round'), { n: 0, place: null, players: 1, tied: 0, next: 12, lead: null });
 assert.deepEqual(await place('bonus_round', 5), { n: 5, place: 2, players: 2, tied: 0, next: 7, lead: null }); assert.deepEqual(await place('bonus_round', 12), { n: 12, place: 1, players: 2, tied: 1, next: null, lead: null });
-await save('bonus_round', { done: lv(20, 1) }); assert.deepEqual(await place('bonus_round', 3), { n: 20, place: 1, players: 2, tied: 0, next: null, lead: 8 });
+await save('bonus_round', { done: lv(20, 1) }); assert.equal((await place('bonus_round')).n, 0); await save('bonus_round', { done: { ...lv(20), 21: { s: 2 } } }); assert.deepEqual(await place('bonus_round', 3), { n: 20, place: 1, players: 2, tied: 0, next: null, lead: 8 });
 await as(A); assert.deepEqual(await place('bonus_round'), { n: 12, place: 2, players: 2, tied: 0, next: 8, lead: null });
 await save('comet_keys', { lv: { 0: { s: 3 }, 1: { s: 2 } } }); assert.equal((await place('comet_keys')).n, 2); await save('cryptograms', { done: lv(4) }); assert.equal((await place('cryptograms')).n, 4); await save('calc_quest', { done: lv(6) }); assert.equal((await place('calc_quest')).n, 6);
 await one('select treat_tray_save($1, null)', [JSON.stringify({ 0: 2, 1: 1 })]); assert.equal((await place('treat_tray')).n, 2);
@@ -47,5 +47,5 @@ await as(A); const r = (await one('select bonus_round_race_leaderboard()'))[0]; 
 assert.equal(await one(`select stars from bonus_round_race_game_players where seat = 1`), 9);   // never more than 3 a round
 for (const f of ['bonus_round_leaderboard_all()', 'bonus_round_race_leaderboard_all()', 'jg_path_levels(text)']) assert.equal(await one(`select has_function_privilege('authenticated', '${f}', 'execute')`), false, f);
 assert.equal(await one(`select has_function_privilege('anon', 'jg_path_place(text,int)', 'execute')`), false);
-assert.ok((await one('select jg_trophies()')).bonus_round_leaderboard.level.best === 20);
+assert.ok((await one('select jg_trophies()')).bonus_round_leaderboard.perfects.best === 20);
 console.log('ok: database');
