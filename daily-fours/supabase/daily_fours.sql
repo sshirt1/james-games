@@ -1,6 +1,6 @@
 -- 🧩 Daily Fours: results, streaks and medals on the player's account, one small row per player in each table.
 -- Uses the shared accounts (pinochle_players), jg_can_see() and the medals (stats/supabase/medals.sql), so those come first.
--- The page can only call daily_fours_load(), daily_fours_save(), daily_fours_day() and daily_fours_leaderboard(). Safe to run again.
+-- The page can only call daily_fours_load(), daily_fours_save(), daily_fours_day(), daily_fours_guest(), daily_fours_guest_undo() and daily_fours_leaderboard(). Safe to run again.
 -- Puzzle #1 is Dec 27, 2026: keep daily_fours_today() in step with START in daily-fours/engine.js.
 
 -- Finished puzzles. Only changes when a puzzle is finished, so the medal check runs only then.
@@ -82,11 +82,52 @@ begin
   return jsonb_build_object('days', d, 'old', o, 'cur', c, 'past', pa);
 end $$;
 
--- How everyone did on one day's puzzle, played on its own day: only numbers, no names. mine: my own result, or null.
-create or replace function public.daily_fours_day(p_n int) returns jsonb language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object('solved', count(*) filter (where v >= 0), 'perfect', count(*) filter (where v = 0), 'mine', max(v) filter (where player_id = auth.uid()))
-  from (select player_id, (days ->> p_n::text)::int as v from public.daily_fours_progress where days ? p_n::text) x
+-- Guests' results, only so they're in the day's numbers below: no names, no account, no device. A result comes with a one-time
+-- random number, so sending it twice counts once, and it's taken back when the player signs in and their account has the
+-- result. After a few days the rows are added up into one row a day and deleted.
+create table if not exists public.daily_fours_guests (
+  id uuid primary key,
+  n int not null,
+  v int not null check (v between -1 and 3)
+);
+create index if not exists daily_fours_guests_n on public.daily_fours_guests (n);
+create table if not exists public.daily_fours_guest_days (
+  n int primary key,
+  played int not null default 0,
+  solved int not null default 0,
+  perfect int not null default 0
+);
+alter table public.daily_fours_guests enable row level security;
+alter table public.daily_fours_guest_days enable row level security;
+revoke all on public.daily_fours_guests, public.daily_fours_guest_days from anon, authenticated;
+create or replace function public.daily_fours_guest(p_id uuid, p_n int, p_v int) returns void language plpgsql security definer set search_path = '' as $$
+declare t int := public.daily_fours_today();
+begin
+  if p_id is null or p_n is null or p_v is null or p_n < 1 or p_n < t - 3 or p_n > t + 1 or p_v not between -1 and 3 then return; end if;
+  -- a limit, so nobody can fill the database with made-up results
+  if (select count(*) from public.daily_fours_guests where n = p_n) >= 20000 then return; end if;
+  insert into public.daily_fours_guests (id, n, v) values (p_id, p_n, p_v) on conflict do nothing;
+  with gone as (delete from public.daily_fours_guests where n < t - 3 returning n, v)
+  insert into public.daily_fours_guest_days as d (n, played, solved, perfect)
+    select n, count(*), count(*) filter (where v >= 0), count(*) filter (where v = 0) from gone group by n
+  on conflict (n) do update set played = d.played + excluded.played, solved = d.solved + excluded.solved, perfect = d.perfect + excluded.perfect;
+end $$;
+create or replace function public.daily_fours_guest_undo(p_id uuid) returns void language sql security definer set search_path = '' as $$
+  delete from public.daily_fours_guests where id = p_id
 $$;
+
+-- How everyone did on one day's puzzle, played on its own day, accounts and guests together: only numbers, no names.
+-- played: finished it, solved or not. mine: my own account's result, or null.
+create or replace function public.daily_fours_day(p_n int) returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('played', a.played + g.played + coalesce(o.played, 0), 'solved', a.solved + g.solved + coalesce(o.solved, 0),
+    'perfect', a.perfect + g.perfect + coalesce(o.perfect, 0), 'mine', a.mine)
+  from (select count(*) as played, count(*) filter (where v >= 0) as solved, count(*) filter (where v = 0) as perfect, max(v) filter (where player_id = auth.uid()) as mine
+      from (select player_id, (days ->> p_n::text)::int as v from public.daily_fours_progress where days ? p_n::text) x) a
+    cross join (select count(*) as played, count(*) filter (where v >= 0) as solved, count(*) filter (where v = 0) as perfect from public.daily_fours_guests where n = p_n) g
+    left join public.daily_fours_guest_days o on o.n = p_n
+$$;
+revoke all on function public.daily_fours_guest(uuid, int, int), public.daily_fours_guest_undo(uuid), public.daily_fours_day(int) from public, anon, authenticated;
+grant execute on function public.daily_fours_guest(uuid, int, int), public.daily_fours_guest_undo(uuid), public.daily_fours_day(int) to anon, authenticated;
 
 -- ---------------------------------------------------------------- leaderboard (used by stats/, groups and medals)
 create or replace function public.daily_fours_leaderboard_all() returns jsonb language sql stable security definer set search_path = '' as $$

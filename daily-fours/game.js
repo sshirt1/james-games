@@ -1,6 +1,6 @@
 // 🧩 Daily Fours: the screens. The rules are in engine.js, the puzzles in puzzles.js, the account saves in supabase/daily_fours.sql.
 import * as E from './engine.js';
-import { dayCounts, countsText } from './day.js';
+import { dayCounts, countsText, plain } from './day.js';
 import { accounts, openSignIn } from '../pinochle/js/cloudlogin.js';
 const $ = (id) => document.getElementById(id), KEY = 'dailyFours.v1.';
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
@@ -75,16 +75,33 @@ $('go').onclick = () => {
 };
 // 👥 how everyone did today: shown once this player is done
 let C = null;
-const everyone = (n) => (C?.n === n && C.solved ? `<p id="everyone"><b>${countsText(C)}</b></p>` : '<p id="everyone" hidden></p>');
+const everyone = (n) => (C?.n === n && (C.played || C.solved) ? `<p id="everyone"><b>${countsText(C)}</b></p>` : '<p id="everyone" hidden></p>');
 async function count() {
   const n = today(); if (count.busy) { count.more = true; return; } count.busy = true; count.more = false;
   try { C = { n, ...await dayCounts(n, me() ? acct.sb : null) }; for (const e of document.querySelectorAll('#everyone')) e.outerHTML = everyone(n); } catch (e) { /* offline: no numbers */ }
   count.busy = false; if (count.more) count();
 }
+// A guest's result counts there too, once a day per browser. All that's sent is the day, the mistakes and a one-time random
+// number (kept here as { n, v, id, sent }), so sending twice counts once, and it can be taken back when the day's result
+// turns up on an account, which is counted by itself.
+const TICKET = `${KEY}guest.count`, ticket = () => read(TICKET);
+const playedHere = (n) => { try { return Object.keys(localStorage).some((k) => k.startsWith(KEY) && read(k)?.days?.[n] != null); } catch (e) { return true; } };
+async function countGuest() {
+  if (!guest() || countGuest.busy) return; const c = cur(), s = c && E.look(c); let k = ticket();
+  if (s?.over && c.n === today() && k?.n !== c.n && !playedHere(c.n)) { k = { n: c.n, v: s.won ? s.wrong : -1, id: [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('') }; write(TICKET, k); }
+  if (!k || k.sent || k.gone || ticket()?.id !== k.id) return;   // (no storage: it can't be remembered, so it isn't counted)
+  countGuest.busy = true;
+  try { await plain('daily_fours_guest', { p_id: k.id, p_n: k.n, p_v: k.v }); if (ticket()?.id === k.id) write(TICKET, { ...ticket(), sent: true }); } catch (e) { /* offline: next time */ }
+  countGuest.busy = false;
+}
+async function uncountGuest(days) {
+  const k = ticket(); if (!k || k.gone || days?.[k.n] == null) return;
+  try { await plain('daily_fours_guest_undo', { p_id: k.id }); write(TICKET, { ...k, gone: true }); count(); } catch (e) { /* offline: next time */ }
+}
 function finish(s) {
   sel = []; const v = s.won ? s.wrong : -1;
   if (G.daily) S.days[G.n] ??= v; else if (!(S.old[G.n] >= 0) || (v >= 0 && v < S.old[G.n])) S.old[G.n] = v;
-  save(true); scrollTo(0, 0);
+  save(true); if (guest() && G.daily) countGuest().then(count); scrollTo(0, 0);
 }
 function untilNext() { const n = new Date(), m = Math.ceil((new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1) - n) / 6e4); return m > 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : `${m} min`; }
 const signUp = (why) => `<p style="margin:12px 0 0">${why}</p><button class="wide learn" data-a="signin">🔑 Sign in or make an account</button>`;
@@ -157,7 +174,7 @@ function take(d, clean) {
   S.days = clean ? d.days : { ...S.days, ...d.days }; S.old = clean ? d.old : best(d.old, S.old);
   const c = board(d.cur);
   if (c?.n === today() && ahead(c, cur())) { keepCur(c); if (G?.daily && !P && G.n === c.n) { G = Object.assign(c, { daily: true }); sel = []; render(); say('Caught up with your other device.'); } }
-  keep();
+  keep(); uncountGuest(d.days);
 }
 async function send() {
   clearTimeout(send.t); const id = me(); if (!id || owner !== id || !S.dirty || send.busy) return; const was = S.dirty, mine = S, c = cur(), slim = (b) => b && { n: b.n, tries: b.tries };
@@ -169,7 +186,7 @@ async function send() {
   send.busy = false; if (mine !== S) return; status(ok ? '' : 'wait'); if (S.dirty) { clearTimeout(send.t); send.t = setTimeout(send, ok ? 500 : 30000); }
 }
 async function connect() {
-  acct = await accounts() || acct; if (!acct) { count(); return; } const id = me() || 'guest'; connect.at = Date.now();
+  acct = await accounts() || acct; if (!acct) { await countGuest(); count(); return; } const id = me() || 'guest'; connect.at = Date.now();
   if (id !== owner) {
     const from = owner, was = S, c = cur(); owner = id; S = load(id); sync = '';
     if (from === 'guest') {   // what the guest just did comes along
@@ -177,7 +194,7 @@ async function connect() {
       write(`${KEY}guest.cur`, null); if (Object.keys(was.days).length || Object.keys(was.old).length || c?.tries.length || was.past) S.dirty++; keep(); show();
     } else if (!P) menu();    // someone else is signed in now
   }
-  count(); if (guest()) return;
+  if (guest()) { await countGuest(); count(); return; } count();
   try {
     const d = await rpc('daily_fours_load', {}); if (me() !== id || !d) return;
     if (!S.dirty) S.past = board(d.past); take(d, !S.dirty); sync = ''; show(); send();

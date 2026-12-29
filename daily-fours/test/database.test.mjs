@@ -38,8 +38,16 @@ r = await save({ old: { 9: 1, 4: 2, 15: 3 } }); assert.deepEqual(r.old, { 15: 0,
 assert.deepEqual((await one('select daily_fours_load()')).old, r.old);
 // everyone's numbers for a day
 await as(B); await day(3); await save({ days: { 2: 1, 3: 0, 4: -1 } }); const dayOf = (n) => one('select daily_fours_day($1)', [n]);
-assert.deepEqual(await dayOf(2), { solved: 2, perfect: 1, mine: 1 }); assert.deepEqual(await dayOf(4), { solved: 0, perfect: 0, mine: -1 }); assert.deepEqual(await dayOf(5), { solved: 1, perfect: 1, mine: null }); assert.deepEqual(await dayOf(50), { solved: 0, perfect: 0, mine: null });
-await as(''); assert.deepEqual(await dayOf(3), { solved: 2, perfect: 1, mine: null }); assert.equal(await one(`select has_function_privilege('anon', 'daily_fours_day(int)', 'execute')`), true);
+assert.deepEqual(await dayOf(2), { played: 2, solved: 2, perfect: 1, mine: 1 }); assert.deepEqual(await dayOf(4), { played: 2, solved: 0, perfect: 0, mine: -1 }); assert.deepEqual(await dayOf(5), { played: 1, solved: 1, perfect: 1, mine: null }); assert.deepEqual(await dayOf(50), { played: 0, solved: 0, perfect: 0, mine: null });
+await as(''); assert.deepEqual(await dayOf(3), { played: 2, solved: 2, perfect: 1, mine: null }); assert.equal(await one(`select has_function_privilege('anon', 'daily_fours_day(int)', 'execute')`), true);
+// guests count too: once per ticket, not twice when they sign in, and old days are added up
+const G = (i) => `00000000-0000-0000-0000-0000000001${i}`, guest = (i, n, v) => one('select daily_fours_guest($1, $2, $3)', [G(i), n, v]);
+await guest(10, 3, 0); await guest(10, 3, 0); await guest(11, 3, 2); await guest(12, 3, -1); await guest(13, 9, 0); await guest(14, 3, 4); await guest(15, 0, 0);
+assert.deepEqual(await dayOf(3), { played: 5, solved: 4, perfect: 2, mine: null });
+await one('select daily_fours_guest_undo($1)', [G(11)]); assert.deepEqual(await dayOf(3), { played: 4, solved: 3, perfect: 2, mine: null });
+await day(9); await guest(16, 9, 1); assert.deepEqual(await dayOf(3), { played: 4, solved: 3, perfect: 2, mine: null }); assert.equal(await one('select count(*)::int from daily_fours_guests'), 1);
+await guest(17, 3, 0); assert.equal((await dayOf(3)).played, 4);   // too late
+assert.equal(await one(`select has_function_privilege('anon', 'daily_fours_guest(uuid,int,int)', 'execute')`), true); assert.equal(await one(`select has_table_privilege('anon', 'daily_fours_guests', 'select')`), false);
 await db.exec(`delete from daily_fours_progress where player_id = '${B}'; delete from jg_medals where player_id = '${B}'`); await day(20);
 await as(B); assert.deepEqual((await one('select daily_fours_load()')).days, {}); assert.equal(await row(), undefined);
 for (const f of ['daily_fours_leaderboard_all()', 'daily_fours_today()']) assert.equal(await one(`select has_function_privilege('authenticated', '${f}', 'execute')`), false);
