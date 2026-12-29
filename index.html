@@ -698,7 +698,7 @@ function acForm() {
     ${create ? `<div class="acperks"><div><span>🏆</span>Leaderboard</div><div><span>🏅</span>Medals</div><div><span>📊</span>Your stats</div><div><span>🎨</span>Your own face</div></div>` : ''}
     <label for="acName">${create ? 'Pick a name' : 'Your name'}</label>
     <input id="acName" maxlength="20" autocomplete="username" autocapitalize="words" required>
-    ${create ? '<p class="fbhint">Other players will see it. A first name or a nickname is great.</p>' : ''}
+    ${create ? '<p class="fbhint">Other players will see it. A first name or a nickname is great. The person who runs James Games can see which games each account plays.</p>' : ''}
     <label for="acPin">${create ? 'Pick a PIN (4 or more numbers or letters)' : 'Your PIN'}</label>
     <div class="row"><input id="acPin" type="password" inputmode="numeric" maxlength="20" autocomplete="${create ? 'new-password' : 'current-password'}" required>
       <button type="button" class="eye" id="acEye" aria-label="Show the PIN">👁️</button></div>
