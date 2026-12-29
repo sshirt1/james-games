@@ -35,7 +35,7 @@ const levels = {}, newLevel = (x) => { if (!['bonus_round', 'cryptograms', 'calc
 export function watchReports(client, acct) {
   sb = client; account = acct; if (!client || client.jgBricks) return; client.jgBricks = true; const rpc = client.rpc.bind(client);
   client.rpc = (fn, ...a) => {
-    const q = rpc(fn, ...a); if (!/_report(_game|_solo)?$|^daily_(fours|five)_save$/.test(fn) && !(fn === 'daily_five_duel' && a[0]?.p_n === 4) && !(fn === 'jg_async_move' && a[0]?.p_done) && !(fn === 'jg_small_save' && newLevel(a[0]))) return q;
+    const q = rpc(fn, ...a); if (!/_report(_game|_solo)?$|^daily_(fours|five)_save$/.test(fn) && !(fn === 'daily_five_duel' && a[0]?.p_n === 4) && !(fn === 'word_shake_duel' && a[0]?.p_done) && !(fn === 'jg_async_move' && a[0]?.p_done) && !(fn === 'jg_small_save' && newLevel(a[0]))) return q;
     const seen = (r) => { if (!r?.error) { clearTimeout(timer); timer = setTimeout(() => checkBricks(), 900); } return r; };
     if (q instanceof Promise) { q.then(seen, () => {}); return q; }
     const then = q.then.bind(q); q.then = (ok, no) => then((r) => (ok ? ok(seen(r)) : seen(r)), no); return q;   // Supabase only sends the request once something waits for it

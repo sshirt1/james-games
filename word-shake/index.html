@@ -22,7 +22,7 @@
 <meta property="og:image:height" content="600">
 <meta name="twitter:card" content="summary_large_image">
 <!-- /seo -->
-<meta name="claude:search" content="Word Shake is a fast word-finding game for kids and families (ages about 6 and up) on iPad, phone or the web, for 2 to 8 players. Everyone gets the same shaken-up grid of letters (4×4, 5×5 or 6×6) and races the timer (1, 1½, 2 or 3 minutes) to find words by swiping or tapping letters that touch, across, up, down or corner to corner, using each square once; a keyboard works too. When time's up, any word that more than one player found is crossed out, so points come from words only you found: 3 letters = 1 point, 4 letters = 2, 5 letters = 3 and so on. The round's scores show every player's words, which ones were crossed out and who else had them; tap any word to see a short meaning of it and where it was on the grid. The host picks the grid size, round time, number of rounds (1, 3 or 5), the shortest word (3, 4, 5 or 6 letters), whether shared words are crossed out, both score, or both score with words only one player found scoring double (Only-you ×2), and the word list: Everyday words (about 39,000 common words) or All words (about 168,000, odd ones like QI and ZA too), the same lists as Word Garden. Play against 1 to 7 computer players (Easy, Medium, Hard or Ultra Hard) on one device, saved as you go, or online with a room code, each person on their own device, with microphone and camera. The waiting room has a How to play button, and players can tap the host’s settings to see what each one means. Host tools: add time, end the round, how long the scores stay up, and take out a player who is stuck. Accounts (name and PIN, shared with Pinochle) keep stats, show on the Leaderboard and earn medals. The ☰ menu and the online waiting room show the game’s name.">
+<meta name="claude:search" content="Word Shake is a fast word-finding game for kids and families (ages about 6 and up) on iPad, phone or the web, for 2 to 8 players. Everyone gets the same shaken-up grid of letters (4×4, 5×5 or 6×6) and races the timer (1, 1½, 2 or 3 minutes) to find words by swiping or tapping letters that touch, across, up, down or corner to corner, using each square once; a keyboard works too. When time's up, any word that more than one player found is crossed out, so points come from words only you found: 3 letters = 1 point, 4 letters = 2, 5 letters = 3 and so on. The round's scores show every player's words, which ones were crossed out and who else had them; tap any word to see a short meaning of it and where it was on the grid. The host picks the grid size, round time, number of rounds (1, 3 or 5), the shortest word (3, 4, 5 or 6 letters), whether shared words are crossed out, both score, or both score with words only one player found scoring double (Only-you ×2), and the word list: Everyday words (about 39,000 common words) or All words (about 168,000, odd ones like QI and ZA too), the same lists as Word Garden. Play against 1 to 7 computer players (Easy, Medium, Hard or Ultra Hard) on one device, saved as you go, or online with a room code, each person on their own device, with microphone and camera. The waiting room has a How to play button, and players can tap the host’s settings to see what each one means. Host tools: add time, end the round, how long the scores stay up, and take out a player who is stuck. Challenge a friend: you both get the same grids and each play whenever you like; the other’s words stay secret until you’ve both finished, then you see who won and everyone’s words. Accounts (name and PIN, shared with Pinochle) keep stats, show on the Leaderboard and earn medals. The ☰ menu and the online waiting room show the game’s name.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -145,6 +145,17 @@ video.cam.mirror{transform:translate(-50%,-50%) scaleX(-1)}
 .modal .sticky{position:sticky;bottom:-20px;background:var(--panel);padding:10px 0 14px;margin-bottom:-20px;z-index:2}
 .settings{background:rgba(0,0,0,.15);border-radius:16px;padding:6px 10px;margin-top:10px}
 .botrow{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.08);border-radius:12px;padding:6px 10px;margin:6px 0;flex-wrap:wrap}
+.drow{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;margin:8px 0;padding:6px 12px;border-radius:14px;background:rgba(255,255,255,.1);text-align:left;font-weight:800;font-size:18px}
+.drow.hot{background:var(--gold);color:var(--dark)}
+.drow>span:nth-last-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+.drow small{display:block;font-size:14px;font-weight:600;opacity:.85}
+.drow b{flex:none;font-size:16px}
+.drow .av{font-size:34px}
+.dvs{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:10px 0}
+.dvs>div{display:grid;justify-items:center;gap:4px;font-weight:800;overflow-wrap:anywhere}
+.dvs .av{font-size:58px}
+.dvs strong{font-size:40px;line-height:1}
+.dlink{display:grid;place-items:center;text-decoration:none;color:#fff}
 /* round scores */
 .rtop{display:flex;gap:16px;align-items:flex-start;justify-content:center;flex-wrap:wrap;text-align:left}
 .mini{display:grid;gap:5px;width:220px;height:220px;flex:none}

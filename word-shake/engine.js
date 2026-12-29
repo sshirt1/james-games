@@ -290,8 +290,21 @@
   const places = (S) => S.scores.map((s) => 1 + S.scores.filter((x) => x > s).length);
   const isLastRound = (S) => S.round >= S.cfg.rounds;
 
+  // 📬 A finished challenge played again from its saved words (duel.js): one scored game for each round, up to that round.
+  // st: { cfg, grids, r: [[words, words], …] }. me: the seat to put first (0 keeps them as they are).
+  function replay(st, names, me = 0) {
+    const order = me ? [1, 0] : [0, 1], out = [];
+    const S = newGame({ players: order.map((k) => ({ name: names[k] })), cfg: { ...st.cfg, rounds: st.grids.length }, id: 'replay' });
+    st.grids.forEach((grid, i) => {
+      Object.assign(S, { round: i + 1, phase: 'play', grid: grid.slice(), found: order.map((k) => st.r[i][k].slice()) });
+      score(S, null);
+      out.push(JSON.parse(JSON.stringify(S)));
+    });
+    return out;
+  }
+
   const api = { WORD_LISTS, COMMON_FILE, DEFAULT_CFG, SAME, sameOf, Dict, rng, newId, rollGrid, makeGrid, neighbors, adjacent, wordOf, validPath, solve, findPath, points,
-    cleanCfg, newGame, startRound, check, addWord, allDone, planBots, botTick, score, finish, places, isLastRound };
+    cleanCfg, newGame, startRound, check, addWord, allDone, planBots, botTick, score, finish, places, isLastRound, replay };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.WordShakeEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);
