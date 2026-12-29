@@ -28,7 +28,7 @@ Take-your-time quizzes and tournaments need a James Games account (name and PIN)
 
 ## Files
 - `engine.js`: answer checking (`norm`, `isRight`), question picking, live game rules, standings. No DOM.
-- `questions.js`: the library, `[id, category, difficulty 1–3, question, answers]`. 1,531 everyday-knowledge questions
+- `questions.js`: the library, `[id, category, difficulty 1–3, question, answers]`. 1,768 everyday-knowledge questions
   (`a0001`…) and 1,000 easier Kids questions (`k0001`…), all original. **Add new questions at the end with new ids; never
   reuse or renumber an id**, because games remember which ids each account was asked. The first answer is the one
   shown; the rest are also accepted.
@@ -53,4 +53,4 @@ players were asked in the last year (signed-in accounts, plus what this device a
 - `node brain-wager/test/questions.test.mjs`: no repeats: no question twice (in a set or across Everyone and Kids), and no
   newer question asking the same thing as another one in other words. Run it after adding questions.
 - `brain-wager/test/database.test.mjs`: runs the SQL in PGlite (see the file's top for how), checks the database grades
-  exactly like `engine.js` for every answer in the library (19,651 cases), and plays a tournament through.
+  exactly like `engine.js` for every answer in the library (21,567 cases), and plays a tournament through.
