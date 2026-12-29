@@ -9,7 +9,7 @@ export const stubs = `create role anon; create role authenticated; create schema
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true),'')::uuid $$;
 create table auth.sessions (user_id uuid, created_at timestamptz default now(), updated_at timestamptz default now(), refreshed_at timestamp);
 create table storage.objects (bucket_id text, metadata jsonb);
-create table cron.job_run_details (start_time timestamptz, command text);
+create table cron.job_run_details (start_time timestamptz, command text, return_message text default '1 row');
 create function cron.schedule(a text, b text, c text) returns bigint language sql as $$ select 1::bigint $$;
 create function cron.unschedule(a text) returns boolean language sql as $$ select true $$;
 create table net.sent (body jsonb);
@@ -33,13 +33,16 @@ assert.equal(await one('select max(n) from jg_live_hours'), 7);
 await one(`select jg_messages_add('echo-cave', 600, 5000)`); await one(`select jg_messages_add('yaniv', 60)`); await one(`select jg_messages_add('dream-house', 0, 9000)`); await one(`select jg_messages_add('yaniv', 5, 999999999)`);
 await db.exec(`insert into storage.objects values ('pics', '{"size": 1000000}'), ('misc', '{"size": 500}'); insert into jg_limit_projects values ('files', '^pics$', 'Photo Site'), ('table', '^cron\\.', 'Timer Project');
 insert into cron.job_run_details select now() - interval '1 hour', 'select net.http_post(url := ''https://x/functions/v1/jg-push'')' from generate_series(1, 10);
+insert into cron.job_run_details select now(), 'x /functions/v1/jg-push', '0 rows' from generate_series(1, 50); select jg_call_add() from generate_series(1, 20);
+insert into jg_call_days select (now() at time zone 'UTC')::date - 1, 0;
 insert into cron.job_run_details values (now(), 'delete from x'); insert into auth.sessions (user_id) values ('${J}'), ('${J}'), ('${B}'); insert into auth.sessions values ('${B}', now() - interval '99 days', now() - interval '99 days', null);
 insert into jg_small_saves values ('cryptograms', '{"a": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}'), ('jam-room', '{}');
 insert into jg_usage (device, kind, game, gid) values ('d1', 'start', 'echo-cave', 'g1'), ('d2', 'join', 'echo-cave', 'g1'), ('d1', 'start', 'yaniv', 'g2');`);
 await as(J); const p = await one('select jg_limits_page()'), used = (k) => +p.limits[k].used;
 assert.equal(used('live'), 7); assert.equal(used('messages'), 665); assert.equal(used('second'), 11.1); assert.equal(used('files'), 1000500);
-assert.equal(used('sent'), 14000); assert.equal(used('people'), 2); assert.equal(used('functions'), 300); assert.ok(used('database') > 1e6);
+assert.equal(used('sent'), 14000); assert.equal(used('people'), 2); assert.equal(used('functions'), 600); assert.ok(used('database') > 1e6);
 assert.deepEqual(p.by.sent, { 'echo-cave': 5000, 'dream-house': 9000 }); assert.deepEqual(p.by.files, { 'p:Photo Site': 1000000, 's:Other files': 500 });
+assert.deepEqual(p.by.functions, { 's:James Games timers': 300, 's:Alerts from people playing': 300 });   // empty checks aren't calls; 20 in 2 days
 assert.deepEqual(p.by.people, { 's:James Games players': 1, 's:Other projects': 1 }); assert.deepEqual(p.online, { 'echo-cave': 1 });
 const d = p.by.database; assert.ok(d['p:Timer Project'] > 0 && d['t:echo_cave_games'] >= 0 && d.cryptograms > d['jam-room'] && d['s:The database itself'] > 0 && !('t:jg_small_saves' in d));
 

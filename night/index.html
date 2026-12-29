@@ -372,7 +372,6 @@ document.addEventListener('change', (e) => { if (e.target.id === 'nDate') st.dat
 
 draw();
 await verify().catch(() => {});
-G.remindersDue();
 if (mode === 'view') {
   if (account.user) await claimGuest();
   await loadNight();

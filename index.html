@@ -962,7 +962,6 @@ async function startTurns() {
 async function startNights(account, esc) {
   const N = await import('./pinochle/js/groups.js');
   const box = document.getElementById('nights');
-  N.remindersDue();   // ⏰ sends any reminders that are due (game_nights_cron.sql does it too, every 5 minutes)
   async function draw() {
     let nights = [], groups = [];
     const [a, b] = await Promise.allSettled([N.myNights(), N.myGroups()]);
@@ -989,7 +988,7 @@ async function startNights(account, esc) {
     box.hidden = false;
   }
   await draw();
-  setInterval(() => { if (document.visibilityState === 'visible') { N.remindersDue(); draw().catch(() => {}); } }, 60000);
+  setInterval(() => { if (document.visibilityState === 'visible') draw().catch(() => {}); }, 60000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') draw().catch(() => {}); });
 }
 

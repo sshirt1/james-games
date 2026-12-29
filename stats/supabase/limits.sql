@@ -14,14 +14,33 @@ create table if not exists public.jg_limit_days (day date, key text, used numeri
 create table if not exists public.jg_limit_projects (kind text not null check (kind in ('table', 'files', 'function')), pattern text not null, label text not null, primary key (kind, pattern));
 create table if not exists public.jg_live_games (day date, game text, n int not null, primary key (day, game));          -- the most devices at once in each game
 create table if not exists public.jg_data_days (day date, game text, b bigint not null, primary key (day, game));       -- about how much data went out
+create table if not exists public.jg_call_days (day date primary key, n int not null);   -- 🔔 alerts set off by people playing (meter.js countCall)
 alter table public.jg_limit_defs enable row level security;   -- no policies: only the functions below
 alter table public.jg_limit_days enable row level security;
 alter table public.jg_limit_projects enable row level security;
 alter table public.jg_live_games enable row level security;
 alter table public.jg_data_days enable row level security;
-revoke all on public.jg_limit_defs, public.jg_limit_days, public.jg_limit_projects, public.jg_live_games, public.jg_data_days from anon, authenticated;
+alter table public.jg_call_days enable row level security;
+revoke all on public.jg_limit_defs, public.jg_limit_days, public.jg_limit_projects, public.jg_live_games, public.jg_data_days, public.jg_call_days from anon, authenticated;
 
--- How much of each limit is used. Months are the last 30 days. 'functions' is worked out from the scheduled jobs of the last day.
+-- One call to a background helper from a page.
+create or replace function public.jg_call_add() returns void language sql security definer set search_path = '' as $$
+  insert into public.jg_call_days as x (day, n) values ((now() at time zone 'UTC')::date, 1) on conflict (day) do update set n = x.n + 1;
+$$;
+revoke all on function public.jg_call_add() from public;
+grant execute on function public.jg_call_add() to anon, authenticated;
+
+-- Calls to the background helpers in a month, at today's pace: the timers' last day (a timer that found nothing to do says
+-- '0 rows' and made no call), and the pages' last 30 days (or as many as have been counted).
+create or replace function public.jg_limits_calls() returns table (k text, n numeric) language sql stable security definer set search_path = '' as $$
+  select coalesce((select 'p:' || label from public.jg_limit_projects where kind = 'function' and substring(j.command from '/functions/v1/([a-z0-9_-]+)') ~ pattern limit 1), 's:James Games timers'), (count(*) * 30)::numeric
+    from cron.job_run_details j where j.start_time > now() - interval '1 day' and j.command ~ '/functions/v1/' and j.return_message is distinct from '0 rows' group by 1
+  union all select 's:Alerts from people playing', round(sum(n) * 30.0 / least(30, (now() at time zone 'UTC')::date - min(day) + 1)) from public.jg_call_days
+    where day > (now() at time zone 'UTC')::date - 30 having sum(n) > 0;
+$$;
+revoke all on function public.jg_limits_calls() from public, anon, authenticated;
+
+-- How much of each limit is used. Months are the last 30 days.
 create or replace function public.jg_limits_used() returns table (key text, used numeric) language sql stable security definer set search_path = '' as $$
   select 'live', coalesce((select max(n) from public.jg_live_hours where hour > now() - interval '30 days'), 0)::numeric
   union all select 'second', coalesce((select round(max(s) / 60.0, 1) from (select sum(n) s from public.jg_message_minutes where at > now() - interval '30 days' group by at) x), 0)
@@ -30,7 +49,7 @@ create or replace function public.jg_limits_used() returns table (key text, used
   union all select 'files', coalesce((select sum((metadata ->> 'size')::bigint) from storage.objects), 0)
   union all select 'sent', coalesce((select sum(b) from public.jg_data_days where day > (now() at time zone 'UTC')::date - 30), 0)
   union all select 'people', (select count(distinct user_id) from auth.sessions where greatest(refreshed_at at time zone 'UTC', updated_at, created_at) > now() - interval '30 days')::numeric
-  union all select 'functions', (select count(*) * 30 from cron.job_run_details where start_time > now() - interval '1 day' and command ~ '/functions/v1/')::numeric;
+  union all select 'functions', coalesce((select sum(n) from public.jg_limits_calls()), 0);
 $$;
 revoke all on function public.jg_limits_used() from public, anon, authenticated;
 
@@ -61,6 +80,7 @@ begin
   delete from public.jg_limit_days where day < current_date - 400;
   delete from public.jg_live_games where day < current_date - 400;
   delete from public.jg_data_days where day < current_date - 400;
+  delete from public.jg_call_days where day < current_date - 400;
   return sent;
 end $$;
 revoke all on function public.jg_limits_check() from public, anon, authenticated;
@@ -88,9 +108,7 @@ begin
       'people', (select coalesce(jsonb_object_agg(k, n), '{}') from (
         select case when exists (select 1 from public.pinochle_players p where p.id = s.user_id) then 's:James Games players' else 's:Other projects' end k, count(distinct s.user_id) n
         from auth.sessions s where greatest(s.refreshed_at at time zone 'UTC', s.updated_at, s.created_at) > m group by 1) x),
-      'functions', (select coalesce(jsonb_object_agg(k, n), '{}') from (
-        select coalesce((select 'p:' || label from public.jg_limit_projects where kind = 'function' and substring(j.command from '/functions/v1/([a-z0-9_-]+)') ~ pattern limit 1), 's:James Games alerts and reminders') k, count(*) * 30 n
-        from cron.job_run_details j where j.start_time > now() - interval '1 day' and j.command ~ '/functions/v1/' group by 1) x),
+      'functions', (select coalesce(jsonb_object_agg(k, n), '{}') from public.jg_limits_calls()),
       'database', (with t as (
           select n.nspname s, c.relname t, pg_catalog.pg_total_relation_size(c.oid) b from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
           where c.relkind in ('r', 'm') and n.nspname <> 'pg_toast'),

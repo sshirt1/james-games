@@ -368,7 +368,9 @@ const LIMITS = [
     full: 'Supabase may limit the site until the next month.', fix: 'Have the biggest game load less at a time, or keep a copy on the device.', by: 'Data sent to each game',
     note: 'Your other projects share this limit and aren’t counted here. <a href="https://supabase.com/dashboard/org/_/usage" target="_blank" rel="noopener">See Supabase’s exact number ↗</a>' },
   { key: 'people', name: '🔑 Accounts signing in', f: num, about: 'Different accounts used in the last 30 days, on all your projects in this database.', full: 'New sign-ins may be limited.', fix: 'Nothing to do for a long time.', by: 'Whose accounts' },
-  { key: 'functions', name: '⏰ Background helpers', f: num, est: true, about: 'Reminders and alerts that run by themselves, in a month at the last day’s pace. Alerts sent when someone plays aren’t in it.', full: 'Reminders and alerts may stop until the next month.', fix: 'Have the reminders check less often.', by: 'Runs a month' },
+  { key: 'functions', name: '⏰ Background helpers', f: num, est: true, about: 'How many times a month the site’s alert sender runs, at the current pace: alerts people set off by playing (“your move”, invites, friend requests) and reminders sent by timers.',
+    full: 'Notifications may stop until the next month. Games keep working.', fix: 'Only the alerts from people playing grow with the site. If they get high, combine several alerts into one.', by: 'Runs a month',
+    note: 'Timers count for one day after a change, so they can lag. Requests your other projects make themselves aren’t counted.' },
   { key: 'site', name: '🌐 Website size', f: size, about: 'The site’s own files on GitHub: code, pictures and sounds.', full: 'GitHub may stop publishing updates.', fix: 'Shrink the pictures and sounds in the biggest folder.', by: 'Biggest folders',
     note: 'GitHub also asks sites to stay under 100 GB of traffic a month. It doesn’t give the site a count, so that isn’t shown.' },
 ];
