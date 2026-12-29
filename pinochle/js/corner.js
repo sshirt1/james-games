@@ -5,10 +5,10 @@
 // This file hides those and shows the corner buttons, which press the hidden ones, so a game needs no code for it, and
 // without this file (it couldn't load) the buttons are simply where they always were.
 //
-// Who knows the game: 10 games played (usage.js counts them on this device; the account's own number, from the profile, is
+// Who knows the game: 5 games played (usage.js counts them on this device; the account's own number, from the profile, is
 // added once a week), or, in a game with levels, 50 levels solved. Such a game says how many on its How to play button:
 //   <button data-played="${solved}">❓ How to play</button>
-export const KNOWS = { games: 10, levels: 50 };
+export const KNOWS = { games: 5, levels: 50 };
 const PLAYS = 'jamesGames.plays', MINE = 'jamesGames.playsAccount', WEEK = 7 * 864e5;
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const root = new URL('../../', import.meta.url).pathname;
