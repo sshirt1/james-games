@@ -81,14 +81,15 @@ export function makeSet(diff, n, R = Math.random) { const o = []; while (o.lengt
 // Is this really a puzzle? (one that came from another device)
 export const okPuzzle = (p) => Array.isArray(p) && p.length === 4 && [p[0], p[1], p[2]].every(Number.isInteger) && p[2] > 0 && p[2] < 12 && Array.isArray(p[3]) && p[3].length > 0 && p[3].length < 10 && p[3].every((k) => Array.isArray(k) && k[0] in NAMES && k.slice(1).every((x) => Number.isInteger(x) && x >= 0 && x < 1000));
 
-// ---- the save ----  done: { level: { s: stars, t: best seconds, u: when } }   saw: kinds of key already explained   set: { mute }, st: when set last changed
-export const empty = () => ({ done: {}, saw: '', set: { mute: 0 }, st: 0 });
-export const stars = (hints) => (hints ? (hints > 1 ? 1 : 2) : 3);
+// ---- the save ----  done: { level: { s: 3 = ✅ no hints (less = 💡 a hint was used), t: best seconds, u: when } }   hl: the last level a hint was used on before solving it   saw: kinds of key already explained   set: { mute }, st: when set last changed
+export const empty = () => ({ done: {}, hl: 0, saw: '', set: { mute: 0 }, st: 0 });
+// ✅ or 💡 is settled the first time a level is solved: after that they've seen the answer. A hint counts even if they leave the level and come back.
+export const mark = (d, n, hints) => d.done[n]?.s || (hints || d.hl === n ? 1 : 3);
 export function merge(a, b) {
   const o = empty(), n = (v, hi) => Math.min(hi, Math.max(0, Math.floor(+v) || 0));
   for (const x of [a, b]) { if (!x) continue;
     for (const [k, v] of Object.entries(x.done || {})) if (/^\d{1,3}$/.test(k) && +k >= 1 && +k <= COUNT && v) { const d = o.done[k]; o.done[k] = { s: Math.max(d?.s || 1, n(v.s, 3)), t: Math.min(d?.t || 86400, n(v.t, 86400) || 86400), u: Math.max(d?.u || 0, n(v.u, 9e15)) }; }
-    o.saw = [...new Set(o.saw + String(x.saw || ''))].filter((c) => c in NAMES).join(''); if ((+x.st || 0) >= o.st) { o.st = n(x.st, 9e15); o.set = { mute: x.set?.mute ? 1 : 0 }; } }
+    o.hl = Math.max(o.hl, n(x.hl, COUNT)); o.saw = [...new Set(o.saw + String(x.saw || ''))].filter((c) => c in NAMES).join(''); if ((+x.st || 0) >= o.st) { o.st = n(x.st, 9e15); o.set = { mute: x.set?.mute ? 1 : 0 }; } }
   return o;
 }
 // One level at a time, so friends can compare how far they are: only the first unsolved one is open, plus all the solved ones.
