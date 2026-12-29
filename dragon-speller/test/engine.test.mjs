@@ -1,6 +1,6 @@
 // node dragon-speller/test/engine.test.mjs
 import assert from 'node:assert';
-import { GRADES, rightSoFar, readWords, choose, answer, empty, merge, lists, due, kindFor, extras, okWord, strength, eggs, DRAGONS, reorder, sortNames, label, round, packLists, cleanPack } from '../engine.js';
+import { GRADES, rightSoFar, readWords, choose, answer, empty, merge, lists, due, kindFor, extras, okWord, strength, eggs, DRAGONS, reorder, sortNames, label, round, packLists, cleanPack, known, toLearn, nextList } from '../engine.js';
 import { NAMES, dragon } from '../dragon.js';
 const all = GRADES.flatMap(([, w]) => w); assert.equal(new Set(all).size, all.length); assert.equal(all.length, 180);
 for (const w of all) { const l = w.toLowerCase(); assert(okWord(l), w); assert(extras(l, 3).every((c) => !l.includes(c))); }
@@ -21,6 +21,9 @@ const ids = (x) => lists(x).map(([, l]) => l.n).join(); assert.equal(ids(o), '20
 for (const x of [merge(o, old), merge(old, o)]) assert.equal(ids(x), '9,14,15,20,New'); assert.equal(label('14'), 'List 14'); assert.equal(label('Week 2'), 'Week 2');
 // a round: the whole list, plus earlier words that aren't in it already
 const r1 = round(empty(), ['aa', 'bb'], ['bb', 'cc', 'dd', 'cc', 'ee'], 5); assert.deepEqual(r1.slice(0, 2), ['aa', 'bb']); assert.deepEqual(r1.slice(2).sort(), ['cc', 'dd', 'ee']); assert.equal(round(empty(), ['aa'], all.map((w) => w.toLowerCase()), 5).length, 6); assert.equal(round(empty(), ['aa'], ['bb'], 0).length, 1);
+// learned: right twice, or once on a test; a miss on a test takes it back
+const e = empty(); answer(e, 'cat', true, 1); assert(!known(e, 'cat')); answer(e, 'cat', true, 2); assert(known(e, 'cat')); answer(e, 'dog', true, 1, true); assert(known(e, 'dog')); for (let i = 0; i < 5; i++) answer(e, 'sun', true, i); answer(e, 'sun', false, 9, true); assert(!known(e, 'sun')); answer(e, 'hat', false, 1, true); assert.equal(strength(e, 'hat'), 0);
+assert.deepEqual(toLearn(e, ['cat', 'dog', 'sun']), ['sun']); const S = [['cat'], ['dog'], ['sun'], ['pig']]; assert.equal(nextList(e, S, 0), 2); assert.equal(nextList(e, S, 3), 3); assert.equal(nextList(e, [['pig'], ['cat']], 1), 0); assert.equal(nextList(e, [['cat'], ['dog']], 0), -1);
 // links
 assert.deepEqual(packLists(o, ['l20aa', 'l14aa', 'lgone']).map((x) => x[1]), ['14', '20']); assert.equal(cleanPack({ n: 'x', l: [['bad id', 'n', ['cat']]] }), null); assert.deepEqual(cleanPack({ n: 'x', l: [['labc', 'n', ['cat', '<b>', 3]]] }), { n: 'x', l: [['labc', 'n', ['cat']]] });
 const c = '0123456789', pk = (p) => ({ packs: { [c]: p } }); assert.equal(merge(pk({ n: 'A', t: 1 }), pk({ x: 1, t: 2 })).packs[c].x, 1); assert.equal(merge(pk({ x: 1, t: 2 }), pk({ n: 'A', t: 3, own: 1, l: ['labc', '<'], d: 1 })).packs[c].l.length, 1); assert.deepEqual(merge(null, { packs: { bad: { n: 'A', t: 1 } } }).packs, {});
