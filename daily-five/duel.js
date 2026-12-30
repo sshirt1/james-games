@@ -14,7 +14,7 @@ export class Duels {
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (b && !b.disabled) this.tap(b.dataset.d, b.dataset.v); });
   }
   // async.js and avatar.js need the accounts, so they load only for someone signed in (the game still opens offline)
-  async lib() { return (this.L ||= await Promise.all([import('../pinochle/js/async.js'), import('../pinochle/js/avatar.js'), import('../pinochle/js/rivals.js')]).then(([a, v, r]) => { v.onAvatars(() => this.redraw()); this.rv = new r.Rivals('daily-five', () => this.redraw()); return { ...a, ...v, ...r }; })); }
+  async lib() { return (this.L ||= await Promise.all([import('../pinochle/js/async.js'), import('../pinochle/js/avatar.js'), import('../pinochle/js/rivals.js'), import('../pinochle/js/guest.js')]).then(([a, v, r, gu]) => { v.onAvatars(() => this.redraw()); this.rv = new r.Rivals('daily-five', () => this.redraw()); return { ...a, ...v, ...r, ...gu }; })); }
   seat(g = this.row) { return g.players.findIndex((p) => p.id === this.o.me()); }
   them(g = this.row) { return g.players[1 - this.seat(g)]; }
   face(id) { return `<span class="av">${this.L?.avatarHTML(id, '🙂') || '🙂'}</span>`; }
@@ -27,15 +27,15 @@ export class Duels {
     const L = (this.games || []).filter((g) => g.state?.v === 1), left = (g) => E.ROUNDS - (g.state.c?.[this.seat(g)] || 0), open = L.filter((g) => g.status === 'active');
     const items = this.L ? [...open.filter(left), ...open.filter((g) => !left(g)), ...this.L.recent(L)].map((g) => {
       const t = this.them(g), done = g.status === 'done', my = !done && left(g), tie = g.winners?.length > 1, won = g.winners?.includes(this.o.me());
-      return { id: g.id, them: t, hot: my, go: done ? '👀 See' : my ? '▶️ Play' : '⏳ Waiting', rec: this.L.rowRecord(this.rv, t),
+      return { id: g.id, them: t, hot: my, left: this.L.timeLeft(g), go: done ? '👀 See' : my ? '▶️ Play' : '⏳ Waiting', rec: this.L.rowRecord(this.rv, t),
         note: done ? (tie ? '🤝 It’s a tie' : won ? '🏆 You won' : `${esc(t.name)} won`) : `You: ${E.ROUNDS - left(g)} of 5 · Them: ${g.state.c?.[1 - this.seat(g)] || 0} of 5` };
     }) : [];
     this.L?.wantAvatars([...new Set(items.map((i) => i.them.id))]);
     const old = !this.L || this.games == null || this.L.veteran(this.games, this.rv);
-    return `${old ? '<h3>📬 Challenges</h3>' : HEAD}${this.err ? `<p class="err">${esc(this.err)}</p>` : ''}${this.L ? this.L.challengesHTML(items, { attr: 'd', face: (id) => this.L.avatarHTML(id, '🙂') }) : ''}<button class="wide" data-d="new">📬 New challenge</button>`;
+    return `${old ? '<h3>📬 Challenges</h3>' : HEAD}${this.err ? `<p class="err">${esc(this.err)}</p>` : ''}${this.L ? this.L.challengesHTML(items, { attr: 'd', face: (id) => this.L.avatarHTML(id, '🙂') }) + this.L.linkRowsHTML(this.links, 'd') : ''}<button class="wide" data-d="new">📬 New challenge</button>`;
   }
   redraw() { if (this.o.inMenu()) { document.getElementById('duels').innerHTML = this.card(); } else if (this.view) this.draw(); }
-  async pull() { try { this.games = await (await this.lib()).listGames('daily-five'); this.err = ''; } catch (e) { this.err = e.message; } if (this.o.inMenu()) this.redraw(); }
+  async pull() { try { const L = await this.lib(); [this.games, this.links] = await Promise.all([L.listGames('daily-five'), L.myLinks('daily-five')]); this.err = ''; } catch (e) { this.err = e.message; } if (this.o.inMenu()) this.redraw(); }
   async start() {
     await this.lib(); this.stop ||= this.L.watchGames(() => (this.view === 'game' ? this.look() : this.o.inMenu() && this.pull()), null, { live: false });   // checks now and then: no live connection needed
     this.rv.load(); if (this.asked) this.link(); else await this.pull();
@@ -48,11 +48,11 @@ export class Duels {
   back() { clearInterval(this.tick); this.view = 'game'; this.draw(); }
   draw() {
     const err = this.err ? `<p class="err" role="alert">${esc(this.err)}</p>` : '';
-    this.o.screen(`<div class="card">${this.view === 'new' ? this.newHTML(err) : this.row ? this.gameHTML(err) : `<p>⏳ One moment…</p>${err}<button class="wide" data-d="close">☰ Back</button>`}</div>`);
+    this.o.screen(`<div class="card">${this.view === 'new' ? this.newHTML(err) : this.view === 'sent' ? `${this.L.linkSentHTML(this.url, this.said, 'd')}<button class="wide" data-d="close">☰ Back</button>` : this.row ? this.gameHTML(err) : `<p>⏳ One moment…</p>${err}<button class="wide" data-d="close">☰ Back</button>`}</div>`);
   }
   newHTML(err) {
     const P = this.people && [...this.people].sort((a, b) => (b.id === this.pick) - (a.id === this.pick)); if (P) this.L.wantAvatars(P.map((p) => p.id));
-    return `<h2>📬 New challenge</h2>${err}<p>Who gets the same 5 words as you?</p>${!P ? '<p>⏳ Finding your friends…</p>' : P.length ? P.map((p) => `<button class="row" data-d="create" data-v="${esc(p.id)}" ${this.busy ? 'disabled' : ''}>${this.face(p.id)}<span>${esc(p.name)}${this.rv?.ready ? this.L.rivalHTML(this.rv.get(p.id), p.name) : ''}</span><b>📬 Send</b></button>`).join('') : '<p>You don’t have any friends here yet. Add one by their username, or play a live game together first.</p><a class="wide play" href="../#friends">👥 Add a friend</a>'}<button class="wide" data-d="close">☰ Back</button>`;
+    return `<h2>📬 New challenge</h2>${err}${this.L.limitHTML(this.L.LIMIT, 'd')}<p>Who gets the same 5 words as you?</p>${!P ? '<p>⏳ Finding your friends…</p>' : P.length ? P.map((p) => `<button class="row" data-d="create" data-v="${esc(p.id)}" ${this.busy ? 'disabled' : ''}>${this.face(p.id)}<span>${esc(p.name)}${this.rv?.ready ? this.L.rivalHTML(this.rv.get(p.id), p.name) : ''}</span><b>📬 Send</b></button>`).join('') : '<p>You don’t have any friends here yet. <a href="../#friends">👥 Add one</a> by their username, or send a link.</p>'}${P ? `<button class="row" data-d="create" data-v="link" ${this.busy ? 'disabled' : ''}><span class="av">🔗</span><span>Send a link<small style="display:block;font-weight:500">For someone without an account. They can play as a guest.</small></span><b>🔗 Make</b></button>` : ''}<button class="wide" data-d="close">☰ Back</button>`;
   }
   gameHTML(err) {
     const g = this.row, st = g.state, k = this.seat(), them = this.them(), n = esc(them.name), over = g.status === 'done', fin = this.mine.filter((x) => x.t), mid = this.mine.length > fin.length, theirs = st.c?.[1 - k] || 0;
@@ -66,11 +66,13 @@ export class Duels {
       table = st.r.map((x, i) => `<div class="t"><span class="${x[k].n < x[1 - k].n ? 'w' : ''}">${how(x[k])}<br><small>⏱️ ${clock(x[k].t)}</small>${dots(x[k], st.w[i])}</span><b>${esc(st.w[i])}</b><span class="${x[1 - k].n < x[k].n ? 'w' : ''}">${how(x[1 - k])}<br><small>⏱️ ${clock(x[1 - k].t)}</small>${dots(x[1 - k], st.w[i])}</span></div>`).join('');
     } else {
       head = over ? (g.winners?.includes(this.o.me()) ? '🏆 You win!' : `${n} wins`) : fin.length === E.ROUNDS ? '✅ All 5 done!' : fin.length || mid ? `Word ${fin.length + 1} of 5` : `You and ${n}`;
-      body = over ? `<p>${st.quit === k ? 'You' : n} ended the challenge.</p>` : fin.length === E.ROUNDS ? `<p>Now it’s up to ${n}. We’ll show who won as soon as they finish.</p>`
+      body = over ? `<p>${this.L.lateText(st, k, them.name) || `${st.quit === k ? 'You' : n} ended the challenge.`}</p>` : fin.length === E.ROUNDS ? `<p>Now it’s up to ${n}. We’ll show who won as soon as they finish.</p>`
         : `<p>${theirs ? `${n} has finished <b>${theirs} of 5</b>. ` : ''}Fewest guesses wins, and time only breaks a tie. The clock starts when you see a word and <b>keeps going</b> if you leave it. Stop between words any time.</p>`;
       table = Array.from({ length: E.ROUNDS }, (_, i) => { const x = this.mine[i]; return `<div class="t"><span>${x?.t ? how(x) : x ? '✏️ playing' : '·'}</span><b>${x?.t ? esc(st.w[i]) : `Word ${i + 1}`}</b><span>${i < theirs ? '✅ done' : '·'}</span></div>`; }).join('');
     }
     if (over) { if (this.rvAt !== g.id) { this.rvAt = g.id; this.rv?.load(); } if (this.rv?.ready) body += this.L.rivalBox(this.rv.get(them.id), them.name, 'All-time in Daily Five'); }   // ⚔️ with this one counted
+    if (!over && g.deadline) body += `<p>⏰ ${this.L.timeLeft(g)} to play${fin.length === E.ROUNDS ? ` for ${n}` : ''}.</p>`;
+    body += this.L.guestNote();
     const sum = fin.reduce((a, x) => a + x.n, 0);
     return `<h2>${head}</h2>${err}<div class="vs"><div>${this.face(this.o.me())}You</div><strong>vs</strong>${this.L.themLink(them, this.face(them.id))}</div>${body}
       ${!over && fin.length < E.ROUNDS ? `<button class="wide play" data-d="play" ${this.busy ? 'disabled' : ''}>${this.busy ? '⏳ One moment…' : mid ? '▶️ Keep going' : `▶️ Play word ${fin.length + 1}`}</button>` : ''}${over ? `<button class="wide play" data-d="create" data-v="${esc(them.id)}" ${this.busy ? 'disabled' : ''}>🔁 Challenge ${n} again</button>` : ''}
@@ -86,6 +88,14 @@ export class Duels {
     if (a === 'open') { this.openGame(v); return; }
     if (a === 'close') { this.view = ''; this.o.menu(); this.pull(); return; }
     if (a === 'new') { this.err = ''; this.people = null; this.row = null; this.view = 'new'; this.draw(); try { await this.lib(); this.rv.load(); this.people = await (await this.lib()).friendPeople(); } catch (e) { this.people = []; this.err = e.message; } if (this.view === 'new') this.draw(); return; }
+    if (a === 'limit') { this.L.setLimit(+v); this.L.LIMIT = +v; this.draw(); return; }
+    if (a === 'share') { this.said = this.L.sharedSaid(await this.L.shareLink(this.url, `🖐️ ${this.o.client().account.user.name} challenged you to Daily Five!`)); this.draw(); return; }
+    if (a === 'relink') { await this.L.shareLink(this.L.linkFor(v), `🖐️ ${this.o.client().account.user.name} challenged you to Daily Five!`); return; }
+    if (a === 'unlink') { await this.L.cancelLink(v).catch(() => {}); this.pull(); return; }
+    if (a === 'create' && v === 'link') {   // 🔗 whoever opens it gets the same 5 words
+      const url = await this.work(() => this.L.makeLink({ game: 'daily-five', label: '🖐️ Daily Five', state: { v: 1, w: E.pick(E.ROUNDS), c: [0, 0] }, summary: `${this.o.client().account.user.name} sent you 5 words.` }));
+      if (url) { this.url = url; this.said = ''; this.view = 'sent'; this.draw(); } return;
+    }
     if (a === 'create') {
       const meId = this.o.me(), row = await this.work(() => this.L.createGame({ game: 'daily-five', label: '🖐️ Daily Five', players: [meId, v], turn: v, state: { v: 1, w: E.pick(E.ROUNDS), c: [0, 0] }, summary: `${this.o.client().account.user.name} sent you 5 words.` }));
       if (row) { window.jgUsage?.start('duel'); await this.openGame(row.id); } return;

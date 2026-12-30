@@ -75,6 +75,7 @@ async function loadProfile(userId, fallbackName) {
 
 export async function signIn(rawName, pin, create) {
   if (!sb) throw new Error('Accounts are not set up yet.');
+  if (create && account.user?.guest) return keepGuest(rawName, pin);   // 👤 a guest making their account keeps everything
   const name = cleanName(rawName);
   if (name.length < 2 || name.length > 20) throw new Error('Name must be 2–20 characters.');
   if (!pin || String(pin).length < 4) throw new Error('PIN must be at least 4 characters.');
@@ -97,6 +98,42 @@ export async function signIn(rawName, pin, create) {
     account.user = await loadProfile(userId, name).catch(() => ({ id: userId, name }));
   }
   account.user = { id: account.user.id, name: account.user.name, avatar: account.user.avatar || null };
+  account.save();
+  return account.user;
+}
+
+// ---------------------------------------------------------------- 👤 guests (stats/supabase/guests.sql)
+// A guest plays with Supabase's anonymous sign-in: a real account id, kept only in this browser, with the name they picked.
+// account.user.guest is true for them. Needs "Allow anonymous sign-ins" switched on in Supabase.
+export async function signInGuest(rawName) {
+  if (!sb) throw new Error('Accounts are not set up yet.');
+  const name = cleanName(rawName);
+  if (name.length < 2 || name.length > 20) throw new Error('Name must be 2–20 characters.');
+  let { data } = await sb.auth.getSession();
+  if (!data.session?.user?.is_anonymous) {
+    if (data.session) await sb.auth.signOut().catch(() => {});
+    const r = await sb.auth.signInAnonymously();
+    if (r.error) throw new Error(/anonymous sign-ins are disabled|disabled/i.test(r.error.message) ? 'Playing as a guest isn’t switched on yet. Make a free account instead: just a name and a PIN.' : friendly(r.error));
+  }
+  const p = await rpc('jg_guest_start', { p_name: name });
+  account.user = { id: p.id, name: p.name, avatar: p.avatar || null, guest: true };
+  account.save();
+  return account.user;
+}
+// The guest makes their account (a name and PIN, like everyone): the same account id, so their games and records stay.
+export async function keepGuest(rawName, pin) {
+  if (!sb || !account.user?.guest) throw new Error('Sign in first.');
+  const name = cleanName(rawName);
+  if (name.length < 2 || name.length > 20) throw new Error('Name must be 2–20 characters.');
+  if (!pin || String(pin).length < 4) throw new Error('PIN must be at least 4 characters.');
+  await rpc('jg_guest_check', { p_name: name });
+  let r = await sb.auth.updateUser({ email: emailFor(name) });
+  if (r.error) throw new Error(/already|exists/i.test(r.error.message) ? 'That name is taken. Pick another one.' : friendly(r.error));
+  r = await sb.auth.updateUser({ password: passwordFor(pin) });
+  if (r.error) throw new Error(friendly(r.error));
+  await sb.auth.refreshSession().catch(() => {});
+  const p = await rpc('jg_guest_keep', { p_name: name });
+  account.user = { id: p.id, name: p.name, avatar: p.avatar || null };
   account.save();
   return account.user;
 }
@@ -124,7 +161,7 @@ export async function verify() {
   if (!data.session) { account.clear(); return; }
   try {
     const p = await loadProfile(data.session.user.id, account.user?.name);
-    if (p) { account.user = { id: p.id, name: p.name, avatar: p.avatar === undefined ? account.user?.avatar || null : p.avatar }; account.save(); }
+    if (p) { account.user = { id: p.id, name: p.name, avatar: p.avatar === undefined ? account.user?.avatar || null : p.avatar, ...(data.session.user.is_anonymous ? { guest: true } : {}) }; account.save(); }
   } catch { /* offline: keep the cached profile */ }
 }
 

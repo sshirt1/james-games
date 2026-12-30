@@ -4,6 +4,7 @@
 //           other site, its bare domain (like 'example.com'), never the rest of its address;
 //   tag:    a ?utm_source= or ?ref= word on the link, when there is one;
 //   link:   what kind of James Games link brought them: 'room' (a room code), 'game' (a take-your-time game or challenge),
+//           'challenge' (a 🔗 challenge link, which anyone can take, even as a guest),
 //           'quiz' (a Brain Wager quiz), 'night', 'group', 'share' (a shared picture, house, show, list or album) or 'none'.
 // Nothing about the visitor, and no codes from the link, are kept. Returns null when the visit came from inside the site.
 
@@ -33,6 +34,7 @@ const APPS = { 'com.google.android.gm': 'email', 'com.google.android.googlequick
   'com.twitter.android': 'x', 'com.reddit.frontpage': 'reddit', 'com.linkedin.android': 'linkedin', 'com.google.android.youtube': 'youtube',
   'org.telegram.messenger': 'telegram', 'com.discord': 'discord', 'com.Slack': 'slack', 'com.microsoft.office.outlook': 'email' };
 const LINKS = [   // [kind, page folder or null for any, address words that make it that kind]; the first that fits wins
+  ['challenge', 'challenge', ['c']],   // a 🔗 challenge link (stats/supabase/guests.sql)
   ['quiz', 'brain-wager', ['t']],
   ['night', 'night', ['id']],
   ['group', 'groups', ['id', 'join']],

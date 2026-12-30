@@ -30,6 +30,36 @@ async function rpc(fn, args) {
 
 export const asyncReady = () => !!sb && !!account.user;
 
+// ⏰ How long each move may take: the choices, and the one picked last time on this device (3 days at first)
+export const LIMITS = { 24: '1 day', 72: '3 days', 168: '1 week' };
+export let LIMIT = 72;
+try { const v = +localStorage.getItem('jamesGames.moveLimit'); if (LIMITS[v]) LIMIT = v; } catch (e) { /* */ }
+export function setLimit(h) { if (!LIMITS[h]) return; LIMIT = +h; try { localStorage.setItem('jamesGames.moveLimit', String(h)); } catch (e) { /* */ } }
+// "2 days left", "5 hours left", "Less than an hour left" (g.deadline), or '' for a finished game
+export function timeLeft(g) {
+  if (!g?.deadline || g.status !== 'active') return '';
+  const h = (Date.parse(g.deadline) - Date.now()) / 3600000;
+  if (h >= 36) return `${Math.round(h / 24)} days left`;
+  if (h >= 1.5) return `${Math.round(h)} hours left`;
+  return h > 0 ? 'Less than an hour left' : 'Time’s up';
+}
+
+// 🔗 Challenge links (stats/supabase/guests.sql): a challenge anyone can take, even without an account (they play as a guest).
+// state is the game's starting state with seat 0 for whoever takes it and seat 1 for you. Gives back the link.
+export const linkFor = (token) => new URL(`challenge/?c=${token}`, ROOT).href;
+export async function makeLink({ game, label, state, summary, limit = LIMIT }) {
+  const token = await rpc('jg_async_offer', { p_game: game, p_label: label, p_state: state, p_summary: summary || null, p_limit: limit });
+  return linkFor(token);
+}
+// My links nobody has taken yet: [{ token, game, label, createdAt, expiresAt }]
+export const myLinks = (game = null) => rpc('jg_async_offers_mine', { p_game: game }).catch(() => []);
+export const cancelLink = (token) => rpc('jg_async_offer_cancel', { p_token: token });
+// The share sheet (phones), or copied. Gives back 'shared', 'copied' or '' (closed, or nothing worked).
+export async function shareLink(url, text) {
+  try { if (navigator.share) { await navigator.share({ title: 'James Games', text, url }); return 'shared'; } } catch (e) { if (e?.name === 'AbortError') return ''; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); return 'copied'; } catch (e) { return ''; }
+}
+
 // Your games (one game's, each with its state; or every game's, without states).
 export const listGames = (game = null) => rpc('jg_async_list', { p_game: game });
 export const getGame = (id) => rpc('jg_async_get', { p_id: id });
@@ -41,8 +71,10 @@ export const familyPeople = friendPeople;   // the old name
 export const hideGame = (id) => rpc('jg_async_hide', { p_id: id });
 
 // Start a game. players: account ids in turn order (you included); turn: who moves first.
-export async function createGame({ game, label, players, turn, state, summary }) {
-  const row = await rpc('jg_async_create', { p_game: game, p_label: label, p_players: players, p_turn: turn, p_state: state, p_summary: summary || null });
+// limit: ⏰ hours each move may take (24, 72 or 168; stats/supabase/time_limits.sql). When it runs out, a game nobody
+// answered disappears, and otherwise the player who stopped moving loses by time-out.
+export async function createGame({ game, label, players, turn, state, summary, limit = LIMIT }) {
+  const row = await rpc('jg_async_create', { p_game: game, p_label: label, p_players: players, p_turn: turn, p_state: state, p_summary: summary || null, p_limit: limit });
   notifyMove(row.id);
   return row;
 }

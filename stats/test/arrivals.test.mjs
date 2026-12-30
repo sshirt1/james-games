@@ -39,6 +39,7 @@ assert.equal(A('color-corner/?pic=abc').link, 'share');
 assert.equal(A('firework-night/#show=abc').link, 'share');
 assert.equal(A('yaniv/?join=').link, 'none');
 // the old address under a sub-path still works
+assert.equal(A('challenge/?c=0123456789abcdef').link, 'challenge');
 assert.equal(arrival({ referrer: '', href: 'https://sshirt1.github.io/james-games/night/?id=4', site: 'https://sshirt1.github.io/james-games/', standalone: false }).link, 'night');
 assert.equal(arrival({ referrer: 'not a url', href: 'nope', site: SITE }), null);
 

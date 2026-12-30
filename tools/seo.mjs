@@ -69,6 +69,7 @@ const OTHER = {
 // Never in search results. They still get a preview for texted links. [title, description]
 const PRIVATE = {
   'bonus-round-race': ['Bonus Round Race · James Games', 'Solve the same hidden phrase live with friends, each with your own letters!'],
+  challenge: ['Challenge · James Games', 'A friend challenged you to a puzzle! Tap to play, no account needed.'],
   'calc-quest-race': ['Calc Quest Race · James Games', 'Race friends online to reach every goal number first!'],
   'cryptograms-race': ['Cryptogram Race · James Games', 'Race friends online to crack the same secret quote first!'],
   'dogdoku-race': ['Sudogku Race · James Games', 'Race friends online to find the hidden dogs first!'],

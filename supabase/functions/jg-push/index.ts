@@ -30,6 +30,9 @@
 // POST { action: 'trivia_due' }         → { sent }        (no sign-in: run every 5 minutes by brain-wager/supabase/brain_wager_cron.sql)
 //   🧠 Brain Wager: "Round 2 of Office Cup is ready!" when a tournament round opens, and "closes soon" to players who
 //   haven't finished a round (brain_wager_due() claims each one once, so calling it often is safe).
+// POST { action: 'async_due' }         → { sent }        (no sign-in: run every 10 minutes by stats/supabase/time_limits_cron.sql)
+//   ⏰ take-your-time games and challenges: "time is almost up" to whoever still has to move, and "… ran out of time" to
+//   everyone in a game that just ended that way (jg_async_due() claims each one once, so calling it often is safe).
 // POST { action: 'feedback', id: n }    → { sent }        (someone just sent 💬 Feedback; guests too)
 //   Tells the site owners who have alerts on (stats/supabase/feedback.sql). Each item once, only while it's new.
 
@@ -395,6 +398,26 @@ async function triviaDue() {
   return { sent };
 }
 
+async function asyncDue() {
+  const due = (await db('rpc/jg_async_due', { method: 'POST', body: '{}' })) || [];
+  let sent = 0;
+  for (const d of due.slice(0, 200)) {
+    if (!isId(d.id) || !/^[a-z0-9-]{1,32}$/.test(String(d.game))) continue;
+    const url = `${d.game}/?g=${d.id}`, title = d.label || 'James Games';
+    if (d.kind === 'soon') {
+      const to = (d.to || []).filter(isId); if (!to.length) continue;
+      const hours = Math.max(1, Math.round((Date.parse(d.deadline) - Date.now()) / 3600000));
+      sent += await sendTo(to, { title, body: `⏰ About ${hours} hour${hours === 1 ? '' : 's'} left to make your move. Tap to play.`, url, tag: d.id }, d.id.replace(/-/g, ''));
+    } else if (d.kind === 'late') {
+      const all = (d.to || []).filter(isId), won = (d.winners || []).filter(isId), solo = won.length === 1;
+      if (solo) sent += await sendTo(won, { title, body: `${d.summary || '⏰ Time ran out.'} 🏆 You win!`, url, tag: d.id }, d.id.replace(/-/g, ''));
+      const rest = all.filter((p) => !solo || !won.includes(p));
+      if (rest.length) sent += await sendTo(rest, { title, body: d.summary || '⏰ Time ran out.', url, tag: d.id }, d.id.replace(/-/g, ''));
+    }
+  }
+  return { sent };
+}
+
 async function notify(gameId, me) {
   if (!/^[0-9a-f-]{36}$/.test(String(gameId))) return { sent: 0 };
   const [g] = await db(`jg_async_games?id=eq.${gameId}&select=id,game,label,players,turn,status,version,summary,pushed,winners`);
@@ -463,6 +486,7 @@ export async function handle(req) {
     }
     if (body.action === 'nights_due') return json(await nightsDue());
     if (body.action === 'trivia_due') return json(await triviaDue());
+    if (body.action === 'async_due') return json(await asyncDue());
     if (['group', 'night', 'night_open', 'night_cancel'].includes(body.action)) {
       const me = await signedInUser(req);
       if (!me) return json({ error: 'Not signed in.' }, 401);

@@ -301,7 +301,7 @@ function renderPlayers() {
   const p = players.periods?.[period] || {}, list = p.players || [], g = p.guests || {}, top = (k) => (k ? nameOf(k) : '–');
   const since = players.since && playDay(players.since);
   el.innerHTML = `<div class="tablewrap players"><table><thead><tr><th>Player</th><th>Games</th><th>Days</th><th>Most played</th></tr></thead><tbody>
-    ${list.map((x) => { const on = openPlayer === x.id; return `<tr><td><button class="who" data-player="${esc(x.id)}" aria-expanded="${on}">${esc(x.name)}</button></td><td>${n(x.n)}</td><td>${n(x.days)}</td><td>${top(x.top)}</td></tr>${on ? `<tr><td class="more" colspan="4">${playerDays(x.id)}</td></tr>` : ''}`; }).join('')
+    ${list.map((x) => { const on = openPlayer === x.id; return `<tr><td><button class="who" data-player="${esc(x.id)}" aria-expanded="${on}">${esc(x.name)}${x.guest ? ' <span class="soft">(guest)</span>' : ''}</button></td><td>${n(x.n)}</td><td>${n(x.days)}</td><td>${top(x.top)}</td></tr>${on ? `<tr><td class="more" colspan="4">${playerDays(x.id)}</td></tr>` : ''}`; }).join('')
       || `<tr><td colspan="4" class="z">No signed-in players ${esc(PERIOD_TEXT[period])}.</td></tr>`}
     ${n(g.n) ? `<tr><td><span class="soft">Guests (${n(g.devices)} device${n(g.devices) === 1 ? '' : 's'})</span></td><td>${n(g.n)}</td><td>–</td><td>${top(g.top)}</td></tr>` : ''}</tbody></table></div>
     <p class="note" style="margin-top:12px">Tap a name to see each day. Someone signed in on two devices counts once, and an online game counts for everyone in it.${since ? ` Names are counted from ${esc(since)} on.` : ''}</p>`;
@@ -316,7 +316,7 @@ const FROM = { direct: ['🔗', 'No site shown', 'typed in, a bookmark, or a lin
   facebook: ['📘', 'Facebook'], messenger: ['💬', 'Messenger'], instagram: ['📸', 'Instagram'], whatsapp: ['🟢', 'WhatsApp'], messages: ['💬', 'Messages app'],
   telegram: ['✈️', 'Telegram'], x: ['✖️', 'X (Twitter)'], reddit: ['👽', 'Reddit'], linkedin: ['💼', 'LinkedIn'], youtube: ['▶️', 'YouTube'],
   pinterest: ['📌', 'Pinterest'], tiktok: ['🎵', 'TikTok'], discord: ['🎮', 'Discord'], slack: ['💼', 'Slack'], oldlink: ['🔁', 'The old site address'] };
-const LINK_KINDS = { room: '🔑 A room code link', game: '🔔 A take-your-time game or challenge', quiz: '🧠 A Brain Wager quiz', night: '📅 A game night',
+const LINK_KINDS = { room: '🔑 A room code link', game: '🔔 A take-your-time game or challenge', challenge: '🔗 A challenge link (guests can play)', quiz: '🧠 A Brain Wager quiz', night: '📅 A game night',
   group: '🏘️ A group invite', share: '📤 Something shared (a picture, house, show, list or album)' };
 const fromName = (k) => (FROM[k] ? `${FROM[k][0]} ${esc(FROM[k][1])}${FROM[k][2] ? ` <span class="soft">(${esc(FROM[k][2])})</span>` : ''}` : `🌐 ${esc(k)}`);
 function renderArrivals() {
