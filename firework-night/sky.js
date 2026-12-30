@@ -1,7 +1,7 @@
 // 🎆 Firework Night's sky: the sparks, smoke, glow, water and sounds. fire([t, x, y, kind, color, size]) sets one off.
 // Sparks fly like real ones: shot out fast, slowed by the air, then falling. They're drawn into two see-through layers
 // that fade by themselves, one fast (short streaks) and one slowly (the long gold tails of a willow), then blurred for glow.
-import { K, L0, isLetter, isFinale, LETTERS, KINDS, COLORS, RAINBOW, PICTURES, finale } from './engine.js';
+import { K, L0, isLetter, isFinale, LETTERS, KINDS, COLORS, RAINBOW, PICTURES, finale, wordLines, letterKind } from './engine.js';
 import { paintScene } from './places.js';
 import { loud } from '../pinochle/js/loud.js';
 const TAU = Math.PI * 2, R = Math.random, rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), GOLD = '#ffb347', WHITE = '#fff6e6';
@@ -66,7 +66,8 @@ export class Sky {
   later(ms, f) { this.todo.push([this.t + ms, f]); }
 
   // ---- setting one off
-  fire([, x, y, k, c, s]) {
+  fire([, x, y, k, c, s, w]) {
+    if (k === K.word) { this.word(x, y, c, s, w); return; }
     if (isFinale(k)) { for (const e of finale(x, y, c, k)) this.at(e[0], e); return; }
     const X = x * this.W, G = this.ground, pan = x * 1.6 - .8;
     if (k === K.fountain) { this.em.push({ x: X, t: 0, life: 4.2, s, c, n: 0 }); this.snd.hiss({ d: 4.2, v: .06, type: 'highpass', f0: 2500, f1: 3500, pan, attack: .4, wet: .1 }); return; }
@@ -81,6 +82,14 @@ export class Sky {
     if (k === K.screw) { for (let i = 0; i < 3; i++) this.later(i * 450, () => this.em.push({ type: 'screw', x: X + (i - 1) * this.u * .07, y: G, top: G - this.H * ([.38, .48, .58][s] + R() * .05), t: 0, life: 2.1, s, c: pick(i), n: 0, ph: R() * TAU, dir: i % 2 ? 1 : -1 })); this.snd.hiss({ d: 3.2, v: .08, type: 'bandpass', f0: 900, f1: 3000, q: 3, pan, attack: .3, wet: .2 }); return; }
     const Y = Math.max(Math.min(y * this.H, G - this.H * .11), isLetter(k) || PICTURES[KINDS[k]?.[0]] ? this.u * [.125, .19, .285][s] * .95 : 0), dist = (G - Y) / this.H; this.shell(X + (R() - .5) * this.u * .12, G, X, Y, .62 + dist * .55, { k, c, s }); this.snd.lift(pan, k === K.bees || k === K.swirl);
   }
+  // 🔤 a word: one letter firework each, spaced out and launched left to right, sized so the longest line fits the sky
+  word(x, y, c, s, text) {
+    const lines = wordLines(text || ''), n = Math.max(1, ...lines.map((l) => l.length)), G = this.ground, step = Math.min(this.u * [.085, .11, .14][s], this.W * .94 / n), S = step / 1.75, lh = S * 2.6;
+    const cx = Math.min(Math.max(x * this.W, n * step / 2 + this.W * .04), this.W * .96 - n * step / 2), cy = Math.min(Math.max(y * this.H, S * 1.6 + this.H * .06), G - this.H * .14 - (lines.length - 1) * lh);
+    let q = 0; lines.forEach((line, j) => [...line].forEach((ch, i) => { const k = letterKind(ch); if (k < 0) return; const lx = cx + (i - (line.length - 1) / 2) * step, ly = cy + j * lh, col = c === RAINBOW ? (q + j * 3) % 8 : c;
+      this.later(q++ * 55, () => this.shell(lx + (R() - .5) * this.u * .03, G, lx, ly, .62 + (G - ly) / this.H * .55, { k, c: col, s, sc: S })); }));
+    this.snd.lift(cx / this.W * 1.6 - .8);
+  }
   shell(x0, y0, x1, y1, T, o) { this.S.push({ x0, y0, x1, y1, T, t: 0, x: x0, y: y0, ...o }); }
   col(c, i = R()) { return c === RAINBOW ? COLORS[Math.floor(i * 8) % 8] : COLORS[c]; }
   add(p) { if (this.P.length < this.cap) this.P.push(p); }
@@ -94,16 +103,16 @@ export class Sky {
   }
   ball(x, y, rad, n, o, shell = .78) { n = Math.round(n * this.q * this.crowd()); for (let i = 0; i < n; i++) { const z = 1 - 2 * (i + .5) / n, a = i * 2.39996 + R() * .3, q = Math.sqrt(1 - z * z), s = rad * (shell + R() * (1.04 - shell)), v = typeof o === 'function' ? o(i, n) : o; this.spark(x, y, q * Math.cos(a) * s, (q * Math.sin(a) * .97 + z * .12) * s, { ...v, life: (v.life || 1.8) * (.8 + R() * .35) }); } }
   mini(x, y, c, rad, n = 26) { const C = this.col(c); this.ball(x, y, rad, n, { c: C[1], c2: C[2], w: 1.7, life: 1 }); this.flash.push({ x, y, c: C[1], r: rad * 3, t: 0, v: .2 }); this.snd.hiss({ at: .05, d: .22, v: .16, f0: 2200, f1: 200, pan: x / this.W * 1.6 - .8, wet: .5 }); }
-  burst(x, y, k, c, s) {
+  burst(x, y, k, c, s, sc) {
     if (k === 'mini') { this.mini(x, y, c, this.u * .055); return; }
     if (k === 'pop') { const C = this.col(c); this.ball(x, y, this.u * .05, 22, { c: C[1], c2: GOLD, w: 1.5, life: .7, end: 'pop' }); this.flash.push({ x, y, c: C[1], r: this.u * .12, t: 0, v: .2 }); this.snd.crackle(10, .5, x / this.W * 1.6 - .8, .12); return; }
     const rad = this.u * [.125, .19, .285][s], n = [.62, 1, 1.6][s], C = this.col(c), pan = x / this.W * 1.6 - .8, life = [.85, 1, 1.25][s]; let crack = 0;
-    this.flash.push({ x, y, c: C[1], r: rad * 3.4, t: 0, v: [.3, .42, .6][s] }); for (let i = 0; i < 3 + s; i++) this.smoke.push({ x: x + (R() - .5) * rad, y: y + (R() - .5) * rad, r: rad * (.35 + R() * .3), t: 0, life: 3.5 + R() * 2, c: C[1] }); if (this.smoke.length > 46) this.smoke.splice(0, this.smoke.length - 46);
+    this.flash.push({ x, y, c: C[1], r: sc ? sc * 4 : rad * 3.4, t: 0, v: sc ? .25 : [.3, .42, .6][s] }); for (let i = 0; i < (sc ? 1 : 3 + s); i++) this.smoke.push({ x: x + (R() - .5) * rad, y: y + (R() - .5) * rad, r: rad * (.35 + R() * .3), t: 0, life: 3.5 + R() * 2, c: C[1] }); if (this.smoke.length > 46) this.smoke.splice(0, this.smoke.length - 46);
     const name = KINDS[k]?.[0], two = () => { const q = this.col(c); return { c: q[1], c2: R() < .5 ? q[2] : q[1] }; };
     if (isLetter(k) || PICTURES[name]) {
-      const pts = picture(k), tilt = (R() - .5) * .22, ca = Math.cos(tilt), sa = Math.sin(tilt), S = rad * (isLetter(k) ? .82 : 1.02), w = [2.8, 3.8, 5][s];
+      const pts = picture(k), tilt = (R() - .5) * (sc ? .1 : .22), ca = Math.cos(tilt), sa = Math.sin(tilt), S = sc || rad * (isLetter(k) ? .82 : 1.02), w = sc ? Math.max(1.8, [2.8, 3.8, 5][s] * Math.min(1, sc / (rad * .82)) * 1.15) : [2.8, 3.8, 5][s];
       const keep = Math.max(.55, this.crowd()); for (const [a, b, q] of pts) { if (keep < 1 && R() > keep) continue; const j = 1 + (R() - .5) * .03, col = typeof q === 'string' ? q : c === RAINBOW ? COLORS[Math.floor((Math.atan2(b, a) / TAU + .5) * 8) % 8][1] : isLetter(k) ? C[1] : C[1 + q]; this.spark(x, y, (a * ca - b * sa) * S * j, (a * sa + b * ca) * S * j, { c: col, w, k: 3, g: .045, life: 2.5 * life * (.94 + R() * .1), hot: .1, tw: R() < .25 ? .5 : 0 }); }
-      this.ball(x, y, rad * .25, 14, { c: WHITE, life: .5, w: 1 });
+      this.ball(x, y, sc ? sc * .3 : rad * .25, sc ? 6 : 14, { c: WHITE, life: .5, w: 1 });
     } else if (name === 'ball') this.ball(x, y, rad, 120 * n, () => ({ ...two(), w: 1.9 }));
     else if (name === 'flower') { this.ball(x, y, rad * 1.08, 110 * n, () => ({ ...two(), long: 1, w: 1.25, life: 2.1 * life })); this.ball(x, y, rad * .4, 34 * n, { c: C[2], life: 1.3, w: 1.8 }, .5); }
     else if (name === 'willow') this.ball(x, y, rad * 1.15, 105 * n, () => ({ c: c ? C[1] : GOLD, c2: c ? C[2] : '#ff8a2a', long: 1, w: 1.15, life: 3.7 * life, k: 1.9, g: .3, tw: .35, hot: .06 }), .55);
@@ -143,7 +152,7 @@ export class Sky {
       s.t += dt; const v = Math.min(1, s.t / s.T), e = 1 - (1 - v) ** 1.9, ox = s.x, oy = s.y; s.x = s.x0 + (s.x1 - s.x0) * e; s.y = s.y0 + (s.y1 - s.y0) * e; const C = s.comet || s.ball ? COLORS[s.c][1] : GOLD;
       this.add({ x: s.x, y: s.y, px: ox, py: oy, vx: 0, vy: 0, k: 1, g: 0, age: 0, life: s.comet ? .12 : .07, c: C, c2: C, w: (s.comet ? 3 : 1.7) * this.d * (1 - v * .4), long: s.comet, tw: 0, hot: 1 });
       for (let i = 0; i < (s.comet ? 3 : 1); i++) if (R() < .7 * this.q) this.spark(ox + (s.x - ox) * R(), oy + (s.y - oy) * R(), (R() - .5) * this.u * .02, R() * this.u * .02, { c: C, c2: '#ff7a2a', life: .25 + R() * (s.comet ? .7 : .35), w: .9, g: .1, hot: 0 });
-      if (v >= 1) { s.gone = 1; if (!s.comet) this.burst(s.x, s.y, s.k, s.c, s.s); }
+      if (v >= 1) { s.gone = 1; if (!s.comet) this.burst(s.x, s.y, s.k, s.c, s.s, s.sc); }
     }
     this.S = this.S.filter((s) => !s.gone);
     for (const e of this.em) { e.t += dt; const on = Math.min(1, e.t * 3, (e.life - e.t) * 2);
