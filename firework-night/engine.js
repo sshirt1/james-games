@@ -282,13 +282,22 @@ export function suggestShow(r = Math.random) {
   for (const k of fins) out.push({ g: 'fin', k, c: -1, gap: 2 }); return out;
 }
 
-// ---- saved shows: { shows: { <id>: { n: number, s: text, t: when } or { x: when } once thrown away } } ----
+// ---- saved shows: { shows: { <id>: { n: number, s: text, t: when, m: its name, mt: when it was named } or { x: when } once thrown away } } ----
+// A name is only kept in the save, never in a link. The newest name wins when two devices differ; an empty name with mt means it was taken off.
+export const NAME_MAX = 24;
+export const showName = (t) => Array.from(String(t || '').normalize('NFC').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join('').trim();
+export const nameOk = (t) => !!t && wordOk(t);   // needs a letter or a number, and the same word filter as 🔤 words
+export const showTitle = (v) => v.m || `Show ${v.n}`;
 export const empty = () => ({ shows: {} });
 export function merge(a, b) {
   const o = empty();
   for (const x of [a, b]) for (const [k, v] of Object.entries(x?.shows || {})) {
     if (!/^[a-z0-9]{4,16}$/.test(k) || !v) continue;
-    if (v.x) o.shows[k] = { x: +v.x || 1 }; else if (!o.shows[k]?.x && decode(v.s)) o.shows[k] = { n: Math.floor(+v.n) || 1, s: v.s, t: +v.t || 0 };
+    if (v.x) { o.shows[k] = { x: +v.x || 1 }; continue; }
+    if (o.shows[k]?.x || !decode(v.s)) continue;
+    const was = o.shows[k], e = { n: Math.floor(+v.n) || 1, s: v.s, t: +v.t || 0 }, mt = +v.mt || 0, m = showName(v.m);
+    if (was?.mt > mt) { if (was.m) e.m = was.m; e.mt = was.mt; } else if (mt) { if (nameOk(m)) e.m = m; e.mt = mt; }
+    o.shows[k] = e;
   }
   for (const [k] of list(o).slice(MAX_SHOWS)) delete o.shows[k];
   for (const k of Object.keys(o.shows).filter((i) => o.shows[i].x).sort((p, q) => o.shows[q].x - o.shows[p].x).slice(60)) delete o.shows[k];
