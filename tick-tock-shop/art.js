@@ -24,16 +24,23 @@ const BASE = {
     shine(c, -12, top + 2, 10, 4, -.25, .35);
     return { x: 0, y: top + 2, rx: 29, ry: 10 };
   },
+  // a wide, flat cookie seen from the side a little: a golden top with a bumpy edge, its darker side showing below,
+  // and chocolate chips all round the rim, where no topping ever covers them
   cookie(c, p) {
-    const r = 40 - 3 * p; ell(c, 0, 6, r, r * .86); ink(c, rgrad(c, 0, 6, r * 1.1, mix('#f8e2b0', '#e6b56d', p), mix('#eccf91', '#b97834', p)));
-    c.fillStyle = mix('#8d6748', '#5b311a', p); for (const [x, y, k] of [[-18, -8, 6], [12, -14, 5], [20, 12, 6], [-6, 16, 5], [-22, 14, 4], [4, 0, 4], [26, -2, 4]]) { ell(c, x, y + 6, k * (.7 + p * .3), k * .75 * (.7 + p * .3)); c.fill(); }
-    shine(c, -14, -14, 12, 5, -.4, .3); return { x: 0, y: 2, rx: 28, ry: 20 };
+    const top = mix('#f3cf86', '#d99a4e', p), side = mix('#d9a55e', '#9c5a22', p), chip = mix('#7a4a2a', '#3d1f0e', p);
+    const wavy = (y) => { c.beginPath(); for (let i = 0; i <= 28; i++) { const a = (i / 28) * Math.PI * 2, k = 1 + (i % 2 ? .035 : -.02); const x = Math.cos(a) * 47 * k, yy = y + Math.sin(a) * 27 * k; i ? c.lineTo(x, yy) : c.moveTo(x, yy); } c.closePath(); };
+    wavy(15); ink(c, side); wavy(5); ink(c, rgrad(c, -10, 0, 52, shade(top, .18), top));
+    c.fillStyle = chip; for (const [x, y, k] of [[-36, 2, 5], [-26, -12, 5.5], [-6, -19, 5], [16, -18, 5.5], [33, -9, 5], [38, 8, 5], [24, 20, 5.5], [2, 24, 5], [-20, 22, 5.5], [-37, 14, 4.5]]) { ell(c, x, y + 5, k * (.75 + p * .25), k * .7 * (.75 + p * .25), x / 60); c.fill(); }
+    shine(c, -22, -6, 12, 4, -.2, .3); return { x: 0, y: 4, rx: 22, ry: 11 };
   },
+  // a puffy ring: golden dough, a big hole in the middle, and its rounded side showing below
   donut(c, p) {
-    c.beginPath(); c.ellipse(0, 6, 44, 37, 0, 0, Math.PI * 2); c.moveTo(13, 4); c.ellipse(0, 4, 13, 9, 0, 0, Math.PI * 2, true);
-    c.fillStyle = rgrad(c, 0, 6, 48, mix('#fbe3b0', '#eab26a', p), mix('#f0cf8f', '#c27a35', p)); c.fill('evenodd'); c.lineWidth = 3.2; c.strokeStyle = OUT; c.stroke();
-    c.beginPath(); c.ellipse(0, 4, 32, 25, 0, Math.PI * 1.1, Math.PI * 1.75); c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 4; c.stroke();
-    return { x: 0, y: 4, rx: 31, ry: 24, ring: 1 };
+    const dough = mix('#fbe3b0', '#e8a85c', p), side = mix('#efc98a', '#b8692b', p);
+    const ring = (y, rx, ry, fill) => { c.beginPath(); c.ellipse(0, y, rx, ry, 0, 0, Math.PI * 2); c.moveTo(18, y - 2); c.ellipse(0, y - 2, 18, 12, 0, 0, Math.PI * 2, true); c.fillStyle = fill; c.fill('evenodd'); c.lineWidth = 3.2; c.strokeStyle = OUT; c.stroke(); };
+    ring(14, 42, 30, side); ring(4, 42, 30, rgrad(c, 0, 4, 46, shade(dough, .2), dough));
+    c.beginPath(); c.ellipse(0, 2, 18, 12, 0, Math.PI * .05, Math.PI * .95); c.strokeStyle = 'rgba(90,53,36,.35)'; c.lineWidth = 4; c.stroke();   // the hole's inside wall
+    c.beginPath(); c.ellipse(0, 4, 31, 21, 0, Math.PI * 1.1, Math.PI * 1.7); c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 4; c.stroke();
+    return { x: 0, y: 3, rx: 30, ry: 20, ring: 1 };
   },
   croissant(c, p) {
     const col = mix('#f9e3b2', '#e19a4b', p), dk = mix('#ecca8c', '#a9622a', p);
@@ -73,7 +80,9 @@ const DRINK = {
   milk(c, p) {
     c.beginPath(); c.moveTo(-24, -26); c.lineTo(24, -26); c.lineTo(19, 44); c.lineTo(-19, 44); c.closePath(); c.fillStyle = 'rgba(214,240,255,.55)'; c.fill();
     const top = 42 - 62 * p; c.save(); c.clip(); c.fillStyle = '#ffffff'; c.fillRect(-30, top, 60, 80); ell(c, 0, top, 24, 4); c.fillStyle = '#f1f3f5'; c.fill(); c.restore();
-    c.beginPath(); c.moveTo(-24, -26); c.lineTo(24, -26); c.lineTo(19, 44); c.lineTo(-19, 44); c.closePath(); c.lineWidth = 3.2; c.strokeStyle = OUT; c.stroke(); shine(c, -14, 4, 3, 20, .07, .6); return null;
+    c.save(); c.beginPath(); c.moveTo(-24, -26); c.lineTo(24, -26); c.lineTo(19, 44); c.lineTo(-19, 44); c.closePath(); c.clip();   // a blue band with a white drop, so a full glass still shows on white
+    c.fillStyle = '#4dabf7'; c.fillRect(-30, 8, 60, 18); c.beginPath(); c.moveTo(0, 10); c.quadraticCurveTo(7, 18, 0, 23); c.quadraticCurveTo(-7, 18, 0, 10); c.fillStyle = '#fff'; c.fill(); c.restore();
+    c.beginPath(); c.moveTo(-24, -26); c.lineTo(24, -26); c.lineTo(19, 44); c.lineTo(-19, 44); c.closePath(); c.lineWidth = 3.2; c.strokeStyle = OUT; c.stroke(); shine(c, -14, -6, 3, 12, .07, .6); return null;
   },
   juice(c, p) {
     c.save(); c.translate(6, 0); c.rotate(.35); rr(c, -2, -48, 6, 40, 3); ink(c, '#ff6b6b', 2); c.restore();
@@ -86,18 +95,18 @@ const DRINK = {
 };
 // ── toppings, drawn on a treat's top
 function sprinkleCols(c, T, n, cols, len, seed) {
-  const r = rnd(seed); for (let i = 0; i < n; i++) { const a = r() * Math.PI * 2, d = Math.sqrt(r()) * .85; const x = T.x + Math.cos(a) * T.rx * d, y = T.y + Math.sin(a) * T.ry * d; if (T.ring && d < .45) continue;
+  const r = rnd(seed); for (let i = 0; i < n; i++) { const a = r() * Math.PI * 2, d = T.ring ? .74 + r() * .24 : Math.sqrt(r()) * .85; const x = T.x + Math.cos(a) * T.rx * d, y = T.y + Math.sin(a) * T.ry * d;
     c.save(); c.translate(x, y); c.rotate(r() * Math.PI); rr(c, -len / 2, -1.5, len, 3.2, 1.6); c.fillStyle = cols[i % cols.length]; c.fill(); c.restore(); }
 }
 const TOP = {
   choc(c, T) {
-    if (T.ring) { c.beginPath(); c.ellipse(T.x, T.y, T.rx + 8, T.ry + 8, 0, 0, Math.PI * 2); c.moveTo(T.x + 17, T.y); c.ellipse(T.x, T.y, 17, 12, 0, 0, Math.PI * 2, true); c.fillStyle = grad(c, 0, T.y - T.ry, 0, T.y + T.ry, '#8a4f2a', '#5c2e14'); c.fill('evenodd'); c.lineWidth = 2.4; c.strokeStyle = OUT; c.stroke(); shine(c, T.x - 16, T.y - 14, 8, 3, -.3, .4); return; }
+    if (T.ring) { c.beginPath(); c.ellipse(T.x, T.y, T.rx + 5, T.ry + 5, 0, 0, Math.PI * 2); c.moveTo(T.x + 21, T.y - 1); c.ellipse(T.x, T.y - 1, 21, 14, 0, 0, Math.PI * 2, true); c.fillStyle = grad(c, 0, T.y - T.ry, 0, T.y + T.ry, '#8a4f2a', '#5c2e14'); c.fill('evenodd'); c.lineWidth = 2.4; c.strokeStyle = OUT; c.stroke(); shine(c, T.x - 16, T.y - 14, 8, 3, -.3, .4); return; }
     c.beginPath(); const n = 7; for (let i = 0; i <= n; i++) { const a = Math.PI + (i / n) * Math.PI, x = T.x + Math.cos(a) * T.rx * 1.05, y = T.y + Math.sin(a) * T.ry * 1.25; i ? c.lineTo(x, y) : c.moveTo(x, y); }
     for (let i = n; i >= 0; i--) { const x = T.x - T.rx * 1.05 + (i / n) * T.rx * 2.1, y = T.y + T.ry * .45 + (i % 2 ? 7 : 2); c.lineTo(x, y); }
     c.closePath(); c.fillStyle = grad(c, 0, T.y - T.ry, 0, T.y + T.ry, '#8d522c', '#5c2e14'); c.fill(); c.lineWidth = 2.2; c.strokeStyle = OUT; c.stroke(); shine(c, T.x - T.rx * .4, T.y - T.ry * .4, T.rx * .25, 2.5, -.2, .45);
   },
   sprinkles(c, T) { sprinkleCols(c, T, 16, ['#ff6b9a', '#ffd43b', '#4dabf7', '#69db7c', '#ffffff', '#b197fc'], 7, 7); },
-  coconut(c, T) { const r = rnd(3); for (let i = 0; i < 12; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * .85; c.save(); c.translate(T.x + Math.cos(a) * T.rx * d, T.y + Math.sin(a) * T.ry * d); c.rotate(r() * 3); c.beginPath(); c.moveTo(-4, 0); c.lineTo(0, -2.2); c.lineTo(4, .5); c.lineTo(0, 2.2); c.closePath(); c.fillStyle = '#ffffff'; c.fill(); c.lineWidth = .9; c.strokeStyle = '#c9b8a3'; c.stroke(); c.restore(); } },
+  coconut(c, T) { const r = rnd(3); for (let i = 0; i < 12; i++) { const a = r() * 6.28, d = T.ring ? .72 + r() * .26 : Math.sqrt(r()) * .85; c.save(); c.translate(T.x + Math.cos(a) * T.rx * d, T.y + Math.sin(a) * T.ry * d); c.rotate(r() * 3); c.beginPath(); c.moveTo(-4, 0); c.lineTo(0, -2.2); c.lineTo(4, .5); c.lineTo(0, 2.2); c.closePath(); c.fillStyle = '#ffffff'; c.fill(); c.lineWidth = .9; c.strokeStyle = '#c9b8a3'; c.stroke(); c.restore(); } },
   banana(c, T, x, y) { for (const [dx, dy] of [[-6, 2], [6, 0]]) { ell(c, x + dx, y + dy, 7.5, 6); ink(c, '#fff3bf', 2); ell(c, x + dx, y + dy, 3, 2.4); c.fillStyle = '#e8d38a'; c.fill(); } },
   straw(c, T, x, y) {
     c.beginPath(); c.moveTo(x, y + 12); c.bezierCurveTo(x - 14, y + 2, x - 12, y - 10, x, y - 7); c.bezierCurveTo(x + 12, y - 10, x + 14, y + 2, x, y + 12); ink(c, grad(c, x, y - 8, x, y + 12, '#ff6b6b', '#e03131'), 2.4);
