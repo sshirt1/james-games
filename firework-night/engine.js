@@ -284,7 +284,7 @@ export function suggestShow(r = Math.random) {
 
 // ---- saved shows: { shows: { <id>: { n: number, s: text, t: when, m: its name, mt: when it was named } or { x: when } once thrown away } } ----
 // A name is only kept in the save, never in a link. The newest name wins when two devices differ; an empty name with mt means it was taken off.
-export const NAME_MAX = 24;
+export const NAME_MAX = 30;
 export const showName = (t) => Array.from(String(t || '').normalize('NFC').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join('').trim();
 export const nameOk = (t) => !!t && wordOk(t);   // needs a letter or a number, and the same word filter as 🔤 words
 export const showTitle = (v) => v.m || `Show ${v.n}`;
