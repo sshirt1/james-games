@@ -1,4 +1,4 @@
-:root{color-scheme:light;--ink:#4a2338;--berry:#c2255c;--go:#1f9d5f}
+:root{color-scheme:light;--ink:#4a2338;--berry:#c2255c;--go:#1f9d5f;--bg:#ffe6ee;--soft:#fbe6ee}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;color:var(--ink);background:#ffd9e6;font:500 18px/1.35 Fredoka,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
@@ -40,7 +40,8 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:0 10
 .show{display:flex;justify-content:center}.show svg{width:84px;height:84px;margin:0 -5px;overflow:visible}
 .wide{display:block;width:100%;max-width:420px;margin:12px auto 0;font-weight:700;font-size:20px;background:#fbe6ee;min-height:54px}
 .go{background:var(--go);color:#fff;box-shadow:0 5px 0 #146b40;font-size:24px;min-height:62px}.learn{background:#7048e8;color:#fff;box-shadow:0 5px 0 #4c2fb0}
-.grp h3{margin:0 0 10px;font-size:23px;text-align:left;display:flex;justify-content:space-between}.grp h3 span{font-size:17px;font-weight:600}
+.grp summary{cursor:pointer;min-height:48px;display:flex;align-items:center;gap:8px;font-size:23px;font-weight:700;text-align:left;list-style:none}.grp summary::-webkit-details-marker{display:none}.grp summary::after{content:'▾';font-size:18px;transition:transform .2s}.grp[open] summary::after{transform:rotate(180deg)}.grp summary span{margin-left:auto;font-size:17px;font-weight:600}.grp[open] .nums{margin-top:10px}
+.card h3{font-size:24px;margin:0 0 8px}body>.duel{z-index:7}
 .nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px}.nums button{background:#fbe6ee;font-weight:700;font-size:19px;min-height:52px;position:relative}.nums button:disabled{opacity:.45}.nums .up{outline:4px solid #e0568c;outline-offset:-2px}.nums .d{background:#c9f2d8}.nums .s{background:#ffe08a}
 dialog{border:0;border-radius:28px;padding:22px 24px;max-width:min(480px,calc(100vw - 24px));text-align:center;color:inherit;font:inherit}dialog::backdrop{background:rgba(80,20,50,.5)}dialog h2{margin:0 0 8px;font-size:30px;line-height:1.1}dialog li{text-align:left;margin:8px 0}dialog ol{padding-left:22px;margin:0}
 .fall{position:fixed;top:-60px;width:44px;height:44px;z-index:8;pointer-events:none;animation:fall 3s linear forwards}@keyframes fall{to{transform:translateY(115vh) rotate(500deg)}}
