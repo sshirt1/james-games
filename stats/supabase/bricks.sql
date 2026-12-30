@@ -195,12 +195,13 @@ do $$ begin
 end $$;
 
 -- ---------------------------------------------------------------- what the pages ask for
--- Lines older than 60 days become daily totals. Runs with the first visit of a day.
+-- Lines older than 60 days become daily totals. Runs with the first visit of a day. Purchases stay, so the Usage page
+-- can still say what people buy most of all time.
 create or replace function public.jg_brick_tidy() returns void language plpgsql security definer set search_path = '' as $$
 begin
   if not pg_try_advisory_xact_lock(760226) then return; end if;
   delete from public.jg_brick_gifts where day < public.jg_brick_today() - 60;
-  with gone as (delete from public.jg_brick_log where day < public.jg_brick_today() - 60 and kind not in ('gift', 'medal') returning day, kind, n)
+  with gone as (delete from public.jg_brick_log where day < public.jg_brick_today() - 60 and kind not in ('gift', 'medal', 'spend') returning day, kind, n)
   insert into public.jg_brick_days (day, kind, n, times) select day, kind, sum(n), count(*) from gone group by day, kind
   on conflict (day, kind) do update set n = public.jg_brick_days.n + excluded.n, times = public.jg_brick_days.times + excluded.times;
 end $$;
@@ -260,21 +261,34 @@ begin
   end loop;
   return jsonb_build_object('got', got, 'names', to_jsonb(names), 'bricks', public.jg_bricks());
 end $$;
--- 📈 For the owner's Usage page: no names
+-- 📈 For the owner's Usage page: no names. The balances are as of now; everything else comes once for each of the page's
+-- periods (today, the last 7 and 30 days, since Bricks started), so switching periods asks nothing more. Each player's own
+-- lines and gifts are kept 60 days, so 'kept' says from when the daily limit and gift numbers are counted.
 create or replace function public.jg_bricks_admin() returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare t date := public.jg_brick_today(); p record; per jsonb := '{}'::jsonb; cap int := public.jg_brick_rule('cap'); fcap int := public.jg_brick_rule('friend_cap');
 begin
   if not public.jg_am_owner() then return null; end if;
+  for p in select * from (values ('today', t), ('week', t - 6), ('month', t - 29), ('all', null::date)) x (k, f) loop
+    per := per || jsonb_build_object(p.k, (
+      with e as (select kind, n from public.jg_brick_log where p.f is null or day >= p.f union all select kind, n from public.jg_brick_days where p.f is null or day >= p.f),
+      l as (select * from public.jg_brick_log where p.f is null or day >= p.f), g as (select * from public.jg_brick_gifts where p.f is null or day >= p.f)
+      select jsonb_build_object(
+        'in', (select coalesce(sum(n), 0) from e where kind not in ('gift', 'spend')), 'out', (select coalesce(-sum(n), 0) from e where kind = 'spend'),
+        'kinds', (select coalesce(jsonb_object_agg(kind, n), '{}'::jsonb) from (select kind, sum(n) n from e group by kind) q),
+        'top', (select coalesce(jsonb_agg(jsonb_build_array(k, n) order by n desc), '[]'::jsonb) from (select x.key k, sum(x.value::int) n from l, jsonb_each_text(l.items) x where l.kind = 'spend' group by x.key order by 2 desc limit 12) q),
+        'capped', (select count(*) from (select 1 from l where kind in ('visit', 'daily', 'game', 'win') group by player_id, day having sum(n) >= cap) x),
+        'active', (select count(*) from (select 1 from l where kind not in ('gift', 'friend') group by player_id, day) x),
+        'gifts', (select jsonb_build_object('sent', count(*), 'got', count(collected_at), 'gone', count(*) filter (where collected_at is null and created_at <= now() - make_interval(hours => public.jg_brick_rule('friend_hours'))), 'cap', fcap,
+          'full', (select count(*) from (select 1 from g group by to_id, day having sum(n) >= fcap) x), 'days', (select count(*) from (select 1 from g group by to_id, day) x)) from g))));
+  end loop;
   return jsonb_build_object(
     'wallets', (select count(*) from public.jg_bricks), 'held', (select coalesce(sum(balance), 0) from public.jg_bricks), 'earned', (select coalesce(sum(earned), 0) from public.jg_bricks),
-    'middle', (select coalesce(percentile_disc(.5) within group (order by balance), 0) from public.jg_bricks), 'most', (select coalesce(max(balance), 0) from public.jg_bricks), 'cap', public.jg_brick_rule('cap'),
-    'capped', (select count(*) from (select 1 from public.jg_brick_log where day > public.jg_brick_today() - 7 and kind in ('visit', 'daily', 'game', 'win') group by player_id, day having sum(n) >= public.jg_brick_rule('cap')) x),
-    'active', (select count(*) from (select 1 from public.jg_brick_log where day > public.jg_brick_today() - 7 and kind not in ('gift', 'friend') group by player_id, day) x),
-    'gifts', (select jsonb_build_object('sent', count(*), 'got', count(collected_at), 'gone', count(*) filter (where collected_at is null and created_at <= now() - make_interval(hours => public.jg_brick_rule('friend_hours'))), 'cap', public.jg_brick_rule('friend_cap'),
-      'full', (select count(*) from (select 1 from public.jg_brick_gifts where day > public.jg_brick_today() - 30 group by to_id, day having sum(n) >= public.jg_brick_rule('friend_cap')) x),
-      'days', (select count(*) from (select 1 from public.jg_brick_gifts where day > public.jg_brick_today() - 30 group by to_id, day) x)) from public.jg_brick_gifts where day > public.jg_brick_today() - 30),
-    'days', (select coalesce(jsonb_agg(x order by x ->> 'day'), '[]'::jsonb) from (select jsonb_build_object('day', day, 'in', sum(n) filter (where n > 0 and kind <> 'gift'), 'gift', sum(n) filter (where kind = 'gift'), 'out', -sum(n) filter (where kind = 'spend')) x from public.jg_brick_log where day > public.jg_brick_today() - 30 group by day) q),
-    'kinds', (select coalesce(jsonb_object_agg(kind, n), '{}'::jsonb) from (select kind, sum(n) n from public.jg_brick_log where day > public.jg_brick_today() - 30 group by kind) q),
-    'top', (select coalesce(jsonb_agg(jsonb_build_array(k, n) order by n desc), '[]'::jsonb) from (select e.key k, sum(e.value::int) n from public.jg_brick_log l, jsonb_each_text(l.items) e where l.kind = 'spend' group by e.key order by 2 desc limit 12) q));
+    'middle', (select coalesce(percentile_disc(.5) within group (order by balance), 0) from public.jg_bricks), 'most', (select coalesce(max(balance), 0) from public.jg_bricks), 'cap', cap,
+    'since', (select least(min(day), (select min(day) from public.jg_brick_days)) from public.jg_brick_log), 'kept', (select min(day) from public.jg_brick_log where kind not in ('gift', 'medal', 'spend')),
+    'periods', per,
+    -- the same as before periods came, for a Usage page opened before this update
+    'kinds', per -> 'month' -> 'kinds', 'top', per -> 'all' -> 'top', 'capped', per -> 'week' -> 'capped', 'active', per -> 'week' -> 'active', 'gifts', per -> 'month' -> 'gifts',
+    'days', jsonb_build_array(jsonb_build_object('in', per -> 'month' -> 'in', 'out', per -> 'month' -> 'out')));
 end $$;
 revoke all on function public.jg_brick_today(), public.jg_brick_rule(text), public.jg_brick_wallet(uuid), public.jg_give_bricks(uuid, text, int, text, boolean), public.jg_brick_game(), public.jg_brick_duel(), public.jg_brick_daily(), public.jg_brick_medal(), public.jg_brick_tidy(), public.jg_brick_play(uuid), public.jg_brick_solo(), public.jg_gifts(), public.jg_gift_send(uuid), public.jg_gift_collect(), public.jg_bricks(boolean, boolean), public.jg_bricks_admin() from public, anon, authenticated;
 grant execute on function public.jg_gifts(), public.jg_gift_send(uuid), public.jg_gift_collect(), public.jg_bricks(boolean, boolean), public.jg_bricks_admin() to authenticated;
