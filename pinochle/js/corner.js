@@ -6,12 +6,12 @@
 // without this file (it couldn't load) the buttons are simply where they always were.
 //
 // Who knows the game: 5 games played (usage.js counts them on this device; the account's own number, from the profile, is
-// read again once a day, and every 10 minutes while this game is under 5, so the ❓ shows up as soon as it's earned; the
-// start screen is redrawn when it does). In a game with levels, 5 levels solved count too. Such a game says how many on its
+// read again when a start screen still shows the big help buttons: at most every 10 minutes per device, signed in only,
+// never on a timer, and never again in a game once it has 5; the start screen is redrawn when the ❓ is earned). In a game with levels, 5 levels solved count too. Such a game says how many on its
 // How to play button, since its levels are on the account and the count of games isn't:
 //   <button data-played="${solved}">❓ How to play</button>
 export const KNOWS = 5;
-const PLAYS = 'jamesGames.plays', MINE = 'jamesGames.playsAccount', DAY = 864e5, SOON = 10 * 6e4;
+const PLAYS = 'jamesGames.plays', MINE = 'jamesGames.playsAccount', SOON = 10 * 6e4;
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const root = new URL('../../', import.meta.url).pathname;
 const folder = location.pathname.startsWith(root) ? location.pathname.slice(root.length).split('/')[0] : '';
@@ -119,6 +119,7 @@ function start(a) {
   const lv = help.find((b) => b.dataset.played != null), solved = +lv?.dataset.played || 0;
   const knows = help.length && Math.max(solved, plays()) >= KNOWS;
   const link = headLink(screen), made = [], inPage = link && !covers(box, link);
+  if (help.length && !knows) ask();   // maybe the account has played it 5 times already
   if (!isHome(a) && !knows) return;   // no "All games" on this screen (its 🏠 is in sight): only the ❓ could be added
   if (inPage) {
     if (isHome(a)) pill(link);
@@ -158,10 +159,14 @@ function redo() {
   look();
 }
 
+// Asked once per page, a moment after a start screen shows its big help buttons (not on pages already past 5).
+let asked = false;
+function ask() { if (!asked) { asked = true; setTimeout(() => mine().catch(() => {}), 1500); } }
+
 // The account's own numbers, so somebody who has played for months isn't a beginner on a new device.
 async function mine() {
   const id = read('pinochle.account')?.id, m = read(MINE), age = m?.id === id ? Date.now() - m.at : Infinity;
-  if (!id || age < SOON || (age < DAY && plays() >= KNOWS)) return;
+  if (!id || age < SOON || plays() >= KNOWS) return;
   const before = plays() >= KNOWS;
   const a = await (await import('./cloudlogin.js')).accounts(); if (a?.account.user?.id !== id) return;
   const { data, error } = await a.sb.rpc('jg_profile', { p: id, p_tz: 'UTC' }); if (error || !data) return;
@@ -173,5 +178,4 @@ if (folder) {
   const s = document.createElement('style'); s.id = 'jgCornerCss'; s.textContent = CSS; document.head.append(s);
   if (PAGES.includes(folder) && !/usage|feedback/.test(location.pathname)) { const l = headLink(); if (l && l.textContent.trim() === '🏠') pill(l, true); }
   look(); new MutationObserver(look).observe(document.body, { childList: true, subtree: true });
-  setTimeout(() => mine().catch(() => {}), 1500);
 }
