@@ -54,3 +54,15 @@ for (const [id] of E.COMBOS) for (const c of [-1, 0, 9]) { const e = E.stepEvent
   const gapped = E.buildShow([{ g: 'fin', k: K.fGold }, { g: 'open' }, { g: 'fin', k: K.fGold }]).show.ev; assert.ok(gapped.every((e) => e[3] !== K.fChain));
   for (let i = 0; i < 20; i++) { const rm = E.readyMade(i * 7919 + 1); assert.equal(rm.ev.filter((e) => e[3] === K.fChain).length, 2); assert.ok(E.decode(E.encode(rm))); } }
 console.log('OK', 'finale', f.length, 'ready-made', sh.ev.length, E.lengthOf(sh.ev) / 1000, 's, link', s.length);
+// ✏️ names of saved shows: kept through merges, the newest name wins, filtered, and older saves still work
+{ const s = E.encode({ sc: 1, ev: [[0, .5, .5, 0, 1, 1]] }), base = { n: 3, s, t: 5 };
+  const a = { shows: { s1aaaa: { ...base, m: 'Grandpa Party', mt: 10 } } }, b = { shows: { s1aaaa: { ...base } } };
+  assert.equal(E.merge(a, b).shows.s1aaaa.m, 'Grandpa Party'); assert.equal(E.merge(b, a).shows.s1aaaa.m, 'Grandpa Party');
+  const c = { shows: { s1aaaa: { ...base, m: 'New Year', mt: 20 } } }; assert.equal(E.merge(a, c).shows.s1aaaa.m, 'New Year'); assert.equal(E.merge(c, a).shows.s1aaaa.m, 'New Year');
+  const off = { shows: { s1aaaa: { ...base, mt: 30 } } }; assert.equal(E.merge(c, off).shows.s1aaaa.m, undefined); assert.equal(E.merge(off, c).shows.s1aaaa.m, undefined);
+  assert.equal(E.merge({ shows: { s1aaaa: { ...base, m: 'you are stupid', mt: 9 } } }, empty()).shows.s1aaaa.m, undefined);
+  assert.equal(E.showTitle(E.merge(b, E.empty()).shows.s1aaaa), 'Show 3');
+  assert.equal(E.showName('  My   <b>big</b> show  '), 'My bbig/b show'); assert.ok(E.showName('x'.repeat(60)).length === E.NAME_MAX);
+  assert.ok(E.nameOk('Mia’s 4th of July 🎆') && !E.nameOk('🎆🎆') && !E.nameOk('')); }
+function empty() { return E.empty(); }
+console.log('OK names');
