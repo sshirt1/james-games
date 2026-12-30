@@ -50,7 +50,8 @@ players were asked in the last year (signed-in accounts, plus what this device a
 
 ## Tests
 - `node brain-wager/test/engine.test.mjs`: answer checking on every question, picking, a live game, standings.
-- `node brain-wager/test/questions.test.mjs`: no repeats: no question twice (in a set or across Everyone and Kids), and no
-  newer question asking the same thing as another one in other words. Run it after adding questions.
+- `node brain-wager/test/questions.test.mjs`: no repeats: no question twice (in a set or across Everyone and Kids), and no two
+  questions asking the same fact in other words (pairs checked by hand as different are listed in it). Run it after
+  adding questions.
 - `brain-wager/test/database.test.mjs`: runs the SQL in PGlite (see the file's top for how), checks the database grades
-  exactly like `engine.js` for every answer in the library (23,435 cases), and plays a tournament through.
+  exactly like `engine.js` for every answer in the library (23,555 cases), and plays a tournament through.
