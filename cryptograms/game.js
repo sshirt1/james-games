@@ -21,7 +21,7 @@ function menu(stay) {
   G = P = null; document.body.classList.remove('prac');
   const d = D(), mid = +inMiddle() || 0, can = E.opened(d.done).add(mid), up = mid || E.nextUp(d.done), key = E.cipher(5), here = E.groupOf(up || 1);
   $('start').hidden = false;
-  $('start').innerHTML = `<div class="card"><h2 class="logo" aria-label="Cryptograms">${[...'CRYPTOGRAMS'].map((c) => `<span aria-hidden="true"><b>${c}</b><i>${key[c]}</i></span>`).join('')}</h2>
+  $('start').innerHTML = `<div data-duel-top>${duel ? duel.top() : ''}</div><div class="card"><h2 class="logo" aria-label="Cryptograms">${[...'CRYPTOGRAMS'].map((c) => `<span aria-hidden="true"><b>${c}</b><i>${key[c]}</i></span>`).join('')}</h2>
     <p>Crack the secret code to read a famous quote!</p>${many() ? `<p><b>${many()} of ${E.COUNT}</b> solved · ⭐ <b>${total()}</b></p>` : ''}${placeHTML('cryptograms', many())}
     <button class="wide go" data-n="${up || 1}">${mid ? `▶️ Keep going: level ${mid}` : up ? `▶️ Play level ${up}` : '👑 All solved! Play again'}</button>
     <button class="wide" data-do="how" data-played="${many()}">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
@@ -171,5 +171,5 @@ const duelMenu = () => box('<h2>⏱️ The clock keeps going!</h2><p>You can com
     stop: () => menu(),
     about: (z) => { const p = R.puzzleOf(z); return `<p class="q">“${esc(p.quote)}”<small><b>${esc(p.by)}</b><br>${esc(p.from)}</small></p>`; } });
   if (link) duel.open(link); else duel.start();
-  if (!link && window.jgUsage?.last() === 'duel') window.jgUsage.scrollToLast(() => (G ? null : document.querySelector('[data-duel]')));   // a challenge was the last thing played
+  if (!link && window.jgUsage?.last() === 'duel') window.jgUsage.scrollToLast(() => (G ? null : document.querySelector('[data-duel-top] .card') || document.querySelector('[data-duel]')));   // a challenge was the last thing played
 })().catch((e) => console.warn('duel', e));

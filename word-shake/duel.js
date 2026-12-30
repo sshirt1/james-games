@@ -18,7 +18,7 @@ export class Duels {
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (b && !b.disabled) this.tap(b.dataset.d, b.dataset.v); });
     addEventListener('pagehide', () => this.flush()); document.addEventListener('visibilitychange', () => { if (document.hidden) this.flush(); });
   }
-  async lib() { return (this.L ||= await Promise.all([import('../pinochle/js/async.js'), import('../pinochle/js/avatar.js')]).then(([a, v]) => ({ ...a, ...v }))); }
+  async lib() { return (this.L ||= await Promise.all([import('../pinochle/js/async.js'), import('../pinochle/js/avatar.js'), import('../pinochle/js/rivals.js')]).then(([a, v, r]) => { this.rv = new r.Rivals('word-shake', () => (this.view ? this.draw() : this.o.inMenu() && this.o.changed())); return { ...a, ...v, ...r }; })); }
   seat(g = this.row) { return g.players.findIndex((p) => p.id === this.o.me()); }
   them(g = this.row) { return g.players[1 - this.seat(g)]; }
   rounds(g = this.row) { return g.state.grids.length; }
@@ -31,12 +31,21 @@ export class Duels {
   // ---- the box on the start screen
   card() {
     if (!this.o.me()) return `<div class="acct">${HEAD}<button class="btn gray small" data-d="sign">🔑 Sign in to challenge a friend</button></div>`;
-    const me = this.o.me(), L = (this.games || []).filter((g) => g.state?.grids), left = (g) => this.rounds(g) - (g.state.c?.[this.seat(g)] || 0), open = L.filter((g) => g.status === 'active');
-    const list = [...open.filter(left), ...open.filter((g) => !left(g)), ...L.filter((g) => g.status === 'done').slice(0, 3)]; this.L?.wantAvatars(list.flatMap((g) => g.players.map((p) => p.id)));
-    return `<div class="acct">${HEAD}${this.err ? `<p class="note">${esc(this.err)}</p>` : ''}${list.map((g) => {
-      const t = this.them(g), k = this.seat(g), done = g.status === 'done', my = !done && left(g), tie = g.winners?.length > 1, won = g.winners?.includes(me), n = this.rounds(g), pts = g.state.pts;
-      return `<button class="drow ${my ? 'hot' : ''}" data-d="open" data-v="${esc(g.id)}">${this.face(t.id)}<span>${esc(t.name)}<small>${done ? `${tie ? '🤝 Tie' : won ? '🏆 You won' : 'They won'}${pts ? ` ${pts[k]}–${pts[1 - k]}` : ''}` : n === 1 ? (my ? (g.state.c?.[1 - k] ? 'They’ve played. Can you beat them?' : 'Same letters, any time') : 'You’ve played') : `You: ${n - left(g)} of ${n} · Them: ${g.state.c?.[1 - k] || 0} of ${n}`}</small></span><b>${done ? '👀 See' : my ? '▶️ Play' : '⏳ Waiting'}</b></button>`;
-    }).join('')}<button class="btn small ${open.some(left) ? 'gray' : 'go'}" data-d="new">📬 New challenge</button></div>`;
+    const open = (this.games || []).filter((g) => g.state?.grids && g.status === 'active'), mine = open.filter((g) => (g.state.c?.[this.seat(g)] || 0) < this.rounds(g)).length;
+    return `<div class="acct">${HEAD}${this.err ? `<p class="note">${esc(this.err)}</p>` : ''}${open.length ? `<p class="soft">Your ${open.length === 1 ? 'challenge is' : `${open.length} challenges are`} at the top of this page.</p>` : ''}<button class="btn small ${mine ? 'gray' : 'go'}" data-d="new">📬 New challenge</button></div>`;
+  }
+  // ---- the "📬 Your challenges" box at the top of the start screen (empty when there are none)
+  top() {
+    if (!this.o.me() || !this.games || !this.L) return '';
+    const me = this.o.me(), L = this.games.filter((g) => g.state?.grids), left = (g) => this.rounds(g) - (g.state.c?.[this.seat(g)] || 0), open = L.filter((g) => g.status === 'active');
+    const items = [...open.filter(left), ...open.filter((g) => !left(g)), ...this.L.recent(L)].map((g) => {
+      const t = this.them(g), k = this.seat(g), done = g.status === 'done', my = !done && left(g), tie = g.winners?.length > 1, won = g.winners?.includes(me), n = this.rounds(g), pts = g.state.pts, who = esc(t.name);
+      return { id: g.id, them: t, hot: my, go: done ? '👀 See' : my ? '▶️ Play' : '⏳ Waiting',
+        note: done ? `${tie ? '🤝 Tie' : won ? '🏆 You won' : `${who} won`}${pts ? ` ${pts[k]}–${pts[1 - k]}` : ''}` : n === 1 ? (my ? (g.state.c?.[1 - k] ? 'They’ve played. Can you beat them?' : 'Same letters, any time') : `You’ve played. Waiting on ${who}`) : `${my ? '' : `Waiting on ${who} · `}You: ${n - left(g)} of ${n} · Them: ${g.state.c?.[1 - k] || 0} of ${n}` };
+    });
+    if (!items.length) return '';
+    this.L.wantAvatars([...new Set(items.map((i) => i.them.id))]);
+    return `<div class="acct">${this.L.challengesHTML(items, { attr: 'd', face: (id) => this.L.avatarHTML(id, '🙂') })}</div>`;
   }
   // Is there a challenge I still have to play?
   waiting() { return !!this.o.me() && (this.games || []).some((g) => g.status === 'active' && g.state?.grids && (g.state.c?.[this.seat(g)] || 0) < this.rounds(g)); }
@@ -51,7 +60,7 @@ export class Duels {
 
   // ---- its screens
   draw() { this.o.show(true); }
-  top() { document.getElementById('modal').scrollTop = 0; }
+  toTop() { document.getElementById('modal').scrollTop = 0; }
   shut() { this.view = ''; this.row = null; if (/[?&]g=/.test(location.search) && !this.asked) history.replaceState(null, '', location.pathname); }
   leave() { this.shut(); this.o.show(false); this.pull(); }
   html() {
@@ -60,7 +69,7 @@ export class Duels {
   }
   newHTML(err) {
     const P = this.people; if (P) this.L.wantAvatars(P.map((p) => p.id));
-    const who = !P ? '<p>⏳ Finding your friends…</p>' : P.length ? P.map((p) => `<button class="drow ${this.pick === p.id ? 'hot' : ''}" data-d="who" data-v="${esc(p.id)}" aria-pressed="${this.pick === p.id}">${this.face(p.id)}<span>${esc(p.name)}</span><b>${this.pick === p.id ? '✅' : ''}</b></button>`).join('') : '<p>You don’t have any friends here yet. Add one by their username, or play a live game together first.</p><div class="row"><a class="btn go small dlink" href="../#friends">👥 Add a friend</a></div>';
+    const who = !P ? '<p>⏳ Finding your friends…</p>' : P.length ? P.map((p) => `<button class="drow ${this.pick === p.id ? 'hot' : ''}" data-d="who" data-v="${esc(p.id)}" aria-pressed="${this.pick === p.id}">${this.face(p.id)}<span>${esc(p.name)}${this.rv?.ready ? this.L.rivalHTML(this.rv.get(p.id), p.name) : ''}</span><b>${this.pick === p.id ? '✅' : ''}</b></button>`).join('') : '<p>You don’t have any friends here yet. Add one by their username, or play a live game together first.</p><div class="row"><a class="btn go small dlink" href="../#friends">👥 Add a friend</a></div>';
     return `<h2>📬 New challenge</h2>${err}<h3>Who gets the same letters as you?</h3>${who}${P?.length ? this.o.settings(this.cfg) : ''}
       <div class="row sticky"><button class="btn gray" data-d="close">↩️ Back</button>${P?.length ? `<button class="btn go" data-d="create" ${this.pick && !this.busy ? '' : 'disabled'}>${this.busy ? '⏳ Shaking…' : '📬 Send'}</button>` : ''}</div>`;
   }
@@ -79,6 +88,7 @@ export class Duels {
       head = R > 1 ? `Round ${fin + 1} of ${R}` : `You and ${n}`;
       body = `<p>${theirs ? (R > 1 ? `${n} has finished <b>${theirs} of ${R}</b> on the same letters. ` : `${n} has already played these letters. Can you beat them? `) : ''}${mid ? '<b>Your clock is running!</b>' : 'The clock starts when you tap Start and <b>keeps going</b> if you leave, so pick a good time.'}</p>`;
     }
+    if (over) { if (this.rvAt !== g.id) { this.rvAt = g.id; this.rv?.load(); } if (this.rv?.ready) body += this.L.rivalBox(this.rv.get(them.id), them.name, 'All-time in Word Shake'); }   // ⚔️ with this one counted
     if (!over) rows = this.mine.filter((x) => x.d).map((x, i) => `<div class="drow"><span>${R > 1 ? `Round ${i + 1}` : 'Your words'}<small>Up to ${plural(x.w.reduce((a, w) => a + E.points(w), 0) * (st.cfg.same === 'double' ? 2 : 1), 'point')}, depending on what ${n} finds</small></span><b>${plural(x.w.length, 'word')}</b></div>`).join('');
     return `<h2>${head}</h2>${err}<div class="dvs"><div>${this.face(this.o.me())}You</div><strong>${over && st.pts ? `${st.pts[k]}–${st.pts[1 - k]}` : 'vs'}</strong><div>${this.face(them.id)}${n}</div></div>${body}
       ${!over && fin < R ? `<div class="row"><button class="btn go" data-d="play" ${this.busy ? 'disabled' : ''}>${this.busy ? '⏳ One moment…' : unsent ? '🔄 Try again' : mid ? '▶️ Keep going' : '▶️ Start'}</button></div>` : ''}${rows ? `<div style="margin-top:12px">${rows}</div>` : ''}
@@ -96,8 +106,8 @@ export class Duels {
     if (a === 'close') return this.leave();
     if (a === 'new' || a === 'again') {
       const old = a === 'again' ? this.row : null; if (old) { this.pick = this.them(old).id; this.cfg = { ...this.o.cfg(), ...old.state.cfg }; } else { this.cfg ||= { ...this.o.cfg(), rounds: 1 }; }
-      this.shut(); this.err = ''; this.people = null; this.view = 'new'; this.draw(); this.top();
-      try { this.people = await (await this.lib()).friendPeople(); if (!this.people.some((p) => p.id === this.pick)) this.pick = this.people.length === 1 ? this.people[0].id : null; } catch (e) { this.people = []; this.err = e.message; }
+      this.shut(); this.err = ''; this.people = null; this.view = 'new'; this.draw(); this.toTop();
+      try { await this.lib(); this.rv.load(); this.people = await (await this.lib()).friendPeople(); if (!this.people.some((p) => p.id === this.pick)) this.pick = this.people.length === 1 ? this.people[0].id : null; } catch (e) { this.people = []; this.err = e.message; }
       if (this.view === 'new') this.draw(); return;
     }
     if (a === 'who') { this.pick = v; this.draw(); return; }
@@ -115,7 +125,7 @@ export class Duels {
     if (a === 'quit2') await this.work(async () => { const d = await this.rpc({ p_id: this.row.id }); this.got(d); this.ending = false; if (d.game.status !== 'active') return; this.row = await this.L.makeMove(d.game, { state: { ...d.game.state, quit: this.seat() }, done: true, winners: [this.them().id], resign: true, summary: `${this.o.name()} ended the challenge.` }); });
   }
   async openGame(id) {
-    this.err = ''; this.row = null; this.ending = false; this.view = 'game'; this.draw(); this.top();
+    this.err = ''; this.row = null; this.ending = false; this.view = 'game'; this.draw(); this.toTop();
     try {
       await this.lib(); let d = await this.rpc({ p_id: id }); if (this.view !== 'game') return; this.got(d); history.replaceState(null, '', `${location.pathname}?g=${id}`);
       // a round whose time ran out while I was away (or that I finished without internet) is over now
