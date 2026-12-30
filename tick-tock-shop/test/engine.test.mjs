@@ -17,4 +17,4 @@ assert.equal(span(125), '2 hours and 5 minutes'); assert.equal(span(60), '1 hour
   const x = merge(d, JSON.parse(JSON.stringify(d))); assert.deepEqual(x.done, d.done); assert.equal(merge(null, { clock: 3, t: 1, earned: 5 }).clock, 3, 'older saves still load'); }
 const m = merge({ earned: 100, own: { 0: 1 }, clock: 3, t: 5 }, { earned: 80, own: { 1: 1, 99: 1 }, clock: 1, t: 2 }); assert.equal(purse(m), 100 - THINGS[0][2] - THINGS[1][2]); assert.equal(m.clock, 3); assert.deepEqual(merge(null, null), empty()); assert.equal(guests({ own: Object.fromEntries(THINGS.map((_, i) => [i, 1])) }).length, GUESTS.length);
 { const { coinSVG } = await import('../coins.js'); for (const v of [1, 5, 10, 25]) for (const s of [0, 1]) { const g = coinSVG(v, s); assert(g.startsWith('<svg') && g.endsWith('</svg>')); assert(!/<text|¢/.test(g), 'no value written on a coin'); } assert.notEqual(coinSVG(1, 0), coinSVG(1, 1), 'two different sides'); }
-console.log('Tick Tock Shop: all OK');
+console.log('Clock and money questions: all OK');
