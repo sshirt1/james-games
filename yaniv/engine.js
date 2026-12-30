@@ -209,18 +209,24 @@
     return null;
   }
 
+  // Assaf: someone else has the same or less than the caller. The lowest of them wins; a tie
+  // goes to the player closest to the caller's left. totals[j] is null for a player who's out.
+  function findAssaf(totals, caller) {
+    const n = totals.length;
+    let assaf = null;
+    for (let i = 1; i < n; i++) {
+      const j = (caller + i) % n;
+      if (totals[j] == null || totals[j] > totals[caller]) continue;
+      if (assaf == null || totals[j] < totals[assaf]) assaf = j;
+    }
+    return assaf;
+  }
+
   // Someone called Yaniv: reveal, score, and see who's out.
   function endRound(S, caller) {
     const ps = S.players, totals = ps.map((p) => (p.out ? null : total(p.hand)));
     const c = totals[caller];
-    // Assaf: someone else has the same or less. The lowest of them wins; a tie goes to the
-    // player closest to the caller's left.
-    let assaf = null;
-    for (let i = 1; i < ps.length; i++) {
-      const j = (caller + i) % ps.length;
-      if (ps[j].out || totals[j] > c) continue;
-      if (assaf == null || totals[j] < totals[assaf]) assaf = j;
-    }
+    const assaf = findAssaf(totals, caller);
     const winner = assaf == null ? caller : assaf;
     const before = ps.map((p) => p.score), add = ps.map(() => 0), halved = [], newlyOut = [];
     ps.forEach((p, k) => {
@@ -268,50 +274,121 @@
     const u = unseen(S, k);
     return u.length ? total(u) / u.length : 6;
   }
-  // Should seat k call Yaniv now? Imagine a few hundred ways the other hands could look and
-  // compare the risk (getting caught: hand + penalty) with the risk of waiting (someone
-  // lower calls first and we add our hand anyway).
-  //   Hard: uses the cards it saw others pick up, and remembers every thrown card.
-  //   Medium: remembers nothing, so it guesses from the whole deck and plays a bit safer.
-  function yanivOdds(S, k, level, samples) {
-    const others = alive(S).filter((j) => j !== k);
-    const me = S.players[k].hand, t = total(me);
+  // ── Should a computer call Yaniv now?
+  // It imagines a few hundred ways the other hands could look and, for each one, plays it out
+  // two ways: calling now, or waiting (making its normal move, then letting everyone else have
+  // a turn, and calling next time if it can). Whichever wins more points on average is the
+  // choice. Points mean the real change to each score: landing on 50 or 100 halves it, going
+  // over the limit knocks a player out. What the others lose counts for half as much as what
+  // the computer loses.
+  //   Hard: knows which cards each player picked up from the pile, and remembers every card
+  //   that was thrown, so it only imagines cards that could still be out there.
+  //   Medium: remembers nothing, so it guesses from the whole deck, and is too brave (it calls
+  //   when waiting would be a fair bit better), so you can catch it with an Assaf. But it never
+  //   calls when every guess says it gets caught.
+  let OPP_W = 0.5, MEDIUM_BOLD = 14;
+  const OUT_COST = 40;   // going out is worse than the points alone
+
+  // How much a player's score really goes up when `add` points are added.
+  function scoreCost(S, j, add) {
+    const P = S.players[j], o = S.opts;
+    let after = P.score + add;
+    if (o.halve && add > 0 && after > 0 && after % 50 === 0 && after <= o.out) after /= 2;
+    return after - P.score + (after > o.out ? OUT_COST : 0);
+  }
+  // How good a finished round is for seat k (higher is better).
+  function roundValue(S, k, totals, caller) {
+    const assaf = findAssaf(totals, caller), winner = assaf == null ? caller : assaf;
+    let mine = 0, theirs = 0, n = 0;
+    totals.forEach((t, j) => {
+      if (t == null) return;
+      const add = j === winner ? 0 : j === caller ? t + S.opts.assaf : t;
+      const c = scoreCost(S, j, add);
+      if (j === k) mine = c; else { theirs += c; n++; }
+    });
+    return -mine + (n ? OPP_W * theirs / n : 0);
+  }
+
+  // One guess at everyone's hidden cards. Returns the hands (null for seat k and players who
+  // are out) and what's left to draw from, shuffled.
+  function guessHands(S, k, level, pool, weight) {
+    const hands = S.players.map(() => null), used = new Array(pool.length).fill(false);
+    let left = weight.reduce((a, w) => a + w, 0);
+    S.players.forEach((P, j) => {
+      if (j === k || P.out) return;
+      const known = level === 'hard' ? S.known[j] : [];
+      const h = known.slice();
+      while (h.length < P.hand.length) {
+        let r = Math.random() * left, x = 0;
+        for (; x < pool.length; x++) { if (used[x]) continue; r -= weight[x]; if (r <= 0) break; }
+        if (x >= pool.length) x = used.indexOf(false);
+        if (x < 0) break;
+        used[x] = true; left -= weight[x]; h.push(pool[x]);
+      }
+      hands[j] = h;
+    });
+    return { hands, deck: shuffle(pool.filter((_, x) => !used[x])) };
+  }
+
+  // A quick, simple turn for a player in the play-out: throw the set (or single card) worth
+  // the most, take a low card from the throw before if there is one, otherwise the deck.
+  function quickTurn(hand, ends, deck) {
+    const by = new Map();
+    for (const c of hand) { const r = rank(c); by.set(r, (by.get(r) || []).concat([c])); }
+    let threw = null;
+    for (const g of by.values()) if (!threw || total(g) > total(threw) || (total(g) === total(threw) && g.length > threw.length)) threw = g;
+    const rest = hand.filter((c) => !threw.includes(c));
+    const low = ends.slice().sort((a, b) => val(a) - val(b))[0];
+    let took = low != null && val(low) <= 3 ? low : deck.length ? deck.pop() : low;
+    if (took != null) rest.push(took);
+    return { hand: rest, ends: threw.length === 1 ? [threw[0]] : [threw[0], threw[threw.length - 1]] };
+  }
+  // How likely another player is to call Yaniv with this many points.
+  const callChance = (t, limit) => (t > limit ? 0 : Math.max(0.25, Math.min(0.9, 0.9 - 0.08 * t)));
+
+  // Average value of calling now and of waiting, over many guesses.
+  function callOdds(S, k, level, samples) {
+    const me = S.players[k].hand, t = total(me), limit = S.opts.limit;
     const pool = level === 'hard' ? unseen(S, k) : fullDeck(S.opts.jokers).filter((c) => !me.includes(c));
     // People keep their low cards, so a hidden card is more likely to be low.
     const weight = pool.map((c) => Math.pow(11 - val(c), 1.6));
-    let caught = 0, beaten = 0;
+    const order = [];
+    for (let j = nextSeat(S, k); j !== k; j = nextSeat(S, j)) order.push(j);
+    const wait = choosePlay(S, k, level);   // what it would do instead of calling
+    const keep = me.filter((c) => !wait.cards.includes(c));
+    let now = 0, later = 0, caught = 0;
     for (let s = 0; s < samples; s++) {
-      const used = new Set();
-      let low = Infinity;
-      for (const j of others) {
-        const known = level === 'hard' ? S.known[j] : [];
-        let sum = total(known);
-        for (let i = known.length; i < S.players[j].hand.length; i++) {
-          let r = Math.random() * weight.reduce((a, w, x) => a + (used.has(x) ? 0 : w), 0), x = 0;
-          for (; x < pool.length; x++) { if (used.has(x)) continue; r -= weight[x]; if (r <= 0) break; }
-          if (x >= pool.length) x = pool.findIndex((_, y) => !used.has(y));
-          if (x < 0) break;
-          used.add(x); sum += val(pool[x]);
+      const { hands, deck } = guessHands(S, k, level, pool, weight);
+      const totals = hands.map((h, j) => (j === k ? t : h ? total(h) : null));
+      if (findAssaf(totals, k) != null) caught++;
+      now += roundValue(S, k, totals, k);
+      // Waiting: make the move, then play the next couple of laps out.
+      let mine = wait.take === 'deck' ? keep.concat(deck.length ? [deck.pop()] : []) : keep.concat([wait.take]);
+      let ends = wait.cards.length === 1 ? [wait.cards[0]] : [wait.cards[0], wait.cards[wait.cards.length - 1]];
+      let v = null;
+      for (let lap = 0; lap < 3 && v == null; lap++) {
+        for (const j of order) {
+          const tj = total(hands[j]);
+          if (Math.random() < callChance(tj, limit)) {
+            v = roundValue(S, k, hands.map((h, x) => (x === k ? total(mine) : h ? total(h) : null)), j);
+            break;
+          }
+          const q = quickTurn(hands[j], ends, deck);
+          hands[j] = q.hand; ends = q.ends;
         }
-        low = Math.min(low, sum);
+        if (v != null) break;
+        if (total(mine) <= limit) v = roundValue(S, k, hands.map((h, x) => (x === k ? total(mine) : h ? total(h) : null)), k);
+        else { const q = quickTurn(mine, ends, deck); mine = q.hand; ends = q.ends; }
       }
-      if (low <= t) caught++;
-      if (low < t && low <= S.opts.limit) beaten++;
+      later += v != null ? v : -scoreCost(S, k, Math.round(total(mine) / 2));
     }
-    return { caught: caught / samples, beaten: beaten / samples, t };
+    return { now: now / samples, wait: later / samples, caught: caught / samples, move: wait };
   }
-  let WAIT_K = 2, LAP_K = 0.2, MEDIUM_BOLD = 2.5;
   function shouldCall(S, k, level) {
-    const o = yanivOdds(S, k, level, level === 'hard' ? 400 : 150);
-    if (o.t <= 1 || o.caught === 0) return true;
-    const risk = o.caught * (o.t + S.opts.assaf);
-    // Waiting: someone lower can call on us over the next few turns, and the longer the
-    // round goes, the lower everyone's hands get.
-    const laps = Math.max(0, S.turns / alive(S).length - 1);
-    // Medium is braver than it should be, so you can catch it with an Assaf.
-    const bold = level === 'hard' ? 1 : MEDIUM_BOLD;
-    const wait = (o.beaten * o.t * (WAIT_K + LAP_K * laps) + 1) * bold;
-    return risk <= wait;
+    const o = callOdds(S, k, level, level === 'hard' ? 300 : 120);
+    if (o.caught === 0) return true;   // nobody can catch it: call
+    if (level === 'hard') return o.now >= o.wait;
+    return o.caught < 1 && o.now + MEDIUM_BOLD >= o.wait;
   }
   // Lower is better: the points in the hand, minus a bonus for sets and runs that let you
   // throw more than your best single card next turn.
@@ -321,13 +398,17 @@
   }
 
   function chooseMove(S, k, level) {
-    const P = S.players[k], hand = P.hand;
-    level = level || P.level || 'medium';
-    const t = total(hand);
+    level = level || S.players[k].level || 'medium';
     if (canYaniv(S, k)) {
       if (level === 'easy') return { t: 'yaniv' };
       if (shouldCall(S, k, level)) return { t: 'yaniv' };
     }
+    return choosePlay(S, k, level);
+  }
+
+  // The throw and take a computer player would make (when it doesn't call Yaniv).
+  function choosePlay(S, k, level) {
+    const hand = S.players[k].hand;
     const throws = legalThrows(hand);
     const takes = takeOptions(S);
     if (level === 'easy') {
@@ -369,9 +450,9 @@
   const YV = {
     SUITS, RANKS, DEFAULTS, CHOICES, isJoker, rank, suit, val, total, red, name, sortHand,
     classify, legalThrows, newGame, dealRound, apply, takeOptions, canYaniv, everyonePlayed, alive, nextSeat,
-    chooseMove, hint,
+    chooseMove, hint, findAssaf, callOdds,
     // for tuning the computer players in tests
-    _tune: (w, l, m) => { WAIT_K = w; LAP_K = l; if (m) MEDIUM_BOLD = m; },
+    _tune: (o) => { if (o.oppW != null) OPP_W = o.oppW; if (o.bold != null) MEDIUM_BOLD = o.bold; },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = YV;
   else root.YV = YV;
