@@ -163,7 +163,7 @@ export function paintScene(k, W, H, ground, seed = 3) {
       // the scoreboard in center field
       { const w = Math.min(.3, edge * .62); for (const sd of [-1, 1]) poly([[sd * w * .35 - .006, 0], [sd * w * .35 - .006, .08], [sd * w * .35 + .006, .08], [sd * w * .35 + .006, 0]], '#1a2048');
         poly([[-w / 2, .075], [-w / 2, .17], [w / 2, .17], [w / 2, .075]], '#141a3c'); poly([[-w / 2 + .008, .083], [-w / 2 + .008, .162], [w / 2 - .008, .162], [w / 2 - .008, .083]], '#05081a'); glow(0, .12, .2, '#6d8cff', .35);
-        f.fillStyle = '#ffd43b'; f.textAlign = 'center'; f.textBaseline = 'middle'; f.font = `800 ${u * w * .12}px system-ui,sans-serif`; f.fillText('FIREWORK NIGHT', X(0), Y(.138));
+        f.fillStyle = '#ffd43b'; f.textAlign = 'center'; f.textBaseline = 'middle'; f.font = `800 ${u * w * .1}px system-ui,sans-serif`; f.fillText('FIREWORK NIGHT', X(0), Y(.136), (w - .04) * u);
         for (let i = 0; i < 9; i++) for (const [h, c] of [[.106, '#ff6b6b'], [.094, '#9cc7ff']]) poly([[-w * .4 + i * w * .09, h - .004], [-w * .4 + i * w * .09, h + .004], [-w * .4 + i * w * .09 + w * .06, h + .004], [-w * .4 + i * w * .09 + w * .06, h - .004]], r() < .7 ? c : '#232a50'); }
       // the outfield wall, the grass in stripes, the dirt, the bases
       f.fillStyle = '#123a2c'; f.fillRect(0, ground, W, wall - ground + 1); f.fillStyle = '#ffd43b'; f.fillRect(0, ground, W, Math.max(1.5, u * .003));

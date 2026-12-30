@@ -9,7 +9,7 @@ const { K, KINDS, COLORS, SCENES } = E, snd = new Sound(), sky = new Sky($('sky'
 const save = smallSave({ game: 'firework_night', key: 'fireworkNight.v1', empty: E.empty, merge: E.merge, changed: () => { if (!$('start').hidden) menu(); } });
 const ANY = -1, LETTER = -2, SHAPES = [K.heart, K.star, K.smile, K.cat, K.butterfly, K.fish, K.flag, K.planet, K.dog, K.bunny, K.moon, K.sun, K.crown, K.note, K.blossom, K.clover, K.snow, K.diamond, K.bolt, K.rocket, K.baseball, K.balloon, K.icecream, K.boat, K.house, K.cupcake, K.trophy, K.bird, K.pizza, K.peace];
 // the order in the row at the bottom
-const ROW = [K.ball, K.flower, K.willow, K.heart, K.smile, K.star, K.brocade, K.dahlia, K.crackle, K.multi, K.spider, K.waterfall, K.mine, K.candle, K.rapid, K.pinwheel, K.pistil, K.strobe, K.palm, K.horsetail, K.twinkle, K.split, K.double, K.ring, K.spinner, K.wiggle, K.bees, K.swirl, K.jelly, K.fountain, K.comets, K.atom, K.triple, K.chameleon, K.rain, K.shooting, K.magic, K.confetti, K.whistle, K.screw]; for (const k of E.GROUPS[2][1]) if (!ROW.includes(k)) ROW.push(k);
+const ROW = [K.ball, K.flower, K.willow, K.heart, K.smile, K.star, K.atom, K.rain, K.shooting, K.triple, K.chameleon, K.magic, K.confetti, K.whistle, K.screw, K.brocade, K.dahlia, K.crackle, K.multi, K.spider, K.waterfall, K.mine, K.candle, K.rapid, K.pinwheel, K.pistil, K.strobe, K.palm, K.horsetail, K.twinkle, K.split, K.double, K.ring, K.spinner, K.wiggle, K.bees, K.swirl, K.jelly, K.fountain, K.comets]; for (const k of E.GROUPS[2][1]) if (!ROW.includes(k)) ROW.push(k);
 let finRow = false, lastFin = -1, kind = ANY, color = ANY, size = 1, letter = 'A', show = null, kept = true, rec = null, playing = null, coach = null, P = null, given = false;
 const clock = (ms) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const about = (sh) => `${sh.ev.length} firework${sh.ev.length === 1 ? '' : 's'} · ${clock(E.lengthOf(sh.ev))}`;
@@ -18,7 +18,7 @@ const about = (sh) => `${sh.ev.length} firework${sh.ev.length === 1 ? '' : 's'} 
 function tools() {
   const b = (v, e, n) => `<button data-kind="${v}" aria-pressed="${kind === v}">${e}<small>${n}</small></button>`, one = (i) => b(i, KINDS[i][1], KINDS[i][2]);
   $('tools').classList.toggle('fins', finRow);
-  $('kinds').innerHTML = finRow ? `<button data-fin="-1">🎲<small>Surprise</small></button>` + [K.fMega, ...E.FINALES.filter((k) => k !== K.fMega)].map((k) => `<button data-fin="${k}"${k === K.fMega ? ' class="mega"' : ''}>${KINDS[k][1]}<small>${KINDS[k][2]}</small></button>`).join('')
+  $('kinds').innerHTML = finRow ? `<button data-fin="-1">🎲<small>Surprise</small></button>` + [K.fMega, K.fHomer, ...E.FINALES.filter((k) => k !== K.fMega && k !== K.fHomer)].map((k) => `<button data-fin="${k}"${k === K.fMega ? ' class="mega"' : ''}>${KINDS[k][1]}<small>${KINDS[k][2]}</small></button>`).join('')
     : b(ANY, '🎲', 'Surprise') + '<button data-all="1">📚<small>See all</small></button>' + ROW.slice(0, 6).map(one).join('') + b(LETTER, `<b>${esc(letter)}</b>`, 'Letters') + ROW.slice(6).map(one).join('');
   $('cols').innerHTML = [0, 1, 2].map((s) => `<button class="sz s${s}" data-size="${s}" aria-pressed="${size === s}" aria-label="${['Small', 'Medium', 'Giant'][s]}"><i></i></button>`).join('') + '<span class="gap"></span>' + `<button data-col="-1" aria-pressed="${color === ANY}" aria-label="Any color">🎲</button>` +
     COLORS.map(([n, c], i) => `<button data-col="${i}" aria-pressed="${color === i}" aria-label="${n}"><i style="--c:${c}${i === E.RAINBOW ? ';background:conic-gradient(#ff3b30,#ffd34d,#38f06a,#2fe6e0,#3d7bff,#a855ff,#ff3b30)' : ''}"></i></button>`).join('');
@@ -129,9 +129,9 @@ $('start').onclick = (e) => {
 $('menu').onclick = () => { if (P) { coach.exit(); return; } if (rec) stopRec(); else { menu(); } };
 $('mute').onclick = () => { snd.wake(); snd.hush(!snd.on); $('mute').textContent = snd.on ? '🔊' : '🔇'; };
 // 🏞️ where the show is: any time, also while one is playing. The last one picked is remembered on this device.
-const PLACE = 'fireworkNight.place'; let fav = null; try { const v = localStorage.getItem(PLACE); if (v != null && SCENES[+v]) fav = +v; } catch (e) { /* */ }
+const PLACE = 'fireworkNight.place', PLACE_ORDER = [...SCENES.keys()].sort((a, b) => (b >= 11) - (a >= 11) || a - b);   // the places that aren't cities first let fav = null; try { const v = localStorage.getItem(PLACE); if (v != null && SCENES[+v]) fav = +v; } catch (e) { /* */ }
 function places() {
-  if (P) return; snd.wake(); const d = box(`<h2>Where is your show?</h2><div class="pls">${SCENES.map(([, e, n], i) => `<button data-pl="${i}" aria-pressed="${sky.scene === i}"><img src="${placePic(i)}" alt="">${e} ${n}</button>`).join('')}</div>`, [['↩️ Back', null]]), was = d.onclick;
+  if (P) return; snd.wake(); const d = box(`<h2>Where is your show?</h2><div class="pls">${PLACE_ORDER.map((i) => [i, ...SCENES[i]]).map(([i, , e, n]) => `<button data-pl="${i}" aria-pressed="${sky.scene === i}"><img src="${placePic(i)}" alt="">${e} ${n}</button>`).join('')}</div>`, [['↩️ Back', null]]), was = d.onclick;
   d.onclick = (e) => { const p = e.target.closest('[data-pl]')?.dataset.pl; if (p == null) return was(e); fav = +p; try { localStorage.setItem(PLACE, p); } catch (x) { /* */ } sky.setScene(fav); if (playing) { playing.sh.sc = fav; if (show && playing.sh === show) show = { ...show, sc: fav }; } d.close(); bar(); }; d.scrollTop = 0;
 }
 $('place').onclick = places; $('showPlace').onclick = places;
