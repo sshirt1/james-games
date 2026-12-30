@@ -8,20 +8,20 @@
 <meta name="mobile-web-app-capable" content="yes">
 <title>Color Corner: free coloring pages and drawing for kids</title>
 <!-- seo: written by tools/seo.mjs -->
-<meta name="description" content="Color a picture, draw on a blank page or color by number. Free online coloring for kids: tap to fill a shape, or use pens, chalk, glitter and more, then save your art and share it.">
+<meta name="description" content="Color a picture, learn to draw it step by step, draw on a blank page or color by number. Free online coloring for kids: tap to fill a shape, or use pens, chalk, glitter and more, then save your art and share it.">
 <meta name="apple-mobile-web-app-title" content="Color Corner">
 <link rel="canonical" href="https://jamesgames.online/color-corner/">
 <meta property="og:site_name" content="James Games">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Color Corner: free coloring pages and drawing for kids">
-<meta property="og:description" content="Color a picture, draw on a blank page or color by number. Free online coloring for kids: tap to fill a shape, or use pens, chalk, glitter and more, then save your art and share it.">
+<meta property="og:description" content="Color a picture, learn to draw it step by step, draw on a blank page or color by number. Free online coloring for kids: tap to fill a shape, or use pens, chalk, glitter and more, then save your art and share it.">
 <meta property="og:url" content="https://jamesgames.online/color-corner/">
 <meta property="og:image" content="https://jamesgames.online/color-corner/thumb.jpg">
 <meta property="og:image:width" content="960">
 <meta property="og:image:height" content="600">
 <meta name="twitter:card" content="summary_large_image">
 <!-- /seo -->
-<meta name="claude:search" content="Color Corner is a coloring and drawing game for kids on James Games with three ways to play: color a picture (37 original coloring pages: animals, make-believe, vehicles, food, places and patterns), draw anything on a blank page, or color by number (Mystery Colors, opened from here). Tap a shape with the paint bucket to fill it, or use a pen, marker, chalk, spray or rainbow brush that can stay inside the lines. 91 paints, including glitter, metal, glowing and magic patterns. Pictures save by themselves in My gallery (on the account when signed in), can be saved as a photo, shared with a link, or sent to friends on the site, who can give a heart.">
+<meta name="claude:search" content="Color Corner is a coloring and drawing game for kids on James Games with four ways to play: color a picture (37 original coloring pages: animals, make-believe, vehicles, food, places and patterns), draw anything on a blank page, color by number (Mystery Colors, opened from here), or learn to draw 20 of the pictures step by step (trace the dots, copy each part, or draw it on your own, then color it in). Tap a shape with the paint bucket to fill it, or use a pen, marker, chalk, spray or rainbow brush that can stay inside the lines. 91 paints, including glitter, metal, glowing and magic patterns. Pictures save by themselves in My gallery (on the account when signed in), can be saved as a photo, shared with a link, or sent to friends on the site, who can give a heart.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./style.css">
@@ -31,6 +31,13 @@
   <header><a class="ic" href="../" aria-label="All games">🏠</a><button class="ic" id="back" aria-label="Menu">☰</button><h1 id="title"></h1>
     <button class="ic" id="undo" aria-label="Undo">↩️</button><button class="ic" id="redo" aria-label="Do it again">↪️</button><button class="ic" id="zoom" aria-label="Look closer">🔍</button><button class="ic go" id="done">✅</button></header>
   <main><div id="wrap"><div id="paper" aria-label="Your picture"></div></div><div id="side"><div id="tools" class="row"></div><div id="opts" class="row"></div><div id="tabs" class="row"></div><div id="paints"></div></div></main>
+</div>
+<div id="learn" hidden>
+  <header><a class="ic" href="../" aria-label="All games">🏠</a><button class="ic" id="lback" aria-label="Pick another picture">☰</button><h1 id="ltitle"></h1>
+    <button class="ic" id="lundo" aria-label="Undo">↩️</button><button class="ic" id="lshow" aria-label="Show me again">👀</button></header>
+  <main><div id="lwrap"><div id="lpaper" aria-label="Your drawing"><canvas id="lguide"></canvas><canvas id="link"></canvas><canvas id="lanim"></canvas><div id="pencil" hidden>✏️</div></div></div>
+    <div id="lside"><div class="lstep"><canvas id="lex" aria-label="The picture"></canvas><div class="lsay"><small id="lnum"></small><p><span id="lsay"></span> <button id="lsound" aria-label="Read it to me">🔊</button></p><div id="ldots"></div></div></div>
+      <div id="lmeter" aria-hidden="true"><i></i></div><div class="lrow"><button class="wide" id="lprev">⬅️ Back</button><button class="wide go" id="lnext">Next ➡️</button></div></div></main>
 </div>
 <div id="screen"></div>
 <dialog id="dlg"></dialog><div id="toast" role="status"></div>
