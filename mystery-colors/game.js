@@ -6,7 +6,7 @@ import { empty, merge, toHex, fromHex, paints, squareAt } from './engine.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
 const $ = (id) => document.getElementById(id), cv = $('cv'), cx = cv.getContext('2d');
 const PRACTICE = { name: 'Heart', n: 7, g: 'sssssss' + 'srrsrrs' + 'rrrrrrr' + 'rrrrrrr' + 'srrrrrs' + 'ssrrrss' + 'sssrsss' };
-const GROUPS = [['🌱', 'Small', 14], ['🌼', 'Medium', 18], ['🌳', 'Big', 24], ['🏔️', 'Huge', 32], ['🌌', 'Giant (great for grown-ups)', 48]];
+const GROUPS = [['🌱', 'Small', 14], ['🌼', 'Medium', 18], ['🌳', 'Big', 24], ['🏔️', 'Huge', 32], ['🌌', 'Giant (great for grown-ups)', 48], ['🌠', 'Enormous (tiny squares: just slide)', 64]];
 let G = null;   // { i, p, fill, row: paint letters, sel, z, ox, oy, left }  (i = -1 in practice)
 let coach = null, glow = null;
 const save = smallSave({ game: 'mystery_colors', key: 'mysteryColors.v1', empty, merge, changed: () => { if (!G) menu(); } });
@@ -18,7 +18,7 @@ function thumb(p, c) { c.width = c.height = p.n; const x = c.getContext('2d'); [
 
 // ---- start screen ----
 function menu() {
-  G = null; $('start').hidden = false; const d = save.data, started = PICTURES.findIndex((_, i) => d.part[i]), next = started >= 0 ? started : PICTURES.findIndex((_, i) => !d.done[i]);
+  store(); G = null; $('start').hidden = false; const d = save.data, started = PICTURES.findIndex((_, i) => d.part[i]), next = started >= 0 ? started : PICTURES.findIndex((_, i) => !d.done[i]);
   $('start').innerHTML = `<div class="card"><div style="font-size:54px">🎨</div><h2>Mystery Colors</h2><p>Color the numbers and find out what’s hiding!</p>
     <button class="wide go" data-open="${Math.max(0, next)}">▶️ ${started >= 0 ? 'Keep going' : 'Play'}</button><button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your pictures are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your pictures</button>'}<a class="wide" href="../color-corner/">🖍️ Back to Color Corner</a><a class="wide" href="../">🏠 All games</a></div>`
@@ -35,7 +35,7 @@ $('start').onclick = async (e) => {
   if (b.dataset.do === 'learn') learn();
   if (b.dataset.do === 'sign' && await save.signIn('Your pictures will be there on any device.')) menu();
 };
-function how() { box(`<h2>❓ How to play</h2><p>1. Tap a paint. 🎨</p><p>2. Color every square with that number. You can slide your finger!</p><p>3. Keep going until you see what’s hiding.</p><p>💡 shows you a square. 🔍 makes it bigger. Two fingers move the picture.</p>`, [['👍 Got it', null, 1]]); }
+function how() { box(`<h2>❓ How to play</h2><p>1. Tap a paint. 🎨</p><p>2. Color every square with that number. You can slide your finger!</p><p>3. Keep going until you see what’s hiding.</p><p>💡 shows you a square. 🔍 makes it bigger. Two fingers move the picture.</p><p>🌠 Enormous pictures have tiny squares: just slide over the shaded ones and see what appears.</p>`, [['👍 Got it', null, 1]]); }
 function box(html, btns) {
   const d = $('dlg'); d.innerHTML = html + btns.map(([t, , go], k) => `<button class="wide${go ? ' go' : ''}" data-k="${k}">${t}</button>`).join('');
   d.onclick = (e) => { const k = e.target.closest('[data-k]')?.dataset.k; if (k != null) { d.close(); btns[k][1]?.(); } }; if (!d.open) d.showModal(); return d;
@@ -47,7 +47,8 @@ function open(i, p = PICTURES[i]) {
   G = { i, p, fill, row: paints(p.g, i + 2), sel: 0, z: 1, ox: 0, oy: 0 };
   if (i >= 0 && !save.data.part[i]) window.jgUsage?.start();
   $('start').hidden = true; $('title').textContent = i < 0 ? '🎓 Practice' : '🎨 What is it?'; pickNext(); size();
-  if (W / p.n < 13) { G.z = p.n / Math.max(12, W / 26); center(fill.findIndex((f, k) => !f && p.g[k] === G.row[G.sel])); draw(); toast('🔍 shows it all. Two fingers move it.', 3200); }   // tiny squares on a phone: start zoomed in
+  if (p.n >= 64) toast('🖐️ Slide over the shaded squares!', 3200);   // tiny squares: the whole picture shows, made for sliding around
+  else if (W / p.n < 13) { G.z = p.n / Math.max(12, W / 26); center(fill.findIndex((f, k) => !f && p.g[k] === G.row[G.sel])); draw(); toast('🔍 shows it all. Two fingers move it.', 3200); }   // tiny squares on a phone: start zoomed in
 }
 const left = (c) => { let n = 0; for (let i = 0; i < G.fill.length; i++) if (!G.fill[i] && G.p.g[i] === c) n++; return n; };
 function pickNext() { const k = G.row.findIndex((_, j) => left(G.row[(G.sel + j) % G.row.length])); if (k >= 0) G.sel = (G.sel + k) % G.row.length; paintRow(); }
@@ -60,15 +61,18 @@ let W = 0;
 function size() { if (!G) return; const r = $('wrap').getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1); W = Math.floor(Math.min(r.width, r.height)); cv.style.width = cv.style.height = W + 'px'; cv.width = cv.height = Math.round(W * d); draw(); }
 addEventListener('resize', size);
 function clamp() { G.z = Math.min(G.p.n / 8, Math.max(1, G.z)); const m = G.p.n - G.p.n / G.z; G.ox = Math.min(m, Math.max(0, G.ox)); G.oy = Math.min(m, Math.max(0, G.oy)); }
+let rq = 0;
+const redraw = () => { rq ||= requestAnimationFrame(() => { rq = 0; draw(); }); };   // at most once a frame while a finger slides
 function draw() {
-  if (!G) return; clamp(); const { p, fill, row, sel } = G, n = p.n, s = (cv.width / n) * G.z;
+  if (!G) return; clamp(); const { p, fill, row, sel } = G, n = p.n, s = (cv.width / n) * G.z, nums = s * W / cv.width >= 9;   // numbers too small to read are left out
+
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, cv.width, cv.height); cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.font = `700 ${Math.round(s * .58)}px Fredoka,system-ui,sans-serif`;
   for (let i = 0; i < fill.length; i++) {
     const x = Math.round((i % n - G.ox) * s), y = Math.round((Math.floor(i / n) - G.oy) * s), x2 = Math.round((i % n + 1 - G.ox) * s), y2 = Math.round((Math.floor(i / n) + 1 - G.oy) * s);
     if (x2 < 0 || y2 < 0 || x > cv.width || y > cv.height) continue;
     const c = p.g[i], on = c === row[sel];
     cx.fillStyle = fill[i] ? COLORS[c] : on ? '#cdbff2' : '#fbf9ff'; cx.fillRect(x, y, x2 - x, y2 - y);
-    if (!fill[i]) { cx.strokeStyle = '#d9cff0'; cx.lineWidth = 1; cx.strokeRect(x + .5, y + .5, x2 - x - 1, y2 - y - 1); cx.fillStyle = on ? '#2f2350' : '#7a6e99'; cx.fillText(row.indexOf(c) + 1, (x + x2) / 2, (y + y2) / 2 + s * .04); }
+    if (!fill[i]) { cx.strokeStyle = '#d9cff0'; cx.lineWidth = 1; cx.strokeRect(x + .5, y + .5, x2 - x - 1, y2 - y - 1); if (nums) { cx.fillStyle = on ? '#2f2350' : '#7a6e99'; cx.fillText(row.indexOf(c) + 1, (x + x2) / 2, (y + y2) / 2 + s * .04); } }
     if (glow === i) { cx.strokeStyle = '#e8590c'; cx.lineWidth = Math.max(4, s * .16); cx.strokeRect(x + 1, y + 1, x2 - x - 2, y2 - y - 2); }
   }
 }
@@ -78,12 +82,15 @@ function brush(x, y, reach) {
   const i = squareAt(G.p.g, G.p.n, G.fill, G.row[G.sel], x, y, reach); if (i < 0) return false;
   G.fill[i] = true; if (glow === i) glow = null; return true;
 }
+let keep = 0;
+function store() { clearTimeout(keep); keep = 0; if (G?.i >= 0 && !G.fill.every(Boolean)) { save.data.part[G.i] = toHex(G.fill); save.put(); } }
+addEventListener('pagehide', store); document.addEventListener('visibilitychange', () => { if (document.hidden) store(); });
 function painted() {   // after some squares were colored
   const done = !left(G.row[G.sel]), all = G.fill.every(Boolean);
-  if (G.i >= 0 && !all) { save.data.part[G.i] = toHex(G.fill); save.put(); }
-  if (all) return win();
+  if (G.i >= 0 && !all) { clearTimeout(keep); keep = setTimeout(store, 400); }   // saved a moment after the finger stops
+  if (all) { clearTimeout(keep); return win(); }
   if (done) { ding(660, .2); setTimeout(() => ding(990, .25), 110); G.sel = (G.sel + 1) % G.row.length; pickNext(); } else paintRow();
-  draw(); tips();
+  redraw(); tips();
 }
 cv.onpointerdown = (e) => {
   if (!G) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) { /* */ } touches.set(e.pointerId, [e.clientX, e.clientY]);
@@ -96,7 +103,7 @@ cv.onpointerdown = (e) => {
 cv.onpointermove = (e) => {
   if (!G || !touches.has(e.pointerId)) return; touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (pinch && touches.size >= 2) { const [a, b] = [...touches.values()], r = cv.getBoundingClientRect(), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-    G.z = Math.min(G.p.n / 8, Math.max(1, pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d)); G.ox = pinch.at[0] - ((mx - r.left) / r.width) * G.p.n / G.z; G.oy = pinch.at[1] - ((my - r.top) / r.height) * G.p.n / G.z; draw(); return; }
+    G.z = Math.min(G.p.n / 8, Math.max(1, pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d)); G.ox = pinch.at[0] - ((mx - r.left) / r.width) * G.p.n / G.z; G.oy = pinch.at[1] - ((my - r.top) / r.height) * G.p.n / G.z; redraw(); return; }
   if (!last) return; const [x, y] = where(e), [x0, y0] = last, k = Math.max(1, Math.ceil(Math.hypot(x - x0, y - y0) * 3)); let any = false;
   const paint = G.sel; for (let j = 1; j <= k; j++) any = brush(x0 + (x - x0) * j / k, y0 + (y - y0) * j / k, .25) || any;
   last = [x, y]; if (any) { painted(); if (G && G.sel !== paint) last = null; }   // a finished color lifts the brush, so the next one isn't smeared
@@ -105,7 +112,7 @@ cv.onpointerup = cv.onpointercancel = (e) => { touches.delete(e.pointerId); last
 $('zoom').onclick = () => { if (!G) return; if (G.z > 1) G.z = 1; else { G.z = Math.max(2, G.p.n / Math.max(12, W / 34)); center(G.fill.findIndex((f, i) => !f && G.p.g[i] === G.row[G.sel])); } draw(); };
 function center(i) { if (i < 0) return; const v = G.p.n / G.z; G.ox = i % G.p.n + .5 - v / 2; G.oy = Math.floor(i / G.p.n) + .5 - v / 2; }
 $('hint').onclick = () => { if (!G) return; const i = G.fill.findIndex((f, k) => !f && G.p.g[k] === G.row[G.sel]); glow = i; if (G.z > 1) center(i); draw(); ding(880); setTimeout(() => { if (glow === i) { glow = null; draw(); } }, 2500); };
-$('back').onclick = () => { if (G?.i < 0) { coach?.exit?.(); return; } menu(); };
+$('back').onclick = () => { if (G?.i < 0) { coach?.exit?.(); return; } store(); menu(); };
 function win() {
   const { i, p } = G; glow = null; G.sel = -1; paintRow(); draw(); [523, 659, 784, 1047].forEach((f, k) => setTimeout(() => ding(f, .3), k * 120));
   for (let k = 0; k < 50; k++) { const b = document.createElement('div'); b.className = 'bit'; b.style.cssText = `left:${Math.random() * 100}vw;background:${Object.values(COLORS)[k % 14]};animation-delay:${Math.random() * .7}s`; document.body.append(b); setTimeout(() => b.remove(), 3600); }
