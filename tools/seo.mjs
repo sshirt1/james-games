@@ -52,7 +52,7 @@ const PAGES = {
   'plate-spotter': ['license plate game for car trips', 'Spot license plates on a road trip, tap each state and fill in the whole US map. A free car game for kids that works without a signal.'],
   'comet-keys': ['free typing game for kids', 'Type letters and words to catch comets and rescue space friends. A free typing game for kids that adjusts to their speed.'],
   'dragon-speller': ['free spelling game for kids', 'Spell words to hatch dragon eggs. A free spelling game for kids: use your own school spelling list or words picked by grade.'],
-  'tick-tock-shop': ['free clock and money game for kids', 'Read clocks, count coins and make change to run your own little shop. A free game for kids learning to tell time and count money.'],
+  'tick-tock-shop': ['free bakery order game for kids and grown-ups', 'Bake cupcakes, add toppings and serve every customer before they leave, then upgrade your bakery. Kids mode adds coin, money and clock games between levels.'],
   'jam-room': ['free music maker for kids', 'Tap to play a piano, guitar, drums and bells, record your own song and share it with a link. A free music maker for kids that plays right in the browser.'],
   'color-corner': ['free coloring pages and drawing for kids', 'Color a picture, draw on a blank page or color by number. Free online coloring for kids: tap to fill a shape, or use pens, chalk, glitter and more, then save your art and share it.'],
   'mystery-colors': ['free color by number for kids', 'Color the numbered squares and find out what’s hiding. Free color by number for kids, where the picture is a secret until you finish it.'],

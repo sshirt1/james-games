@@ -1,105 +1,144 @@
-// 🕰️ Tick Tock Shop: the screens. Questions, the shop and saves are in engine.js.
-import { CLOCK, MONEY, TOP, COINS, THINGS, ROOMS, roomOf, QUICK, question, say, span, usd, change, record, medals, finished, summary, purse, guests, empty, merge } from './engine.js';
+// 🧁 Order Up Bakery (once Tick Tock Shop; the folder, save key and table keep the old name): the screens.
+// The bakery's rules are in bake.js, one level's play in shift.js, the kids' learning games in learn.js, coins in coins.js.
+import { NAME, MODES, BASES, TOPS, DRINKS, UPGRADES, emoji, label, isDrink, owned, kitchen, plan, dayKey, freeToday, dailyCoins } from './bake.js';
+import { Shift } from './shift.js';
+import { CLOCK, MONEY, medals, finished, summary, purse, empty, merge } from './engine.js';
+import { LEARN, REQUIRED, runLearn, stopLearn, playing, key } from './learn.js';
 import { $, esc, box, toast, note, good, oops, tada, confetti, pick } from '../pinochle/js/kidkit.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
-const save = smallSave({ game: 'tick_tock_shop', key: 'tickTockShop.v1', empty, merge, changed: () => { if (!G) menu(); } });
-let G = null, Q = null, coach = null, timer = 0; const D = () => save.data, PER_DAY = 8;
-const best = () => { const o = Object.keys(D().own).map(Number); return o.length ? roomOf(D().room != null ? D().room * 12 : Math.max(...o)) : 0; }, M = ['▫️', '🥈', '🥇'];
-const shop = (cls = '', room = view ?? best()) => { const list = THINGS.map(([e], i) => (roomOf(i) === room && D().own[i] ? `<span>${e}</span>` : '')).join(''); return `<div class="shop r${room} ${cls}">${list || '<span style="grid-column:1/-1;font-size:18px;align-self:center">This room is empty. Let’s fill it up!</span>'}</div>`; };
-let view = null;   // the room being looked at
+const save = smallSave({ game: 'tick_tock_shop', key: 'tickTockShop.v1', empty, merge, changed: () => { if (!S && !playing() && !$('start').hidden) menu(view); } });
+const D = () => save.data, M = ['▫️', '🥈', '🥇'], dots = (n, of) => '●'.repeat(n) + '○'.repeat(of - n);
+let view = 'home', S = null, G = null, sel = -1, coach = null, raf = 0, last = 0, paused = false;
+const UP = Object.fromEntries(UPGRADES.map((u) => [u[0], u]));
+const ready = () => UPGRADES.filter(([k, , , , p]) => owned(D().up, k) < p.length && p[owned(D().up, k)] <= purse(D())).length;
+const stamp = (lv, mode) => '⭐'.repeat(D().st[(mode === 'kid' ? 'k' : 'p') + lv] || 0);
 
-function menu() {
-  G = Q = null; clearTimeout(timer); const d = D(), c = purse(d), nx = THINGS.map((t, i) => [t, i]).filter(([, i]) => !d.own[i]).sort((a, b) => a[0][2] - b[0][2])[0], room = view ?? best(), fin = [finished(d, 'clock'), finished(d, 'money')];
-  $('start').hidden = false; $('start').innerHTML = `<div class="card"><h2>Tick Tock Shop</h2><p>Help your customers and build the best shop in town!</p><div style="display:grid;place-items:center">${shop()}</div><div class="rooms">${ROOMS.map((n, i) => `<button data-room="${i}" class="${i === room ? 'on' : ''}">${n}<br><small>${THINGS.filter((_, k) => roomOf(k) === i && d.own[k]).length} of 12</small></button>`).join('')}</div>${nx ? `<p>🪙 ${c}${c >= nx[0][2] ? ` · You can buy the ${nx[0][0]}!` : ` · ${nx[0][2] - c} more for the ${nx[0][0]}`}</p><div class="pbar"><i style="width:${Math.min(100, (c / nx[0][2]) * 100)}%"></i></div>` : '<p>👑 Your shop has everything!</p>'}
-    <button class="wide go" data-go="mix">▶️ Open the shop</button><div class="two"><button class="wide" data-go="clock">🕰️ Just clocks</button><button class="wide" data-go="money">🪙 Just money</button></div>
-    ${fin[0] || fin[1] ? '<button class="wide" style="background:#ffd43b" data-do="cert">🏅 Print my certificate</button>' : ''}<button class="wide" data-do="report">📈 My progress</button><button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>${save.user() ? '<p>☁️ Your shop is saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your shop</button>'}<a class="wide" href="../">🏠 All games</a></div>
-    <div class="card"><h3>🛍️ ${ROOMS[room]} · 🪙 ${c}</h3><div class="store">${THINGS.map(([e, n, p], i) => roomOf(i) !== room ? '' : `<button data-buy="${i}" class="${d.own[i] ? 'own' : ''}" ${d.own[i] || c < p ? 'disabled' : ''}><b>${e}</b>${n}<br>${d.own[i] ? '✅' : `🪙 ${p}`}</button>`).join('')}</div></div>
-    <div class="card"><h3>🎚️ How tricky?</h3><p>It changes by itself as you play. You can also set it here.</p>${[['clock', '🕰️', CLOCK], ['money', '🪙', MONEY]].map(([k, e, L]) => `<div class="lvl"><button class="ic" data-lv="${k}:-1" aria-label="Easier" ${d[k] ? '' : 'disabled'}>➖</button><span>${e} <b>${d[k] + 1}. ${L[d[k]]}</b></span><button class="ic" data-lv="${k}:1" aria-label="Harder" ${d[k] < TOP ? '' : 'disabled'}>➕</button></div>`).join('')}</div>`;
+// ---- the start screen, upgrades and learning games list ----
+function daily() {
+  const d = D(), t = dayKey(); if (d.daily === t) return; const c = dailyCoins(Math.max(d.lv.kid, d.lv.pro)); d.daily = t; d.earned += c; save.put(); setTimeout(() => { tada(); confetti(30); toast(`🎁 Welcome back! +${c} 🪙`, 2600); }, 300);
+}
+function menu(to = 'home') {
+  stopPlay(); stopLearn(); view = to; $('title').textContent = `🧁 ${NAME}`; $('hud').textContent = ''; const d = D(), c = purse(d), f = UP[freeToday()]; $('start').hidden = false; $('play').className = ''; $('play').innerHTML = ''; $('play').onclick = null;
+  if (to === 'home') {
+    daily(); const r = ready();
+    $('start').innerHTML = `<div class="card"><h2>🧁 ${NAME}</h2><p>Bake, top and serve every order!</p><p class="purse">🪙 ${purse(d)}</p>
+      <div class="modes">${Object.entries(MODES).map(([m, [e, n]]) => `<button class="mode ${m}" data-go="${m}"><i>${e}</i><b>${n}</b><span>Level ${d.lv[m]}</span><small>${m === 'kid' ? 'Easier, with learning games' : 'Just the bakery. It gets harder!'}</small></button>`).join('')}</div>
+      <button class="wide up" data-do="up">🛠️ Upgrades${r ? ` <span class="badge">${r} ready</span>` : ''}</button><p class="free">🎁 Free today: ${f[1]} ${f[2]}</p>
+      <button class="wide" data-do="games">🧠 Learning games</button><button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
+      ${save.user() ? '<p>☁️ Your bakery is saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your bakery</button>'}<a class="wide" href="../">🏠 All games</a></div>`;
+  } else if (to === 'up') {
+    $('start').innerHTML = `<div class="card"><h2>🛠️ Upgrades</h2><p class="purse">🪙 ${c}</p><div class="ups">${UPGRADES.map(([k, e, n, what, p]) => { const o = owned(d.up, k), max = o >= p.length; return `<div class="upg"><i>${e}</i><div><b>${n}</b> <span class="dots">${dots(o, p.length)}</span>${k === f[0] && !max ? '<span class="badge">🎁 +1 free today</span>' : ''}<small>${what}</small></div><button data-buy="${k}" ${max || p[o] > c ? 'disabled' : ''}>${max ? '✅ All' : `🪙 ${p[o]}`}</button></div>`; }).join('')}</div>
+      <p><small>Earn coins by serving customers. Come back each day for free coins, and play 🧠 learning games for more.</small></p><button class="wide go" data-do="home">👍 Done</button></div>`;
+  } else if (to === 'games') {
+    const fin = [finished(d, 'clock'), finished(d, 'money')];
+    $('start').innerHTML = `<div class="card"><h2>🧠 Learning games</h2><p>+10 🪙 each time!</p><div class="games">${LEARN.map(([k, e, n]) => `<button data-learn="${k}"><i>${e}</i>${n}</button>`).join('')}</div>
+      <button class="wide" data-do="report">📈 My clock and money levels</button>${fin[0] || fin[1] ? '<button class="wide" style="background:#ffd43b" data-do="cert">🏅 Print my certificate</button>' : ''}<button class="wide go" data-do="home">↩️ Back</button></div>`;
+  }
+  $('start').scrollTop = 0;
 }
 $('start').onclick = async (e) => {
-  const b = e.target.closest('button'); if (!b) return; const x = b.dataset, stay = () => { const y = $('start').scrollTop; menu(); $('start').scrollTop = y; };
-  if (x.room) { view = +x.room; stay(); }
-  if (x.do === 'report') report(); if (x.do === 'cert') cert();
-  if (x.go) day(x.go);
-  if (x.buy != null && purse(D()) >= THINGS[x.buy][2]) { const n = guests(D()).length; D().own[x.buy] = 1; save.put(); tada(); confetti(24); stay(); toast(guests(D()).length > n ? `${THINGS[x.buy][0]} It’s yours! A new customer is coming: ${guests(D()).at(-1)}` : `${THINGS[x.buy][0]} It’s yours!`, 2600); }
-  if (x.lv) { const [k, n] = x.lv.split(':'); D()[k] = Math.min(TOP, Math.max(0, D()[k] + +n)); D().t = Date.now(); save.put(); stay(); }
-  if (x.do === 'learn') learn(); if (x.do === 'sign' && await save.signIn('Your shop will be there on any device.')) menu();
-  if (x.do === 'how') box('<h2>❓ How to play</h2><p>Each day, 8 customers need help.</p><p>🕰️ The <b>short</b> hand shows the hour. The <b>long</b> hand shows the minutes.</p><p>🪙 Penny 1¢, nickel 5¢, dime 10¢, quarter 25¢.</p><p>Right on the first try earns the most coins, and trickier levels pay more. Be right <b>and quick</b> to win a 🥇 for each level. Spend them on things for your shop, and new customers will come!</p>', [['👍 Got it', null, 'go']]);
+  const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
+  if (x.go) start(x.go, D().lv[x.go]);
+  if (x.do === 'home' || x.do === 'up' || x.do === 'games') menu(x.do);
+  if (x.buy) { const [k, em, n, , p] = UP[x.buy], o = owned(D().up, k); if (o < p.length && purse(D()) >= p[o]) { D().up[k] = o + 1; save.put(); tada(); confetti(24); toast(`${em} ${n}: level ${o + 1}!`, 2000); menu('up'); } }
+  if (x.learn) { $('start').hidden = true; runLearn(x.learn, { data: D(), put: save.put, done: () => menu('games') }, false); }
+  if (x.do === 'report') report(); if (x.do === 'cert') cert(); if (x.do === 'learn') practice();
+  if (x.do === 'sign' && await save.signIn('Your bakery will be there on any device.')) menu();
+  if (x.do === 'how') box(`<h2>❓ How to play</h2><p>Customers come in with orders. Tap a treat to <b>bake</b> it. When it’s on a plate, tap toppings to add them, then tap the customer to <b>serve</b> it.</p><p>Be quick! Customers leave if they wait too long, and quick service earns tips. Reach ⭐ to finish the level.</p><p>Spend coins on 🛠️ upgrades: more ovens, more plates, comfy chairs and more.</p><p><b>🧒 Little Shopkeeper</b> is easier, with a learning game after each level. <b>👩‍🍳 Head Baker</b> is just the bakery, and it gets harder.</p><h3>🪙 The coins</h3>${key()}`, [['👍 Got it', null, 'go']]);
 };
 
-// ---- a day at the shop ----
-function day(mode) { G = { mode, n: 0, len: PER_DAY, coins: 0, first: 0, streak: 0, won: [], last: '' }; $('start').hidden = true; window.jgUsage?.start(); ask(); }
-function ask() {
-  if (G.n >= G.len) return end(); const topic = G.mode === 'mix' ? (G.n % 2 ? 'money' : 'clock') : G.mode; let q = G.fixed ? G.fixed[G.n] : null; for (let i = 0; !q || (!G.fixed && i < 5 && q.kind === G.last); i++) q = question(topic, D()[topic]);
-  G.last = q.kind; let who; do who = pick(guests(D())); while (who === G.who); G.who = who; Q = { ...q, first: true, tray: [], set: q.kind === 'set' ? q.t : null, t0: performance.now(), off: 0 }; draw(); note(740, .08); note(988, .14, .09); tips();
+// ---- a level ----
+function start(mode, lv) {
+  const d = D(); if (mode === 'kid' && lv > 1 && d.lq < lv - 1) { toast('First, a quick learning game!', 2200); return learnAfter(lv - 1, () => start(mode, lv)); }
+  G = { mode, lv }; sel = -1; S = new Shift(plan(lv, mode === 'kid'), kitchen(d.up, mode === 'kid')); $('start').hidden = true; window.jgUsage?.start(); go();
 }
-function face(t, hands = true) {
-  let s = `<svg class="clock" viewBox="0 0 200 200" role="img" aria-label="A clock"><circle cx="100" cy="100" r="95" fill="#e8590c"/><circle cx="100" cy="100" r="85" fill="#fffdf5"/>`;
-  for (let i = 0; i < 60; i++) { const a = i * 6 * Math.PI / 180, r = i % 5 ? 80 : 76; s += `<line x1="${100 + Math.sin(a) * r}" y1="${100 - Math.cos(a) * r}" x2="${100 + Math.sin(a) * 84}" y2="${100 - Math.cos(a) * 84}" stroke="#4a2f1a" stroke-width="${i % 5 ? 1 : 3}"/>`; }
-  for (let i = 1; i <= 12; i++) { const a = i * 30 * Math.PI / 180; s += `<text x="${100 + Math.sin(a) * 62}" y="${100 - Math.cos(a) * 62}" text-anchor="middle" dominant-baseline="central" font-size="19" font-weight="700" fill="#4a2f1a">${i}</text>`; }
-  const h = t * .5, m = (t % 60) * 6; return s + (hands ? `<g id="hh" transform="rotate(${h} 100 100)"><line x1="100" y1="104" x2="100" y2="62" stroke="#1c7ed6" stroke-width="11" stroke-linecap="round"/></g><g id="mh" transform="rotate(${m} 100 100)"><line x1="100" y1="106" x2="100" y2="30" stroke="#e03131" stroke-width="6.500" stroke-linecap="round"/></g><circle cx="100" cy="100" r="7" fill="#4a2f1a"/>` : '') + '</svg>';
+function go() { $('play').className = 'bake'; $('play').onclick = tap; draw(); cancelAnimationFrame(raf); last = performance.now(); paused = false; raf = requestAnimationFrame(loop); }
+function stopPlay() { cancelAnimationFrame(raf); S = null; G = null; if (coach) coach.close(); }
+function loop(t) {
+  if (!S) return; raf = requestAnimationFrame(loop); const dt = Math.min(.25, (t - last) / 1000); last = t; if (paused || document.hidden) return;
+  S.tick(dt); if (S.ev.length) { const ev = S.ev.splice(0); for (const e of ev) on(e); if (S) draw(); } else bars();
 }
-const coin = (v, a = '') => `<button class="coin c${v}" ${a} aria-label="${COINS[v]}">${v >= 100 ? COINS[v] : v + '¢'}${v < 100 ? `<small>${COINS[v]}</small>` : ''}</button>`, flat = (v) => coin(v, 'disabled').replace('<button', '<span').replace('</button', '</span');
-const total = () => Q.tray.reduce((a, b) => a + b, 0), easy = () => D().money < 3 || Q.help || G.fixed;
+function on(e) {
+  if (e.k === 'arrive') note(880, .06);
+  if (e.k === 'ready') note(1320, .08, 0, 'sine');
+  if (e.k === 'plate' && sel < 0 && !isDrink(S.plates[e.i].b)) sel = e.i;
+  if (e.k === 'leave') { oops(); toast('😠 A customer got tired of waiting', 1600); }
+  if (e.k === 'got') good();
+  if (e.k === 'paid') { good(); note(1568, .1, .1); float(`+${e.m} 🪙`, `[data-s="${e.i}"]`); }
+  if (e.k === 'end') { const g = G; setTimeout(() => G === g && !g.fixed && S?.done && end(e.stars), 500); }
+}
+const item = (it, got) => `<span class="it${got ? ' got' : ''}"><span class="b">${emoji(it.b)}</span>${it.t.length ? `<span class="tp">${it.t.map(emoji).join('')}</span>` : ''}</span>`;
 function draw() {
-  let h = `${shop('mini')}<div class="guest"><i>${G.who}</i><div class="say">${Q.text}</div></div>`; const ops = (f) => `<div class="ops">${Q.opts.map((o) => `<button data-o="${o}">${f(o)}</button>`).join('')}</div>`;
-  if (Q.kind === 'read' || Q.kind === 'later' || Q.kind === 'earlier') h += face(Q.t) + ops(say);
-  else if (Q.kind === 'between') h += `<div class="line pair">${face(Q.t)}<b>➡️</b>${face(Q.t2).replace(/id="[hm]h"/g, '')}</div>` + ops(span);
-  else if (Q.kind === 'set') h += `<div id="ck">${face(Q.set)}</div><div class="line"><button class="btn" data-mv="-60">🔵 ➖ hour</button><button class="btn" data-mv="60">🔵 ➕ hour</button>${Q.step < 60 ? `<button class="btn" data-mv="${-Q.step}">🔴 ➖ ${Q.step} min</button><button class="btn" data-mv="${Q.step}">🔴 ➕ ${Q.step} min</button>` : ''}<button class="btn go" data-a="check">✅ Done</button></div>`;
-  else if (Q.kind === 'count') h += `<div class="line">${Q.coins.map(flat).join('')}</div>${ops(usd)}`;
-  else h += `<div class="tray" id="tray"></div><div class="line">${Q.kinds.map((v) => coin(v, `data-c="${v}"`)).join('')}</div><button class="btn go" data-a="check">✅ ${Q.kind === 'pay' ? 'Pay' : 'Give change'}</button>`;
-  $('play').innerHTML = h; $('title').textContent = G.fixed ? '🎓 Practice' : `Customer ${G.n + 1} of ${G.len}`; $('hud').textContent = `🪙 ${G.coins}`; if ($('tray')) tray(); if ($('ck')) drag();
+  const p = S.p, top = p.goal[2] * 1.12, w = (n) => Math.min(100, n / top * 100), k = S.k;
+  $('title').textContent = G.fixed ? '🎓 Practice' : `${MODES[G.mode][0]} Level ${G.lv}`; $('hud').textContent = `🪙 ${S.coins}`;
+  const tops = TOPS.filter((t) => G.fixed ? t[0] === 'choc' : t[3] <= (G.mode === 'kid' ? Math.ceil(G.lv * .8) : G.lv)), bases = BASES.filter((b) => G.fixed ? b[0] === 'cupcake' : b[5] <= G.lv), drinks = DRINKS.filter((x) => !G.fixed && x[5] <= G.lv);
+  $('play').innerHTML = `<div class="goal"><i id="gl" style="width:${w(S.coins)}%"></i>${p.goal.map((g, i) => `<b style="left:${w(g)}%">${'⭐'.repeat(i + 1)}</b>`).join('')}</div>
+    <div class="seats" style="--n:${p.seats}">${S.seats.map((c, i) => c ? `<button class="cust" data-s="${i}"><i>${c.face}</i><span class="bub">${c.order.map((it, j) => item(it, c.got[j])).join('')}</span><span class="pat"><i data-pt="${i}"></i></span></button>` : `<div class="cust empty">${S.next < p.people.length ? '🚪' : ''}</div>`).join('')}</div>
+    <div class="label">🍽️ Counter</div><div class="counter">${S.plates.map((pl, i) => `<button class="plate${sel === i && pl ? ' sel' : ''}" data-pl="${i}" ${pl ? '' : 'disabled'}>${pl ? item(pl) : ''}</button>`).join('')}<button class="trash" data-a="toss" aria-label="Throw away" ${sel >= 0 && S.plates[sel] ? '' : 'disabled'}>🗑️</button></div>
+    <div class="kitchen">${S.ovens.map((o, i) => `<div class="oven${o && o.t <= 0 ? ' full' : ''}"><span>${o ? emoji(o.b) : '🔥'}</span><i data-ov="o${i}" style="width:${o ? Math.min(100, (1 - o.t / o.of) * 100) : 0}%"></i></div>`).join('')}${drinks.length ? S.machines.map((o, i) => `<div class="oven drink${o && o.t <= 0 ? ' full' : ''}"><span>${o ? emoji(o.b) : '🚰'}</span><i data-ov="m${i}" style="width:${o ? Math.min(100, (1 - o.t / o.of) * 100) : 0}%"></i></div>`).join('') : ''}</div>
+    <div class="pantry"><div class="row">${bases.map((b) => `<button data-bake="${b[0]}" aria-label="Bake a ${b[2]}">${b[1]}</button>`).join('')}${drinks.map((x) => `<button class="dk" data-bake="${x[0]}" aria-label="Pour ${x[2]}">${x[1]}</button>`).join('')}</div>
+      <div class="row tops">${tops.map((t) => `<button data-top="${t[0]}" aria-label="Add ${t[2]}">${t[1]}</button>`).join('')}</div></div>`;
+  bars(); tips();
 }
-function tray() { $('tray').innerHTML = (Q.tray.map((v, i) => coin(v, `data-off="${i}"`)).join('') || '<span>Tap the coins</span>') + (Q.tray.length && easy() ? `<b style="font-size:26px;margin-left:8px">= ${usd(total())}</b>` : ''); }
-function setTo(t) { Q.set = ((t % 720) + 720) % 720; $('hh')?.setAttribute('transform', `rotate(${Q.set * .5} 100 100)`); $('mh')?.setAttribute('transform', `rotate(${(Q.set % 60) * 6} 100 100)`); }
-function drag() {   // turn the hands with a finger: the one closest to the touch moves
-  const e = $('ck').firstElementChild; let on = null; const ang = (v) => { const r = e.getBoundingClientRect(), x = v.clientX - r.left - r.width / 2, y = v.clientY - r.top - r.height / 2; return [(Math.atan2(x, -y) * 180 / Math.PI + 360) % 360, Math.hypot(x, y) / (r.width / 2)]; }, gap = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
-  e.onpointerdown = (v) => { v.preventDefault(); e.setPointerCapture(v.pointerId); const [a, d] = ang(v), h = gap(a, Q.set * .5), m = gap(a, (Q.set % 60) * 6); on = Q.step === 60 || d < .5 && h < m + 25 || h + 12 < m ? 'h' : 'm'; };
-  e.onpointermove = (v) => { if (!on) return; const [a] = ang(v), was = Q.set; if (on === 'h') setTo((Math.round((a - (Q.set % 60) * .5) / 30) * 60 + 720) % 720 + (Q.set % 60)); else { const m = (Math.round(a / 6 / Q.step) * Q.step) % 60, o = Q.set % 60; let h = Math.floor(Q.set / 60); if (m - o > 30) h--; else if (o - m > 30) h++; setTo(h * 60 + m); } if (Q.set !== was) note(300, .03, 0, 'square', .04); };
-  e.onpointerup = e.onpointercancel = () => { on = null; };
+function bars() {
+  if (!S) return; S.seats.forEach((c, i) => { const e = document.querySelector(`[data-pt="${i}"]`); if (c && e) { const f = Math.max(0, c.left / c.wait); e.style.width = f * 100 + '%'; e.className = f < .25 ? 'low' : f < .5 ? 'mid' : ''; } });
+  [['o', S.ovens], ['m', S.machines]].forEach(([n, l]) => l.forEach((o, i) => { const e = document.querySelector(`[data-ov="${n}${i}"]`); if (e && o) e.style.width = Math.min(100, (1 - o.t / o.of) * 100) + '%'; }));
 }
-$('play').addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b || !Q || Q.done) return; const x = b.dataset;
-  if (x.mv) { setTo(Q.set + +x.mv); note(360, .04); } if (x.c && Q.tray.length < 24) { Q.tray.push(+x.c); note(1200 + Math.random() * 200, .07); tray(); } if (x.off != null) { Q.tray.splice(+x.off, 1); note(500, .06); tray(); }
-  if (x.o != null) { if (+x.o === Q.ans) { b.classList.add('yes'); right(); } else { b.classList.add('no'); b.disabled = true; wrong(); } }
-  if (x.a === 'check') { const v = Q.kind === 'set' ? Q.set : total(); if (v === Q.ans) right(); else if (Q.kind !== 'set' && !v) toast('Tap some coins first.'); else wrong(v); }
-});
-function wrong(v) {
-  Q.first = false; Q.miss = (Q.miss || 0) + 1; oops(); $('play').querySelector('.say').classList.remove('shake'); void $('play').offsetWidth; $('play').querySelector('.say').classList.add('shake');
-  if (Q.kind === 'set') toast(Q.miss > 1 ? `The clock says ${say(v)}. We want ${say(Q.ans)}.` : '🔵 Short hand: the hour. 🔴 Long hand: the minutes.', 3200);
-  else if (Q.kind === 'read') toast('🔵 Read the short hand first, then the 🔴 long one.', 2800); else if (Q.kind === 'between') toast('Count the whole hours first, then the extra minutes.', 2800); else if (Q.kind === 'later' || Q.kind === 'earlier') toast(Q.kind === 'later' ? 'Count forward around the clock.' : 'Count back around the clock.', 2600);
-  else if (Q.kind === 'count') toast('Start with the biggest coins, then keep adding.', 2600); else { Q.help = true; tray(); toast(Q.kind === 'change' ? `Count up from ${usd(Q.price)} to ${usd(Q.paid)}.` : v > Q.ans ? 'That’s a little too much.' : 'We need a little more.', 2800); }
-  if (Q.miss === 3) { if (Q.kind === 'set') setTo(Q.ans); else if (Q.tray && !Q.opts) { Q.tray = change(Q.ans, Q.kinds); tray(); } toast('Here’s one way. Tap ✅ to go on!', 2800); }
+function float(t, at) { const el = document.querySelector(at), f = document.createElement('div'); f.className = 'float'; f.textContent = t; const r = el?.getBoundingClientRect(); f.style.left = (r ? r.left + r.width / 2 : innerWidth / 2) + 'px'; f.style.top = (r ? r.top : 120) + 'px'; document.body.append(f); setTimeout(() => f.remove(), 1300); }
+function nope(b, t) { oops(); if (b) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); } if (t) toast(t, 1600); }
+function tap(e) {
+  const b = e.target.closest('button'); if (!b || !S || S.done || paused) return; const x = b.dataset; if (G.fixed && !allowed(x)) return;
+  if (x.bake) { if (S.bake(x.bake)) note(520, .06); else nope(b, isDrink(x.bake) ? 'The drink machine is busy.' : 'All the ovens are busy.'); }
+  if (x.pl != null) { const i = +x.pl; sel = sel === i ? -1 : i; note(700, .04); }
+  if (x.top) { let i = sel >= 0 && S.plates[sel] && !isDrink(S.plates[sel].b) ? sel : -1; if (i < 0) { const can = S.plates.map((p, j) => (p && !isDrink(p.b) ? j : -1)).filter((j) => j >= 0); if (can.length === 1) i = sel = can[0]; }
+    if (i < 0) nope(b, S.plates.some(Boolean) ? 'Tap a treat on the counter first.' : 'Bake something first!'); else if (S.top(i, x.top)) note(990, .05); else nope(b, S.plates[i].t.includes(x.top) ? `It already has ${emoji(x.top)}.` : 'That’s enough toppings!'); }
+  if (x.s != null) { const s = +x.s; let i = sel >= 0 && S.fits(s, sel) >= 0 ? sel : S.plates.findIndex((_, j) => S.fits(s, j) >= 0);
+    if (i >= 0) { S.serve(s, i); sel = -1; } else nope(b, sel >= 0 && S.plates[sel] ? 'That’s not what they ordered.' : 'Make what they ordered first.'); }
+  if (x.a === 'toss' && sel >= 0) { S.toss(sel); sel = -1; note(300, .08); }
+  if (S && !S.done) { const ev = S.ev.splice(0); for (const v of ev) on(v); draw(); }
 }
-function right() {
-  Q.done = true; good(); const d = D(), ok = Q.first; G.n++; if (G.fixed) { tips(); timer = setTimeout(ask, 1100); return; }
-  const lv = d[Q.topic], secs = (performance.now() - Q.t0 - Q.off) / 1000; G.streak = ok ? G.streak + 1 : 0; const pay = (ok ? 10 + lv * 2 : 4) + (ok && G.streak >= 3 ? 5 : 0); G.coins += pay; d.earned += pay; if (ok) G.first++;
-  const e = record(d, Q, ok, secs, Date.now()), name = (Q.topic === 'clock' ? CLOCK : MONEY)[lv]; if (e.medal) { G.won.push(`${M[e.medal]} ${name}`); confetti(20); } save.put(); $('hud').textContent = `🪙 ${G.coins}`; $('play').querySelector('.guest i').classList.add('pop');
-  toast(e.medal ? `${M[e.medal]} You finished ${name}!` : `${pick(['Thank you!', 'Perfect!', 'You’re the best!', 'Just right!'])} +${pay} 🪙${ok && secs <= QUICK[Q.kind] ? ' ⚡ Quick!' : ''}${G.streak >= 3 ? ' 🔥' : ''}`, e.medal ? 2200 : 1500); timer = setTimeout(ask, e.medal ? 2000 : 1250);
+function end(st) {
+  const d = D(), g = G, c = S.coins, ok = st > 0, k = (g.mode === 'kid' ? 'k' : 'p') + g.lv, happy = S.happy, lost = S.lost; stopPlay(); d.earned += c; d.days++; d.best = Math.max(d.best, c); if (st > (d.st[k] || 0)) d.st[k] = st; if (ok && d.lv[g.mode] === g.lv) d.lv[g.mode] = g.lv + 1; save.put();
+  if (ok) { tada(); confetti(st * 15); } else oops(); const r = ready();
+  const btns = ok ? (g.mode === 'kid' ? [['🧠 Next: a learning game', () => learnAfter(g.lv, () => menu()), 'go'], ['☰ Menu', () => learnAfter(g.lv, () => menu())]] : [['▶️ Next level', () => start(g.mode, g.lv + 1), 'go'], [`🛠️ Upgrades${r ? ` (${r} ready)` : ''}`, () => menu('up')], ['☰ Menu', () => menu()]])
+    : [['🔁 Try again', () => start(g.mode, g.lv), 'go'], [`🛠️ Upgrades${r ? ` (${r} ready)` : ''}`, () => menu('up')], ['☰ Menu', () => menu()]];
+  box(`<div class="stars">${[0, 1, 2].map((i) => (i < st ? '⭐' : '☆')).join('')}</div><h2>${ok ? `Level ${g.lv} done!` : 'So close!'}</h2><p style="font-size:24px">You earned 🪙 ${c}</p><p>😊 ${happy} happy${lost ? ` · 😠 ${lost} left` : ''}</p>${ok ? '' : '<p>Reach ⭐ to finish the level. Upgrades can help!</p>'}`, btns);
 }
-let hid = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) hid = performance.now(); else if (Q && hid) Q.off += performance.now() - hid; });   // time away doesn't count
-function end() {
-  const g = G; Q = null; if (g.fixed) return tips(); const d = D(), tip = g.first >= g.len ? 20 : 0; d.earned += tip; d.days++; const top = g.coins + tip > d.best, all = ['clock', 'money'].filter((k) => finished(d, k) && g.won.length); d.best = Math.max(d.best, g.coins + tip); save.put(); tada(); if (tip) confetti(); const c = purse(d), can = THINGS.findIndex(([, , p], i) => !d.own[i] && p <= c); view = null;
-  box(`<div style="font-size:52px">🌙</div><h2>The shop is closed!</h2><p style="font-size:24px">You earned 🪙 ${g.coins + tip}</p>${tip ? '<p>⭐ A perfect day! 20 bonus coins.</p>' : `<p>${g.first} of ${g.len} on the first try</p>`}${g.won.length ? `<p style="font-size:22px">${g.won.join('<br>')}</p>` : ''}${all.length ? '<p>🏅 You earned a certificate!</p>' : ''}${top && d.days > 1 ? '<p>🏆 Your best day yet!</p>' : ''}`, [...(all.length ? [['🏅 See my certificate', () => { menu(); cert(); }, 'go']] : []), ...(can >= 0 ? [[`🛍️ Go shopping! ${THINGS[can][0]}`, () => { view = roomOf(can); menu(); $('start').querySelector('.store').scrollIntoView({ block: 'center' }); }, 'go']] : []), ['▶️ Next day', () => day(g.mode), can >= 0 ? '' : 'go'], ['☰ Menu', menu]]);
+// a learning game after kids level lv (required before the next one)
+function learnAfter(lv, then) {
+  const d = D(); if (d.lq >= lv) return then(); $('start').hidden = true; const [id] = LEARN[(lv - 1) % LEARN.length];
+  runLearn(id, { data: d, put: save.put, done: () => { d.lq = Math.max(d.lq, lv); save.put(); then(); } }, true);
 }
-// ---- 📈 progress and 🏅 certificates (names are typed here just to print, and never saved) ----
+$('back').onclick = () => {
+  if (G?.fixed) return coach.exit();
+  if (S && !S.done) { paused = true; return box('<h2>Leave this level?</h2><p>The coins from this level won’t count.</p>', [['🚪 Leave', () => menu(), ''], ['▶️ Keep playing', () => { paused = false; last = performance.now(); }, 'go']]); }
+  if (playing()) return box('<h2>Stop this game?</h2><p>You can play it another time.</p>', [['🚪 Stop', () => menu(), ''], ['▶️ Keep playing', null, 'go']]);
+  menu();
+};
+
+// ---- 🎓 learn to play: one customer, one cupcake with chocolate ----
+function practice() {
+  coach ||= new window.JGCoach({ name: `🧁 ${NAME}`, avoid: '.seats, .pantry, .counter', onExit: () => { coach.close(); menu(); } });
+  G = { mode: 'kid', lv: 1, fixed: true }; sel = -1; const p = { lv: 1, kid: true, seats: 1, people: [{ at: 0, order: [{ b: 'cupcake', t: ['choc'] }], wait: 1e6, face: '🐻' }], total: 11, goal: [5, 8, 11] };
+  S = new Shift(p, { ...kitchen({}, true), bake: .5 }); $('start').hidden = true; go();
+}
+const step = () => (!S ? 'done' : S.happy ? 'done' : S.plates[0]?.t.includes('choc') ? 'serve' : S.plates[0] ? 'top' : S.ovens[0] ? 'wait' : 'bake');
+const allowed = (x) => ({ bake: x.bake === 'cupcake', top: x.top === 'choc', serve: x.s === '0' })[step()];
+function tips() {
+  if (!G?.fixed) return; const s = step();
+  if (s === 'done') return coach.done({ title: '🎉 You served your first customer!', body: '<p>Customers pay coins, and quick service earns tips. Spend coins on 🛠️ upgrades to make your bakery faster.</p>', buttons: [['▶️ Play for real', () => { coach.close(); start('kid', D().lv.kid); }], ['🔁 Practice again', () => practice()]] });
+  const T = { bake: ['🧁 Bake it', '<p>The bear wants a <b>cupcake with chocolate</b>. Tap 🧁 to bake a cupcake.</p>', '[data-bake="cupcake"]'], wait: ['🔥 Baking…', '<p>It’s in the oven. Wait a moment!</p>', '.oven'], top: ['🍫 Add the topping', '<p>The cupcake is on the counter. Tap 🍫 to add chocolate.</p>', '[data-top="choc"]'], serve: ['😋 Serve it', '<p>That’s just what the bear wants. Tap the bear to serve it!</p>', '[data-s="0"]'] }[s];
+  coach.show({ key: s, title: T[0], body: T[1], point: T[2] });
+}
+
+// ---- 📈 clock and money levels, and 🏅 certificates (names are typed here just to print, and never saved) ----
 const table = () => [['clock', '🕰️ Clocks', CLOCK], ['money', '🪙 Money', MONEY]].map(([k, n, L]) => `<table><tr><th>${n}</th><th></th><th>Right</th><th>Time</th></tr>${L.map((x, i) => { const s = summary(D(), k, i); return `<tr${D()[k] === i ? ' class="now"' : ''}><td>${i + 1}. ${x}</td><td>${M[medals(D(), k)[i]]}</td><td>${s ? s.right + '%' : '–'}</td><td>${s ? s.secs + ' sec' : '–'}</td></tr>`; }).join('')}</table>`).join('');
 const today = () => new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-function report() { box(`<h2>📈 My progress</h2><p>🥇 right and quick · 🥈 right</p>${table()}<p><small>From the last 10 answers at each level. “Right” means on the first try.</small></p>`, [['🖨️ Print this', () => named((n) => print(`<h1>Tick Tock Shop</h1><h2>${n ? `${n}’s progress` : 'Progress report'}</h2><p>${today()}</p>${table()}<p>🥇 right and quick · 🥈 right · from the last 10 answers at each level, on the first try</p>`))], ['👍 OK', null, 'go']]); }
+function report() { box(`<h2>📈 My progress</h2><p>🥇 right and quick · 🥈 right</p>${table()}<p><small>From the last 10 answers at each level. “Right” means on the first try.</small></p>`, [['🖨️ Print this', () => named((n) => print(`<h1>${NAME}</h1><h2>${n ? `${n}’s progress` : 'Progress report'}</h2><p>${today()}</p>${table()}<p>🥇 right and quick · 🥈 right · from the last 10 answers at each level, on the first try</p>`))], ['👍 OK', null, 'go']]); }
 function named(go) { const d = box('<h2>🖨️ Whose name goes on it?</h2><input id="nm" maxlength="40" autocomplete="off" aria-label="Name" placeholder="Name (or leave it blank)">', [['🖨️ Print', () => go(esc($('nm').value.trim())), 'go'], ['↩️ Back', null]]); d.querySelector('#nm').focus(); }
 function cert() {
   const c = finished(D(), 'clock'), m = finished(D(), 'money'); if (!c && !m) return; const both = c && m, gold = (c || 2) === 2 && (m || 2) === 2, what = both ? 'telling time and counting money' : c ? 'telling time' : 'counting money';
-  named((n) => print(`<div class="cert"><div class="big">${gold ? '🥇' : '🥈'}</div><p>This certificate is proudly given to</p><h1>${n || '______________________'}</h1><p>for finishing all ${both ? 16 : 8} levels of</p><h2>${what}</h2><p>and becoming a <b>${both ? 'Master Shopkeeper' : c ? 'Master Timekeeper' : 'Master Cashier'}</b>${gold ? ', right and quick' : ''}!</p><p class="big">${both ? '🕰️ 🪙' : c ? '🕰️' : '🪙'}</p><p>${today()} · Tick Tock Shop at James Games</p></div>`));
+  named((n) => print(`<div class="cert"><div class="big">${gold ? '🥇' : '🥈'}</div><p>This certificate is proudly given to</p><h1>${n || '______________________'}</h1><p>for finishing all ${both ? 16 : 8} levels of</p><h2>${what}</h2><p>and becoming a <b>${both ? 'Master Shopkeeper' : c ? 'Master Timekeeper' : 'Master Cashier'}</b>${gold ? ', right and quick' : ''}!</p><p class="big">${both ? '🕰️ 🪙' : c ? '🕰️' : '🪙'}</p><p>${today()} · ${NAME} at James Games</p></div>`));
 }
 function print(html) { $('paper').innerHTML = html; setTimeout(() => window.print(), 150); }
-$('back').onclick = () => { if (G?.fixed) return coach.exit(); menu(); };
-// ---- 🎓 learn to play ----
-function learn() {
-  coach ||= new window.JGCoach({ name: '🕰️ Tick Tock Shop', avoid: '.ops, .clock, .tray', onExit: () => { clearTimeout(timer); coach.close(); menu(); } });
-  G = { mode: 'mix', n: 0, len: 2, coins: 0, fixed: [{ topic: 'clock', kind: 'read', t: 180, ans: 180, opts: [180, 720 - 60, 240, 15], text: 'What time is it?' }, { topic: 'money', kind: 'pay', ans: 7, kinds: [5, 1], text: '🍪 This cookie costs <b>7¢</b>. Can you help me pay?' }] }; $('start').hidden = true; ask();
-}
-function tips() {
-  if (!G?.fixed) return; if (G.n >= 2) return coach.done({ title: '🎉 Your shop is ready!', body: '<p>Help customers to earn 🪙 coins, then spend them on things for your shop.</p>', buttons: [['▶️ Play for real', () => { clearTimeout(timer); coach.close(); day('mix'); }], ['🔁 Practice again', () => { clearTimeout(timer); learn(); }]] });
-  if (G.n === 0) coach.show({ key: 'a', title: '🕰️ Read the clock', body: '<p>The short blue hand points to the hour: <b>3</b>. The long red hand points straight up, so it’s 3:00.</p>', point: '[data-o="180"]' }); else coach.show({ key: 'b', title: '🪙 Pay with coins', body: '<p>Tap a <b>nickel</b> (5¢) and two <b>pennies</b> (1¢ each). Then tap ✅ Pay.</p>', point: '[data-c="5"]' });
-}
 menu();

@@ -1,4 +1,7 @@
-// 🕰️ Tick Tock Shop: the questions, the shop and saves, with no page code (test/engine.test.mjs). Times are minutes after 12:00
+// 🕰️ The clock and money questions (the learning games of Order Up Bakery, once Tick Tock Shop) and the save, with no page code (test/engine.test.mjs).
+// The bakery's own rules are in bake.js; its fields live in the same save (bakeEmpty / bakeMerge).
+import { bakeEmpty, bakeMerge, upCost } from './bake.js';
+// Times are minutes after 12:00
 // (0–719); money is cents. Progress: { clock: level, money: level, t: when those last changed, best: best day, earned: shop coins ever earned, own: { <thing>: 1 }, days, log and done: see record() }.
 export const CLOCK = ['Hours', 'Half hours', 'Quarter hours', '5 minutes', 'Later and earlier', 'Every minute', 'How long was it?', 'Tricky times'];
 export const MONEY = ['Pennies and nickels', 'Dimes too', 'All the coins', 'Change from $1', 'Dollars and coins', 'Change from $10', 'Two things at once', 'Change from $20'];
@@ -66,7 +69,7 @@ export const medals = (d, topic) => Array.from({ length: TOP + 1 }, (_, i) => d.
 export const finished = (d, topic) => { const m = medals(d, topic); return m.every(Boolean) ? (m.every((x) => x === 2) ? 2 : 1) : 0; };
 export const summary = (d, topic, lv) => { const R = d.log[topic + lv]?.r || []; return R.length ? { n: R.length, right: Math.round(R.filter((x) => x[0]).length / R.length * 100), secs: Math.round(R.reduce((a, x) => a + x[1], 0) / R.length) } : null; };
 export const spent = (d) => THINGS.reduce((t, [, , p], i) => t + (d.own[i] ? p : 0), 0);
-export const purse = (d) => Math.max(0, d.earned - spent(d));
+export const purse = (d) => Math.max(0, d.earned - spent(d) - upCost(d.up));   // decorations bought in Tick Tock Shop still count as spent
 export const guests = (d) => GUESTS.slice(0, Math.min(GUESTS.length, 4 + Math.floor(Object.keys(d.own).length / 3)));
-export const empty = () => ({ clock: 0, money: 0, t: 0, best: 0, earned: 0, own: {}, days: 0, log: {}, done: {} });
-export function merge(a, b) { const o = empty(), n = (v, hi) => Math.min(hi, Math.max(0, Math.floor(+v) || 0)); for (const x of [a, b]) { if (!x) continue; for (const k of Object.keys(x.own || {})) if (THINGS[k]) o.own[k] = 1; for (const k of ['earned', 'best', 'days']) o[k] = Math.max(o[k], n(x[k], 1e7)); for (const [k, v] of Object.entries(x.done || {})) if (/^(clock|money)[0-7]$/.test(k)) o.done[k] = Math.max(o.done[k] || 0, n(v, 2)); for (const [k, v] of Object.entries(x.log || {})) if (/^(clock|money)[0-7]$/.test(k) && Array.isArray(v?.r) && (!o.log[k] || (+v.t || 0) >= o.log[k].t)) o.log[k] = { r: v.r.filter(Array.isArray).slice(-10).map((y) => [n(y[0], 1), n(y[1], 99), n(y[2], 1)]), t: +v.t || 0 }; if ((+x.t || 0) >= o.t) { o.t = +x.t || 0; o.clock = n(x.clock, TOP); o.money = n(x.money, TOP); } } return o; }
+export const empty = () => ({ clock: 0, money: 0, t: 0, best: 0, earned: 0, own: {}, days: 0, log: {}, done: {}, ...bakeEmpty() });
+export function merge(a, b) { const o = empty(), n = (v, hi) => Math.min(hi, Math.max(0, Math.floor(+v) || 0)); for (const x of [a, b]) { if (!x) continue; for (const k of Object.keys(x.own || {})) if (THINGS[k]) o.own[k] = 1; for (const k of ['earned', 'best', 'days']) o[k] = Math.max(o[k], n(x[k], 1e7)); for (const [k, v] of Object.entries(x.done || {})) if (/^(clock|money)[0-7]$/.test(k)) o.done[k] = Math.max(o.done[k] || 0, n(v, 2)); for (const [k, v] of Object.entries(x.log || {})) if (/^(clock|money)[0-7]$/.test(k) && Array.isArray(v?.r) && (!o.log[k] || (+v.t || 0) >= o.log[k].t)) o.log[k] = { r: v.r.filter(Array.isArray).slice(-10).map((y) => [n(y[0], 1), n(y[1], 99), n(y[2], 1)]), t: +v.t || 0 }; if ((+x.t || 0) >= o.t) { o.t = +x.t || 0; o.clock = n(x.clock, TOP); o.money = n(x.money, TOP); } bakeMerge(o, x); } return o; }
