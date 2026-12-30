@@ -2,6 +2,7 @@
 import * as E from './engine.js';
 import { Sky, Sound } from './sky.js';
 import { placePic } from './places.js';
+import { openBuilder, building } from './builder.js';
 import { $, esc, box, toast, pick } from '../pinochle/js/kidkit.js';
 import { loud, iPhone } from '../pinochle/js/loud.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
@@ -76,13 +77,13 @@ function bigEnd(k) {
   if (rec?.ev.some((e) => E.isFinale(e[3]) && sky.t - rec.t0 - e[0] < E.finaleMs(e[3]) - 6000) || sky.queue.length > 30) { toast('💥 One finale at a time!'); return; }
   if (k < 0) k = pick(E.FINALES.filter((x) => x !== lastFin)); lastFin = k; finRow = false; tools(); if (!P) toast(k === K.fMega ? '🤯 MEGA FINALE! Hold on…' : `${KINDS[k][1]} ${KINDS[k][2]}!`, 2200); launch(Math.random(), Math.random(), k);
 }
-addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey || $('dlg').open || document.getElementById('cloudLogin') || !$('start').hidden || P) return; if (playing) { if (e.key === 'Escape') endPlay(true); return; } const k = E.letterKind(e.key); if (e.key.length === 1 && k >= 0) launch(.12 + Math.random() * .76, .15 + Math.random() * .3, k); else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); launch(.1 + Math.random() * .8, .12 + Math.random() * .35, ANY); } });
+addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey || $('dlg').open || building() || document.getElementById('cloudLogin') || !$('start').hidden || P) return; if (playing) { if (e.key === 'Escape') endPlay(true); return; } const k = E.letterKind(e.key); if (e.key.length === 1 && k >= 0) launch(.12 + Math.random() * .76, .15 + Math.random() * .3, k); else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); launch(.1 + Math.random() * .8, .12 + Math.random() * .35, ANY); } });
 
 // ---- ⏺️ recording ----
 const sure = (go) => (kept || !show ? go() : box('<h2>Your show isn’t saved!</h2><p>Lose it and go on?</p>', [['💾 Save it first', () => { if (keep()) go(); }, 'go'], ['🗑️ Yes, lose it', () => { kept = true; go(); }], ['↩️ Back', null]]));
 $('rec').onclick = () => {
   snd.wake(); if (P) { toast('You can record after practice!'); return; } if (rec) { stopRec(); return; }
-  if (show && !given) box('<h2>⏺️ Record</h2>', [['🆕 A new show', () => sure(() => startRec(null)), 'go'], ['➕ Add more to my show', () => startRec(show)], ['↩️ Back', null]]); else startRec(null);
+  if (show && !given) box('<h2>⏺️ Record</h2>', [['🆕 A new show', () => sure(() => startRec(null)), 'go'], ['➕ Add more to my show', () => startRec(show)], ['🧩 Build one step by step', build], ['↩️ Back', null]]); else box('<h2>⏺️ Make a show</h2><p>Tap the sky while it records, or build it step by step, with the timing done for you.</p>', [['⏺️ Record as I tap', () => startRec(null), 'go'], ['🧩 Build it step by step', build], ['↩️ Back', null]]);
 };
 function startRec(base) { sky.clear(); rec = { base: base?.ev || [], ev: [], t0: base ? sky.t : null }; if (base) for (const e of base.ev) sky.at(e[0], e); toast(base ? '⏺️ Your show is playing. Add to it!' : '⏺️ Recording starts with your first firework!', 2600); bar(); }
 function stopRec() {
@@ -101,13 +102,20 @@ async function share(sh) {
   try { if (navigator.share) await navigator.share({ title: 'Firework Night', text: 'Watch my fireworks show!', url: url.href }); else { await navigator.clipboard.writeText(url.href); toast('🔗 Link copied! Anyone with it can watch.', 2600); } } catch (e) { if (e.name !== 'AbortError') toast('Couldn’t share just now.'); }
 }
 
+// ---- 🧩 building a show step by step (builder.js) ----
+function build() {
+  if (P) return; stopRec(); $('start').hidden = true; tools();
+  openBuilder({ sky, snd, places: (then) => places(then), watch: (sh, after) => run(sh, false, after), closed: () => {},
+    done: (sh) => sure(() => { show = sh; kept = given = false; bar(); ready(); }) });
+}
+
 // ---- ▶️ watching a show ----
-function run(sh, ready) {
+function run(sh, ready, after) {
   stopRec(); snd.wake(); sky.clear(); if (ready && fav != null) sh.sc = fav; if (sky.scene !== sh.sc) sky.setScene(sh.sc); $('start').hidden = true; document.body.classList.add('show'); $('stop').hidden = $('showPlace').hidden = false; bar();
-  const lead = 900 - Math.min(900, sh.ev[0]?.[0] || 0); for (const e of sh.ev) sky.at(e[0] + lead, e); playing = { sh, ready, end: sky.t + lead + E.lengthOf(sh.ev) + 1200 };
+  const lead = 900 - Math.min(900, sh.ev[0]?.[0] || 0); for (const e of sh.ev) sky.at(e[0] + lead, e); playing = { sh, ready, after, end: sky.t + lead + E.lengthOf(sh.ev) + 1200 };
 }
 function endPlay(early) {
-  if (!playing) return; const { sh, ready: made } = playing; playing = null; if (early) sky.clear(); document.body.classList.remove('show'); $('stop').hidden = $('showPlace').hidden = true; bar(); if (early && !given && !made) return;
+  if (!playing) return; const { sh, ready: made, after } = playing; playing = null; if (early) sky.clear(); document.body.classList.remove('show'); $('stop').hidden = $('showPlace').hidden = true; bar(); if (after) { after(); return; } if (early && !given && !made) return;
   if (made) box('<div style="font-size:54px">👏</div><h2>What a show!</h2>', [['🎆 Make my own', () => enter(), 'go'], ['🎇 Watch another one', () => run(E.readyMade(Date.now() % 1e9), true)], ['📤 Share this one', () => { share(sh); enter(); }], ['☰ Menu', () => menu()]]);
   else if (given) box('<div style="font-size:54px">👏</div><h2>What a show!</h2>', [['🔁 Watch it again', () => run(sh)], ['🎆 Make my own', () => enter(), 'go'], ['💾 Keep this one', () => { keepIt(); enter(); }]]);
   else box('<div style="font-size:54px">👏</div><h2>What a show!</h2>', [['🔁 Watch it again', () => run(sh)], ['📤 Share it', () => share(sh), 'go'], ...(kept ? [] : [['💾 Keep it', keepIt]]), ['🎆 Back to the sky', null]]);
@@ -126,14 +134,14 @@ function music() {
 function menu() {
   const L = E.list(save.data); $('start').hidden = false;
   $('start').innerHTML = `<div class="card"><h2>Firework Night</h2><p>Tap the sky to set off fireworks, then put on your own show!</p>
-    <button class="wide go" data-do="go">🎆 ${show ? 'Keep going' : 'Play'}</button><button class="wide" data-do="auto">🎇 Watch a show</button>${iPhone() ? `<button class="wide" data-do="music" aria-pressed="${snd.mix}">🎵 My own music: ${snd.mix ? 'on ✅' : 'off'}</button>` : ''}<button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
+    <button class="wide go" data-do="go">🎆 ${show ? 'Keep going' : 'Play'}</button><button class="wide" data-do="auto">🎇 Watch a show</button><button class="wide" data-do="build">🧩 Build a show</button>${iPhone() ? `<button class="wide" data-do="music" aria-pressed="${snd.mix}">🎵 My own music: ${snd.mix ? 'on ✅' : 'off'}</button>` : ''}<button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your shows are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your shows</button>'}<a class="wide" href="../">🏠 All games</a></div>
     ${L.length ? `<div class="card"><h3>🎬 My shows</h3>${L.map(([k, v]) => { const s = E.decode(v.s); return `<div class="row"><b>${SCENES[s.sc][1]} Show ${v.n}<small>${about(s)}</small></b><button class="ic" data-open="${k}" aria-label="Watch show ${v.n}">▶️</button><button class="ic" data-share="${k}" aria-label="Share show ${v.n}">📤</button><button class="ic" data-del="${k}" aria-label="Throw away show ${v.n}">🗑️</button></div>`; }).join('')}</div>` : ''}`;
 }
 $('start').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return; if (b.dataset.do === 'music') { music(); return; } const d = b.dataset, v = save.data.shows[d.open || d.share || d.del]; snd.wake();
-  if (d.do === 'go') { sky.clear(); enter(); } if (d.do === 'learn') learn(); if (d.do === 'sign') signIn(); if (d.do === 'auto') run(E.readyMade(Date.now() % 1e9), true);
-  if (d.do === 'how') box(`<h2>❓ How to play</h2><p>🎆 Tap the sky. A firework flies up and bursts right there!</p><p>Pick a kind, a color and a size at the bottom, or 🎲 for a surprise. Slide the row to see them all.</p><p>🔤 Words: type a name or a message and it bursts across the sky, one letter at a time.</p><p>📚 shows every kind there is.</p><p>💥 Finale: pick a big ending, and it goes off all by itself. 🤯 Mega finale fills the whole sky!</p><p>🌃 The picture at the top changes the place: a ball game, the beach, a castle, Chicago, Paris and more. You can change it while a show plays too.</p><p>⏺️ Record your show, ⏹️ Stop, then watch it, add more to it, or 📤 send it to someone as a link.</p>${iPhone() ? '<p>🎵 My own music: play fireworks along with a song from your music app.</p>' : ''}<p>No sound? Turn the volume up, and check 🔊 at the top.</p>`, [['👍 Got it', null, 'go']]);
+  if (d.do === 'go') { sky.clear(); enter(); } if (d.do === 'learn') learn(); if (d.do === 'build') { sky.clear(); window.jgUsage?.start(); build(); } if (d.do === 'sign') signIn(); if (d.do === 'auto') run(E.readyMade(Date.now() % 1e9), true);
+  if (d.do === 'how') box(`<h2>❓ How to play</h2><p>🎆 Tap the sky. A firework flies up and bursts right there!</p><p>Pick a kind, a color and a size at the bottom, or 🎲 for a surprise. Slide the row to see them all.</p><p>🔤 Words: type a name or a message and it bursts across the sky, one letter at a time.</p><p>📚 shows every kind there is.</p><p>💥 Finale: pick a big ending, and it goes off all by itself. 🤯 Mega finale fills the whole sky!</p><p>🌃 The picture at the top changes the place: a ball game, the beach, a castle, Chicago, Paris and more. You can change it while a show plays too.</p><p>🧩 Build a show: add groups of fireworks, words and a finale in order, and the timing is done for you. ✨ can suggest what comes next, or make a whole show to start from.</p><p>⏺️ Record your show, ⏹️ Stop, then watch it, add more to it, or 📤 send it to someone as a link.</p>${iPhone() ? '<p>🎵 My own music: play fireworks along with a song from your music app.</p>' : ''}<p>No sound? Turn the volume up, and check 🔊 at the top.</p>`, [['👍 Got it', null, 'go']]);
   if (d.open) sure(() => { show = E.decode(v.s); kept = true; given = false; run(show); }); if (d.share) share(E.decode(v.s));
   if (d.del) box(`<h2>Throw away Show ${v.n}?</h2>`, [['Keep it', null, 'go'], ['🗑️ Throw away', () => { save.data.shows[d.del] = { x: Date.now() }; save.put(); menu(); }]]);
 };
@@ -141,11 +149,11 @@ $('menu').onclick = () => { if (P) { coach.exit(); return; } if (rec) stopRec();
 $('mute').onclick = () => { snd.wake(); snd.hush(!snd.on); $('mute').textContent = snd.on ? '🔊' : '🔇'; };
 // 🏞️ where the show is: any time, also while one is playing. The last one picked is remembered on this device.
 const PLACE = 'fireworkNight.place', PLACE_ORDER = [...SCENES.keys()].sort((a, b) => (b >= 11) - (a >= 11) || a - b); let fav = null; try { const v = localStorage.getItem(PLACE); if (v != null && SCENES[+v]) fav = +v; } catch (e) { /* */ }   // (the places that aren't cities come first)
-function places() {
+function places(then) {
   if (P) return; snd.wake(); const d = box(`<h2>Where is your show?</h2><div class="pls">${PLACE_ORDER.map((i) => [i, ...SCENES[i]]).map(([i, , e, n]) => `<button data-pl="${i}" aria-pressed="${sky.scene === i}"><img src="${placePic(i)}" alt="">${e} ${n}</button>`).join('')}</div>`, [['↩️ Back', null]]), was = d.onclick;
-  d.onclick = (e) => { const p = e.target.closest('[data-pl]')?.dataset.pl; if (p == null) return was(e); fav = +p; try { localStorage.setItem(PLACE, p); } catch (x) { /* */ } sky.setScene(fav); if (playing) { playing.sh.sc = fav; if (show && playing.sh === show) show = { ...show, sc: fav }; } d.close(); bar(); }; d.scrollTop = 0;
+  d.onclick = (e) => { const p = e.target.closest('[data-pl]')?.dataset.pl; if (p == null) return was(e); fav = +p; try { localStorage.setItem(PLACE, p); } catch (x) { /* */ } sky.setScene(fav); if (playing) { playing.sh.sc = fav; if (show && playing.sh === show) show = { ...show, sc: fav }; } d.close(); bar(); then?.(); }; d.scrollTop = 0;
 }
-$('place').onclick = places; $('showPlace').onclick = places;
+$('place').onclick = () => places(); $('showPlace').onclick = () => places();
 addEventListener('beforeunload', (e) => { if (!kept || rec?.ev.length) e.preventDefault(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (rec) stopRec(); snd.ac?.suspend?.().catch(() => {}); } else snd.ac?.resume?.().catch(() => {}); });
 let rs = 0; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => sky.size(), 150); });

@@ -27,4 +27,10 @@ assert.equal(new Set(E.GROUPS.flatMap(([, l]) => l)).size, E.KINDS.filter(Boolea
 for (const [k, f] of Object.entries(E.PICTURES)) { const p = f(); assert.ok(p.length > 40 && p.length < 180, k); assert.ok(p.every(([x, y]) => Math.abs(x) <= 1.4 && Math.abs(y) <= 1.4), k); }
 const A = E.merge({ shows: { aaaa: { n: 1, s, t: 5 } } }, { shows: { aaaa: { x: 9 }, bbbb: { n: 2, s, t: 6 }, cccc: { n: 3, s: 'junk' } } }); assert.deepEqual(E.list(A).map(([k]) => k), ['bbbb']);
 assert.ok(12 * (2 + 1800) + 60 * 30 < 60000);
+// 🧩 the show builder: every group makes good fireworks, steps follow each other, Together starts with the one before, and the result is an ordinary show
+for (const [id] of E.COMBOS) for (const c of [-1, 0, 9]) { const e = E.stepEvents({ g: id, c }); assert.ok(e.length >= 3 && e.every((x) => E.kindOk(x[3]) && x[4] >= 0 && x[4] < E.COLORS.length && x[1] >= 0 && x[1] <= 1), id); }
+{ const st = [{ g: 'open' }, { g: 'hearts', gap: 1 }, { g: 'faces', gap: 0 }, { g: 'word', w: 'Hi Mom', gap: 3 }, { g: 'word', w: 'hell' }, { g: 'one', k: E.K.palm }, { g: 'fin', k: E.K.fMega }], b = E.buildShow(st, 11);
+  assert.equal(b.starts.length, st.length); assert.ok(b.starts[1] > b.starts[0] + 1500 && b.starts[2] === b.starts[1] && b.starts[3] > b.starts[2] + 3000, String(b.starts));
+  assert.equal(b.show.sc, 11); assert.ok(b.show.ev.some((e) => e[6] === 'HI MOM') && !b.show.ev.some((e) => e[6] === 'HELL')); assert.equal(E.encode(E.decode(E.encode(b.show))), E.encode(b.show));
+  for (let i = 0; i < 30; i++) { const s3 = E.suggestShow(E.rng(i)), b3 = E.buildShow(s3); assert.ok(b3.count > 15 && b3.count < E.MAX && E.lengthOf(b3.show.ev) < E.MAX_MS, String(b3.count)); for (let j = 2; j < s3.length - 1; j++) assert.ok(s3[j].g !== s3[j - 1].g && s3[j].g !== s3[j - 2].g); assert.equal(s3.at(-1).g, 'fin'); } }
 console.log('OK', 'finale', f.length, 'ready-made', sh.ev.length, E.lengthOf(sh.ev) / 1000, 's, link', s.length);

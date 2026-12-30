@@ -27,3 +27,17 @@ dialog{color-scheme:light}.wordin{display:block;width:100%;box-sizing:border-box
 @media(max-width:420px){#acts button{font-size:16px}#kinds button{width:64px}}
 @media(prefers-reduced-motion:reduce){#acts #rec.on{animation:none}}
 body:has(#start:not([hidden])) #app{visibility:hidden}
+
+/* 🧩 the show builder */
+#build{position:fixed;inset:0;z-index:3;overflow-y:auto;background:linear-gradient(rgba(5,7,24,.55),rgba(5,7,24,.82));padding:calc(10px + env(safe-area-inset-top)) 10px calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain}
+#build>*{max-width:640px;margin-left:auto;margin-right:auto}
+.bhead{display:flex;align-items:center;gap:8px}.bhead h2{flex:1;margin:4px 0;font-size:26px;text-shadow:0 0 18px #ff8a5c}.bsum{margin:4px auto 10px;font-weight:600;opacity:.9}
+.steps{list-style:none;padding:0;display:grid;gap:8px;margin-bottom:12px}.steps li{background:var(--card);border:1px solid rgba(160,170,255,.22);border-radius:18px;padding:8px 10px;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.steps li.new{animation:bnew 1s}@keyframes bnew{from{box-shadow:0 0 0 3px #ffd43b}}
+.r1{display:flex;align-items:center;gap:8px;min-height:44px}.r1 .t{font-weight:700;font-variant-numeric:tabular-nums;opacity:.75;min-width:40px}.r1 .e{font-size:28px}.r1 b{flex:1;min-width:0;font-size:18px;overflow:hidden;text-overflow:ellipsis}
+.r1 .col{width:46px;height:46px;border-radius:14px;background:var(--soft);display:grid;place-items:center;font-size:22px;padding:0}.r1 .col i{display:block;width:26px;height:26px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}
+.wname{background:none;padding:0;font:inherit;color:inherit;text-align:left;min-height:44px}
+.r2{display:flex;gap:6px;margin-top:6px}.r2 button,.r2 .gap{min-height:46px;border-radius:14px;background:var(--soft);font-size:18px;padding:0 10px}.r2 .gap{flex:1;font-weight:700;text-align:left;display:flex;align-items:center}.r2 .first{opacity:.7}.r2 button:disabled{opacity:.3}
+.badd{display:grid;grid-template-columns:1fr 1fr;gap:8px}.badd .wide{margin:0}
+.bfoot{position:sticky;bottom:0;display:flex;gap:8px;margin-top:12px;padding:8px;background:rgba(12,14,38,.85);border-radius:20px}.bfoot button{flex:1;min-height:56px;border-radius:16px;font-size:18px;font-weight:700;background:#33408f}.bfoot .go{background:#2b8a3e}.bfoot button:disabled{opacity:.4}
+.allk h3 small,dialog h3 small{font-weight:600;opacity:.7;font-size:13px}

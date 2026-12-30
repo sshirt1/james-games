@@ -171,6 +171,61 @@ export function readyMade(seed) {
   for (const a of acts) a(); add(t, r(), r(), P(FINALES), RAINBOW, 2); return { sc: Math.floor(r() * SCENES.length), ev };
 }
 
+// ---- 🧩 the show builder: a show made as a list of steps, each a group of fireworks, spaced out by itself ----
+// A step is { g: group name, c: color (-1 for the group's own), gap: how long after the step before (GAPS), w: the text for a word,
+// k: the kind for 'one' (three across) and 'fin' (a finale) }. buildShow() turns the steps into an ordinary show, so it plays, saves
+// and shares like any other. The steps are only kept on this device, to go on building later.
+const ACROSS = (k, c, s = 1) => [[0, .22, .3, k, c, s], [380, .78, .3, k, c, s], [760, .5, .24, k, c, s]];
+const at = (i, n) => .08 + .84 * i / Math.max(1, n - 1);
+export const COMBOS = [
+  ['open', '🎆', 'Opening row', 5, (c) => [0, 1, 2, 3, 4].map((i) => [i * 260, at(i, 5), .32 - .1 * Math.sin(i / 4 * Math.PI), K.ball, c, 1])],
+  ['hearts', '❤️', 'Three hearts', 7, (c) => [[0, .5, .24, K.heart, c, 2], [600, .22, .34, K.heart, c, 1], [900, .78, .34, K.heart, c, 1]]],
+  ['faces', '😀', 'Picture trio', -1, (c) => [[0, .25, .3, K.smile, c < 0 ? 0 : c, 1], [700, .75, .3, K.star, c < 0 ? 2 : c, 1], [1400, .5, .24, K.balloon, c < 0 ? 1 : c, 2]]],
+  ['curtain', '🌿', 'Gold curtain', 0, (c) => [...[.15, .38, .62, .85].map((x, i) => [i * 220, x, .2, K.willow, c, 1]), [1100, .5, .22, K.rain, c, 2]]],
+  ['fountains', '⛲', 'Fountain line', 0, (c) => [.1, .3, .5, .7, .9].map((x, i) => [i * 150, x, 1, K.fountain, c, 1])],
+  ['arc', '🌈', 'Rainbow arc', -1, (c) => [1, 2, 0, 3, 4, 5, 6, 7].map((q, i) => [i * 170, at(i, 8), .34 - .16 * Math.sin(i / 7 * Math.PI), K.dahlia, c < 0 ? q : c, 1])],
+  ['chase', '🏹', 'Side to side', 5, (c) => [...Array(8)].flatMap((_, i) => [[i * 110, at(i, 8), .3, K.ball, c, 0], [1000 + i * 110, at(7 - i, 8), .2, K.ball, c, 0]])],
+  ['crackle', '✨', 'Crackle pops', 8, (c) => [[0, .3, .25, K.crackle, c, 1], [250, .7, .25, K.crackle, c, 1], [700, .5, .18, K.strobe, c, 2]]],
+  ['rings', '⭕', 'Ring stack', 6, (c) => [[0, .5, .36, K.ring, c, 1], [350, .5, .26, K.ring, c, 1], [700, .5, .16, K.planet, c, 1]]],
+  ['magic', '🪄', 'Magic trick', 6, (c) => [[0, .3, .28, K.atom, c, 1], [600, .7, .28, K.magic, c, 1], [1300, .5, .2, K.shooting, c, 2]]],
+  ['ground', '🌋', 'Ground show', 1, (c) => [[0, .2, 1, K.mine, c, 1], [0, .8, 1, K.mine, c, 1], [500, .5, 1, K.mine, c, 2], [900, .35, 1, K.candle, c, 1], [900, .65, 1, K.candle, c, 1]]],
+  ['wheels', '🎡', 'Pinwheels', 9, (c) => [[0, .25, .5, K.pinwheel, c, 1], [300, .75, .5, K.pinwheel, c, 1], [800, .5, .3, K.swirl, c, 1]]],
+  ['falls', '🌊', 'Waterfall', 0, (c) => [[0, .5, .3, K.waterfall, c, 1], [1200, .25, .22, K.dahlia, c < 0 ? 4 : c, 1], [1500, .75, .22, K.dahlia, c < 0 ? 4 : c, 1]]],
+  ['usa', '🇺🇸', 'Red, white, blue', -1, (c) => [[0, .25, .3, K.star, c < 0 ? 1 : c, 1], [300, .5, .26, K.star, c < 0 ? 8 : c, 1], [600, .75, .3, K.star, c < 0 ? 5 : c, 1], [1300, .5, .2, K.usa, 1, 2]]],
+  ['party', '🎉', 'Party time', 9, (c) => [[0, .25, .3, K.confetti, c, 1], [400, .75, .3, K.chameleon, c < 0 || c === 9 ? 3 : c, 1], [900, .5, .22, K.triple, c, 2]]],
+  ['spin', '➰', 'Twisters', 4, (c) => [[0, .3, 1, K.screw, c, 1], [600, .7, 1, K.whistle, c, 1], [1600, .5, .25, K.spinner, c, 1]]],
+];
+export const GAPS = [['🤝', 'Together', 0], ['🐇', 'Quick', 600], ['🚶', 'Normal', 1500], ['🐢', 'Wait', 3000]];
+// what one step sets off, from the moment it starts
+export function stepEvents(st) {
+  const c = Number.isInteger(st.c) && st.c >= -1 && st.c < COLORS.length ? st.c : -1, own = (d) => (c < 0 ? d : c);
+  if (st.g === 'word') { const w = wordText(st.w); return w && wordOk(w) ? [[0, .5, .26, K.word, own(9), 1, w]] : []; }
+  if (st.g === 'fin') return isFinale(st.k) ? [[0, .5, .3, st.k, own(9), 2]] : [];
+  if (st.g === 'one') return kindOk(st.k) && !isFinale(st.k) && !isWord(st.k) ? ACROSS(st.k, own([K.willow, K.rain, K.brocade, K.fountain, K.palm, K.horsetail].includes(st.k) ? 0 : 9)) : [];
+  const g = COMBOS.find((x) => x[0] === st.g); if (!g) return [];
+  return g[4](c < 0 ? g[3] : c).map(([t, x, y, k, q, s]) => [t, x, y, k, q < 0 ? 9 : q, s]);
+}
+const LONG = () => [K.fountain, K.waterfall, K.pinwheel, K.candle, K.whistle, K.screw, K.mine];
+// how long a step is busy: after its last launch, the time to fly up and burst (or longer for the ones on the ground)
+const busy = (ev) => (ev.length ? Math.max(...ev.map((e) => e[0] + (isFinale(e[3]) ? finaleMs(e[3]) - 3500 : LONG().includes(e[3]) ? 3000 : isWord(e[3]) ? 2200 : 1300))) : 0);
+export function buildShow(steps, sc = 0) {
+  const ev = [], starts = []; let start = 300, end = 300;
+  for (const [i, st] of steps.entries()) {
+    const e = stepEvents(st), gap = GAPS[st.gap] ? st.gap : 2; if (i) start = gap === 0 ? start : end + GAPS[gap][2]; starts.push(start);
+    for (const x of e) ev.push([start + x[0], ...x.slice(1)]); end = Math.max(end, start + busy(e));
+  }
+  return { show: clean({ sc, ev }), starts, count: ev.length };
+}
+// ✨ a good next step, from what's there so far: never the same as the last two, ground and sky taking turns, a finale to end
+const FIRST_STEPS = ['open', 'fountains', 'arc', 'ground'];
+export function suggest(steps, r = Math.random) {
+  const P = (a) => a[Math.floor(r() * a.length)], last = steps.slice(-2).map((s) => s.g);
+  if (!steps.length) return { g: P(FIRST_STEPS), c: -1, gap: 2 };
+  const pool = COMBOS.map((c) => c[0]).filter((g) => !last.includes(g) && !steps.slice(-6).some((s) => s.g === g)); return { g: P(pool.length ? pool : COMBOS.map((c) => c[0])), c: -1, gap: P([1, 2, 2, 2, 3]) };
+}
+// ✨ a whole show to start from: about 8 groups, then a finale
+export function suggestShow(r = Math.random) { const out = []; for (let i = 0; i < 8; i++) out.push(suggest(out, r)); out.push({ g: 'fin', k: FINALES[Math.floor(r() * FINALES.length)], c: -1, gap: 2 }); return out; }
+
 // ---- saved shows: { shows: { <id>: { n: number, s: text, t: when } or { x: when } once thrown away } } ----
 export const empty = () => ({ shows: {} });
 export function merge(a, b) {
