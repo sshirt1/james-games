@@ -255,7 +255,7 @@ function playHTML() {
   return `<div class="play">
     <div class="boardbox"><div id="board"></div></div>
     <div class="side">
-      <div class="status"><div class="hearts" id="hearts">${heartsHTML()}</div>${streak}${G.mode === 'lesson' ? '' : `<span class="pill" id="clock" title="Time">⏱️ ${fmtTime(playSecs())}</span>${best[bestId(G)] != null ? `<span class="pill" title="Your best time">🏆 ${fmtTime(best[bestId(G)])}</span>` : ''}`}</div>
+      <div class="status"><div class="sgrp"><div class="hearts" id="hearts">${heartsHTML()}</div>${streak}</div>${G.mode === 'lesson' ? '' : `<div class="sgrp"><span class="pill" title="Time">⏱️ <span class="t" id="clock">${fmtTime(playSecs())}</span></span>${best[bestId(G)] != null ? `<span class="pill" title="Your best time">🏆 ${fmtTime(best[bestId(G)])}</span>` : ''}</div>`}</div>
       ${tip}
       ${G.mode !== 'practice' && account.user ? '<div class="tip" id="lvlInfo" hidden></div>' : ''}
       <div class="lineup" id="lineup"></div>
@@ -798,7 +798,7 @@ document.addEventListener('input', (e) => { const f = e.target.dataset?.f; if (f
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset?.f) act('signIn', '0'); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); else t0 = Date.now(); });   // time away doesn't count
 // the ⏱️ clock while playing
-setInterval(() => { const c = $('clock'); if (c && G && !G.over && screen === 'play') c.textContent = `⏱️ ${fmtTime(playSecs())}`; }, 1000);
+setInterval(() => { const c = $('clock'); if (c && G && !G.over && screen === 'play') c.textContent = fmtTime(playSecs()); }, 1000);
 addEventListener('pagehide', saveGame);
 
 /* ───────── how many family players have beaten a level (dogdoku_level_info in dogdoku.sql) ───────── */
