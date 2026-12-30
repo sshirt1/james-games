@@ -2,6 +2,7 @@
 import { CLOCK, MONEY, TOP, COINS, THINGS, ROOMS, roomOf, QUICK, question, say, span, usd, change, record, medals, finished, summary, purse, guests, empty, merge } from './engine.js';
 import { $, esc, box, toast, note, good, oops, tada, confetti, pick } from '../pinochle/js/kidkit.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
+import { coinSVG, SIDE } from './coins.js';
 const save = smallSave({ game: 'tick_tock_shop', key: 'tickTockShop.v1', empty, merge, changed: () => { if (!G) menu(); } });
 let G = null, Q = null, coach = null, timer = 0; const D = () => save.data, PER_DAY = 8;
 const best = () => { const o = Object.keys(D().own).map(Number); return o.length ? roomOf(D().room != null ? D().room * 12 : Math.max(...o)) : 0; }, M = ['▫️', '🥈', '🥇'];
@@ -24,14 +25,14 @@ $('start').onclick = async (e) => {
   if (x.buy != null && purse(D()) >= THINGS[x.buy][2]) { const n = guests(D()).length; D().own[x.buy] = 1; save.put(); tada(); confetti(24); stay(); toast(guests(D()).length > n ? `${THINGS[x.buy][0]} It’s yours! A new customer is coming: ${guests(D()).at(-1)}` : `${THINGS[x.buy][0]} It’s yours!`, 2600); }
   if (x.lv) { const [k, n] = x.lv.split(':'); D()[k] = Math.min(TOP, Math.max(0, D()[k] + +n)); D().t = Date.now(); save.put(); stay(); }
   if (x.do === 'learn') learn(); if (x.do === 'sign' && await save.signIn('Your shop will be there on any device.')) menu();
-  if (x.do === 'how') box('<h2>❓ How to play</h2><p>Each day, 8 customers need help.</p><p>🕰️ The <b>short</b> hand shows the hour. The <b>long</b> hand shows the minutes.</p><p>🪙 Penny 1¢, nickel 5¢, dime 10¢, quarter 25¢.</p><p>Right on the first try earns the most coins, and trickier levels pay more. Be right <b>and quick</b> to win a 🥇 for each level. Spend them on things for your shop, and new customers will come!</p>', [['👍 Got it', null, 'go']]);
+  if (x.do === 'how') box('<h2>❓ How to play</h2><p>Each day, 8 customers need help.</p><p>🕰️ The <b>short</b> hand shows the hour. The <b>long</b> hand shows the minutes.</p>' + key() + '<p>Right on the first try earns the most coins, and trickier levels pay more. Be right <b>and quick</b> to win a 🥇 for each level. Spend them on things for your shop, and new customers will come!</p>', [['👍 Got it', null, 'go']]);
 };
 
 // ---- a day at the shop ----
 function day(mode) { G = { mode, n: 0, len: PER_DAY, coins: 0, first: 0, streak: 0, won: [], last: '' }; $('start').hidden = true; window.jgUsage?.start(); ask(); }
 function ask() {
   if (G.n >= G.len) return end(); const topic = G.mode === 'mix' ? (G.n % 2 ? 'money' : 'clock') : G.mode; let q = G.fixed ? G.fixed[G.n] : null; for (let i = 0; !q || (!G.fixed && i < 5 && q.kind === G.last); i++) q = question(topic, D()[topic]);
-  G.last = q.kind; let who; do who = pick(guests(D())); while (who === G.who); G.who = who; Q = { ...q, first: true, tray: [], set: q.kind === 'set' ? q.t : null, t0: performance.now(), off: 0 }; draw(); note(740, .08); note(988, .14, .09); tips();
+  G.last = q.kind; let who; do who = pick(guests(D())); while (who === G.who); G.who = who; Q = { ...q, first: true, tray: [], ts: [], cs: (q.coins || []).map(flip), face: Object.fromEntries((q.kinds || []).map((v) => [v, flip()])), set: q.kind === 'set' ? q.t : null, t0: performance.now(), off: 0 }; draw(); note(740, .08); note(988, .14, .09); tips();
 }
 function face(t, hands = true) {
   let s = `<svg class="clock" viewBox="0 0 200 200" role="img" aria-label="A clock"><circle cx="100" cy="100" r="95" fill="#e8590c"/><circle cx="100" cy="100" r="85" fill="#fffdf5"/>`;
@@ -39,18 +40,24 @@ function face(t, hands = true) {
   for (let i = 1; i <= 12; i++) { const a = i * 30 * Math.PI / 180; s += `<text x="${100 + Math.sin(a) * 62}" y="${100 - Math.cos(a) * 62}" text-anchor="middle" dominant-baseline="central" font-size="19" font-weight="700" fill="#4a2f1a">${i}</text>`; }
   const h = t * .5, m = (t % 60) * 6; return s + (hands ? `<g id="hh" transform="rotate(${h} 100 100)"><line x1="100" y1="104" x2="100" y2="62" stroke="#1c7ed6" stroke-width="11" stroke-linecap="round"/></g><g id="mh" transform="rotate(${m} 100 100)"><line x1="100" y1="106" x2="100" y2="30" stroke="#e03131" stroke-width="6.500" stroke-linecap="round"/></g><circle cx="100" cy="100" r="7" fill="#4a2f1a"/>` : '') + '</svg>';
 }
-const coin = (v, a = '') => `<button class="coin c${v}" ${a} aria-label="${COINS[v]}">${v >= 100 ? COINS[v] : v + '¢'}${v < 100 ? `<small>${COINS[v]}</small>` : ''}</button>`, flat = (v) => coin(v, 'disabled').replace('<button', '<span').replace('</button', '</span');
+// coins are drawn like real ones, face up or face down, with no number on them; bills keep theirs, like real bills
+const flip = () => (Math.random() < .5 ? 0 : 1), labels = () => D().money < 2 || Q?.help || G?.fixed;
+const coin = (v, a = '', s = 0, nm = false) => v >= 100 ? `<button class="coin c${v}" ${a} aria-label="${COINS[v]} bill">${COINS[v]}</button>` : `<button class="coin c${v}${nm ? ' nm' : ''}" ${a} aria-label="${COINS[v]}, ${SIDE[s]}">${coinSVG(v, s)}${nm ? `<small>${COINS[v]}</small>` : ''}</button>`;
+const flat = (v, s) => coin(v, 'disabled', s, labels()).replace('<button', '<span').replace(/<\/button>$/, '</span>');
+const key = () => `<div class="key">${[1, 5, 10, 25].map((v) => `<div>${coinSVG(v, 0)}${coinSVG(v, 1)}<b>${COINS[v][0].toUpperCase() + COINS[v].slice(1)}</b><span>${v}¢</span></div>`).join('')}</div><p><small>Each coin has two sides. Dimes and quarters have bumpy edges.</small></p>`;
+const coinLine = () => Q.coins.map((v, i) => flat(v, Q.cs[i])).join('');
 const total = () => Q.tray.reduce((a, b) => a + b, 0), easy = () => D().money < 3 || Q.help || G.fixed;
 function draw() {
   let h = `${shop('mini')}<div class="guest"><i>${G.who}</i><div class="say">${Q.text}</div></div>`; const ops = (f) => `<div class="ops">${Q.opts.map((o) => `<button data-o="${o}">${f(o)}</button>`).join('')}</div>`;
   if (Q.kind === 'read' || Q.kind === 'later' || Q.kind === 'earlier') h += face(Q.t) + ops(say);
   else if (Q.kind === 'between') h += `<div class="line pair">${face(Q.t)}<b>➡️</b>${face(Q.t2).replace(/id="[hm]h"/g, '')}</div>` + ops(span);
   else if (Q.kind === 'set') h += `<div id="ck">${face(Q.set)}</div><div class="line"><button class="btn" data-mv="-60">🔵 ➖ hour</button><button class="btn" data-mv="60">🔵 ➕ hour</button>${Q.step < 60 ? `<button class="btn" data-mv="${-Q.step}">🔴 ➖ ${Q.step} min</button><button class="btn" data-mv="${Q.step}">🔴 ➕ ${Q.step} min</button>` : ''}<button class="btn go" data-a="check">✅ Done</button></div>`;
-  else if (Q.kind === 'count') h += `<div class="line">${Q.coins.map(flat).join('')}</div>${ops(usd)}`;
-  else h += `<div class="tray" id="tray"></div><div class="line">${Q.kinds.map((v) => coin(v, `data-c="${v}"`)).join('')}</div><button class="btn go" data-a="check">✅ ${Q.kind === 'pay' ? 'Pay' : 'Give change'}</button>`;
+  else if (Q.kind === 'count') h += `<div class="line" id="cl">${coinLine()}</div>${ops(usd)}`;
+  else h += `<div class="tray" id="tray"></div><div class="line" id="pick">${picks()}</div><button class="btn go" data-a="check">✅ ${Q.kind === 'pay' ? 'Pay' : 'Give change'}</button>`;
   $('play').innerHTML = h; $('title').textContent = G.fixed ? '🎓 Practice' : `Customer ${G.n + 1} of ${G.len}`; $('hud').textContent = `🪙 ${G.coins}`; if ($('tray')) tray(); if ($('ck')) drag();
 }
-function tray() { $('tray').innerHTML = (Q.tray.map((v, i) => coin(v, `data-off="${i}"`)).join('') || '<span>Tap the coins</span>') + (Q.tray.length && easy() ? `<b style="font-size:26px;margin-left:8px">= ${usd(total())}</b>` : ''); }
+const picks = () => Q.kinds.map((v) => coin(v, `data-c="${v}"`, Q.face[v], labels())).join('');
+function tray() { if ($('pick')) $('pick').innerHTML = picks(); $('tray').innerHTML = (Q.tray.map((v, i) => coin(v, `data-off="${i}"`, Q.ts[i])).join('') || '<span>Tap the coins</span>') + (Q.tray.length && easy() ? `<b style="font-size:26px;margin-left:8px">= ${usd(total())}</b>` : ''); }
 function setTo(t) { Q.set = ((t % 720) + 720) % 720; $('hh')?.setAttribute('transform', `rotate(${Q.set * .5} 100 100)`); $('mh')?.setAttribute('transform', `rotate(${(Q.set % 60) * 6} 100 100)`); }
 function drag() {   // turn the hands with a finger: the one closest to the touch moves
   const e = $('ck').firstElementChild; let on = null; const ang = (v) => { const r = e.getBoundingClientRect(), x = v.clientX - r.left - r.width / 2, y = v.clientY - r.top - r.height / 2; return [(Math.atan2(x, -y) * 180 / Math.PI + 360) % 360, Math.hypot(x, y) / (r.width / 2)]; }, gap = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
@@ -60,16 +67,17 @@ function drag() {   // turn the hands with a finger: the one closest to the touc
 }
 $('play').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || !Q || Q.done) return; const x = b.dataset;
-  if (x.mv) { setTo(Q.set + +x.mv); note(360, .04); } if (x.c && Q.tray.length < 24) { Q.tray.push(+x.c); note(1200 + Math.random() * 200, .07); tray(); } if (x.off != null) { Q.tray.splice(+x.off, 1); note(500, .06); tray(); }
+  if (x.mv) { setTo(Q.set + +x.mv); note(360, .04); } if (x.c && Q.tray.length < 24) { Q.tray.push(+x.c); Q.ts.push(flip()); note(1200 + Math.random() * 200, .07); tray(); } if (x.off != null) { Q.tray.splice(+x.off, 1); Q.ts.splice(+x.off, 1); note(500, .06); tray(); }
   if (x.o != null) { if (+x.o === Q.ans) { b.classList.add('yes'); right(); } else { b.classList.add('no'); b.disabled = true; wrong(); } }
   if (x.a === 'check') { const v = Q.kind === 'set' ? Q.set : total(); if (v === Q.ans) right(); else if (Q.kind !== 'set' && !v) toast('Tap some coins first.'); else wrong(v); }
 });
+const worth = (vs) => { const w = vs.filter((v) => v < 100).sort((a, b) => b - a).map((v) => `a ${COINS[v]} is ${v}¢`); if (!w.length) return ''; const t = w.length > 1 ? w.slice(0, -1).join(', ') + ' and ' + w.at(-1) : w[0]; return t[0].toUpperCase() + t.slice(1) + '.'; };
 function wrong(v) {
   Q.first = false; Q.miss = (Q.miss || 0) + 1; oops(); $('play').querySelector('.say').classList.remove('shake'); void $('play').offsetWidth; $('play').querySelector('.say').classList.add('shake');
   if (Q.kind === 'set') toast(Q.miss > 1 ? `The clock says ${say(v)}. We want ${say(Q.ans)}.` : '🔵 Short hand: the hour. 🔴 Long hand: the minutes.', 3200);
   else if (Q.kind === 'read') toast('🔵 Read the short hand first, then the 🔴 long one.', 2800); else if (Q.kind === 'between') toast('Count the whole hours first, then the extra minutes.', 2800); else if (Q.kind === 'later' || Q.kind === 'earlier') toast(Q.kind === 'later' ? 'Count forward around the clock.' : 'Count back around the clock.', 2600);
-  else if (Q.kind === 'count') toast('Start with the biggest coins, then keep adding.', 2600); else { Q.help = true; tray(); toast(Q.kind === 'change' ? `Count up from ${usd(Q.price)} to ${usd(Q.paid)}.` : v > Q.ans ? 'That’s a little too much.' : 'We need a little more.', 2800); }
-  if (Q.miss === 3) { if (Q.kind === 'set') setTo(Q.ans); else if (Q.tray && !Q.opts) { Q.tray = change(Q.ans, Q.kinds); tray(); } toast('Here’s one way. Tap ✅ to go on!', 2800); }
+  else if (Q.kind === 'count') { Q.help = true; $('cl').innerHTML = coinLine(); toast(worth([...new Set(Q.coins)]) + ' Start with the ones worth the most.', 3600); } else { Q.help = true; tray(); toast(Q.kind === 'change' ? `Count up from ${usd(Q.price)} to ${usd(Q.paid)}.` : v > Q.ans ? 'That’s a little too much.' : 'We need a little more.', 2800); }
+  if (Q.miss === 3) { if (Q.kind === 'set') setTo(Q.ans); else if (Q.tray && !Q.opts) { Q.tray = change(Q.ans, Q.kinds); Q.ts = Q.tray.map(flip); tray(); } toast('Here’s one way. Tap ✅ to go on!', 2800); }
 }
 function right() {
   Q.done = true; good(); const d = D(), ok = Q.first; G.n++; if (G.fixed) { tips(); timer = setTimeout(ask, 1100); return; }
