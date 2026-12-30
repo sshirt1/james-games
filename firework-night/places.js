@@ -183,7 +183,7 @@ export function paintScene(k, W, H, ground, seed = 3) {
       // 🏖️ the sea in the middle (it shows the fireworks), sand in front, palm trees, a lighthouse and a pier
       const B = H - ground, edge = W / 2 / u, shore = (x) => ground + B * (.52 + .05 * Math.sin(x / W * 5 + 1) + .02 * Math.sin(x / W * 17));
       { const v = -edge + .08; poly([[-edge - .05, 0], [-edge - .05, .045], [v - .04, .05], [v + .05, .03], [v + .14, 0]], '#0c1126'); poly([[v - .011, .045], [v - .007, .14], [v + .007, .14], [v + .011, .045]], '#e6e8f7'); for (const h of [.065, .1]) poly([[v - .0102, h], [v - .0094, h + .016], [v + .0094, h + .016], [v + .0102, h]], '#e0473a'); poly([[v - .011, .14], [v - .011, .155], [v + .011, .155], [v + .011, .14]], '#ffe9a8'); poly([[v - .013, .155], [v, .17], [v + .013, .155]], '#e0473a'); glow(v, .148, .12, '#ffe9a8', .55);
-        b.globalAlpha = .1; b.fillStyle = '#ffe9a8'; b.beginPath(); b.moveTo(X(v), Y(.148)); b.lineTo(X(v + .9), Y(.25)); b.lineTo(X(v + .9), Y(.1)); b.fill(); b.globalAlpha = 1; }
+        { const g = b.createLinearGradient(X(v), 0, X(v + .7), 0); g.addColorStop(0, 'rgba(255,233,168,.16)'); g.addColorStop(1, 'rgba(255,233,168,0)'); b.fillStyle = g; b.beginPath(); b.moveTo(X(v), Y(.148)); b.lineTo(X(v + .7), Y(.21)); b.lineTo(X(v + .7), Y(.12)); b.fill(); } }
       { const v0 = Math.max(.12, edge * .4); poly([[v0, .012], [edge + .1, .012], [edge + .1, .02], [v0, .02]], '#1a1f40'); for (let v = v0; v < edge + .1; v += .022) { line([[v, 0], [v, .012]], '#1a1f40', px); dot(v, .026, WARM, px * 1.3); } poly([[v0 - .005, .02], [v0 - .005, .05], [v0 + .045, .05], [v0 + .045, .02]], '#20264a'); windows(v0, v0 + .04, .02, .05, .6); glow(v0 + .02, .04, .07, '#ffd98a', .4); }
       for (let i = 0; i < 8; i++) lamp(W * (.35 + r() * .6), ground - 2, WARM, 2);
       const sand = f.createLinearGradient(0, ground + B * .45, 0, H); sand.addColorStop(0, '#3b3150'); sand.addColorStop(1, '#1d1729'); f.fillStyle = sand; f.beginPath(); f.moveTo(0, H); for (let x = 0; x <= W + 8; x += 8) f.lineTo(x, shore(x)); f.lineTo(W, H); f.fill();
@@ -211,16 +211,21 @@ export function paintScene(k, W, H, ground, seed = 3) {
       // 🌳 a small town's park on the Fourth: people on blankets, a bandstand with lights, the town behind
       const B = H - ground, edge = W / 2 / u, D = '#060914';
       for (let v = -edge - .05; v < edge + .05;) { const w = .035 + r() * .045, h = .025 + r() * .035; poly([[v, 0], [v, h], [v + w / 2, h + .018], [v + w, h], [v + w, 0]], '#141a36'); windows(v, v + w, 0, h, .35, undefined, .1); v += w + .004; }
-      { const v = edge * .45; poly([[v - .018, 0], [v - .018, .075], [v + .018, .075], [v + .018, 0]], '#1b2140'); poly([[v - .022, .075], [v, .17], [v + .022, .075]], '#1b2140'); line([[v, .17], [v, .195]], '#59649a', px); line([[v - .007, .186], [v + .007, .186]], '#59649a', px); f.fillStyle = '#fff3cf'; f.beginPath(); f.arc(X(v), Y(.055), .008 * u, 0, TAU); f.fill(); glow(v, .06, .05, '#fff3cf', .4); }
+      { const v = edge * .45; poly([[v - .018, 0], [v - .018, .075], [v + .018, .075], [v + .018, 0]], '#1b2140'); poly([[v - .022, .075], [v, .17], [v + .022, .075]], '#1b2140'); line([[v, .17], [v, .19]], '#59649a', px); f.fillStyle = '#fff3cf'; f.beginPath(); f.arc(X(v), Y(.055), .008 * u, 0, TAU); f.fill(); glow(v, .06, .05, '#fff3cf', .4); }
       { const v = -edge * .5; for (const sd of [-1, 1]) line([[v + sd * .03, 0], [v + sd * .02, .09]], '#2a3160', px * 1.4); f.fillStyle = '#2a3160'; f.beginPath(); f.ellipse(X(v), Y(.11), .045 * u, .03 * u, 0, 0, TAU); f.fill(); poly([[v - .008, .14], [v, .155], [v + .008, .14]], '#2a3160'); }
       // big round trees at the sides
       for (const [vx, sz] of [[-edge + .02, 1], [-edge + .11, .8], [edge - .03, 1.1], [edge - .13, .75]]) { f.fillStyle = D; f.fillRect(X(vx) - u * .006, Y(.1 * sz), u * .012, .1 * sz * u + B); for (let i = 0; i < 9; i++) { f.beginPath(); f.arc(X(vx + (r() - .5) * .1 * sz), Y((.12 + r() * .09) * sz), u * .045 * sz * (.7 + r() * .5), 0, TAU); f.fill(); } }
       // the lawn, solid
       const lawn = f.createLinearGradient(0, ground, 0, H); lawn.addColorStop(0, '#0f2a1c'); lawn.addColorStop(1, '#07160e'); f.fillStyle = lawn; f.fillRect(0, ground, W, B + 1);
-      // the bandstand with strings of lights
-      { const cx = W / 2 + u * .02, by = ground + B * .18, w = Math.min(W * .3, u * .22), hh = u * .07; f.fillStyle = '#1c223f'; f.fillRect(cx - w / 2, by - u * .012, w, u * .012); for (let i = 0; i < 6; i++) f.fillRect(cx - w / 2 + i * (w - 4) / 5, by - hh, Math.max(2, u * .004), hh); f.beginPath(); f.moveTo(cx - w * .6, by - hh); f.lineTo(cx, by - hh - u * .05); f.lineTo(cx + w * .6, by - hh); f.fill(); f.fillStyle = 'rgba(255,214,140,.18)'; f.fillRect(cx - w / 2, by - hh, w, hh - u * .012); }
-      const string = (x0, x1, y0, sag) => { for (let i = 0; i <= 24; i++) { const t = i / 24, x = x0 + (x1 - x0) * t, y = y0 + sag * 4 * t * (1 - t); f.fillStyle = ['#ff6b6b', '#ffd43b', '#4dabf7', '#69db7c', '#f783ac'][i % 5]; f.beginPath(); f.arc(x, y, Math.max(1.3, u * .0028), 0, TAU); f.fill(); } };
-      string(0, W / 2 - u * .1, ground - u * .07, u * .03); string(W / 2 + u * .14, W, ground - u * .07, u * .03);
+      // the bandstand with strings of lights, on the far side of the lawn
+      { const v = Math.min(.14, edge * .3), w = .17, cols = ['#ff6b6b', '#ffd43b', '#4dabf7', '#69db7c', '#f783ac'];
+        glow(v, .05, .12, '#ffd98a', .45); poly([[v - w / 2 - .01, 0], [v - w / 2, .012], [v + w / 2, .012], [v + w / 2 + .01, 0]], '#232a4c');
+        poly([[v - w / 2 + .006, .012], [v - w / 2 + .006, .07], [v + w / 2 - .006, .07], [v + w / 2 - .006, .012]], 'rgba(255,214,140,.22)');
+        for (let i = 0; i < 6; i++) { const a = v - w / 2 + .006 + i * (w - .012) / 5; poly([[a - .003, .012], [a - .003, .07], [a + .003, .07], [a + .003, .012]], '#2b3258'); }
+        poly([[v - w / 2 - .012, .068], [v, .118], [v + w / 2 + .012, .068]], '#2b3258'); line([[v, .118], [v, .132]], '#59649a', px);
+        for (let i = 0; i <= 12; i++) { const t = i / 12; dot(v - w / 2 - .012 + (w / 2 + .012) * t, .068 + .05 * t, cols[i % 5], px * 1.5); dot(v + w / 2 + .012 - (w / 2 + .012) * t, .068 + .05 * t, cols[(i + 2) % 5], px * 1.5); }
+        const string = (v0, h0, v1, h1, sag) => { for (let i = 0; i <= 22; i++) { const t = i / 22; dot(v0 + (v1 - v0) * t, h0 + (h1 - h0) * t - sag * 4 * t * (1 - t), cols[i % 5], px * 1.4); } };
+        string(v, .118, -edge - .02, .09, .03); string(v, .118, edge + .02, .09, .03); }
       // people sitting on blankets, watching
       const bl = ['#5c2b3f', '#24456b', '#4a3a1f', '#2f4d2f', '#4b2f5c'];
       for (let i = 0; i < 14; i++) { const x = W * (.04 + r() * .92), y = ground + B * (.4 + r() * .55), s2 = B * (.07 + (y - ground) / B * .1); f.fillStyle = bl[i % 5]; f.beginPath(); f.ellipse(x, y + s2 * .3, s2 * 1.6, s2 * .35, 0, 0, TAU); f.fill(); f.fillStyle = D; for (const dx of [-.5, .55]) { f.beginPath(); f.ellipse(x + dx * s2, y - s2 * .15, s2 * .32, s2 * .45, 0, 0, TAU); f.fill(); f.beginPath(); f.arc(x + dx * s2, y - s2 * .72, s2 * .22, 0, TAU); f.fill(); } }
