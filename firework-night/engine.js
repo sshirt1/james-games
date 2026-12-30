@@ -127,7 +127,7 @@ function special(x, y, color, kind) {
 // ---- 🎇 a ready-made show, a new one every time (about a minute) ----
 export function readyMade(seed) {
   const r = rng(seed), ev = [], P = (a) => a[Math.floor(r() * a.length)], add = (t, x, y, k, c, s = 1) => ev.push([t, x, y, k, c, s]); let t = 300;
-  const shapes = [K.heart, K.star, K.smile, K.butterfly, K.cat, K.fish, K.planet, K.jelly, K.dog, K.moon, K.crown, K.blossom, K.rocket, K.note, K.sun, K.bunny].sort(() => r() - .5);
+  const shapes = [K.heart, K.star, K.smile, K.butterfly, K.cat, K.fish, K.planet, K.jelly, K.dog, K.moon, K.crown, K.blossom, K.rocket, K.note, K.sun, K.bunny, K.baseball, K.balloon, K.icecream, K.cupcake, K.trophy, K.bird, K.boat].sort(() => r() - .5);
   const acts = [
     () => { const c = P([1, 3, 5, 6, 7]); for (const x of [.5, .28, .72, .14, .86]) { add(t, x, .3 + Math.abs(x - .5) * .3, P([K.ball, K.flower]), c, x === .5 ? 2 : 1); t += 420; } t += 1500; },
     () => { for (let k = 0; k < 5; k++) add(t + k * 120, .15 + k * .175, 1, K.fountain, 0, 1); for (let k = 0; k < 6; k++) add(t + 700 + k * 480, k % 2 ? .75 : .25, .25 + r() * .15, K.twinkle, Math.floor(r() * 8), 1); t += 4800; },
@@ -136,7 +136,9 @@ export function readyMade(seed) {
     () => { for (const x of [.3, .7, .5]) { add(t, x, .24, K.palm, 0, 2); add(t + 200, 1 - x, .4, K.crackle, 8, 1); t += 1000; } t += 1500; },
     () => { for (const [k, x] of [[3, .3], [4, .7], [5, .5]]) { add(t, x, .28, shapes[k], [2, 6, 3][k - 3], 2); t += 1400; } t += 800; },
     () => { for (const [k, x] of [[K.bees, .3], [K.swirl, .7], [K.split, .5], [K.double, .25], [K.double, .75]]) { add(t, x, .28 + r() * .1, k, Math.floor(r() * 8), 2); t += 850; } t += 1500; },
-    () => { for (const x of [.5, .22, .78]) { add(t, x, .2, K.willow, 0, 2); t += 700; } t += 2600; }];
+    () => { for (const x of [.5, .22, .78]) { add(t, x, .2, K.willow, 0, 2); t += 700; } t += 2600; },
+    () => { for (const [k, x] of [[K.atom, .3], [K.magic, .7], [K.shooting, .5], [K.triple, .5]]) { add(t, x, .26 + r() * .08, k, Math.floor(r() * 9), 2); t += 1150; } t += 1200; },
+    () => { add(t, .3, 1, K.screw, 0, 1); add(t + 300, .7, 1, K.whistle, RAINBOW, 1); add(t + 2600, .5, .25, K.rain, 0, 2); add(t + 3600, .3, .3, K.confetti, RAINBOW, 1); add(t + 3900, .7, .3, K.chameleon, Math.floor(r() * 8), 1); t += 6200; }];
   acts.splice(4, 0, () => { add(t, .5, .3, K.waterfall, 0, 1); for (let k = 0; k < 4; k++) add(t + 900 + k * 700, .2 + k * .2, .22, K.dahlia, P([1, 4, 6, 7]), 1); t += 5000; }, () => { add(t, .25, 1, K.candle, 1, 1); add(t, .75, 1, K.candle, 5, 1); add(t + 1800, .5, 1, K.rapid, RAINBOW, 2); for (const x of [.3, .7]) add(t + 3000, x, .25, P([K.brocade, K.strobe, K.multi]), 0, 1); t += 5600; });
   for (const a of acts) a(); add(t, r(), r(), P(FINALES), RAINBOW, 2); return { sc: Math.floor(r() * SCENES.length), ev };
 }
