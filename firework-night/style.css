@@ -29,6 +29,7 @@ dialog{color-scheme:light}.wordin{display:block;width:100%;box-sizing:border-box
 body:has(#start:not([hidden])) #app{visibility:hidden}
 
 /* 🧩 the show builder */
+.building #app{visibility:hidden}
 #build{position:fixed;inset:0;z-index:3;overflow-y:auto;background:linear-gradient(rgba(5,7,24,.55),rgba(5,7,24,.82));padding:calc(10px + env(safe-area-inset-top)) 10px calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain}
 #build>*{max-width:640px;margin-left:auto;margin-right:auto}
 .bhead{display:flex;align-items:center;gap:8px}.bhead h2{flex:1;margin:4px 0;font-size:26px;text-shadow:0 0 18px #ff8a5c}.bsum{margin:4px auto 10px;font-weight:600;opacity:.9}

@@ -15,8 +15,8 @@ function about(st, i) {
   if (st.g === 'fin' || st.g === 'one') return [KINDS[st.k]?.[1] || '❓', esc(KINDS[st.k]?.[2] || '') + (st.g === 'one' ? ' ×3' : '')];
   const g = E.COMBOS.find((x) => x[0] === st.g); return g ? [g[1], g[2]] : ['❓', '?'];
 }
-export function openBuilder(a) { api = a; $('build').hidden = false; draw(); }
-const shut = () => { $('build').hidden = true; };
+export function openBuilder(a) { api = a; show(); }
+const show = () => { $('build').hidden = false; document.body.classList.add('building'); draw(); }, shut = () => { $('build').hidden = true; document.body.classList.remove('building'); };
 export const building = () => !$('build').hidden;
 function made() { return E.buildShow(S.steps, api.sky.scene); }
 function draw() {
@@ -65,7 +65,7 @@ $('build').addEventListener('click', (e) => {
     case 'word': wordStep(i); break;
     case 'del': S.steps.splice(i, 1); keep(); draw(); break;
     case 'clear': box('<h2>Start over?</h2><p>This takes every step out.</p>', [['Keep them', null, 'go'], ['🧹 Start over', () => { S.steps = []; keep(); draw(); }]]); break;
-    case 'watch': shut(); api.watch(made().show, () => { $('build').hidden = false; draw(); }); break;
+    case 'watch': shut(); api.watch(made().show, show); break;
     case 'done': shut(); api.done(made().show); break;
   }
 });
