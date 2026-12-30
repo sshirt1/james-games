@@ -56,7 +56,7 @@ const PAGES = {
   'jam-room': ['free music maker for kids', 'Tap to play a piano, guitar, drums and bells, record your own song and share it with a link. A free music maker for kids that plays right in the browser.'],
   'color-corner': ['free coloring pages and drawing for kids', 'Color a picture, draw on a blank page or color by number. Free online coloring for kids: tap to fill a shape, or use pens, chalk, glitter and more, then save your art and share it.'],
   'mystery-colors': ['free color by number for kids', 'Color the numbered squares and find out what’s hiding. Free color by number for kids, where the picture is a secret until you finish it.'],
-  'treat-tray': ['free logic puzzle for kids', 'Read the clues and work out where every treat goes in the tray. A free logic puzzle that plays right in the browser.'],
+  'treat-tray': ['free logic puzzle for kids', 'Read the clues and work out where every treat goes in the tray. 240 free logic puzzles, or challenge a friend to the same puzzle.'],
   'two-truths': ['play online free with friends', 'Write two true things and one fib, then see who can spot the lie. A free online party game and icebreaker for friends and groups.'],
   'word-garden': ['free online word tile game', 'Make words from your letter tiles and grow them across the garden board. A free word game against the computer or with friends, at your own pace.'],
   'word-shake': ['free online word search game', 'Swipe letters to find words before time runs out. Only words nobody else finds score! A free, fast online word game to play with friends.'],

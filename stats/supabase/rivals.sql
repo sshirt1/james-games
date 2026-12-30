@@ -1,5 +1,5 @@
 -- James Games: 📬 head-to-head records in challenges between two friends (pinochle/js/rivals.js).
--- Every challenge (Bonus Round, Cryptograms, Calc Quest, Daily Five, Word Shake) is a row in jg_async_games
+-- Every challenge (Bonus Round, Cryptograms, Calc Quest, Daily Five, Word Shake, Treat Tray) is a row in jg_async_games
 -- (stats/supabase/async_games.sql), and a finished one has its winners. This counts them, only for the games
 -- you played yourself, so it shows nothing about anyone else's games.
 --
@@ -19,7 +19,7 @@ language sql stable security definer set search_path = public as $$
       g.updated_at as at
     from jg_async_games g
     where g.status = 'done' and auth.uid() = any (g.players) and cardinality(g.players) = 2
-      and g.game in ('bonus-round', 'cryptograms', 'calc-quest', 'daily-five', 'word-shake')
+      and g.game in ('bonus-round', 'cryptograms', 'calc-quest', 'daily-five', 'word-shake', 'treat-tray')
       and (p_game is null or g.game = p_game)
   ), a as (
     select game, other, o, at from f union all select '*', other, o, at from f where p_game is null

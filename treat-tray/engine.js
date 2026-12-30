@@ -50,6 +50,12 @@ export const BANDS = [
   { name: 'Baker', icon: '🧁', whole: 0.1, full: 0.45, size: [3, 5], max: 6 },
   { name: 'Pastry chef', icon: '🎂', whole: 0, full: 0.28, size: [3, 5], max: 7 },
   { name: 'Master', icon: '👑', whole: 0, full: 0.08, size: [3, 5], max: 7 },
+  // Added Dec 2026 (make-more.mjs). These are picked by how many "what if…?" checks a person needs (steps(): tries), from lo to hi.
+  { name: 'Head baker', icon: '🥐', whole: 0, full: 0.15, size: [3, 5], max: 7, tries: [3, 3] },
+  { name: 'Sugar wizard', icon: '🪄', whole: 0, full: 0.08, size: [2, 5], max: 8, tries: [4, 4] },
+  { name: 'Royal kitchen', icon: '🏰', whole: 0, full: 0.05, size: [2, 5], max: 8, tries: [5, 5] },
+  { name: 'Grand master', icon: '🍰', whole: 0, full: 0, size: [2, 4], max: 8, tries: [6, 6] },
+  { name: 'Legend', icon: '🌟', whole: 0, full: 0, size: [2, 4], max: 8, tries: [7, 8] },
 ];
 export function makePuzzle(band, rnd) {
   const B = BANDS[band], pick = (a) => a[Math.floor(rnd() * a.length)];
@@ -76,4 +82,45 @@ function trim(c) { if (c.w === 3 && c.h === 3) return c; const ox = Math.min(...
 export function effort(clues) {
   const ways = clues.reduce((n, c) => n + Math.log2(sits(c).length), 0), told = clues.reduce((n, c) => n + c.c.reduce((a, [, , s, k]) => a + (s >= 0 && k >= 0 ? 2 : 1), 0), 0);
   return Math.round((ways * 6 + Math.max(0, 22 - told) * 1.2 + clues.length * 2) * 10) / 10;
+}
+
+// How a person would solve it: rule out what each clue can't show, fill a spot with only one treat left (or a treat with only
+// one spot left), again and again. When that stops, a "what if…?" check: put a treat in a spot and see if a clue breaks.
+// Returns { r: rounds of plain reasoning, tries: "what if" checks needed (99: needs guesses inside guesses) }.
+const pc = (m) => { let c = 0; for (; m; m &= m - 1) c++; return c; };
+function think(cells, lists) {
+  for (let rounds = 1; ; rounds++) {
+    let changed = false;
+    for (const L of lists) {
+      const ok = L.filter((p) => p.every(([c, m]) => cells[c] & m)); if (!ok.length) return -1;
+      for (let c = 0; c < 9; c++) { let u = 0; for (const p of ok) { const q = p.find(([x]) => x === c); u |= q ? cells[c] & q[1] : cells[c]; } if (u !== cells[c]) { cells[c] = u; changed = true; } }
+    }
+    for (let c = 0; c < 9; c++) { if (!cells[c]) return -1; if (pc(cells[c]) === 1) for (let d = 0; d < 9; d++) if (d !== c && cells[d] & cells[c]) { cells[d] &= ~cells[c]; changed = true; if (!cells[d]) return -1; } }
+    for (let t = 0; t < 9; t++) { const at = []; for (let c = 0; c < 9; c++) if ((cells[c] >> t) & 1) at.push(c); if (!at.length) return -1; if (at.length === 1 && cells[at[0]] !== 1 << t) { cells[at[0]] = 1 << t; changed = true; } }
+    if (!changed) return rounds;
+  }
+}
+export function steps(clues) {
+  const lists = clues.map(sits), cells = Array(9).fill(511); let r = think(cells, lists), tries = 0;
+  while (cells.some((m) => pc(m) > 1)) {
+    let moved = false; tries++;
+    for (let c = 0; c < 9 && !moved; c++) for (let m = cells[c]; m && pc(cells[c]) > 1; m &= m - 1) { const t = cells.slice(); t[c] = m & -m; if (think(t, lists) < 0) { cells[c] &= ~(m & -m); moved = true; } }
+    if (!moved) return { r, tries: 99 }; r += think(cells, lists);
+  }
+  return { r, tries };
+}
+
+// ---- 📬 challenges: fresh puzzles, never the levels. Each is only its clues (as in levels.js), so the friend gets exactly the same one.
+export const CHALLENGE = { easy: [1, [0, 0]], medium: [3, [1, 2]], hard: [5, [3, 5]] };   // which band's cut-outs, and how many "what if" checks
+export function makeChallenge(diff, rnd = Math.random) {
+  const d = diff === 'mix' ? ['easy', 'medium', 'hard'][Math.floor(rnd() * 3)] : CHALLENGE[diff] ? diff : 'easy', [band, [lo, hi]] = CHALLENGE[d];
+  for (let k = 0; k < 400; k++) { const p = makePuzzle(band, rnd); if (!p) continue; const t = steps(p.clues).tries; if (t >= lo && t <= hi) return p.clues; }
+  return makeChallenge('easy', rnd);
+}
+// A puzzle from a saved challenge: the right shape, and exactly one answer
+export function okClues(cl) {
+  const n = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
+  return Array.isArray(cl) && cl.length >= 1 && cl.length <= 12 && cl.every((c) => c && n(c.w, 1, 3) && n(c.h, 1, 3) && Array.isArray(c.c) && c.c.length >= 1 && c.c.length <= c.w * c.h
+    && c.c.every((q) => Array.isArray(q) && q.length === 4 && n(q[0], 0, c.w - 1) && n(q[1], 0, c.h - 1) && n(q[2], -1, 2) && n(q[3], -1, 2) && (q[2] >= 0 || q[3] >= 0)))
+    && solve(cl, 2).length === 1;
 }
