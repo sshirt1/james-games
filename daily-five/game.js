@@ -135,7 +135,7 @@ async function compare() {
 export function screen(html) { G = null; document.body.classList.remove('prac'); $('start').hidden = false; $('start').innerHTML = html; }
 function menu() {
   duels.shut(); const g = todays(), s = E.look(g.tries, g.w), y = $('start').hidden ? 0 : $('start').scrollTop, f = read(FREE());
-  screen(`<div id="duelsTop">${duels.top()}</div><div class="card top"><div class="logo" aria-hidden="true">${[...'daily'].map((c, i) => `<span class="c m${[2, 0, 1, 2, 1][i]}">${c}</span>`).join('')}</div><h2>Daily Five</h2><p>Find the secret word in 6 guesses!</p><p><b>${day(g.n, { weekday: 'long', month: 'long', day: 'numeric' })}</b></p>
+  screen(`<div class="card top"><div class="logo" aria-hidden="true">${[...'daily'].map((c, i) => `<span class="c m${[2, 0, 1, 2, 1][i]}">${c}</span>`).join('')}</div><h2>Daily Five</h2><p>Find the secret word in 6 guesses!</p><p><b>${day(g.n, { weekday: 'long', month: 'long', day: 'numeric' })}</b></p>
     <button class="wide play" data-a="today">${s.over ? '👀 See my result' : g.tries.length ? '▶️ Keep going' : '▶️ Play today’s word'}</button>${s.over ? `<p style="margin:12px 0 0">Next word in <b>${untilNext()}</b>.</p>${everyone(g.n)}` : ''}
     <button class="wide" data-a="free">♾️ ${f?.tries?.length ? 'Finish my free play word' : 'Free play'}</button><button class="wide" data-a="how">❓ How to play</button><button class="wide learn" data-a="learn">🎓 Learn to play</button><a class="wide" href="../">🏠 All games</a></div>
     <div class="card" id="duels">${duels.card()}</div>

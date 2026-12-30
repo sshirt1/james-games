@@ -1238,7 +1238,6 @@ function menuHTML() {
   const inGame = isLocal() && S.phase !== 'over';
   const duelCard = inGame ? '' : duels.card(), first = duels.waiting() || lastWay() === 'duel';
   return `<h2 class="title">🔠 Word Shake</h2><p class="soft">Shake the letters. Find words. Find the ones <b>nobody else</b> finds!</p>
-    ${inGame ? '' : duels.top()}
     ${inGame ? '<button class="big go" data-a="close">▶️ Back to the game<small>The clock is paused</small></button><div class="row" style="margin:8px 0 4px"><button class="btn gray small" data-a="askEnd">🗑️ End this game</button></div>' : ''}
     ${saved ? `<button class="big go" data-a="resume">▶️ Keep playing<small>Round ${saved.round} of ${saved.cfg.rounds}</small></button>` : ''}
     ${accountHTML()}

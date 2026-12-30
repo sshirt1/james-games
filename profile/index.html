@@ -21,7 +21,7 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <!-- /seo -->
-<meta name="claude:search" content="Profile is a James Games player's own page, seen only by them and their friends. It shows what the Leaderboard doesn't (no wins, win rates or places): when they joined and how long they've been friends, their Pocket Pet, their favorite games by how often they play them (solo games like Sudogku and Letter Dash count too) with when they last played each, a 12-week calendar of the days they played with day streaks, their favorite day and time of day, a showcase of up to three medals they choose, their recent games and who they were with, (with an ➕ Add button on anyone who isn't a friend yet), a ⚙️ My account part on your own profile (✏️ change your name without losing anything, 🙈 hide me from the public trophies, 🚪 sign out), and on your own profile the people you played with lately, with buttons to add them as friends or 🎮 invite them to a game in one tap (the game opens and invites them as soon as the room is ready; Word Garden starts a game with them picked). A friend's profile shows how many games you played together and has a 🎮 Play together button.">
+<meta name="claude:search" content="Profile is a James Games player's own page, seen only by them and their friends. It shows what the Leaderboard doesn't (no wins, win rates or places): when they joined and how long they've been friends, their Pocket Pet, their favorite games by how often they play them (solo games like Sudogku and Letter Dash count too) with when they last played each, a 12-week calendar of the days they played with day streaks, their favorite day and time of day, a showcase of up to three medals they choose, their recent games and who they were with, (with an ➕ Add button on anyone who isn't a friend yet), a ⚙️ My account part on your own profile (✏️ change your name without losing anything, 🙈 hide me from the public trophies, 🚪 sign out), and on your own profile the people you played with lately, with buttons to add them as friends or 🎮 invite them to a game in one tap (the game opens and invites them as soon as the room is ready; Word Garden starts a game with them picked). A friend's profile shows how many games you played together, has a 🎮 Play together button, and a ⚔️ Challenges together part: your all-time record and current streak against them in challenge games (Bonus Round, Cryptograms, Calc Quest, Daily Five, Word Shake), each game's record, challenges going now and a 📬 Challenge button for each game.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -96,6 +96,10 @@ h2 small{font-size:16px;opacity:.75;font-weight:700;margin-left:6px}
 .spot.empty{background:#f1f3f8;color:#98a1b3;font-weight:800;border:3px dashed #d3d9e6}
 .spot.empty .hole{width:96px;height:96px;border-radius:50%;background:#e4e8f1;display:grid;place-items:center;font-size:34px}
 .shelfnote{margin:12px 0 0;text-align:center;color:var(--soft);font-size:16px;font-weight:700}
+/* ⚔️ challenges together */
+.rvtop{margin:0 0 8px;font-size:20px;font-weight:900;line-height:1.3}.rvtop small{font-size:16px;color:var(--soft);font-weight:800}
+.rvico{width:52px;height:52px;border-radius:14px;background:#f1f3f8;display:grid;place-items:center;font-size:30px;flex:none}
+@media (max-width:430px){.rvtop{font-size:18px}.prow .sbtn{padding:0 10px;font-size:16px}}
 /* people and recent games */
 .list{display:flex;flex-direction:column;gap:2px}
 .prow{display:flex;align-items:center;gap:12px;padding:10px 6px;border-top:2px solid #eef1f7;min-height:72px}
@@ -196,6 +200,8 @@ import { account, supabaseClient as sb, verify, signOut, changeName } from '../p
 import { avatarHTML, wantAvatars, onAvatars, rememberAvatar, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { askFriend, answerFriend, openFriends, friendsList } from '../pinochle/js/friends.js';
 import { PENDING_INVITE } from '../pinochle/js/lobbyhelp.js';
+import { CHALLENGE_GAMES, rivalText, rivalShort } from '../pinochle/js/rivals.js';
+import { listGames } from '../pinochle/js/async.js';
 import { medals, loadMedals, medalDisc } from '../stats/medals.js';
 
 // Every game a profile can show. `key` is how stats/supabase/profile.sql names it (the table prefix), `online` means
@@ -285,6 +291,15 @@ async function loadOthers() {
     for (const p of lists[k] || []) if (others.has(p.id)) others.get(p.id).friend = v;
 }
 
+// ⚔️ On a friend's profile: your challenges together (stats/supabase/rivals.sql), each game's record and the ones going now
+let rivals = null, going = [];
+async function loadRivals() {
+  const id = P.user.id;
+  const [r, g] = await Promise.all([sb.rpc('jg_rivals').then((x) => (x.error ? null : x.data)).catch(() => null), listGames().catch(() => [])]);
+  rivals = r && r.filter((x) => x.id === id);
+  going = (g || []).filter((x) => x.status === 'active' && CHALLENGE_GAMES.some(([f]) => f === x.game) && x.players?.length === 2 && x.players.some((p) => p.id === id));
+}
+
 async function load({ quiet = false } = {}) {
   if (!quiet) { state = 'loading'; render(); }
   if (!sb) { state = 'error'; render(); return; }
@@ -308,6 +323,7 @@ async function load({ quiet = false } = {}) {
     if (P.user.me && (P.recent || []).some((r) => r.game === 'doodle_telephone')) {
       albums = await sb.rpc('doodle_albums').then((r) => new Map((r.data || []).map((a) => [Date.parse(a.at), a.id]))).catch(() => new Map());
     }
+    if (!P.user.me) await loadRivals();
     if (P.user.me) hidden = await sb.rpc('jg_my_hidden').then((r) => (r.error ? null : !!r.data)).catch(() => null);
   }
   render();
@@ -325,7 +341,7 @@ function render() {
   if (state === 'none') { out.innerHTML = '<div class="msg">🔒 You can see your own profile and your 👥 friends’ profiles. Add them as a friend first!<br><br><a href="./">👤 See my profile</a></div>'; return; }
   if (state === 'off') { out.innerHTML = '<div class="msg">🛠️ Profiles aren’t switched on yet. Check back soon!</div>'; return; }
   if (state === 'error') { out.innerHTML = '<div class="msg">📡 Couldn’t load the profile. Check the internet and tap 🔄.</div>'; return; }
-  out.innerHTML = heroHTML() + favsHTML() + whenHTML() + showcaseHTML() + (mine ? peopleHTML() : '') + recentHTML() + (mine ? accountHTML() : '')
+  out.innerHTML = heroHTML() + (mine ? '' : rivalsHTML()) + favsHTML() + whenHTML() + showcaseHTML() + (mine ? peopleHTML() : '') + recentHTML() + (mine ? accountHTML() : '')
     + `<p class="privacy">${mine ? '👀 Only you and your 👥 friends can see your profile.<br>📈 The person who runs James Games can see which games each account plays, and on which days.' : `👀 Only ${esc(P.user.name)} and their 👥 friends can see this profile.`}</p>`;
 }
 
@@ -343,6 +359,17 @@ function heroHTML() {
   return `<div class="card hero"><div class="face">${avatarHTML(u.id, '🙂', '100%')}</div>
     <div class="who"><div class="nm">${esc(u.name)}</div><div class="facts">${facts.map((f) => `<span class="fact">${f}</span>`).join('')}</div></div>
     <div class="acts">${acts}</div></div>`;
+}
+
+function rivalsHTML() {
+  if (!rivals) return '';
+  const name = P.user.name, all = rivals.find((r) => r.game === '*'), t = rivalText(all, name), id = encodeURIComponent(P.user.id);
+  const top = all ? `<p class="rvtop">${esc(t.rec)}${t.streak ? `<br><small>${esc(t.streak)}</small>` : ''}</p>` : `<p class="rvtop">You haven’t finished a challenge with ${esc(name)} yet. Pick a game and send one!</p>`;
+  return `<h2>⚔️ Challenges together</h2><div class="card">${top}<div class="list">${CHALLENGE_GAMES.map(([folder, emoji, gname]) => {
+    const r = rivals.find((x) => x.game === folder), now = going.filter((x) => x.game === folder).length, line = rivalShort(r, name);
+    return `<div class="prow"><span class="rvico">${emoji}</span><div class="pt"><div class="pn">${esc(gname)}</div><div class="ps">${esc(line || 'No finished challenges yet')}${now ? ` · ${now} going now` : ''}</div></div>
+      <div class="pb"><a class="sbtn go" href="../${folder}/?challenge=${id}" aria-label="Challenge ${esc(name)} in ${esc(gname)}">📬 Challenge</a></div></div>`;
+  }).join('')}</div></div>`;
 }
 
 function favsHTML() {

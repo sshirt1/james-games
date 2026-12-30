@@ -15,7 +15,7 @@ function menu(stay) {
   const y = stay ? $('start').scrollTop : 0, was = stay && [...document.querySelectorAll('#start details')].map((d) => d.open); G = P = null; document.body.classList.remove('prac');
   const d = D(), can = E.opened(d.done), up = E.nextUp(d.done), here = E.groupOf(up || 1);
   $('start').hidden = false;
-  $('start').innerHTML = `<div data-duel-top>${duel ? duel.top() : ''}</div><div class="card"><div style="font-size:54px;line-height:1.2">🧮</div><h2>Calc Quest</h2>
+  $('start').innerHTML = `<div class="card"><div style="font-size:54px;line-height:1.2">🧮</div><h2>Calc Quest</h2>
     <p>This calculator is missing most of its keys! Can you still get to the goal?</p>${many() ? `<p><b>${many()} of ${E.COUNT}</b> solved</p><p>✅ <b>${own()}</b> with no hints${many() > own() ? ` · 💡 <b>${many() - own()}</b> with a hint` : ''}</p>` : ''}${placeHTML('calc_quest', many())}
     <button class="wide go" data-n="${up || 1}">${up ? `▶️ Play level ${up}` : '👑 All solved! Play again'}</button>
     <button class="wide" data-do="how" data-played="${many()}">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
@@ -102,5 +102,5 @@ const duelMenu = () => box('<h2>⏱️ The clock keeps going!</h2><p>You can com
       P = null; G = { n: 0, list, i, b: new Board(list[i], was?.m || []), h: 0, t: 0, hint: -1, pen: +was?.pen || 0, duel: d }; start(); $('msg').textContent = '💡 A hint adds 20 seconds'; if (G.b.won) win();
     } });
   if (link) duel.open(link); else duel.start();
-  if (!link && window.jgUsage?.last() === 'duel') window.jgUsage.scrollToLast(() => (G ? null : document.querySelector('[data-duel-top] .card') || document.querySelector('[data-duel]')));   // a challenge was the last thing played
+  if (!link && window.jgUsage?.last() === 'duel') window.jgUsage.scrollToLast(() => (G ? null : document.querySelector('[data-duel]')));   // a challenge was the last thing played
 })().catch((e) => console.warn('duel', e));

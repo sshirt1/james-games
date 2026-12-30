@@ -34,8 +34,14 @@ assert.deepEqual(R.rivalText(null, 'Shai'), { rec: 'Your first challenge with Sh
 assert.deepEqual(R.rivalText({ w: 2, l: 3, t: 1, s: 'l', n: 3 }, 'Shai'), { rec: 'Shai leads 3–2, 1 tie', streak: '🔥 Shai has won the last 3' });
 assert.deepEqual(R.rivalText({ w: 5, l: 3, t: 0, s: 'w', n: 1 }, 'Shai'), { rec: 'You lead Shai 5–3', streak: 'You won the last one' });
 assert.deepEqual(R.rivalText({ w: 2, l: 2, t: 2, s: 't', n: 2 }, 'Shai'), { rec: 'You and Shai are even at 2–2, 2 ties', streak: 'The last 2 were ties' });
-assert.equal(R.rivalShort(null, 'Shai'), ''); assert.equal(R.rivalShort({ w: 4, l: 1, t: 0, s: 'w', n: 4 }, 'Shai'), '📬 Challenges: You lead 4–1 · 🔥 you’ve won 4 in a row');
+assert.equal(R.rivalShort(null, 'Shai'), ''); assert.equal(R.rivalShort({ w: 4, l: 1, t: 0, s: 'w', n: 4 }, 'Shai'), 'You lead 4–1 · 🔥 you’ve won 4 in a row');
 assert.ok(R.rivalHTML(null, '<b>').includes('&#60;b&#62;'));   // names are escaped
 const now = Date.now(), g = (status, ago) => ({ status, updatedAt: new Date(now - ago).toISOString() });
 assert.equal(R.recent([g('done', 1000), g('active', 1000), g('done', 2 * R.DAY)]).length, 1);   // finished ones stay a day
 console.log('ok: rivals');
+// a challenge's row: the record once it has loaded, and a clear line before the first finished one
+const rv = { ready: true, get: (id) => (id === 'b' ? { w: 1, l: 0, t: 0, s: 'w', n: 1 } : null) };
+assert.equal(R.rowRecord(rv, { id: 'b', name: 'MommyB' }), '⚔️ You lead 1–0'); assert.equal(R.rowRecord(rv, { id: 'c', name: 'Amy' }), '⚔️ Your first challenge together');
+assert.equal(R.rowRecord({ ready: false }, { id: 'b', name: 'MommyB' }), '');
+assert.equal(R.veteran([], { map: new Map() }), false); assert.equal(R.veteran([], { map: new Map([['b', {}]]) }), true); assert.equal(R.veteran([{}], null), true);
+console.log('ok: rows');
