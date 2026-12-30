@@ -43,7 +43,7 @@ $('start').onclick = async (e) => {
   if (x.go) start(x.go, D().lv[x.go]);
   if (x.do === 'home' || x.do === 'up' || x.do === 'games') menu(x.do);
   if (x.buy) { const [k, em, n, , p] = UP[x.buy], o = owned(D().up, k); if (o < p.length && purse(D()) >= p[o]) { D().up[k] = o + 1; save.put(); tada(); confetti(24); toast(`${em} ${n}: level ${o + 1}!`, 2000); menu('up'); } }
-  if (x.learn) { $('start').hidden = true; runLearn(x.learn, { data: D(), put: save.put, done: () => menu('games') }, false); }
+  if (x.learn) { $('start').hidden = true; runLearn(x.learn, { get data() { return D(); }, put: save.put, done: () => menu('games') }, false); }
   if (x.do === 'report') report(); if (x.do === 'cert') cert(); if (x.do === 'learn') practice();
   if (x.do === 'sign' && await save.signIn('Your bakery will be there on any device.')) menu();
   if (x.do === 'how') box(`<h2>❓ How to play</h2><p>Customers come in with orders. Tap a treat to <b>bake</b> it. When it’s on a plate, tap toppings to add them, then tap the customer (or drag the treat to them) to <b>serve</b> it. The ♻️ bin throws away a treat you don’t need.</p><p>Be quick! Customers leave if they wait too long, and quick service earns tips. Reach ⭐ to finish the level.</p><p>Spend coins on 🛠️ upgrades: more ovens, more plates, comfy chairs and more.</p><p><b>🧒 Little Shopkeeper</b> is easier, with a learning game after each level. <b>👩‍🍳 Head Baker</b> is just the bakery, and it gets harder.</p><h3>🪙 The coins</h3>${key()}<p><small>${CREDITS}</small></p>`, [['👍 Got it', null, 'go']]);
@@ -73,7 +73,8 @@ function end(st) {
 // a learning game after kids level lv (required before the next one)
 function learnAfter(lv, then) {
   const d = D(); if (d.lq >= lv) return then(); $('start').hidden = true; const [id] = LEARN[(lv - 1) % LEARN.length];
-  runLearn(id, { data: d, put: save.put, done: () => { d.lq = Math.max(d.lq, lv); save.put(); then(); } }, true);
+  // read the save again when the game ends: a cloud sync while it was played may have swapped save.data for a new copy
+  runLearn(id, { get data() { return D(); }, put: save.put, done: () => { D().lq = Math.max(D().lq, lv); save.put(); then(); } }, true);
 }
 $('back').onclick = () => {
   if (G?.fixed) return coach.exit();

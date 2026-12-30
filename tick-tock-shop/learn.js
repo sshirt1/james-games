@@ -45,9 +45,11 @@ function finish() {
 const win = () => { good(); L.n++; L.s.done = true; setTimeout(() => L && next(), 750); };
 const shake = (el) => { oops(); L.miss++; if (!el) return; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); };
 const ops = (opts, f, attr = 'o') => `<div class="ops">${opts.map((o) => `<button data-${attr}="${o}">${f(o)}</button>`).join('')}</div>`;
-const ask = (t) => `<div class="say big">${t}</div>`;
+const ask = (t) => `<div class="say big">${t} <button class="hear" data-a="hear" aria-label="Read it to me">🔊</button></div>`;
+// 🔊 reads the question out loud (the device's own voice)
+function hear(b) { try { const t = b.closest('.say').textContent.replace('🔊', '').trim(), u = new SpeechSynthesisUtterance(t.replace(/¢/g, ' cents')); u.rate = .9; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { /* no voice on this device */ } }
 export function onLearnClick(e) {
-  if (!L || L.s?.done) return; const b = e.target.closest('button'); if (!b) return; L.g.tap(b, b.dataset, L.s, L);
+  if (!L || L.s?.done) return; const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'hear') return hear(b); L.g.tap(b, b.dataset, L.s, L);
 }
 
 const GAMES = {
@@ -72,18 +74,31 @@ const GAMES = {
     make: (l) => { const hi = l.n < 2 ? 10 : l.n < 4 ? 20 : 50; let a, b; do { a = int(1, hi); b = int(1, hi); } while (a === b); const [x, y] = shuffle(TREATS); return { p: [a, b], e: [x, y] }; },
     draw: (s) => `${ask('Which one costs <b>more</b>?')}<div class="tags">${s.p.map((p, i) => `<button data-o="${i}"><span>${s.e[i]}</span><b>${p}¢</b></button>`).join('')}</div>`,
     tap(b, x, s) { if (x.o == null) return; const i = +x.o; if (s.p[i] > s.p[1 - i]) { b.classList.add('yes'); return win(); } b.classList.add('no'); shake(b); toast(`${s.p[i]} is less than ${s.p[1 - i]}.`, 2200); } },
-  // 👛 tap every toy the coins can pay for
-  buy: { rounds: 3,
-    make: (l) => { const kinds = l.n === 0 ? [1, 5] : l.n === 1 ? [1, 5, 10] : [1, 5, 10, 25]; let coins, t; do { coins = Array.from({ length: int(2, 4) }, () => pick(kinds)).sort((a, b) => b - a); t = coins.reduce((a, b) => a + b, 0); } while (t < 4);
-      const toys = shuffle(TOYS).slice(0, 4), set = new Set(), prices = [int(1, t), int(1, t)]; while (prices.length < 4) { const p = int(t + 1, t + Math.max(6, Math.round(t * .8))); prices.push(p); }
-      for (let i = 0; i < 4; i++) while (set.has(prices[i])) prices[i] = prices[i] <= t ? int(1, t) : prices[i] + 1; prices.forEach((p) => set.add(p));
-      const order = shuffle([0, 1, 2, 3]); return { coins: coins.map((v) => ({ v, s: flip() })), t, toys: order.map((i) => ({ e: toys[i], p: prices[i] })), on: new Set() }; },
-    draw: (s) => `${ask('Tap every toy you can buy with these coins.')}<div class="line purse">👛 ${s.coins.map((c) => flat(c.v, c.s, true)).join('')}</div>
-      <div class="tags four">${s.toys.map((y, i) => `<button data-o="${i}" class="${s.on.has(i) ? 'on' : ''}"><span>${y.e}</span><b>${y.p}¢</b></button>`).join('')}</div><button class="btn go" data-a="check">✅ Done</button>`,
+  // 👛 four kinds of question, one of each, in a new order every time, so tapping the cheapest toy isn't a trick that works:
+  // can you buy this one? / which is the most you can buy? / which one can't you buy? / can you buy both together?
+  buy: { rounds: 4,
+    make: (l) => {
+      if (!l.kinds || l.n === 0) l.kinds = shuffle(['one', 'most', 'not', 'both']); const kind = l.kinds[l.n % 4], kinds = l.n === 0 ? [1, 5] : l.n === 1 ? [1, 5, 10] : [1, 5, 10, 25];
+      let coins, t; do { coins = Array.from({ length: int(2, kind === 'both' ? 3 : 4) }, () => pick(kinds)).sort((a, b) => b - a); t = coins.reduce((a, b) => a + b, 0); } while (t < (kind === 'most' || kind === 'not' ? 6 : 4) || (kind === 'both' && t > 30));
+      const toys = shuffle(TOYS), cheap = (n) => { const set = new Set(); while (set.size < n) set.add(int(1, t)); return [...set]; }, dear = () => int(t + 1, t + Math.max(4, Math.round(t * .5)));
+      const base = { coins: coins.map((v) => ({ v, s: flip() })), t, kind };
+      if (kind === 'one') { const yes = flip(); return { ...base, toys: [{ e: toys[0], p: yes ? int(Math.max(1, t - 6), t) : dear() }], ans: yes }; }
+      if (kind === 'both') { const yes = flip(); let a, b; do { a = int(1, t - 1); b = int(1, Math.max(1, t + 4 - a)); } while ((a + b <= t) !== !!yes || a + b > t + 6 || a === b); return { ...base, toys: [{ e: toys[0], p: a }, { e: toys[1], p: b }], ans: yes }; }
+      const ps = shuffle(kind === 'most' ? [...cheap(2), dear()] : [...cheap(2), dear()]), list = ps.map((p, i) => ({ e: toys[i], p }));
+      const ans = kind === 'most' ? ps.indexOf(Math.max(...ps.filter((p) => p <= t))) : ps.findIndex((p) => p > t); return { ...base, toys: list, ans };
+    },
+    draw: (s) => {
+      const Q = { one: 'Can you buy this with your coins?', both: 'Can you buy <b>both</b> of these together?', most: 'Which is the <b>most</b> you can buy with your coins?', not: 'Which <b>one</b> can you <b>not</b> buy?' }[s.kind];
+      const tag = (y, i) => (s.kind === 'one' || s.kind === 'both' ? `<div class="toy"><span>${y.e}</span><b>${y.p}¢</b></div>` : `<button data-o="${i}"><span>${y.e}</span><b>${y.p}¢</b></button>`);
+      return `${ask(Q)}<div class="line purse">👛 ${s.coins.map((c) => flat(c.v, c.s, true)).join('')}</div><div class="tags">${s.toys.map(tag).join(s.kind === 'both' ? '<i class="plus">+</i>' : '')}</div>`
+        + (s.kind === 'one' || s.kind === 'both' ? '<div class="line"><button class="btn yn" data-o="y">✅ Yes</button><button class="btn yn" data-o="n">❌ No</button></div>' : '');
+    },
     tap(b, x, s) {
-      if (x.o != null) { const i = +x.o; s.on.has(i) ? s.on.delete(i) : s.on.add(i); note(900, .05); return draw(); }
-      if (x.a !== 'check') return; const ok = s.toys.every((y, i) => s.on.has(i) === (y.p <= s.t)); if (ok) return win();
-      shake(b); toast(L.miss >= 2 ? `You have ${s.t}¢. Pick the toys that cost ${s.t}¢ or less.` : worth([...new Set(s.coins.map((c) => c.v))]) + ' How much do you have?', 3400);
+      if (x.o == null) return; const sum = s.toys.reduce((a, y) => a + y.p, 0), pick1 = s.toys[+x.o];
+      const ok = s.kind === 'one' || s.kind === 'both' ? (x.o === 'y') === !!s.ans : +x.o === s.ans;
+      if (ok) { toast({ one: () => (s.ans ? `Yes! It costs ${s.toys[0].p}¢ and you have ${s.t}¢.` : `Right! It costs ${s.toys[0].p}¢ but you only have ${s.t}¢.`), both: () => (s.ans ? `Yes! Together they cost ${sum}¢, and you have ${s.t}¢.` : `Right! Together they cost ${sum}¢. You only have ${s.t}¢.`), most: () => `Yes! ${pick1.p}¢ is the most you can spend on one toy.`, not: () => `Right! It costs ${pick1.p}¢ and you only have ${s.t}¢.` }[s.kind](), 2000); return win(); }
+      shake(b); const how = worth([...new Set(s.coins.map((c) => c.v))]) + ' How much do you have?';
+      toast(L.miss < 2 ? how : { one: () => `You have ${s.t}¢. It costs ${s.toys[0].p}¢.`, both: () => `You have ${s.t}¢. Add the two prices: ${s.toys[0].p}¢ + ${s.toys[1].p}¢.`, most: () => (pick1 && pick1.p > s.t ? `You have ${s.t}¢, and that costs ${pick1.p}¢: too much!` : `You have ${s.t}¢. Is there a toy that costs more, but not more than ${s.t}¢?`), not: () => `You have ${s.t}¢. Find the toy that costs more than ${s.t}¢.` }[s.kind](), 3600);
     } },
   // 🛒 put each thing on the right shelf
   stock: { rounds: 1,
