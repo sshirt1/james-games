@@ -18,12 +18,33 @@ const MORE = [
   ['atom', '⚛️', 'Atom'], ['triple', '🎊', 'Three in one'], ['chameleon', '🦎', 'Color change'], ['rain', '🌧️', 'Golden rain'], ['shooting', '🌠', 'Shooting stars'], ['magic', '🪄', 'Magic'], ['confetti', '🎉', 'Confetti'], ['whistle', '📢', 'Whistlers'], ['screw', '➰', 'Corkscrew'],
   ['baseball', '⚾', 'Baseball'], ['balloon', '🎈', 'Balloon'], ['icecream', '🍦', 'Ice cream'], ['boat', '⛵', 'Sailboat'], ['house', '🏡', 'House'], ['cupcake', '🧁', 'Cupcake'], ['trophy', '🏆', 'Trophy'], ['bird', '🐦', 'Bird'], ['pizza', '🍕', 'Pizza'], ['peace', '☮️', 'Peace'],
   ['fMega', '🤯', 'Mega finale'], ['fHomer', '🏟️', 'Home run'],
+  ['word', '🔤', 'Words'],   // a typed word: its text rides along in the event as a 7th item (see wordText)
 ];
 export const L0 = 26, M0 = 64, KINDS = []; FIRST.forEach((k, i) => { KINDS[i] = k; }); MORE.forEach((k, i) => { KINDS[M0 + i] = k; });
 export const K = {}; KINDS.forEach(([k], i) => { K[k] = i; });
 export const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?';   // letter fireworks are kinds 26 to 63
 export const letterKind = (c) => { const i = LETTERS.indexOf(String(c).toUpperCase()); return i < 0 ? -1 : L0 + i; };
-export const isLetter = (k) => k >= L0 && k < L0 + LETTERS.length, kindOk = (k) => !!KINDS[k] || isLetter(k);
+export const isLetter = (k) => k >= L0 && k < L0 + LETTERS.length, kindOk = (k) => !!KINDS[k] || isLetter(k), isWord = (k) => k === K.word;
+// ---- 🔤 words: up to 24 letters, numbers, ! ? and spaces, in at most 2 lines ----
+export const WORD_MAX = 24, WORD_CH = LETTERS + ' ';
+// tidy what was typed: capitals, only the characters a firework can make, single spaces
+export const wordText = (t) => String(t || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split('').filter((c) => WORD_CH.includes(c)).join('').replace(/ +/g, ' ').trim().slice(0, WORD_MAX).trim();
+// the lines it's shown in: one line up to 12, otherwise split at the space nearest the middle (or in half)
+export function wordLines(t) {
+  if (t.length <= 12) return [t]; let best = -1; for (let i = 0; i < t.length; i++) if (t[i] === ' ' && (best < 0 || Math.abs(i - t.length / 2) < Math.abs(best - t.length / 2))) best = i;
+  return best > 0 ? [t.slice(0, best), t.slice(best + 1)] : [t.slice(0, Math.ceil(t.length / 2)), t.slice(Math.ceil(t.length / 2))];
+}
+// A basic filter, since a shared show shows its words to whoever opens the link. The lists are ROT13 so the file doesn't spell them out.
+const r13 = (w) => w.replace(/[A-Z]/g, (c) => String.fromCharCode((c.charCodeAt(0) - 52) % 26 + 65));
+const BAD_IN = ['SHPX', 'FUVG', 'PHAG', 'OVGPU', 'AVTTRE', 'AVTTN', 'SNTTBG', 'JUBER', 'FYHG', 'CBEA', 'NFFUBYR', 'CHFFL', 'ERGNEQ', 'ZBGURESH', 'WREXBSS', 'QVPXURNQ', 'OYBJWBO', 'GJNG', 'JNAXRE'].map(r13);
+const BAD_WORD = ['NFF', 'NFFRF', 'QVPX', 'QVPXF', 'PBPX', 'PBPXF', 'SNT', 'SNTF', 'ENCR', 'FRK', 'FRKL', 'QNZA', 'URYY', 'PENC', 'CVFF', 'GVGF', 'OBBOF', 'CRAVF', 'IVNTEN', 'IVTANA', 'XVYY', 'XVYYF', 'QVR', 'UNGR', 'FGHCVQ', 'VQVBG', 'ZBEBA', 'QHZO', 'YBFRE', 'HTYL', 'SNG', 'FUHGHC', 'XXX'].map(r13);
+export function wordOk(t) {
+  const plain = (x) => x.replace(/0/g, 'O').replace(/1/g, 'I').replace(/3/g, 'E').replace(/4/g, 'A').replace(/5/g, 'S').replace(/7/g, 'T').replace(/[!?]/g, '');
+  const w = plain(wordText(t)), joined = w.replace(/ /g, '');
+  if (!joined) return false; if (BAD_IN.some((b) => joined.includes(b))) return false;
+  const words = w.split(' '); for (let i = 0; i < words.length; i++) { if (BAD_WORD.includes(words[i])) return false; if (i && BAD_WORD.includes(words[i - 1] + words[i])) return false; }   // also "SHUT UP" and the like written apart
+  return !BAD_WORD.includes(joined);
+}
 export const nameOf = (k) => (isLetter(k) ? LETTERS[k - L0] : KINDS[k][2]);
 export const FINALES = [K.finale, K.fGold, K.fRainbow, K.fUSA, K.fHearts, K.fChase, K.fThunder, K.fShapes, K.fFalls, K.fCandy, K.fHomer, K.fMega], isFinale = (k) => FINALES.includes(k);
 // for the 📚 list of all of them
@@ -44,22 +65,29 @@ export function rng(a) { return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.i
 const A64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', TICK = 20;
 const cl = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export function clean(sh) {
-  const ev = (Array.isArray(sh?.ev) ? sh.ev : []).filter((e) => Array.isArray(e) && e.every(Number.isFinite) && kindOk(e[3]) && e[0] >= 0 && e[0] <= MAX_MS)
-    .map(([t, x, y, k, c, s]) => [Math.round(t / TICK) * TICK, cl(x, 0, 1), cl(y, 0, 1), k, cl(Math.floor(c), 0, COLORS.length - 1), cl(Math.floor(s), 0, 2)]).sort((a, b) => a[0] - b[0]).slice(0, MAX);
+  const ev = (Array.isArray(sh?.ev) ? sh.ev : []).filter((e) => Array.isArray(e) && e.slice(0, 6).every(Number.isFinite) && kindOk(e[3]) && e[0] >= 0 && e[0] <= MAX_MS && (!isWord(e[3]) || wordOk(e[6])))
+    .map(([t, x, y, k, c, s, w]) => { const e = [Math.round(t / TICK) * TICK, cl(x, 0, 1), cl(y, 0, 1), k, cl(Math.floor(c), 0, COLORS.length - 1), cl(Math.floor(s), 0, 2)]; if (isWord(k)) e.push(wordText(w)); return e; }).sort((a, b) => a[0] - b[0]).slice(0, MAX);
   return { sc: SCENES[sh?.sc] ? +sh.sc : 0, ev };
 }
+// A show with words starts 'b' and has each word's letters after its firework: how many, then one character each (WORD_CH).
+// One without words is still written 'a', exactly as before, so older links and saves stay as they were.
 export function encode(sh) {
-  const { sc, ev } = clean(sh); let at = 0, s = 'a' + A64[sc];
-  for (const [t, x, y, k, c, z] of ev) { const d = cl(Math.round((t - at) / TICK), 0, 4095); at += d * TICK; s += A64[d >> 6] + A64[d & 63] + A64[Math.round(x * 63)] + A64[Math.round(y * 63)] + A64[k % 64] + A64[c * 3 + z + (k >= M0 ? 30 : 0)]; }
+  const { sc, ev } = clean(sh), b = ev.some((e) => isWord(e[3])); let at = 0, s = (b ? 'b' : 'a') + A64[sc];
+  for (const [t, x, y, k, c, z, w] of ev) { const d = cl(Math.round((t - at) / TICK), 0, 4095); at += d * TICK; s += A64[d >> 6] + A64[d & 63] + A64[Math.round(x * 63)] + A64[Math.round(y * 63)] + A64[k % 64] + A64[c * 3 + z + (k >= M0 ? 30 : 0)]; if (isWord(k)) s += A64[w.length] + [...w].map((ch) => A64[WORD_CH.indexOf(ch)]).join(''); }
   return s;
 }
 export function decode(s) {
-  if (typeof s !== 'string' || !/^a[\w-]([\w-]{6}){1,300}$/.test(s)) return null;
-  const n = [...s.slice(1)].map((c) => A64.indexOf(c)), ev = []; let at = 0; if (!SCENES[n[0]]) return null;
-  for (let i = 1; i < n.length; i += 6) { at += (n[i] * 64 + n[i + 1]) * TICK; const more = n[i + 5] >= 30, x = n[i + 5] - (more ? 30 : 0), c = Math.floor(x / 3), k = n[i + 4] + (more ? M0 : 0); if (!kindOk(k) || c >= COLORS.length || at > MAX_MS + 1e5) return null; ev.push([at, n[i + 2] / 63, n[i + 3] / 63, k, c, x % 3]); }   // the last character says which half of the kinds it is
+  if (typeof s !== 'string' || !/^[ab][\w-]{7,9400}$/.test(s) || (s[0] === 'a' && !/^a[\w-]([\w-]{6}){1,300}$/.test(s))) return null;
+  const n = [...s.slice(1)].map((c) => A64.indexOf(c)), ev = []; let at = 0, i = 1; if (!SCENES[n[0]]) return null;
+  while (i < n.length) {
+    if (i + 6 > n.length || ev.length >= MAX) return null; at += (n[i] * 64 + n[i + 1]) * TICK; const more = n[i + 5] >= 30, x = n[i + 5] - (more ? 30 : 0), c = Math.floor(x / 3), k = n[i + 4] + (more ? M0 : 0); if (!kindOk(k) || c >= COLORS.length || at > MAX_MS + 1e5) return null;   // the last character says which half of the kinds it is
+    const e = [at, n[i + 2] / 63, n[i + 3] / 63, k, c, x % 3]; i += 6;
+    if (isWord(k)) { if (s[0] !== 'b') return null; const len = n[i++]; if (!(len >= 1 && len <= WORD_MAX) || i + len > n.length) return null; const w = n.slice(i, i + len).map((q) => WORD_CH[q]); if (w.some((q) => q == null)) return null; i += len; e.push(w.join('')); if (!wordOk(e[6])) continue; }   // a word that isn't allowed is just left out
+    ev.push(e);
+  }
   return { sc: n[0], ev };
 }
-export const lengthOf = (ev) => (ev.length ? Math.max(...ev.map((e) => e[0] + (isFinale(e[3]) ? finaleMs(e[3]) : [K.fountain, K.waterfall, K.pinwheel, K.candle, K.whistle, K.screw].includes(e[3]) ? 6500 : 3500))) : 0);
+export const lengthOf = (ev) => (ev.length ? Math.max(...ev.map((e) => e[0] + (isFinale(e[3]) ? finaleMs(e[3]) : [K.fountain, K.waterfall, K.pinwheel, K.candle, K.whistle, K.screw, K.word].includes(e[3]) ? 6500 : 3500))) : 0);
 
 // ---- 💥 the grand finale: faster and faster, bigger and bigger, then a wall of gold ----
 // The seed comes from where and in which color it was set off, so nothing more has to go in the link.

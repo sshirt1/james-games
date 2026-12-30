@@ -10,6 +10,7 @@ const save = smallSave({ game: 'firework_night', key: 'fireworkNight.v1', empty:
 const ANY = -1, LETTER = -2, SHAPES = [K.heart, K.star, K.smile, K.cat, K.butterfly, K.fish, K.flag, K.planet, K.dog, K.bunny, K.moon, K.sun, K.crown, K.note, K.blossom, K.clover, K.snow, K.diamond, K.bolt, K.rocket, K.baseball, K.balloon, K.icecream, K.boat, K.house, K.cupcake, K.trophy, K.bird, K.pizza, K.peace];
 // the order in the row at the bottom
 const ROW = [K.ball, K.flower, K.willow, K.heart, K.smile, K.star, K.atom, K.rain, K.shooting, K.triple, K.chameleon, K.magic, K.confetti, K.whistle, K.screw, K.brocade, K.dahlia, K.crackle, K.multi, K.spider, K.waterfall, K.mine, K.candle, K.rapid, K.pinwheel, K.pistil, K.strobe, K.palm, K.horsetail, K.twinkle, K.split, K.double, K.ring, K.spinner, K.wiggle, K.bees, K.swirl, K.jelly, K.fountain, K.comets]; for (const k of E.GROUPS[2][1]) if (!ROW.includes(k)) ROW.push(k);
+const WORD_KEY = 'fireworkNight.word'; let word = ''; try { word = E.wordText(localStorage.getItem(WORD_KEY)); if (!E.wordOk(word)) word = ''; } catch (e) { /* */ }   // the last word typed, on this device
 let finRow = false, lastFin = -1, kind = ANY, color = ANY, size = 1, letter = 'A', show = null, kept = true, rec = null, playing = null, coach = null, P = null, given = false;
 const clock = (ms) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const about = (sh) => `${sh.ev.length} firework${sh.ev.length === 1 ? '' : 's'} · ${clock(E.lengthOf(sh.ev))}`;
@@ -19,7 +20,7 @@ function tools() {
   const b = (v, e, n) => `<button data-kind="${v}" aria-pressed="${kind === v}">${e}<small>${n}</small></button>`, one = (i) => b(i, KINDS[i][1], KINDS[i][2]);
   $('tools').classList.toggle('fins', finRow);
   $('kinds').innerHTML = finRow ? `<button data-fin="-1">🎲<small>Surprise</small></button>` + [K.fMega, K.fHomer, ...E.FINALES.filter((k) => k !== K.fMega && k !== K.fHomer)].map((k) => `<button data-fin="${k}"${k === K.fMega ? ' class="mega"' : ''}>${KINDS[k][1]}<small>${KINDS[k][2]}</small></button>`).join('')
-    : b(ANY, '🎲', 'Surprise') + '<button data-all="1">📚<small>See all</small></button>' + ROW.slice(0, 6).map(one).join('') + b(LETTER, `<b>${esc(letter)}</b>`, 'Letters') + ROW.slice(6).map(one).join('');
+    : b(ANY, '🎲', 'Surprise') + '<button data-all="1">📚<small>See all</small></button>' + ROW.slice(0, 6).map(one).join('') + b(LETTER, `<b>${esc(letter)}</b>`, 'Letters') + b(K.word, '🔤', word ? esc(word) : 'Words') + ROW.slice(6).map(one).join('');
   $('cols').innerHTML = [0, 1, 2].map((s) => `<button class="sz s${s}" data-size="${s}" aria-pressed="${size === s}" aria-label="${['Small', 'Medium', 'Giant'][s]}"><i></i></button>`).join('') + '<span class="gap"></span>' + `<button data-col="-1" aria-pressed="${color === ANY}" aria-label="Any color">🎲</button>` +
     COLORS.map(([n, c], i) => `<button data-col="${i}" aria-pressed="${color === i}" aria-label="${n}"><i style="--c:${c}${i === E.RAINBOW ? ';background:conic-gradient(#ff3b30,#ffd34d,#38f06a,#2fe6e0,#3d7bff,#a855ff,#ff3b30)' : ''}"></i></button>`).join('');
   bar();
@@ -31,7 +32,7 @@ const keepScroll = (f) => { const a = $('kinds').scrollLeft, b = $('cols').scrol
 $('tools').onclick = (e) => {
   const d = e.target.closest('button')?.dataset; if (!d) return; snd.wake();
   if (d.fin != null) { bigEnd(+d.fin); return; } if (d.all) { if (!P) all(); return; }
-  if (d.kind != null) { if (+d.kind === LETTER) { if (!P) letters(); return; } if (P && P.s === 1 && +d.kind !== K.smile) { toast('Tap Smiley this time'); return; } kind = +d.kind; keepScroll(tools); tip('kind'); }
+  if (d.kind != null) { if (+d.kind === LETTER) { if (!P) letters(); return; } if (+d.kind === K.word) { if (!P) words(); return; } if (P && P.s === 1 && +d.kind !== K.smile) { toast('Tap Smiley this time'); return; } kind = +d.kind; keepScroll(tools); tip('kind'); }
   if (d.col != null) { color = +d.col; keepScroll(tools); } if (d.size != null) { size = +d.size; keepScroll(tools); }
 };
 // 📚 every kind, sorted
@@ -43,6 +44,15 @@ function letters() {
   const d = box(`<h2>🔤 Pick a letter</h2><p>${matchMedia('(pointer:fine)').matches ? 'Or just type on the keyboard any time!' : 'Then tap the sky.'}</p><div class="abc">${[...E.LETTERS].map((c) => `<button data-abc="${c}">${c}</button>`).join('')}</div>`, [['↩️ Back', null]]), was = d.onclick;
   d.onclick = (e) => { const c = e.target.closest('[data-abc]')?.dataset.abc; if (!c) return was(e); letter = c; kind = LETTER; d.close(); keepScroll(tools); };
 }
+// 🔤 a whole word or name, spelled out across the sky
+function words() {
+  const d = box(`<h2>🔤 Type a word</h2><p>A name, a word or a short message. Then tap the sky!</p><input id="wordIn" class="wordin" maxlength="${E.WORD_MAX}" value="${esc(word)}" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" enterkeyhint="done" aria-label="Your word">`, [['✅ Use it', () => useWord($('wordIn').value), 'go'], ['↩️ Back', null]]);
+  const i = $('wordIn'); i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); d.close(); useWord(i.value); } }; setTimeout(() => { i.focus(); i.select(); }, 60);
+}
+function useWord(v) {
+  const t = E.wordText(v); if (!t) { toast('Type some letters first!'); return; } if (!E.wordOk(t)) { toast('Let’s pick a different word.', 2600); return; }
+  word = t; kind = K.word; try { localStorage.setItem(WORD_KEY, word); } catch (e) { /* */ } keepScroll(tools); toast('👆 Now tap the sky!', 1800);
+}
 
 // ---- setting them off ----
 let lastTap = 0;
@@ -50,7 +60,8 @@ function launch(x, y, k = kind, c = color) {
   const now = performance.now(); if (now - lastTap < 60) return; lastTap = now; snd.wake();
   if (k === ANY) k = pick([K.ball, K.ball, K.flower, K.flower, K.willow, K.palm, K.ring, K.crackle, K.split, K.twinkle, K.double, K.bees, K.dahlia, K.dahlia, K.pistil, K.brocade, K.brocade, K.spider, K.strobe, K.horsetail, K.multi, K.multi, K.wiggle, K.spinner, K.swirl, K.atom, K.triple, K.chameleon, K.chameleon, K.rain, K.shooting, K.magic, K.confetti, pick(SHAPES), pick(SHAPES), pick(SHAPES), pick(SHAPES), pick(SHAPES), pick(SHAPES), pick(SHAPES), pick(SHAPES)]); if (k === LETTER) k = E.letterKind(letter);
   if (c === ANY) c = [K.willow, K.palm, K.fountain, K.brocade, K.horsetail, K.waterfall, K.spider, K.rain].includes(k) && Math.random() < .6 ? 0 : k === K.smile ? pick([0, 0, 2, 7]) : k === K.heart ? pick([1, 7]) : E.isFinale(k) || Math.random() < .12 ? E.RAINBOW : pick([0, 1, 2, 3, 4, 5, 6, 7, 8]);
-  const ev = [0, Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y)), k, c, size];
+  if (k === K.word && !word) { words(); return; }
+  const ev = [0, Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y)), k, c, size]; if (k === K.word) ev.push(word);
   if (rec) {
     if (rec.ev.length + rec.base.length >= E.MAX) { toast('That’s a full show! Tap Stop.', 2500); return; }
     if (rec.t0 == null) rec.t0 = sky.t - 300; ev[0] = sky.t - rec.t0; if (ev[0] > E.MAX_MS) { stopRec(); return; } rec.ev.push(ev);
@@ -122,7 +133,7 @@ function menu() {
 $('start').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return; if (b.dataset.do === 'music') { music(); return; } const d = b.dataset, v = save.data.shows[d.open || d.share || d.del]; snd.wake();
   if (d.do === 'go') { sky.clear(); enter(); } if (d.do === 'learn') learn(); if (d.do === 'sign') signIn(); if (d.do === 'auto') run(E.readyMade(Date.now() % 1e9), true);
-  if (d.do === 'how') box(`<h2>❓ How to play</h2><p>🎆 Tap the sky. A firework flies up and bursts right there!</p><p>Pick a kind, a color and a size at the bottom, or 🎲 for a surprise. Slide the row to see them all.</p><p>📚 shows every kind there is.</p><p>💥 Finale: pick a big ending, and it goes off all by itself. 🤯 Mega finale fills the whole sky!</p><p>🌃 The picture at the top changes the place: a ball game, the beach, a castle, Chicago, Paris and more. You can change it while a show plays too.</p><p>⏺️ Record your show, ⏹️ Stop, then watch it, add more to it, or 📤 send it to someone as a link.</p>${iPhone() ? '<p>🎵 My own music: play fireworks along with a song from your music app.</p>' : ''}<p>No sound? Turn the volume up, and check 🔊 at the top.</p>`, [['👍 Got it', null, 'go']]);
+  if (d.do === 'how') box(`<h2>❓ How to play</h2><p>🎆 Tap the sky. A firework flies up and bursts right there!</p><p>Pick a kind, a color and a size at the bottom, or 🎲 for a surprise. Slide the row to see them all.</p><p>🔤 Words: type a name or a message and it bursts across the sky, one letter at a time.</p><p>📚 shows every kind there is.</p><p>💥 Finale: pick a big ending, and it goes off all by itself. 🤯 Mega finale fills the whole sky!</p><p>🌃 The picture at the top changes the place: a ball game, the beach, a castle, Chicago, Paris and more. You can change it while a show plays too.</p><p>⏺️ Record your show, ⏹️ Stop, then watch it, add more to it, or 📤 send it to someone as a link.</p>${iPhone() ? '<p>🎵 My own music: play fireworks along with a song from your music app.</p>' : ''}<p>No sound? Turn the volume up, and check 🔊 at the top.</p>`, [['👍 Got it', null, 'go']]);
   if (d.open) sure(() => { show = E.decode(v.s); kept = true; given = false; run(show); }); if (d.share) share(E.decode(v.s));
   if (d.del) box(`<h2>Throw away Show ${v.n}?</h2>`, [['Keep it', null, 'go'], ['🗑️ Throw away', () => { save.data.shows[d.del] = { x: Date.now() }; save.put(); menu(); }]]);
 };
