@@ -19,6 +19,7 @@ const MORE = [
   ['baseball', '⚾', 'Baseball'], ['balloon', '🎈', 'Balloon'], ['icecream', '🍦', 'Ice cream'], ['boat', '⛵', 'Sailboat'], ['house', '🏡', 'House'], ['cupcake', '🧁', 'Cupcake'], ['trophy', '🏆', 'Trophy'], ['bird', '🐦', 'Bird'], ['pizza', '🍕', 'Pizza'], ['peace', '☮️', 'Peace'],
   ['fMega', '🤯', 'Mega finale'], ['fHomer', '🏟️', 'Home run'],
   ['word', '🔤', 'Words'],   // a typed word: its text rides along in the event as a 7th item (see wordText)
+  ['fChain', '🔗', 'Finales in a row'],   // only made by the 🧩 show builder and ready-made shows (see chain())
 ];
 export const L0 = 26, M0 = 64, KINDS = []; FIRST.forEach((k, i) => { KINDS[i] = k; }); MORE.forEach((k, i) => { KINDS[M0 + i] = k; });
 export const K = {}; KINDS.forEach(([k], i) => { K[k] = i; });
@@ -46,7 +47,7 @@ export function wordOk(t) {
   return !BAD_WORD.includes(joined);
 }
 export const nameOf = (k) => (isLetter(k) ? LETTERS[k - L0] : KINDS[k][2]);
-export const FINALES = [K.finale, K.fGold, K.fRainbow, K.fUSA, K.fHearts, K.fChase, K.fThunder, K.fShapes, K.fFalls, K.fCandy, K.fHomer, K.fMega], isFinale = (k) => FINALES.includes(k);
+export const FINALES = [K.finale, K.fGold, K.fRainbow, K.fUSA, K.fHearts, K.fChase, K.fThunder, K.fShapes, K.fFalls, K.fCandy, K.fHomer, K.fMega], isFinale = (k) => FINALES.includes(k) || k === K.fChain;
 // for the 📚 list of all of them
 export const GROUPS = [['🎆 Bursts', ['ball', 'flower', 'willow', 'palm', 'dahlia', 'pistil', 'brocade', 'ring', 'double', 'spider', 'horsetail', 'swirl', 'jelly', 'atom', 'triple', 'chameleon', 'rain']], ['✨ Sparkle and pop', ['crackle', 'twinkle', 'strobe', 'split', 'multi', 'bees', 'wiggle', 'spinner', 'shooting', 'magic', 'confetti']],
   ['🖼️ Pictures', ['heart', 'star', 'smile', 'moon', 'sun', 'planet', 'cat', 'dog', 'bunny', 'butterfly', 'fish', 'flag', 'blossom', 'clover', 'snow', 'diamond', 'crown', 'note', 'bolt', 'rocket', 'usa', 'pumpkin', 'ghost', 'tree', 'baseball', 'balloon', 'icecream', 'boat', 'house', 'cupcake', 'trophy', 'bird', 'pizza', 'peace']], ['🌋 From the ground', ['fountain', 'mine', 'candle', 'rapid', 'comets', 'waterfall', 'pinwheel', 'whistle', 'screw']]].map(([n, l]) => [n, l.map((k) => K[k])]);
@@ -56,7 +57,8 @@ export const RAINBOW = 9;
 export const SCENES = [['lake', '🏞️', 'Lake'], ['city', '🏙️', 'City'], ['fair', '🎡', 'Fair'], ['chicago', '🍕', 'Chicago'], ['newyork', '🗽', 'New York'], ['sanfrancisco', '🌉', 'San Francisco'], ['washington', '🏛️', 'Washington, D.C.'], ['seattle', '☕', 'Seattle'], ['paris', '🥐', 'Paris'], ['london', '💂', 'London'], ['sydney', '🦘', 'Sydney'],
   ['ballpark', '⚾', 'Ball game'], ['beach', '🏖️', 'Beach'], ['mountains', '🏔️', 'Mountains'], ['park', '🌳', 'Town park'], ['farm', '🚜', 'Farm'], ['castle', '🏰', 'Castle']];
 export const MAX = 300, MAX_MS = 5 * 60000, MAX_SHOWS = 12, FINALE_MS = 16500, MEGA_MS = 26500;
-export const finaleMs = (k) => (k === K.fMega ? MEGA_MS : FINALE_MS);
+// how long a finale lasts, from its start until the last spark is gone (a 🔗 one in a row needs where it is in the row: its x, y and color)
+export const finaleMs = (k, x, y, c) => (k === K.fChain ? Math.max(...chain(x, y, c).map((e) => e[0])) + (chainOf(x, y).i === chainOf(x, y).n - 1 ? 5000 : 3500) : k === K.fMega ? MEGA_MS : FINALE_MS);
 
 // Always the same "random" numbers for the same seed, so a finale looks the same every time it's played
 export function rng(a) { return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -87,11 +89,12 @@ export function decode(s) {
   }
   return { sc: n[0], ev };
 }
-export const lengthOf = (ev) => (ev.length ? Math.max(...ev.map((e) => e[0] + (isFinale(e[3]) ? finaleMs(e[3]) : [K.fountain, K.waterfall, K.pinwheel, K.candle, K.whistle, K.screw, K.word].includes(e[3]) ? 6500 : 3500))) : 0);
+export const lengthOf = (ev) => (ev.length ? Math.max(...ev.map((e) => e[0] + (isFinale(e[3]) ? finaleMs(e[3], e[1], e[2], e[4]) : [K.fountain, K.waterfall, K.pinwheel, K.candle, K.whistle, K.screw, K.word].includes(e[3]) ? 6500 : 3500))) : 0);
 
 // ---- 💥 the grand finale: faster and faster, bigger and bigger, then a wall of gold ----
 // The seed comes from where and in which color it was set off, so nothing more has to go in the link.
 export function finale(x, y, color, kind = K.finale) {
+  if (kind === K.fChain) return chain(x, y, color);
   if (kind !== K.finale) return special(x, y, color, kind);
   const r = rng(Math.round(x * 63) * 4096 + Math.round(y * 63) * 64 + color + 7), ev = [], add = (t, a, b, k, c, s) => ev.push([Math.round(t), a, b, k, c, s]), P = (a) => a[Math.floor(r() * a.length)];
   const col = () => (color === RAINBOW ? Math.floor(r() * 8) : r() < .6 ? color : P([0, 8, color]));
@@ -152,6 +155,47 @@ function special(x, y, color, kind) {
   else { const C = [7, 4, 6, 3]; build(0, 8400, 420, 130, (t, v, i) => add(t, .06 + r() * .88, .12 + r() * .44, P([K.multi, K.swirl, K.pistil, K.spinner, K.wiggle, K.twinkle]), C[i % 4], r() < v * .4 ? 2 : r() < .5 ? 1 : 0)); wall(9000, K.multi, (i) => C[i % 4], 2, 6); wall(10300, K.swirl, RAINBOW, 2, 4); wall(11400, K.pistil, (i) => C[i % 4], 2, 7); }
   return grow(ev, Math.round(x * 63) * 4096 + Math.round(y * 63) * 64 + color + kind * 977);
 }
+// ---- 🔗 finales in a row: one long finale that keeps getting bigger (since Dec 30, 2026) ----
+// Each finale in the row is one fChain entry: x is which finale (its place in FINALES, so FINALES only grows at the end), and y is
+// (its place in the row × 8 + how many there are − 1) / 63. Each one is a new mix, even of the same finale. After the first, a finale
+// skips its slow start and takes over while the last one is still going, the sky fills up more and more all the way through, and only
+// the last one has the big ending, with more on top the longer the row. No older show has this kind, so nothing in them changes.
+export const CHAIN_MAX = 8;
+export const chainOf = (x, y) => { const q = Math.round(y * 63); return { f: FINALES[Math.round(x * 63)], i: q >> 3, n: (q & 7) + 1 }; };
+export const chainEvent = (t, f, i, n, c) => [t, FINALES.indexOf(f) / 63, (i * 8 + n - 1) / 63, K.fChain, c, 2];
+// [where its slow start is over, where its big ending starts]
+const PARTS = { finale: [1100, 9800], fGold: [700, 8650], fRainbow: [1700, 9450], fUSA: [1200, 9150], fHearts: [1500, 8250], fChase: [1500, 9850], fThunder: [900, 9850], fShapes: [1000, 8950], fFalls: [1500, 8650], fCandy: [800, 8950], fHomer: [1900, 8650], fMega: [1900, 19950] };
+const OVERLAP = 900, chains = new Map();
+export function chain(x, y, color) {
+  const key = `${Math.round(x * 63)},${Math.round(y * 63)},${color}`; if (chains.has(key)) return chains.get(key);
+  const { f, i, n } = chainOf(x, y); if (f == null || i >= n) return finale(.5, .3, color);
+  const full = finale(((i * 23 + n * 7 + 5) % 64) / 63, ((i * 11 + n * 3 + 9) % 64) / 63, color, f), [a, b] = PARTS[KINDS[f][0]], last = i === n - 1;
+  const r = rng(Math.round(x * 63) * 4096 + Math.round(y * 63) * 64 + color + 31337), out = [], add = (t, p, q, k, c, s) => out.push([Math.round(t), p, q, k, c, s]);
+  const from = i ? a + (b - a) * .25 : 0, sp = Math.max(.85, 1 - .04 * i), T = (t) => (Math.min(t, b) - from) * sp + Math.max(0, t - b);   // later ones start with the build already going, and go faster
+  for (const e of full) if (e[0] >= from && (last || e[0] < b)) add(T(e[0]), e[1], e[2], e[3], e[4], e[5] < 2 && r() < .15 + .45 * (i + 1) / n ? 2 : e[5]);
+  // the sky never empties: more and more of this finale's own fireworks, all the way through the row
+  const air = full.filter((e) => !LOW().includes(e[3])), stop = last ? T(b) : Math.max(...out.map((e) => e[0])) + OVERLAP;
+  if (i) for (let k = 0; k < 7; k++) { const e = air[Math.floor(r() * air.length)]; add(Math.abs(k - 3) * 90, .06 + .88 * k / 6, .16 + .1 * Math.abs(k - 3) / 3, e[3], e[4], 2); }   // each new one comes in with a wave right across
+  // the sky never empties: wherever this finale alone would have fewer, more of its own fireworks, more and more all the way through the row
+  for (let t = i ? 0 : 1500; t < stop; t += 400) {
+    const p = (i + t / stop) / n, want = Math.round((3 + 6 * p) * (.8 + r() * .4)) - out.filter((e) => e[0] >= t && e[0] < t + 400).length;
+    for (let k = 0; k < want; k++) { const e = air[Math.floor(r() * air.length)]; add(t + r() * 400, .04 + r() * .92, .07 + r() * .5, e[3], e[4], r() < .2 + .6 * p ? 2 : 1); }
+  }
+  if (last && n > 1) {   // and after the last one's own ending, everything at once, more for a longer row
+    const E0 = Math.max(...out.map((e) => e[0])) + 650, kinds = [...new Set(air.map((e) => e[3]))], col = () => (color === RAINBOW ? Math.floor(r() * 8) : r() < .6 ? color : 8);
+    for (let k = 0; k < 10 + 6 * n; k++) add(E0 + r() * 1500, .03 + r() * .94, .06 + r() * .5, kinds[Math.floor(r() * kinds.length)], col(), 2);
+    for (let k = 0; k < 11; k++) add(E0 + 1800 + Math.abs(k - 5) * 70, .04 + .92 * k / 10, .13 + .1 * Math.abs(k - 5) / 5, K.brocade, 0, 2);
+    for (let k = 0; k < 13; k++) add(E0 + 2700 + k * 30, .04 + .92 * k / 12, .2 + (k % 3) * .08, K.crackle, 8, 2);
+    if (n > 2) for (let k = 0; k < 13; k++) add(E0 + 3400 + Math.abs(k - 6) * 60, .04 + .92 * k / 12, .12, K.willow, 0, 2);
+  }
+  const ev = out.sort((p, q) => p[0] - q[0]); chains.set(key, ev); return ev;
+}
+// a row of finales as show entries, starting at t: each one starts just before the one before it is done
+export function chainRow(fins, c, t = 0) {
+  const ev = []; fins = fins.slice(0, CHAIN_MAX);
+  for (const [i, f] of fins.entries()) { const e = chainEvent(t, f, i, fins.length, c); ev.push(e); t += finaleMs(K.fChain, e[1], e[2], c) - 3500 - OVERLAP; }
+  return ev;
+}
 // ---- 🎇 a ready-made show, a new one every time (about a minute) ----
 export function readyMade(seed) {
   const r = rng(seed), ev = [], P = (a) => a[Math.floor(r() * a.length)], add = (t, x, y, k, c, s = 1) => ev.push([t, x, y, k, c, s]); let t = 300;
@@ -168,7 +212,7 @@ export function readyMade(seed) {
     () => { for (const [k, x] of [[K.atom, .3], [K.magic, .7], [K.shooting, .5], [K.triple, .5]]) { add(t, x, .26 + r() * .08, k, Math.floor(r() * 9), 2); t += 1150; } t += 1200; },
     () => { add(t, .3, 1, K.screw, 0, 1); add(t + 300, .7, 1, K.whistle, RAINBOW, 1); add(t + 2600, .5, .25, K.rain, 0, 2); add(t + 3600, .3, .3, K.confetti, RAINBOW, 1); add(t + 3900, .7, .3, K.chameleon, Math.floor(r() * 8), 1); t += 6200; }];
   acts.splice(4, 0, () => { add(t, .5, .3, K.waterfall, 0, 1); for (let k = 0; k < 4; k++) add(t + 900 + k * 700, .2 + k * .2, .22, K.dahlia, P([1, 4, 6, 7]), 1); t += 5000; }, () => { add(t, .25, 1, K.candle, 1, 1); add(t, .75, 1, K.candle, 5, 1); add(t + 1800, .5, 1, K.rapid, RAINBOW, 2); for (const x of [.3, .7]) add(t + 3000, x, .25, P([K.brocade, K.strobe, K.multi]), 0, 1); t += 5600; });
-  for (const a of acts) a(); add(t, r(), r(), P(FINALES), RAINBOW, 2); return { sc: Math.floor(r() * SCENES.length), ev };
+  for (const a of acts) a(); ev.push(...chainRow(FINALES.filter((k) => k !== K.fMega).sort(() => r() - .5).slice(0, 2), RAINBOW, t)); return { sc: Math.floor(r() * SCENES.length), ev };
 }
 
 // ---- 🧩 the show builder: a show made as a list of steps, each a group of fireworks, spaced out by itself ----
@@ -207,11 +251,19 @@ export function stepEvents(st) {
 }
 const LONG = () => [K.fountain, K.waterfall, K.pinwheel, K.candle, K.whistle, K.screw, K.mine];
 // how long a step is busy: after its last launch, the time to fly up and burst (or longer for the ones on the ground)
-const busy = (ev) => (ev.length ? Math.max(...ev.map((e) => e[0] + (isFinale(e[3]) ? finaleMs(e[3]) - 3500 : LONG().includes(e[3]) ? 3000 : isWord(e[3]) ? 2200 : 1300))) : 0);
+const busy = (ev) => (ev.length ? Math.max(...ev.map((e) => e[0] + (isFinale(e[3]) ? finaleMs(e[3], e[1], e[2], e[4]) - 3500 : LONG().includes(e[3]) ? 3000 : isWord(e[3]) ? 2200 : 1300))) : 0);
+// Finales right after each other join into one long finale (chain()): their gap is left out and each starts as the one before ends.
+export const chained = (steps, i) => steps[i]?.g === 'fin' && steps[i - 1]?.g === 'fin' && isFinale(steps[i].k) && isFinale(steps[i - 1].k);
 export function buildShow(steps, sc = 0) {
   const ev = [], starts = []; let start = 300, end = 300;
   for (const [i, st] of steps.entries()) {
-    const e = stepEvents(st), gap = GAPS[st.gap] ? st.gap : 2; if (i) start = gap === 0 ? start : end + GAPS[gap][2]; starts.push(start);
+    let e = stepEvents(st); const gap = GAPS[st.gap] ? st.gap : 2, link = chained(steps, i);
+    if (st.g === 'fin' && e.length && (link || chained(steps, i + 1))) {   // its place in its row of finales (a row longer than CHAIN_MAX starts a new one)
+      let s0 = i; while (chained(steps, s0)) s0--; let z = i; while (chained(steps, z + 1)) z++;
+      const a = s0 + Math.floor((i - s0) / CHAIN_MAX) * CHAIN_MAX; z = Math.min(z, a + CHAIN_MAX - 1);
+      e = [chainEvent(0, st.k, i - a, z - a + 1, e[0][4])];
+    }
+    if (i) start = link && e[0]?.[3] === K.fChain && Math.round(e[0][2] * 63) >> 3 ? end - OVERLAP : gap === 0 ? start : end + GAPS[gap][2]; starts.push(start);
     for (const x of e) ev.push([start + x[0], ...x.slice(1)]); end = Math.max(end, start + busy(e));
   }
   return { show: clean({ sc, ev }), starts, count: ev.length };
@@ -223,8 +275,12 @@ export function suggest(steps, r = Math.random) {
   if (!steps.length) return { g: P(FIRST_STEPS), c: -1, gap: 2 };
   const pool = COMBOS.map((c) => c[0]).filter((g) => !last.includes(g) && !steps.slice(-6).some((s) => s.g === g)); return { g: P(pool.length ? pool : COMBOS.map((c) => c[0])), c: -1, gap: P([1, 2, 2, 2, 3]) };
 }
-// ✨ a whole show to start from: about 8 groups, then a finale
-export function suggestShow(r = Math.random) { const out = []; for (let i = 0; i < 8; i++) out.push(suggest(out, r)); out.push({ g: 'fin', k: FINALES[Math.floor(r() * FINALES.length)], c: -1, gap: 2 }); return out; }
+// ✨ a whole show to start from: about 8 groups, then 2 or 3 different finales in a row, for one long ending
+export function suggestShow(r = Math.random) {
+  const out = []; for (let i = 0; i < 8; i++) out.push(suggest(out, r));
+  const fins = FINALES.filter((k) => k !== K.fMega).sort(() => r() - .5).slice(0, r() < .5 ? 2 : 3); if (r() < .3) fins[fins.length - 1] = K.fMega;
+  for (const k of fins) out.push({ g: 'fin', k, c: -1, gap: 2 }); return out;
+}
 
 // ---- saved shows: { shows: { <id>: { n: number, s: text, t: when } or { x: when } once thrown away } } ----
 export const empty = () => ({ shows: {} });

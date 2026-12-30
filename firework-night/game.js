@@ -74,7 +74,7 @@ $('sky').addEventListener('pointerdown', (e) => { if (playing || !$('start').hid
 // 💥 the finales: Finale! swaps the row for them, so the sky stays in view
 $('fin').onclick = () => { snd.wake(); if (P) { if (P.s < 3) toast('Soon!'); else bigEnd(K.finale); return; } finRow = !finRow; tools(); $('kinds').scrollLeft = 0; };
 function bigEnd(k) {
-  if (rec?.ev.some((e) => E.isFinale(e[3]) && sky.t - rec.t0 - e[0] < E.finaleMs(e[3]) - 6000) || sky.queue.length > 30) { toast('💥 One finale at a time!'); return; }
+  if (rec?.ev.some((e) => E.isFinale(e[3]) && sky.t - rec.t0 - e[0] < E.finaleMs(e[3], e[1], e[2], e[4]) - 6000) || sky.queue.length > 30) { toast('💥 One finale at a time!'); return; }
   if (k < 0) k = pick(E.FINALES.filter((x) => x !== lastFin)); lastFin = k; finRow = false; tools(); if (!P) toast(k === K.fMega ? '🤯 MEGA FINALE! Hold on…' : `${KINDS[k][1]} ${KINDS[k][2]}!`, 2200); launch(Math.random(), Math.random(), k);
 }
 addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey || $('dlg').open || building() || document.getElementById('cloudLogin') || !$('start').hidden || P) return; if (playing) { if (e.key === 'Escape') endPlay(true); return; } const k = E.letterKind(e.key); if (e.key.length === 1 && k >= 0) launch(.12 + Math.random() * .76, .15 + Math.random() * .3, k); else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); launch(.1 + Math.random() * .8, .12 + Math.random() * .35, ANY); } });

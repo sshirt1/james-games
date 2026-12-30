@@ -22,10 +22,10 @@ function made() { return E.buildShow(S.steps, api.sky.scene); }
 function draw() {
   const { show, starts, count } = made(), len = E.lengthOf(show.ev), sc = SCENES[api.sky.scene];
   $('build').innerHTML = `<div class="bhead"><h2>🧩 Build a show</h2><button class="ic" data-b="place" aria-label="Change the place">${sc[1]}</button><button class="ic" data-b="close" aria-label="Close">✖</button></div>
-    <p class="bsum">${S.steps.length ? `${S.steps.length} step${S.steps.length === 1 ? '' : 's'} · ${count} fireworks · ${clock(len)} · at the ${esc(sc[2])}` : 'Add groups of fireworks in the order you want them. The spacing is done for you!'}</p>
+    <p class="bsum">${S.steps.length ? `${S.steps.length} step${S.steps.length === 1 ? '' : 's'} · ${count} firework${count === 1 ? "" : "s"} · ${clock(len)} · at the ${esc(sc[2])}` : 'Add groups of fireworks in the order you want them. The spacing is done for you!'}</p>
     <ol class="steps">${S.steps.map((st, i) => { const [e, n] = about(st, i), gp = E.GAPS[st.gap] || E.GAPS[2]; return `<li>
       <div class="r1"><span class="t">${clock(starts[i] || 0)}</span><span class="e">${e}</span><b>${n}</b>${st.g === 'fin' || st.g === 'word' || st.g === 'one' || E.COMBOS.find((x) => x[0] === st.g) ? `<button class="col" data-b="col" data-i="${i}" aria-label="Color">${dot(st.c ?? -1)}</button>` : ''}</div>
-      <div class="r2">${i ? `<button class="gap" data-b="gap" data-i="${i}">${gp[0]} ${gp[1]}</button>` : '<span class="gap first">▶️ First</span>'}<button data-b="up" data-i="${i}" aria-label="Move up" ${i ? '' : 'disabled'}>⬆️</button><button data-b="down" data-i="${i}" aria-label="Move down" ${i < S.steps.length - 1 ? '' : 'disabled'}>⬇️</button><button data-b="copy" data-i="${i}" aria-label="Do it again">➕</button><button data-b="del" data-i="${i}" aria-label="Take out">🗑️</button></div></li>`; }).join('')}</ol>
+      <div class="r2">${E.chained(S.steps, i) ? '<span class="gap link">🔗 Keeps going</span>' : i ? `<button class="gap" data-b="gap" data-i="${i}">${gp[0]} ${gp[1]}</button>` : '<span class="gap first">▶️ First</span>'}<button data-b="up" data-i="${i}" aria-label="Move up" ${i ? '' : 'disabled'}>⬆️</button><button data-b="down" data-i="${i}" aria-label="Move down" ${i < S.steps.length - 1 ? '' : 'disabled'}>⬇️</button><button data-b="copy" data-i="${i}" aria-label="Do it again">➕</button><button data-b="del" data-i="${i}" aria-label="Take out">🗑️</button></div></li>`; }).join('')}</ol>
     <div class="badd"><button class="wide go" data-b="add">➕ Add</button><button class="wide" data-b="suggest">✨ ${S.steps.length ? 'Suggest the next one' : 'Make one for me'}</button></div>
     <div class="bfoot"><button data-b="watch" ${count ? '' : 'disabled'}>▶️ Watch</button><button class="go" data-b="done" ${count ? '' : 'disabled'}>✅ Done</button>${S.steps.length ? '<button data-b="clear">🧹 Start over</button>' : ''}</div>`;
 }
@@ -38,7 +38,7 @@ function add(st) {
 function picker() {
   const g = (b) => `<div class="allk">${b}</div>`, d = box(`<h2>➕ Add to the show</h2><h3>🎁 Groups</h3>${g(E.COMBOS.map(([id, e, n]) => `<button data-add="g:${id}"><span>${e}</span>${n}</button>`).join(''))}
     <h3>🔤 A word</h3>${g('<button data-add="word"><span>✏️</span>Type a word</button>')}
-    <h3>💥 Finales</h3>${g(E.FINALES.map((k) => `<button data-add="f:${k}"><span>${KINDS[k][1]}</span>${KINDS[k][2]}</button>`).join(''))}
+    <h3>💥 Finales</h3><p class="bhint">Add 2 or 3 in a row and they join into one long finale that keeps getting bigger.</p>${g(E.FINALES.map((k) => `<button data-add="f:${k}"><span>${KINDS[k][1]}</span>${KINDS[k][2]}</button>`).join(''))}
     ${E.GROUPS.map(([n, l]) => `<h3>${n} <small>(three across)</small></h3>${g(l.map((k) => `<button data-add="k:${k}"><span>${KINDS[k][1]}</span>${KINDS[k][2]}</button>`).join(''))}`).join('')}`, [['↩️ Back', null]]), was = d.onclick;
   d.onclick = (e) => {
     const v = e.target.closest('[data-add]')?.dataset.add; if (!v) return was(e); d.close();
