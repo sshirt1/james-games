@@ -42,3 +42,4 @@ body:has(#start:not([hidden])) #app{visibility:hidden}
 .badd{display:grid;grid-template-columns:1fr 1fr;gap:8px}.badd .wide{margin:0}
 .bfoot{position:sticky;bottom:0;display:flex;gap:8px;margin-top:12px;padding:8px;background:rgba(12,14,38,.85);border-radius:20px}.bfoot button{flex:1;min-height:56px;border-radius:16px;font-size:18px;font-weight:700;background:#33408f}.bfoot .go{background:#2b8a3e}.bfoot button:disabled{opacity:.4}
 .allk h3 small,dialog h3 small{font-weight:600;opacity:.7;font-size:13px}
+.r2 .link{background:#6b3fb0}.bhint{margin:-4px 0 6px;font-size:15px;font-weight:600;opacity:.8}

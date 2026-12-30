@@ -13,7 +13,7 @@ for (const k of [...E.KINDS.keys()].filter((i) => E.KINDS[i] && !E.isWord(i))) f
 for (const k of E.FINALES) for (const [x, y, c] of [[.1, .2, 9], [.9, .6, 3]]) { const q = E.finale(x, y, c, k), go = E.decode(E.encode({ sc: 0, ev: [[0, x, y, k, c, 2]] })).ev[0]; assert.deepEqual(q, E.finale(go[1], go[2], c, k)); const mega = k === E.K.fMega; assert.ok(mega ? q.length > 250 && q.length < 500 : q.length > 90 && q.length < 200, `${E.nameOf(k)} ${q.length}`); assert.ok(q.every((e) => e[0] >= 0 && e[0] < E.finaleMs(k) - 2500 && e[1] >= 0 && e[1] <= 1 && e[2] >= 0 && e[2] <= 1 && E.KINDS[e[3]] && !E.isFinale(e[3]) && E.COLORS[e[4]] && e[5] >= 0 && e[5] <= 2), E.nameOf(k)); console.log(' ', E.nameOf(k), q.length, Math.max(...q.map((e) => e[0]))); }
 assert.deepEqual([E.K.finale, E.K.flag, E.L0, E.SCENES[2][0], E.K.fCandy, E.K.atom, E.K.fMega, E.SCENES[10][0], E.SCENES[11][0]], [20, 22, 26, 'fair', 99, 100, 119, 'sydney', 'ballpark']);
 assert.ok(E.lengthOf([[0, .5, .5, E.K.fMega, 9, 1]]) > 20000);   // saved shows hold these numbers
-assert.equal(new Set(E.GROUPS.flatMap(([, l]) => l)).size, E.KINDS.filter(Boolean).length - E.FINALES.length - 1);   // all but the finales and 🔤 words
+assert.equal(new Set(E.GROUPS.flatMap(([, l]) => l)).size, E.KINDS.filter(Boolean).length - E.FINALES.length - 2);   // all but the finales, 🔗 finales in a row and 🔤 words
 // 🔤 words: they go through a link and a save, a show without words still makes the same 'a' link, and the filter keeps words out of shared shows
 { const W = E.K.word, sh = { sc: 12, ev: [[0, .5, .3, W, 9, 1, 'Happy birthday, Mia!'], [400, .2, .2, 0, 1, 1], [900, .7, .4, W, 3, 0, 'go cubs go']] }, s2 = E.encode(sh), d2 = E.decode(s2);
   assert.equal(s2[0], 'b'); assert.deepEqual(d2.ev.filter((e) => E.isWord(e[3])).map((e) => e[6]), ['HAPPY BIRTHDAY MIA!', 'GO CUBS GO']); assert.equal(E.encode(d2), s2); assert.equal(E.encode({ sc: 0, ev: [[0, .5, .5, 0, 1, 1]] })[0], 'a');
@@ -32,5 +32,25 @@ for (const [id] of E.COMBOS) for (const c of [-1, 0, 9]) { const e = E.stepEvent
 { const st = [{ g: 'open' }, { g: 'hearts', gap: 1 }, { g: 'faces', gap: 0 }, { g: 'word', w: 'Hi Mom', gap: 3 }, { g: 'word', w: 'hell' }, { g: 'one', k: E.K.palm }, { g: 'fin', k: E.K.fMega }], b = E.buildShow(st, 11);
   assert.equal(b.starts.length, st.length); assert.ok(b.starts[1] > b.starts[0] + 1500 && b.starts[2] === b.starts[1] && b.starts[3] > b.starts[2] + 3000, String(b.starts));
   assert.equal(b.show.sc, 11); assert.ok(b.show.ev.some((e) => e[6] === 'HI MOM') && !b.show.ev.some((e) => e[6] === 'HELL')); assert.equal(E.encode(E.decode(E.encode(b.show))), E.encode(b.show));
-  for (let i = 0; i < 30; i++) { const s3 = E.suggestShow(E.rng(i)), b3 = E.buildShow(s3); assert.ok(b3.count > 15 && b3.count < E.MAX && E.lengthOf(b3.show.ev) < E.MAX_MS, String(b3.count)); for (let j = 2; j < s3.length - 1; j++) assert.ok(s3[j].g !== s3[j - 1].g && s3[j].g !== s3[j - 2].g); assert.equal(s3.at(-1).g, 'fin'); } }
+  for (let i = 0; i < 30; i++) { const s3 = E.suggestShow(E.rng(i)), b3 = E.buildShow(s3); assert.ok(b3.count > 15 && b3.count < E.MAX && E.lengthOf(b3.show.ev) < E.MAX_MS, String(b3.count)); const gs = s3.filter((x) => x.g !== 'fin'); for (let j = 2; j < gs.length; j++) assert.ok(gs[j].g !== gs[j - 1].g && gs[j].g !== gs[j - 2].g); assert.ok(s3.slice(-2).every((x) => x.g === 'fin') && E.chained(s3, s3.length - 1)); assert.equal(b3.show.ev.at(-1)[3], E.K.fChain); } }
+// 🔗 finales in a row: one long finale that keeps going and gets bigger, each one different, the big ending only at the end
+{ const K = E.K, row = (ks, gap = 2) => E.buildShow(ks.map((k) => ({ g: 'fin', k, c: -1, gap })));
+  assert.equal(E.K.fChain, 122); assert.ok(E.isFinale(K.fChain) && !E.FINALES.includes(K.fChain));
+  const one = row([K.fGold]); assert.equal(one.show.ev[0][3], K.fGold);   // one finale alone is just as before
+  for (const ks of [[K.finale, K.finale], [K.fGold, K.fRainbow, K.fMega], [K.fHearts, K.fUSA, K.fChase, K.fThunder, K.fShapes, K.fFalls, K.fCandy, K.fHomer]]) {
+    const b = row(ks), ev = b.show.ev; assert.equal(ev.length, ks.length); assert.ok(ev.every((e) => e[3] === K.fChain));
+    const back = E.decode(E.encode(b.show)); assert.deepEqual(back.ev.map((e) => E.chainOf(e[1], e[2])), ks.map((f, i) => ({ f, i, n: ks.length })));
+    const parts = back.ev.map((e) => E.finale(e[1], e[2], e[4], e[3]).map((q) => [q[0] + e[0], ...q.slice(1)]));
+    const all = parts.flat().sort((p, q) => p[0] - q[0]), end = Math.max(...all.map((e) => e[0])), len = E.lengthOf(back.ev);
+    assert.ok(all.every((e) => E.KINDS[e[3]] && !E.isFinale(e[3]) && e[1] >= 0 && e[1] <= 1 && e[2] >= 0 && e[2] <= 1 && E.COLORS[e[4]] && e[5] >= 0 && e[5] <= 2));
+    assert.ok(len > end + 4000 && len < end + 6000 && end > 4500 * ks.length + 8000, `${ks.length} ${end}`);
+    for (let t = 1500; t < end - 600; t += 500) assert.ok(all.some((e) => e[0] >= t && e[0] < t + 1200), `no gap at ${t} in ${ks.length}`);   // never quiet in the middle
+    const rate = (a, z) => all.filter((e) => e[0] >= a && e[0] < z).length / (z - a); assert.ok(rate(end - 6000, end) > rate(0, 6000) * 1.5);   // the end is busier than the start
+    if (ks[0] === ks[1]) assert.notDeepEqual(parts[0].slice(0, 30).map((e) => e.slice(1)), parts[1].slice(0, 30).map((e) => e.slice(1)));   // the same finale twice is two different mixes
+    for (let i = 1; i < ev.length; i++) assert.ok(ev[i][0] < ev[i - 1][0] + E.lengthOf([[0, ...ev[i - 1].slice(1)]]) - 3500);   // each starts before the one before it is done
+    console.log('  row of', ks.length, all.length, 'fireworks,', Math.round(end / 1000), 's');
+  }
+  const long = row(Array(10).fill(K.finale)).show.ev; assert.deepEqual(long.map((e) => E.chainOf(e[1], e[2]).n), [8, 8, 8, 8, 8, 8, 8, 8, 2, 2]);
+  const gapped = E.buildShow([{ g: 'fin', k: K.fGold }, { g: 'open' }, { g: 'fin', k: K.fGold }]).show.ev; assert.ok(gapped.every((e) => e[3] !== K.fChain));
+  for (let i = 0; i < 20; i++) { const rm = E.readyMade(i * 7919 + 1); assert.equal(rm.ev.filter((e) => e[3] === K.fChain).length, 2); assert.ok(E.decode(E.encode(rm))); } }
 console.log('OK', 'finale', f.length, 'ready-made', sh.ev.length, E.lengthOf(sh.ev) / 1000, 's, link', s.length);
