@@ -8,9 +8,9 @@ const RIDGED = { 10: 1, 25: 1 };
 
 // a head facing left (Roosevelt, Washington); flipped for Lincoln, who faces right
 const HEAD = 'M64 84C64 76 65 71 69 65C75 56 75 37 63 28C53 21 38 23 33 32C31 36 31 40 30 43L26 50L30 52C30 54 28 56 30 58C29 60 30 62 33 64C36 66 40 66 42 68L43 76C36 78 30 81 27 86L73 86C71 84 67 84 64 84Z';
-const face = (d, l, extra = '') => `<path d="${HEAD}" fill="${d}" fill-opacity=".38" stroke="${d}" stroke-width="1.6" stroke-linejoin="round"/>
+const face = (d, l, extra = '') => `<path d="${HEAD}" fill="${d}" fill-opacity=".5" stroke="${d}" stroke-width="1.6" stroke-linejoin="round"/>
   <path d="M33 32C31 36 31 40 30 43L26 50L30 52C30 54 28 56 30 58C29 60 30 62 33 64" fill="none" stroke="${l}" stroke-width="1.3" stroke-linecap="round"/>
-  <ellipse cx="58" cy="47" rx="3.4" ry="5" fill="none" stroke="${d}" stroke-width="1.3"/><path d="M34 41l5 -1" stroke="${d}" stroke-width="1.4" stroke-linecap="round"/>${extra}`;
+  <ellipse cx="58" cy="47" rx="3.4" ry="5" fill="${l}" fill-opacity=".35" stroke="${d}" stroke-width="1.3"/><path d="M34 41l5 -1" stroke="${d}" stroke-width="1.4" stroke-linecap="round"/>${extra}`;
 const HEADS = {
   1: (d, l) => `<g transform="translate(100 0) scale(-1 1)">${face(d, l, `<path d="M57 54C56 62 50 68 40 67C36 66 33 65 32 62C36 62 38 60 40 59M57 54C59 58 60 62 58 66" fill="${d}" fill-opacity=".45" stroke="${d}" stroke-width="1.3"/><path d="M36 30C44 24 56 24 64 31M40 27C47 22 58 23 66 30" fill="none" stroke="${d}" stroke-width="1.4" stroke-linecap="round"/>`)}</g>`,
   5: (d, l) => `<path d="M33 86C34 74 40 69 50 68C60 69 66 74 67 86Z" fill="${d}" fill-opacity=".38" stroke="${d}" stroke-width="1.6"/><path d="M44 68L50 78L56 68" fill="none" stroke="${d}" stroke-width="1.4"/>
@@ -18,7 +18,7 @@ const HEADS = {
     <path d="M37 44C38 34 43 30 50 30C57 30 62 34 63 44M34 50C30 44 31 36 36 32M66 50C70 44 69 36 64 32" fill="none" stroke="${d}" stroke-width="1.4" stroke-linecap="round"/>
     <path d="M43 45h5M52 45h5M50 47L48 55H51M45 60C48 62 52 62 55 60" fill="none" stroke="${d}" stroke-width="1.4" stroke-linecap="round"/><path d="M40 40C44 37 47 37 49 39" stroke="${l}" stroke-width="1.2" fill="none"/>`,
   10: (d, l) => face(d, l, `<path d="M35 31C44 23 59 24 67 34" fill="none" stroke="${d}" stroke-width="1.5" stroke-linecap="round"/><path d="M60 72L70 70" stroke="${d}" stroke-width="1.3"/>`),
-  25: (d, l) => face(d, l, `<path d="M36 30C46 23 60 25 67 36M62 36C69 38 70 46 64 49C59 46 59 40 62 36Z" fill="none" stroke="${d}" stroke-width="1.4" stroke-linecap="round"/><path d="M69 52C74 56 76 62 74 70" fill="none" stroke="${d}" stroke-width="2.4" stroke-linecap="round"/><path d="M70 55l-5 -3l1 6zM70 55l6 -2l-2 6z" fill="${d}"/>`),
+  25: (d, l) => face(d, l, `<path d="M36 30C46 23 60 25 67 36M64 32C70 38 71 46 66 52M60 30C66 36 67 42 64 46" fill="none" stroke="${d}" stroke-width="1.4" stroke-linecap="round"/><path d="M69 52C74 56 76 62 74 70" fill="none" stroke="${d}" stroke-width="2.4" stroke-linecap="round"/><path d="M70 55l-5 -3l1 6zM70 55l6 -2l-2 6z" fill="${d}"/>`),
 };
 const TAILS = {
   // a shield with stripes and a ribbon across it
@@ -39,7 +39,7 @@ const TAILS = {
   // an eagle with its wings open, standing on branches
   25: (d, l) => `<path d="M48 50C40 38 28 33 16 36C22 40 26 44 30 47C24 47 20 50 18 54C26 54 32 54 37 56C33 58 30 61 30 64C38 62 44 60 48 58Z" fill="${d}" fill-opacity=".35" stroke="${d}" stroke-width="1.4" stroke-linejoin="round"/>
     <path d="M52 50C60 38 72 33 84 36C78 40 74 44 70 47C76 47 80 50 82 54C74 54 68 54 63 56C67 58 70 61 70 64C62 62 56 60 52 58Z" fill="${d}" fill-opacity=".35" stroke="${d}" stroke-width="1.4" stroke-linejoin="round"/>
-    <path d="M44 46C44 40 47 38 50 38C53 38 56 40 56 46L56 62L50 66L44 62Z" fill="${l}" stroke="${d}" stroke-width="1.4"/><circle cx="50" cy="35" r="5" fill="${l}" stroke="${d}" stroke-width="1.4"/><path d="M45 35L41 37L45 38" fill="${d}"/>
+    <path d="M44 46C44 40 47 38 50 38C53 38 56 40 56 46L56 62L50 66L44 62Z" fill="${d}" fill-opacity=".5" stroke="${d}" stroke-width="1.4"/><path d="M46 48L50 52L54 48M46 54L50 58L54 54" fill="none" stroke="${l}" stroke-width="1.1"/><circle cx="50" cy="35" r="5" fill="${l}" stroke="${d}" stroke-width="1.4"/><path d="M45 35L41 37L45 38" fill="${d}"/>
     <path d="M45 64L42 72H58L55 64Z" fill="${d}" fill-opacity=".4" stroke="${d}" stroke-width="1.2"/><path d="M30 78C40 72 60 72 70 78" fill="none" stroke="${d}" stroke-width="1.6"/>
     ${[34, 41, 59, 66].map((x) => `<ellipse cx="${x}" cy="${x < 50 ? 77 - (x - 30) * .3 : 77 - (70 - x) * .3}" rx="3.6" ry="1.8" fill="${d}" fill-opacity=".5"/>`).join('')}`,
 };
