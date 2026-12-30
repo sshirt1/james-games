@@ -179,7 +179,7 @@ function friendsHTML(v) {
   }
   h += `<h3>⭐ Your friends${L.friends.length ? ` (${L.friends.length})` : ''}</h3>`;
   if (v.gifts && L.friends.length) h += `<p class="fr-soft">🎁 Send each friend ${v.gifts.n} Bricks a day! It doesn’t cost you any.${v.gifts.played ? '' : ' <b>Finish any game today first.</b>'}</p>`;
-  h += L.friends.length ? L.friends.map((p) => `<div class="fr-row">${face(p)}<a class="fr-nm" href="${esc(profileUrl(p.id))}">${esc(p.name)}${v.rv?.ready && rivalShort(v.rv.get(p.id), p.name) ? `<small class="fr-rec">${esc(rivalShort(v.rv.get(p.id), p.name))}</small>` : ''}</a>
+  h += L.friends.length ? L.friends.map((p) => `<div class="fr-row">${face(p)}<a class="fr-nm" href="${esc(profileUrl(p.id))}">${esc(p.name)}${v.rv?.ready && rivalShort(v.rv.get(p.id), p.name) ? `<small class="fr-rec">📬 Challenges: ${esc(rivalShort(v.rv.get(p.id), p.name))}</small>` : ''}</a>
       ${v.confirm === p.id || !v.gifts ? '' : v.gifts.sent.includes(p.id) ? '<span class="fr-soft">✅ Sent</span>' : `<button class="fr-b go" data-fr="gift" data-id="${esc(p.id)}" aria-label="Send ${esc(p.name)} ${v.gifts.n} Bricks"${v.busy ? ' disabled' : ''}>🎁 ${v.gifts.n}</button>`}
       ${v.confirm === p.id ? '' : `<a class="fr-b fr-who" href="${esc(profileUrl(p.id))}" aria-label="${esc(p.name)}’s profile">👤</a>`}
       ${v.confirm === p.id ? `<button class="fr-b red" data-fr="remove" data-id="${esc(p.id)}">🗑️ Remove</button><button class="fr-b no" data-fr="keep">↩️ Keep</button>`

@@ -23,14 +23,13 @@ function menu(stay) {
   G = P = null; document.body.classList.remove('prac');
   const d = D(), can = E.opened(d.done), up = E.nextUp(d.done), here = E.groupOf(up || 1);
   $('start').hidden = false;
-  $('start').innerHTML = `<div data-duel-top>${duel ? duel.top() : ''}</div><div class="card">${sign('h2', 'Bonus Round')}
+  $('start').innerHTML = `<div class="card">${sign('h2', 'Bonus Round')}
     <p>Pick a category, pick your letters, then beat the clock!</p>${many() ? `<p class="first"><b>🎯 ${first()}</b> solved on the first try</p><p>${many()} of ${E.COUNT} levels solved · ⭐ ${total()}</p>` : ''}${placeHTML('bonus_round', first(), 'first')}
     <button class="wide go" data-n="${up || 1}">${up ? `▶️ Play level ${up}` : '👑 All solved! Play again'}</button>
     <button class="wide" data-do="how" data-played="${many()}">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your stars are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your stars</button>'}<a class="wide" href="../">🏠 All games</a></div>
     <div class="card"><h3>🏁 Play live with friends</h3><p>2 to 8 players, each on their own device. Same puzzle, your own letters. Solve it first to win!</p><a class="wide go" href="../bonus-round-race/">🏁 Start a room</a><p style="margin:10px 0 0"><a href="../#join" style="color:inherit;font-weight:700">🔑 Got a room code?</a></p></div>
     <div class="card" data-duel>${duel ? duel.card() : '<h3>📬 Challenge a friend</h3><p>⏳ One moment…</p>'}</div>
-    <div class="card"><h3>⭐ What the stars mean</h3><p class="stars"><b>⭐⭐⭐</b> solved on the first try<br><b>⭐⭐</b> on the second try<br><b>⭐</b> after that</p><p style="margin:8px 0 0">All 3 categories count together, so switching is another try.</p></div>
     ${E.GROUPS.map(([name, e], k) => { const L = Array.from({ length: E.SIZE }, (_, i) => k * E.SIZE + i + 1).filter((n) => n <= E.COUNT); return `<details class="card" ${(was ? was[k] : k === here) ? 'open' : ''}><summary>${e} ${name}<span>${L.filter((n) => d.done[n]).length} of ${L.length}</span></summary>
       <div class="lv">${L.map((n) => { const s = d.done[n]?.s; return `<button data-n="${n}" class="${s ? 'd' : ''} ${n === up ? 'nx' : ''}" ${can.has(n) ? '' : 'disabled'} aria-label="Level ${n}${s ? `, ${s} star${s > 1 ? 's' : ''}` : can.has(n) ? '' : ', locked'}">${n}<small>${s ? '⭐'.repeat(s) : can.has(n) ? '' : '🔒'}</small></button>`; }).join('')}</div></details>`; }).join('')}
     <div class="card"><h3>⚙️ Settings</h3><h3>⏱️ Time to solve</h3>${clocks()}<button class="sw" data-set="mute" role="switch" aria-checked="${!d.set.mute}">🔊 Sounds<b>${d.set.mute ? 'Off' : '✅ On'}</b></button></div>`;
@@ -207,5 +206,5 @@ const duelMenu = () => box('<h2>⏱️ The clock keeps going!</h2><p>You can com
     stop: () => menu(),
     about: (z) => { const p = E.more(z.q); return `<p class="q"><small>${esc(E.catName(p.cat))}</small>${esc(p.text)}</p>`; } });
   if (link) duel.open(link); else duel.start();
-  if (!link && window.jgUsage?.last() === 'duel') window.jgUsage.scrollToLast(() => (G ? null : document.querySelector('[data-duel-top] .card') || document.querySelector('[data-duel]')));   // a challenge was the last thing played
+  if (!link && window.jgUsage?.last() === 'duel') window.jgUsage.scrollToLast(() => (G ? null : document.querySelector('[data-duel]')));   // a challenge was the last thing played
 })().catch((e) => console.warn('duel', e));

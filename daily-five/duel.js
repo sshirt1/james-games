@@ -21,29 +21,25 @@ export class Duels {
   async rpc(args) { const { data, error } = await this.o.client().sb.rpc('daily_five_duel', args); if (error) throw new Error(/fetch|network/i.test(error.message) ? 'Couldn’t reach the games server. Check your internet and try again.' : error.message); return data; }
 
   // ---- the start screen's box
+  // ---- the start screen's one 📬 box: how it works (until you've had a challenge), your challenges with each friend's record, and New challenge
   card() {
     if (!this.o.me()) return `${HEAD}<button class="wide" data-d="sign">🔑 Sign in to challenge a friend</button>`;
-    const open = (this.games || []).filter((g) => g.state?.v === 1 && g.status === 'active').length;
-    return `${HEAD}${this.err ? `<p class="err">${esc(this.err)}</p>` : ''}${open ? `<p>Your ${open === 1 ? 'challenge is' : `${open} challenges are`} at the top of this page.</p>` : ''}<button class="wide" data-d="new">📬 New challenge</button>`;
-  }
-  // ---- the "📬 Your challenges" box at the top of the start screen (empty when there are none)
-  top() {
-    if (!this.o.me() || !this.games || !this.L) return '';
-    const L = this.games.filter((g) => g.state?.v === 1), left = (g) => E.ROUNDS - (g.state.c?.[this.seat(g)] || 0), open = L.filter((g) => g.status === 'active');
-    const items = [...open.filter(left), ...open.filter((g) => !left(g)), ...this.L.recent(L)].map((g) => {
+    const L = (this.games || []).filter((g) => g.state?.v === 1), left = (g) => E.ROUNDS - (g.state.c?.[this.seat(g)] || 0), open = L.filter((g) => g.status === 'active');
+    const items = this.L ? [...open.filter(left), ...open.filter((g) => !left(g)), ...this.L.recent(L)].map((g) => {
       const t = this.them(g), done = g.status === 'done', my = !done && left(g), tie = g.winners?.length > 1, won = g.winners?.includes(this.o.me());
-      return { id: g.id, them: t, hot: my, go: done ? '👀 See' : my ? '▶️ Play' : '⏳ Waiting',
-        note: done ? (tie ? '🤝 It’s a tie' : won ? '🏆 You won' : `${esc(t.name)} won`) : `${my ? '' : `Waiting on ${esc(t.name)} · `}You: ${E.ROUNDS - left(g)} of 5 · Them: ${g.state.c?.[1 - this.seat(g)] || 0} of 5` };
-    });
-    if (!items.length) return '';
-    this.L.wantAvatars([...new Set(items.map((i) => i.them.id))]);
-    return `<div class="card">${this.L.challengesHTML(items, { attr: 'd', face: (id) => this.L.avatarHTML(id, '🙂') })}</div>`;
+      return { id: g.id, them: t, hot: my, go: done ? '👀 See' : my ? '▶️ Play' : '⏳ Waiting', rec: this.L.rowRecord(this.rv, t),
+        note: done ? (tie ? '🤝 It’s a tie' : won ? '🏆 You won' : `${esc(t.name)} won`) : `You: ${E.ROUNDS - left(g)} of 5 · Them: ${g.state.c?.[1 - this.seat(g)] || 0} of 5` };
+    }) : [];
+    this.L?.wantAvatars([...new Set(items.map((i) => i.them.id))]);
+    const old = !this.L || this.games == null || this.L.veteran(this.games, this.rv);
+    return `${old ? '<h3>📬 Challenges</h3>' : HEAD}${this.err ? `<p class="err">${esc(this.err)}</p>` : ''}${this.L ? this.L.challengesHTML(items, { attr: 'd', face: (id) => this.L.avatarHTML(id, '🙂') }) : ''}<button class="wide" data-d="new">📬 New challenge</button>`;
   }
-  redraw() { if (this.o.inMenu()) { document.getElementById('duels').innerHTML = this.card(); const t = document.getElementById('duelsTop'); if (t) t.innerHTML = this.top(); } else if (this.view) this.draw(); }
+  redraw() { if (this.o.inMenu()) { document.getElementById('duels').innerHTML = this.card(); } else if (this.view) this.draw(); }
   async pull() { try { this.games = await (await this.lib()).listGames('daily-five'); this.err = ''; } catch (e) { this.err = e.message; } if (this.o.inMenu()) this.redraw(); }
   async start() {
     await this.lib(); this.stop ||= this.L.watchGames(() => (this.view === 'game' ? this.look() : this.o.inMenu() && this.pull()), null, { live: false });   // checks now and then: no live connection needed
-    if (this.asked) this.link(); else await this.pull();
+    this.rv.load(); if (this.asked) this.link(); else await this.pull();
+    const who = new URLSearchParams(location.search).get('challenge'); if (who && this.o.me()) { history.replaceState(null, '', location.pathname); this.pick = who; this.tap('new'); }   // from a friend's 👤 profile
   }
   link() { const id = this.asked; if (!id) return; this.asked = null; if (this.o.me()) this.openGame(id); else { this.asked = id; if (!this.told) { this.told = true; this.o.signIn('A friend sent you a challenge.'); } } }
 
@@ -55,7 +51,7 @@ export class Duels {
     this.o.screen(`<div class="card">${this.view === 'new' ? this.newHTML(err) : this.row ? this.gameHTML(err) : `<p>⏳ One moment…</p>${err}<button class="wide" data-d="close">☰ Back</button>`}</div>`);
   }
   newHTML(err) {
-    const P = this.people; if (P) this.L.wantAvatars(P.map((p) => p.id));
+    const P = this.people && [...this.people].sort((a, b) => (b.id === this.pick) - (a.id === this.pick)); if (P) this.L.wantAvatars(P.map((p) => p.id));
     return `<h2>📬 New challenge</h2>${err}<p>Who gets the same 5 words as you?</p>${!P ? '<p>⏳ Finding your friends…</p>' : P.length ? P.map((p) => `<button class="row" data-d="create" data-v="${esc(p.id)}" ${this.busy ? 'disabled' : ''}>${this.face(p.id)}<span>${esc(p.name)}${this.rv?.ready ? this.L.rivalHTML(this.rv.get(p.id), p.name) : ''}</span><b>📬 Send</b></button>`).join('') : '<p>You don’t have any friends here yet. Add one by their username, or play a live game together first.</p><a class="wide play" href="../#friends">👥 Add a friend</a>'}<button class="wide" data-d="close">☰ Back</button>`;
   }
   gameHTML(err) {

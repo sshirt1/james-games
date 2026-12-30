@@ -29,23 +29,18 @@ export class Duels {
   }
 
   // ---- the box on the start screen
+  // ---- the start screen's one 📬 box: how it works (until you've had a challenge), your challenges with each friend's record, and New challenge
   card() {
     if (!this.o.me()) return `<div class="acct">${HEAD}<button class="btn gray small" data-d="sign">🔑 Sign in to challenge a friend</button></div>`;
-    const open = (this.games || []).filter((g) => g.state?.grids && g.status === 'active'), mine = open.filter((g) => (g.state.c?.[this.seat(g)] || 0) < this.rounds(g)).length;
-    return `<div class="acct">${HEAD}${this.err ? `<p class="note">${esc(this.err)}</p>` : ''}${open.length ? `<p class="soft">Your ${open.length === 1 ? 'challenge is' : `${open.length} challenges are`} at the top of this page.</p>` : ''}<button class="btn small ${mine ? 'gray' : 'go'}" data-d="new">📬 New challenge</button></div>`;
-  }
-  // ---- the "📬 Your challenges" box at the top of the start screen (empty when there are none)
-  top() {
-    if (!this.o.me() || !this.games || !this.L) return '';
-    const me = this.o.me(), L = this.games.filter((g) => g.state?.grids), left = (g) => this.rounds(g) - (g.state.c?.[this.seat(g)] || 0), open = L.filter((g) => g.status === 'active');
-    const items = [...open.filter(left), ...open.filter((g) => !left(g)), ...this.L.recent(L)].map((g) => {
-      const t = this.them(g), k = this.seat(g), done = g.status === 'done', my = !done && left(g), tie = g.winners?.length > 1, won = g.winners?.includes(me), n = this.rounds(g), pts = g.state.pts, who = esc(t.name);
-      return { id: g.id, them: t, hot: my, go: done ? '👀 See' : my ? '▶️ Play' : '⏳ Waiting',
-        note: done ? `${tie ? '🤝 Tie' : won ? '🏆 You won' : `${who} won`}${pts ? ` ${pts[k]}–${pts[1 - k]}` : ''}` : n === 1 ? (my ? (g.state.c?.[1 - k] ? 'They’ve played. Can you beat them?' : 'Same letters, any time') : `You’ve played. Waiting on ${who}`) : `${my ? '' : `Waiting on ${who} · `}You: ${n - left(g)} of ${n} · Them: ${g.state.c?.[1 - k] || 0} of ${n}` };
-    });
-    if (!items.length) return '';
-    this.L.wantAvatars([...new Set(items.map((i) => i.them.id))]);
-    return `<div class="acct">${this.L.challengesHTML(items, { attr: 'd', face: (id) => this.L.avatarHTML(id, '🙂') })}</div>`;
+    const me = this.o.me(), L = (this.games || []).filter((g) => g.state?.grids), left = (g) => this.rounds(g) - (g.state.c?.[this.seat(g)] || 0), open = L.filter((g) => g.status === 'active');
+    const items = this.L ? [...open.filter(left), ...open.filter((g) => !left(g)), ...this.L.recent(L)].map((g) => {
+      const t = this.them(g), k = this.seat(g), done = g.status === 'done', my = !done && left(g), tie = g.winners?.length > 1, won = g.winners?.includes(me), n = this.rounds(g), pts = g.state.pts;
+      return { id: g.id, them: t, hot: my, go: done ? '👀 See' : my ? '▶️ Play' : '⏳ Waiting', rec: this.L.rowRecord(this.rv, t),
+        note: done ? `${tie ? '🤝 Tie' : won ? '🏆 You won' : `${esc(t.name)} won`}${pts ? ` ${pts[k]}–${pts[1 - k]}` : ''}` : n === 1 ? (my ? (g.state.c?.[1 - k] ? 'They’ve played. Can you beat them?' : 'Same letters, any time') : 'You’ve played. Their turn') : `You: ${n - left(g)} of ${n} · Them: ${g.state.c?.[1 - k] || 0} of ${n}` };
+    }) : [];
+    this.L?.wantAvatars([...new Set(items.map((i) => i.them.id))]);
+    const old = !this.L || this.games == null || this.L.veteran(this.games, this.rv);
+    return `<div class="acct">${old ? '<h3>📬 Challenges</h3>' : HEAD}${this.err ? `<p class="note">${esc(this.err)}</p>` : ''}${this.L ? this.L.challengesHTML(items, { attr: 'd', face: (id) => this.L.avatarHTML(id, '🙂') }) : ''}<button class="btn small ${open.some(left) ? 'gray' : 'go'}" data-d="new">📬 New challenge</button></div>`;
   }
   // Is there a challenge I still have to play?
   waiting() { return !!this.o.me() && (this.games || []).some((g) => g.status === 'active' && g.state?.grids && (g.state.c?.[this.seat(g)] || 0) < this.rounds(g)); }
@@ -54,7 +49,8 @@ export class Duels {
     if (this.asked) { this.link(); if (!this.o.me()) return; }
     if (!this.o.me()) return;
     await this.lib(); this.stopList ||= this.L.watchGames(() => (this.view === 'game' ? this.look() : this.o.inMenu() && this.pull()), null, { live: false });   // checks now and then: no live connection needed
-    await this.pull();
+    this.rv.load(); await this.pull();
+    const who = new URLSearchParams(location.search).get('challenge'); if (who) { history.replaceState(null, '', location.pathname); this.pick = who; this.tap('new'); }   // from a friend's 👤 profile
   }
   link() { const id = this.asked; if (!id) return; if (this.o.me()) { this.asked = null; this.openGame(id); } else if (!this.told) { this.told = true; this.o.signIn('A friend sent you a challenge. Sign in to play it.'); } }
 
