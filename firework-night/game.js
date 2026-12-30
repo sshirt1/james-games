@@ -80,7 +80,7 @@ function bigEnd(k) {
 addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey || $('dlg').open || building() || document.getElementById('cloudLogin') || !$('start').hidden || P) return; if (playing) { if (e.key === 'Escape') endPlay(true); return; } const k = E.letterKind(e.key); if (e.key.length === 1 && k >= 0) launch(.12 + Math.random() * .76, .15 + Math.random() * .3, k); else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); launch(.1 + Math.random() * .8, .12 + Math.random() * .35, ANY); } });
 
 // ---- ⏺️ recording ----
-const sure = (go) => (kept || !show ? go() : box('<h2>Your show isn’t saved!</h2><p>Lose it and go on?</p>', [['💾 Save it first', () => { if (keep()) go(); }, 'go'], ['🗑️ Yes, lose it', () => { kept = true; go(); }], ['↩️ Back', null]]));
+const sure = (go) => (kept || !show ? go() : box('<h2>Your show isn’t saved!</h2><p>Lose it and go on?</p>', [['💾 Save it first', () => { if (keep()) { toast('💾 Saved in ☰ My shows!'); go(); } }, 'go'], ['🗑️ Yes, lose it', () => { kept = true; go(); }], ['↩️ Back', null]]));
 $('rec').onclick = () => {
   snd.wake(); if (P) { toast('You can record after practice!'); return; } if (rec) { stopRec(); return; }
   if (show && !given) box('<h2>⏺️ Record</h2>', [['🆕 A new show', () => sure(() => startRec(null)), 'go'], ['➕ Add more to my show', () => startRec(show)], ['🧩 Build one step by step', build], ['↩️ Back', null]]); else box('<h2>⏺️ Make a show</h2><p>Tap the sky while it records, or build it step by step, with the timing done for you.</p>', [['⏺️ Record as I tap', () => startRec(null), 'go'], ['🧩 Build it step by step', build], ['↩️ Back', null]]);
@@ -94,9 +94,24 @@ const ready = () => box(`<div style="font-size:54px">🎬</div><h2>Your show is 
 function keep() {
   const s = E.encode(show), old = E.list(save.data); if (old.some(([, v]) => v.s === s)) { kept = true; toast('💾 Already saved!'); return true; }
   if (old.length >= E.MAX_SHOWS) { toast(`You have ${E.MAX_SHOWS} shows. Throw one away first (☰).`, 3200); return false; }
-  save.data.shows['s' + Date.now().toString(36)] = { n: Math.max(0, ...old.map(([, v]) => v.n)) + 1, s, t: Date.now() }; save.put(); kept = true; toast('💾 Saved in ☰ My shows!'); return true;
+  const id = 's' + Date.now().toString(36); save.data.shows[id] = { n: Math.max(0, ...old.map(([, v]) => v.n)) + 1, s, t: Date.now() }; save.put(); kept = true; return id;
 }
-function keepIt() { if (keep() && !save.user()) box('<h2>💾 Saved on this device</h2><p>Sign in to keep your shows on every device.</p>', [['🔑 Sign in', signIn, 'go'], ['Not now', null]]); }
+// 💾 Keep it: saved at once, then a name if they want one (and, without an account, a word about signing in)
+function keepIt() {
+  const id = keep(); if (!id) return; const after = () => { if (!save.user()) box('<h2>💾 Saved on this device</h2><p>Sign in to keep your shows on every device.</p>', [['🔑 Sign in', signIn, 'go'], ['Not now', null]]); else toast('💾 Saved in ☰ My shows!'); };
+  if (id !== true) rename(id, after, true);
+}
+// ✏️ a name for a saved show, only on this device and account (a shared link never carries it)
+function rename(id, then = () => {}, first = false) {
+  const v = save.data.shows[id]; if (!v?.s) return;
+  const d = box(`<h2>${first ? '💾 Saved! Give it a name?' : '✏️ Name this show'}</h2><input id="nameIn" class="wordin namein" maxlength="${E.NAME_MAX}" value="${esc(v.m || '')}" placeholder="Show ${v.n}" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="The show's name">`,
+    [['✅ Save the name', () => go($('nameIn').value), 'go'], [first ? 'Skip' : '↩️ Back', then]]), inp = $('nameIn');
+  inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); d.close(); go(inp.value); } }; setTimeout(() => { inp.focus(); inp.select(); }, 60);
+  function go(t) {
+    const m = E.showName(t); if (m && !E.nameOk(m)) { toast(/[a-z0-9]/i.test(m) ? 'Let’s pick a different name.' : 'Use some letters in the name!', 2600); setTimeout(() => rename(id, then, first), 50); return; }
+    const w = save.data.shows[id]; if (!w?.s) return; if (m) w.m = m; else delete w.m; w.mt = Date.now(); save.put(); if (!$('start').hidden) menu(); if (m) toast(`✏️ It’s called “${m}”`); then();
+  }
+}
 async function share(sh) {
   const url = new URL('./', location.href); url.search = ''; url.hash = 'show=' + E.encode(sh);
   try { if (navigator.share) await navigator.share({ title: 'Firework Night', text: 'Watch my fireworks show!', url: url.href }); else { await navigator.clipboard.writeText(url.href); toast('🔗 Link copied! Anyone with it can watch.', 2600); } } catch (e) { if (e.name !== 'AbortError') toast('Couldn’t share just now.'); }
@@ -136,14 +151,15 @@ function menu() {
   $('start').innerHTML = `<div class="card"><h2>Firework Night</h2><p>Tap the sky to set off fireworks, then put on your own show!</p>
     <button class="wide go" data-do="go">🎆 ${show ? 'Keep going' : 'Play'}</button><button class="wide" data-do="auto">🎇 Watch a show</button><button class="wide" data-do="build">🧩 Build a show</button>${iPhone() ? `<button class="wide" data-do="music" aria-pressed="${snd.mix}">🎵 My own music: ${snd.mix ? 'on ✅' : 'off'}</button>` : ''}<button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your shows are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your shows</button>'}<a class="wide" href="../">🏠 All games</a></div>
-    ${L.length ? `<div class="card"><h3>🎬 My shows</h3>${L.map(([k, v]) => { const s = E.decode(v.s); return `<div class="row"><b>${SCENES[s.sc][1]} Show ${v.n}<small>${about(s)}</small></b><button class="ic" data-open="${k}" aria-label="Watch show ${v.n}">▶️</button><button class="ic" data-share="${k}" aria-label="Share show ${v.n}">📤</button><button class="ic" data-del="${k}" aria-label="Throw away show ${v.n}">🗑️</button></div>`; }).join('')}</div>` : ''}`;
+    ${L.length ? `<div class="card"><h3>🎬 My shows</h3>${L.map(([k, v]) => { const s = E.decode(v.s); return `<div class="row show"><b>${SCENES[s.sc][1]} ${esc(E.showTitle(v))}<small>${about(s)}</small></b><button class="ic" data-open="${k}" aria-label="Watch ${esc(E.showTitle(v))}">▶️</button><button class="ic" data-ren="${k}" aria-label="Rename ${esc(E.showTitle(v))}">✏️</button><button class="ic" data-share="${k}" aria-label="Share ${esc(E.showTitle(v))}">📤</button><button class="ic" data-del="${k}" aria-label="Throw away ${esc(E.showTitle(v))}">🗑️</button></div>`; }).join('')}</div>` : ''}`;
 }
 $('start').onclick = (e) => {
-  const b = e.target.closest('button'); if (!b) return; if (b.dataset.do === 'music') { music(); return; } const d = b.dataset, v = save.data.shows[d.open || d.share || d.del]; snd.wake();
+  const b = e.target.closest('button'); if (!b) return; if (b.dataset.do === 'music') { music(); return; } const d = b.dataset, v = save.data.shows[d.open || d.share || d.del || d.ren]; snd.wake();
   if (d.do === 'go') { sky.clear(); enter(); } if (d.do === 'learn') learn(); if (d.do === 'build') { sky.clear(); window.jgUsage?.start(); build(); } if (d.do === 'sign') signIn(); if (d.do === 'auto') run(E.readyMade(Date.now() % 1e9), true);
-  if (d.do === 'how') box(`<h2>❓ How to play</h2><p>🎆 Tap the sky. A firework flies up and bursts right there!</p><p>Pick a kind, a color and a size at the bottom, or 🎲 for a surprise. Slide the row to see them all.</p><p>🔤 Words: type a name or a message and it bursts across the sky, one letter at a time.</p><p>📚 shows every kind there is.</p><p>💥 Finale: pick a big ending, and it goes off all by itself. 🤯 Mega finale fills the whole sky!</p><p>🌃 The picture at the top changes the place: a ball game, the beach, a castle, Chicago, Paris and more. You can change it while a show plays too.</p><p>🧩 Build a show: add groups of fireworks, words and a finale in order, and the timing is done for you. ✨ can suggest what comes next, or make a whole show to start from.</p><p>⏺️ Record your show, ⏹️ Stop, then watch it, add more to it, or 📤 send it to someone as a link.</p>${iPhone() ? '<p>🎵 My own music: play fireworks along with a song from your music app.</p>' : ''}<p>No sound? Turn the volume up, and check 🔊 at the top.</p>`, [['👍 Got it', null, 'go']]);
+  if (d.do === 'how') box(`<h2>❓ How to play</h2><p>🎆 Tap the sky. A firework flies up and bursts right there!</p><p>Pick a kind, a color and a size at the bottom, or 🎲 for a surprise. Slide the row to see them all.</p><p>🔤 Words: type a name or a message and it bursts across the sky, one letter at a time.</p><p>📚 shows every kind there is.</p><p>💥 Finale: pick a big ending, and it goes off all by itself. 🤯 Mega finale fills the whole sky!</p><p>🌃 The picture at the top changes the place: a ball game, the beach, a castle, Chicago, Paris and more. You can change it while a show plays too.</p><p>🧩 Build a show: add groups of fireworks, words and a finale in order, and the timing is done for you. ✨ can suggest what comes next, or make a whole show to start from.</p><p>⏺️ Record your show, ⏹️ Stop, then watch it, add more to it, or 📤 send it to someone as a link. 💾 Keep it to give it a name, and ✏️ in My shows changes the name.</p>${iPhone() ? '<p>🎵 My own music: play fireworks along with a song from your music app.</p>' : ''}<p>No sound? Turn the volume up, and check 🔊 at the top.</p>`, [['👍 Got it', null, 'go']]);
   if (d.open) sure(() => { show = E.decode(v.s); kept = true; given = false; run(show); }); if (d.share) share(E.decode(v.s));
-  if (d.del) box(`<h2>Throw away Show ${v.n}?</h2>`, [['Keep it', null, 'go'], ['🗑️ Throw away', () => { save.data.shows[d.del] = { x: Date.now() }; save.put(); menu(); }]]);
+  if (d.ren) rename(d.ren);
+  if (d.del) box(`<h2>Throw away ${esc(E.showTitle(v))}?</h2>`, [['Keep it', null, 'go'], ['🗑️ Throw away', () => { save.data.shows[d.del] = { x: Date.now() }; save.put(); menu(); }]]);
 };
 $('menu').onclick = () => { if (P) { coach.exit(); return; } if (rec) stopRec(); else { menu(); } };
 $('mute').onclick = () => { snd.wake(); snd.hush(!snd.on); $('mute').textContent = snd.on ? '🔊' : '🔇'; };
