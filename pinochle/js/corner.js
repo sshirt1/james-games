@@ -6,11 +6,12 @@
 // without this file (it couldn't load) the buttons are simply where they always were.
 //
 // Who knows the game: 5 games played (usage.js counts them on this device; the account's own number, from the profile, is
-// added once a week). In a game with levels, 5 levels solved count too. Such a game says how many on its How to play button,
-// since its levels are on the account and the count of games isn't:
+// read again when a start screen still shows the big help buttons: at most every 10 minutes per device, signed in only,
+// never on a timer, and never again in a game once it has 5; the start screen is redrawn when the ❓ is earned). In a game with levels, 5 levels solved count too. Such a game says how many on its
+// How to play button, since its levels are on the account and the count of games isn't:
 //   <button data-played="${solved}">❓ How to play</button>
 export const KNOWS = 5;
-const PLAYS = 'jamesGames.plays', MINE = 'jamesGames.playsAccount', WEEK = 7 * 864e5;
+const PLAYS = 'jamesGames.plays', MINE = 'jamesGames.playsAccount', SOON = 10 * 6e4;
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const root = new URL('../../', import.meta.url).pathname;
 const folder = location.pathname.startsWith(root) ? location.pathname.slice(root.length).split('/')[0] : '';
@@ -83,6 +84,27 @@ document.addEventListener('pointerdown', (e) => { if (menu && !e.target.closest?
 document.addEventListener('keydown', (e) => { if (menu && e.key === 'Escape') { e.stopPropagation(); close(); } }, true);
 for (const t of ['wheel', 'touchmove']) document.addEventListener(t, close, { passive: true, capture: true });
 
+// The bar stays at the top while the start screen scrolls, so the title and buttons slide under it. Give it the color
+// behind it (one plain color, or the top of a gradient), reaching up to the edge of the box, so they slide out of sight
+// instead of showing around the buttons. At the top it looks just the same as before.
+function band(bar, at, box) {
+  let bg = null;
+  for (let p = at; p && p.nodeType === 1; p = p.parentElement) {
+    const c = getComputedStyle(p);
+    if (c.backgroundImage !== 'none') {   // a top-to-bottom gradient: its first color; a picture or another gradient can't be matched
+      const g = /^linear-gradient\((rgb|180deg|to bottom)/.test(c.backgroundImage) && !/url\(/.test(c.backgroundImage) && c.backgroundImage.match(/rgba?\([^)]*\)/)?.[0];
+      if (g && !/rgba\([^)]*,\s*0?\.\d+\)|rgba\([^)]*,\s*0\)/.test(g)) bg = g;
+      break;
+    }
+    const m = c.backgroundColor.match(/[\d.]+/g);
+    if (m && (m[3] == null || +m[3] === 1)) { bg = c.backgroundColor; break; }
+    if (m && +m[3] > 0) break;   // see-through color: no band
+  }
+  if (!bg) return;
+  const pad = box ? parseFloat(getComputedStyle(box).paddingTop) || 0 : 0;
+  Object.assign(bar.style, { top: `${-pad}px`, marginTop: `${-pad}px`, paddingTop: `${pad}px`, paddingBottom: '8px', marginBottom: '0', height: `${46 + pad + 8}px`,
+    background: bg });
+}
 function pill(a, small) { a.dataset.jgcWas = a.innerHTML; a.classList.add('jgc-back'); a.innerHTML = `${ARROW}<span>${small ? '🏠' : 'All games'}</span>`; }
 function helpButton(list) {
   const b = el('button', 'jgc-help', '❓', 'How to play'); b.type = 'button'; b.setAttribute('aria-haspopup', 'menu');
@@ -97,12 +119,14 @@ function start(a) {
   const lv = help.find((b) => b.dataset.played != null), solved = +lv?.dataset.played || 0;
   const knows = help.length && Math.max(solved, plays()) >= KNOWS;
   const link = headLink(screen), made = [], inPage = link && !covers(box, link);
+  if (help.length && !knows) ask();   // maybe the account has played it 5 times already
   if (!isHome(a) && !knows) return;   // no "All games" on this screen (its 🏠 is in sight): only the ❓ could be added
   if (inPage) {
     if (isHome(a)) pill(link);
     if (knows) { const h = helpButton(help); link.parentElement.append(h); made.push(h); for (const b of link.parentElement.querySelectorAll('[aria-label="How to play"]')) if (b !== h) { b.classList.add('jgc-hide'); live.push({ from: a, made: [], shown: b }); } }
   } else {
     const at = box || screen, bar = el('div', 'jgc', ''), y = at.scrollTop;
+    band(bar, at, box);
     if (isHome(a)) { const l = el('a', 'jgc-back', `${ARROW}<span>All games</span>`); l.href = '../'; bar.append(l); }
     if (knows) bar.append(helpButton(help));
     at.style.overflowAnchor = 'none'; at.style.scrollPaddingTop = '62px';
@@ -125,17 +149,33 @@ function look() {
   if (menu && !document.querySelector('.jgc-help')) close();
 }
 
-// The account's own numbers, so somebody who has played for months isn't a beginner on a new device. Asked for once a week.
+// Start over: put the start screen's own buttons back and add the corner buttons again (after the account's numbers came).
+function redo() {
+  close();
+  for (const x of live) { x.made.forEach((m) => m.remove()); x.shown?.classList.remove('jgc-hide'); delete x.from.dataset.jgc; if (x.link) { x.link.innerHTML = x.link.dataset.jgcWas; x.link.classList.remove('jgc-back'); } }
+  live = [];
+  for (const e of document.querySelectorAll('.jgc-hide')) e.classList.remove('jgc-hide');
+  for (const e of document.querySelectorAll('[data-jgc-wide]')) { e.style.gridColumn = ''; delete e.dataset.jgcWide; }
+  look();
+}
+
+// Asked once per page, a moment after a start screen shows its big help buttons (not on pages already past 5).
+let asked = false;
+function ask() { if (!asked) { asked = true; setTimeout(() => mine().catch(() => {}), 1500); } }
+
+// The account's own numbers, so somebody who has played for months isn't a beginner on a new device.
 async function mine() {
-  const id = read('pinochle.account')?.id, m = read(MINE); if (!id || (m?.id === id && Date.now() - m.at < WEEK)) return;
+  const id = read('pinochle.account')?.id, m = read(MINE), age = m?.id === id ? Date.now() - m.at : Infinity;
+  if (!id || age < SOON || plays() >= KNOWS) return;
+  const before = plays() >= KNOWS;
   const a = await (await import('./cloudlogin.js')).accounts(); if (a?.account.user?.id !== id) return;
   const { data, error } = await a.sb.rpc('jg_profile', { p: id, p_tz: 'UTC' }); if (error || !data) return;
   localStorage.setItem(MINE, JSON.stringify({ id, at: Date.now(), n: Object.fromEntries((data.games || []).map((g) => [flat(g.game), g.n])) }));
+  if (!before && plays() >= KNOWS) redo();
 }
 
 if (folder) {
   const s = document.createElement('style'); s.id = 'jgCornerCss'; s.textContent = CSS; document.head.append(s);
   if (PAGES.includes(folder) && !/usage|feedback/.test(location.pathname)) { const l = headLink(); if (l && l.textContent.trim() === '🏠') pill(l, true); }
   look(); new MutationObserver(look).observe(document.body, { childList: true, subtree: true });
-  setTimeout(() => mine().catch(() => {}), 4000);
 }
