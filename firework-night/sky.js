@@ -84,7 +84,7 @@ export class Sky {
   }
   // 🔤 a word: one letter firework each, spaced out and launched left to right, sized so the longest line fits the sky
   word(x, y, c, s, text) {
-    const lines = wordLines(text || ''), n = Math.max(1, ...lines.map((l) => l.length)), G = this.ground, step = Math.min(this.u * [.08, .105, .135][s], this.W * .92 / n), S = step / 1.55, lh = S * 2.5;
+    const lines = wordLines(text || ''), n = Math.max(1, ...lines.map((l) => l.length)), G = this.ground, step = Math.min(this.u * [.085, .11, .14][s], this.W * .94 / n), S = step / 1.75, lh = S * 2.6;
     const cx = Math.min(Math.max(x * this.W, n * step / 2 + this.W * .04), this.W * .96 - n * step / 2), cy = Math.min(Math.max(y * this.H, S * 1.6 + this.H * .06), G - this.H * .14 - (lines.length - 1) * lh);
     let q = 0; lines.forEach((line, j) => [...line].forEach((ch, i) => { const k = letterKind(ch); if (k < 0) return; const lx = cx + (i - (line.length - 1) / 2) * step, ly = cy + j * lh, col = c === RAINBOW ? (q + j * 3) % 8 : c;
       this.later(q++ * 55, () => this.shell(lx + (R() - .5) * this.u * .03, G, lx, ly, .62 + (G - ly) / this.H * .55, { k, c: col, s, sc: S })); }));
