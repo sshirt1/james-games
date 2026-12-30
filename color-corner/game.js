@@ -6,6 +6,9 @@ import { Board, render } from './board.js';
 import * as store from './store.js';
 import { BRUSHES as LOOKS } from '../doodle-telephone/pad.js';
 import { SHAPES, icon, shapesIcon } from '../pinochle/js/shapes.js';
+import { learning } from './learn.js';
+import { LESSON } from './lessons.js';
+import { guideOf, drawRows } from './guide.js';
 const $ = (id) => document.getElementById(id), esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'colorCorner.tool';
 function toast(t, ms = 1900) { const e = $('toast'), d = $('dlg'); (d.open ? d : document.body).append(e); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), ms); }
@@ -87,12 +90,12 @@ const DOODLE = { p: 'blank', o: [...[[1, 330], [2, 290], [3, 250], [4, 210], [5,
 function menu() {
   screen = 'menu'; const mine = store.mine(), top1 = mine[0], news = store.inbox.filter((x) => !x.seen).length;
   $('screen').innerHTML = `<div class="card"><h2>🖍️ Color Corner</h2><p>What do you want to make?</p>
-    <div class="ways"><button class="way" data-do="pages"><canvas data-t="a" width="280" height="280"></canvas>Color a picture</button><button class="way" data-do="blank"><canvas data-t="b" width="280" height="280"></canvas>Blank page</button><a class="way" href="../mystery-colors/"><canvas data-t="c" width="280" height="280"></canvas>Color by number</a></div>
+    <div class="ways"><button class="way" data-do="pages"><canvas data-t="a" width="280" height="280"></canvas>Color a picture</button><button class="way" data-do="blank"><canvas data-t="b" width="280" height="280"></canvas>Blank page</button><a class="way" href="../mystery-colors/"><canvas data-t="c" width="280" height="280"></canvas>Color by number</a><button class="way" data-do="lessons"><canvas data-t="d" width="280" height="280"></canvas>Learn to draw</button></div>
     ${top1 ? `<button class="wide go" data-open="${top1.id}">▶️ Keep going: ${esc(nameOf(top1.pic.p))}</button>` : ''}
     <div class="pair"><button class="wide" data-do="gallery">🖼️ My gallery${mine.length ? ` (${mine.length})` : ''}</button><button class="wide" data-do="friends">💌 From friends${news ? `<b>${news}</b>` : ''}</button></div>
     <button class="wide" data-do="how">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${store.user() ? '<p style="margin-bottom:0">☁️ Your pictures are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep and share your pictures</button>'}<a class="wide" href="../">🏠 All games</a></div>`;
-  const c = (k) => $('screen').querySelector(`[data-t=${k}]`); thumb(c('a'), 'sample', SAMPLE); thumb(c('b'), 'doodle', DOODLE);
+  const c = (k) => $('screen').querySelector(`[data-t=${k}]`); thumb(c('a'), 'sample', SAMPLE); thumb(c('b'), 'doodle', DOODLE); setTimeout(() => lessonThumb(c('d')));
   const g = c('c').getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 26px Fredoka,system-ui'; for (let i = 0; i < 49; i++) { const x = i % 7, y = (i / 7) | 0, h = [[1, 1], [2, 1], [4, 1], [5, 1]].some(([a, b]) => a === x && b === y) || (y === 2 || y === 3) || (y === 4 && x > 0 && x < 6) || (y === 5 && x > 1 && x < 5) || (y === 6 && x === 3), n = h ? ((x + y) % 5 === 0 ? 3 : 1) : 2, on = (i * 7) % 5 < 3; g.fillStyle = on ? ['', '#f06595', '#a5d8ff', '#ffd43b'][n] : '#fff'; g.fillRect(x * 40, y * 40, 40, 40); g.strokeStyle = '#d9cff0'; g.strokeRect(x * 40 + .5, y * 40 + .5, 39, 39); if (!on) { g.fillStyle = '#7a6e99'; g.fillText(n, x * 40 + 20, y * 40 + 22); } }
 }
 function pages() {
@@ -114,12 +117,13 @@ async function friends() {
 $('screen').onclick = async (e) => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.page) { const old = store.mine().find((x) => x.pic.p === d.page); if (!old) { fresh(d.page); return; } box(`<h2>${esc(PAGES[d.page].name)}</h2><p>You already have one of these. Keep going, or start a new one?</p>`, [['▶️ Keep going', () => draw(old.id, structuredClone(old.pic)), 'go'], ['✨ Start a new one', () => fresh(d.page)]]); return; }
+  if (d.lesson) { learner.pick(d.lesson); return; } if (d.lkeep) { learner.resume(); return; }
   if (d.open) { const x = store.get(d.open); if (x) draw(x.id, structuredClone(x.pic)); return; } if (d.pic) { card(d.pic); return; } if (d.got) { got(store.inbox[d.got]); return; }
   if (d.do === 'sign') { if (await store.signIn('Your pictures will be on any device you sign in on.')) redraw(); return; }
-  ({ menu, pages, gallery, friends, how, learn, blank: () => fresh('blank'), addfriend: async () => (await import('../pinochle/js/friends.js')).openFriends() })[d.do]?.();
+  ({ menu, pages, gallery, friends, how, learn, lessons: () => learner.list(), blank: () => fresh('blank'), addfriend: async () => (await import('../pinochle/js/friends.js')).openFriends() })[d.do]?.();
 };
-function redraw() { if ($('dlg').open || document.getElementById('cloudLogin')) return; const y = $('screen').scrollTop; if (screen === 'menu') menu(); else if (screen === 'gallery') gallery(); else if (screen === 'friends') friends(); $('screen').scrollTop = y; }
-function how() { box('<h2>❓ How to play</h2><p>🪣 <b>Fill</b>: pick a color, then tap a shape to fill it.</p><p>✏️ <b>Draw</b>: use a pen, marker, chalk, spray or rainbow. “Stay in lines” keeps your color in the shape you start in.</p><p>✨ Glitter, metal and more are next to the colors.</p><p>↩️ takes back a mistake. 🔍 or two fingers looks closer.</p><p>Your picture saves by itself. Tap ✅ to share it.</p>', [['👍 Got it', null, 'go']]); }
+function redraw() { if ($('dlg').open || document.getElementById('cloudLogin')) return; const y = $('screen').scrollTop; if (screen === 'menu') menu(); else if (screen === 'gallery') gallery(); else if (screen === 'friends') friends(); else if (screen === 'lessons') learner.list(); $('screen').scrollTop = y; }
+function how() { box('<h2>❓ How to play</h2><p>🪣 <b>Fill</b>: pick a color, then tap a shape to fill it.</p><p>✏️ <b>Draw</b>: use a pen, marker, chalk, spray or rainbow. “Stay in lines” keeps your color in the shape you start in.</p><p>✨ Glitter, metal and more are next to the colors.</p><p>✏️ <b>Learn to draw</b>: pick a picture and draw it one part at a time. Trace the dots, copy it, or draw it on your own. 👀 shows the next part again. Then color it in!</p><p>↩️ takes back a mistake. 🔍 or two fingers looks closer.</p><p>Your picture saves by itself. Tap ✅ to share it.</p>', [['👍 Got it', null, 'go']]); }
 function box(html, btns = []) {
   const d = $('dlg'); d.className = ''; document.body.append($('toast')); d.innerHTML = html + btns.map(([t, , cls = ''], k) => `<button class="wide ${cls}" data-k="${k}">${t}</button>`).join('');
   d.onclick = (e) => { const k = e.target.closest('[data-k]')?.dataset.k; if (k == null) return; if (btns[k][3]) btns[k][1](e.target.closest('button')); else { d.close(); btns[k][1]?.(); } }; if (!d.open) d.showModal(); d.scrollTop = 0; return d;   // [3]: the box stays open
@@ -180,6 +184,17 @@ function tips() {
   else if (step === 3) coach.show({ key: 'c', title: '🪣 Fill something else', body: '<p>Tap any other shape. Tapping a shape again changes its color.</p>' });
   else if (step === 4) coach.show(tool.kind === 'brush' ? { key: 'e', title: '🖍️ Now draw', body: '<p>Slide your finger inside a shape. Your color stays in the lines!</p>', point: '#paper' } : { key: 'd', title: '✏️ Try the pen', body: '<p>You can color with a pen, marker, chalk, spray or rainbow too.</p>', point: '[data-a=brush]' });
   else coach.done({ title: '🎉 You’ve got it!', body: '<p>↩️ takes back a mistake, and ✅ is for when you’re done. Real pictures save by themselves.</p>', buttons: [['▶️ Color for real', () => { coach.close(); leave(); pages(); }], ['🔁 Practice again', () => { coach.close(); learn(); }]] });
+}
+
+// ---- ✏️ learn to draw (learn.js) ----
+const learner = learning({ box, toast, ding, top, screen: (s) => { screen = s; },
+  keep: (pic) => { if (store.mine().length >= MAX_PICS) return null; const id = crypto.randomUUID(); store.keep(id, pic); store.sync(); return id; },
+  colorIn: (id) => { learner.close(); const x = store.get(id); if (!x) { menu(); return; } draw(id, structuredClone(x.pic)); tool.kind = 'drop'; bar(); } });
+$('dlg').addEventListener('close', () => { if (screen === 'learn' && !learner.busy()) setTimeout(() => { if (screen === 'learn' && !learner.busy()) learner.list(); }); });
+function lessonThumb(cv) {   // the menu's picture: a cat half drawn, with the dots still to go
+  if (!cv?.isConnected) return; const g = cv.getContext('2d'), k = cv.width / SIZE, G = guideOf(LESSON.cat); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.width); g.setTransform(k, 0, 0, k, 0, 0); g.lineCap = g.lineJoin = 'round';
+  g.strokeStyle = '#212529'; g.lineWidth = 11; G.steps.slice(0, 5).forEach((r) => drawRows(g, r)); g.strokeStyle = '#9775fa'; g.lineWidth = 15; g.setLineDash([.1, 24]); G.steps.slice(5).forEach((r) => drawRows(g, r)); g.setLineDash([]);
+  g.font = '120px system-ui'; g.fillText('✏️', 570, 600);
 }
 
 menu(); const q = new URLSearchParams(location.search);
