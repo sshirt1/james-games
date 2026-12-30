@@ -10,6 +10,7 @@ import { account, supabaseClient as sb, verify } from './account.js';
 import { avatarHTML, rememberAvatar, onAvatars } from './avatar.js';
 import { notifications } from './async.js';
 import { giftState, sendGift } from './gifts.js';
+import { Rivals, rivalShort } from './rivals.js';
 
 // The games' names, for invites ("Ann invited you to play 🃏 Yaniv").
 export const GAME_LABELS = {
@@ -99,6 +100,7 @@ a.fr-nm{color:inherit;text-decoration:none}
 .fr-add input{flex:1;min-width:0;font:inherit;font-size:19px;padding:0 12px;min-height:52px;border-radius:14px;border:2px solid #c5cde0}
 .fr-msg{font-weight:700;margin:8px 0;color:#1d7f50}
 .fr-msg.bad{color:#c92a2a}
+.fr-rec{display:block;font-size:14px;font-weight:600;color:#5b6475;white-space:normal}
 .fr-x{float:right;font:inherit;font-size:22px;border:0;background:#eef1f8;border-radius:50%;width:48px;height:48px;cursor:pointer}
 `;
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -132,7 +134,8 @@ async function load() {
   const v = view;
   try {
     const [lists, met, push, groups, gifts] = await Promise.all([friendsList(), v.kind === 'friends' ? playedWith().catch(() => []) : [], notifications.status().catch(() => 'off'),
-      v.kind === 'invite' ? import('./groups.js').then((m) => m.myGroups()).catch(() => []) : [], v.kind === 'friends' ? giftState().catch(() => null) : null]);
+      v.kind === 'invite' ? import('./groups.js').then((m) => m.myGroups()).catch(() => []) : [], v.kind === 'friends' ? giftState().catch(() => null) : null,
+      v.kind === 'friends' ? (v.rv = new Rivals('*')).load() : null]);   // ⚔️ each friend's record in challenges, every game together
     if (view !== v) return;
     Object.assign(v, { lists, met, push, gifts, loading: false, groups: (groups || []).filter((g) => g.status === 'member' && g.count > 1) });
   } catch (e) { if (view === v) Object.assign(v, { loading: false, msg: e.message, bad: true }); }
@@ -176,7 +179,7 @@ function friendsHTML(v) {
   }
   h += `<h3>⭐ Your friends${L.friends.length ? ` (${L.friends.length})` : ''}</h3>`;
   if (v.gifts && L.friends.length) h += `<p class="fr-soft">🎁 Send each friend ${v.gifts.n} Bricks a day! It doesn’t cost you any.${v.gifts.played ? '' : ' <b>Finish any game today first.</b>'}</p>`;
-  h += L.friends.length ? L.friends.map((p) => `<div class="fr-row">${face(p)}<a class="fr-nm" href="${esc(profileUrl(p.id))}">${esc(p.name)}</a>
+  h += L.friends.length ? L.friends.map((p) => `<div class="fr-row">${face(p)}<a class="fr-nm" href="${esc(profileUrl(p.id))}">${esc(p.name)}${v.rv?.ready && rivalShort(v.rv.get(p.id), p.name) ? `<small class="fr-rec">${esc(rivalShort(v.rv.get(p.id), p.name))}</small>` : ''}</a>
       ${v.confirm === p.id || !v.gifts ? '' : v.gifts.sent.includes(p.id) ? '<span class="fr-soft">✅ Sent</span>' : `<button class="fr-b go" data-fr="gift" data-id="${esc(p.id)}" aria-label="Send ${esc(p.name)} ${v.gifts.n} Bricks"${v.busy ? ' disabled' : ''}>🎁 ${v.gifts.n}</button>`}
       ${v.confirm === p.id ? '' : `<a class="fr-b fr-who" href="${esc(profileUrl(p.id))}" aria-label="${esc(p.name)}’s profile">👤</a>`}
       ${v.confirm === p.id ? `<button class="fr-b red" data-fr="remove" data-id="${esc(p.id)}">🗑️ Remove</button><button class="fr-b no" data-fr="keep">↩️ Keep</button>`
