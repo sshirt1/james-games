@@ -1,13 +1,14 @@
 // 🎬 The bakery while a level is played: one canvas, drawn 60 times a second. Customers walk up to the counter with
 // their orders in a bubble, the ovens bake, treats fly to the plates and to the customers, coins burst into the coin
 // count. The rules stay in shift.js (the scene only calls its actions and plays its events); the pictures are in art.js.
-import { BASES, TOPS, DRINKS, isDrink, emoji, label } from './bake.js';
+import { BASES, TOPS, DRINKS, isDrink, emoji, label, same } from './bake.js';
 import { rr, grad, rgrad, mix, shade, drawItem, drawTopping, drawPerson, person, drawCoin, drawStar, drawHeart } from './art.js';
 
 const NOW = () => performance.now(), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = (t) => 1 - (1 - t) ** 3;
 const pop = (t) => (t >= 1 ? 1 : 1 + Math.sin(t * Math.PI) * .28 * (1 - t));          // squash and stretch after a tap: 1 → bigger → 1
 const FONT = (px, w = 700) => `${w} ${Math.round(px)}px Fredoka, "Trebuchet MS", system-ui, sans-serif`;
 const OVEN = [['#dee2e6', '#adb5bd'], ['#a5d8ff', '#4dabf7'], ['#ffc9c9', '#ff6b6b'], ['#ffd8a8', '#e8590c'], ['#fff3bf', '#f59f00'], ['#d0bfff', '#7950f2']];
+const what = (w) => (/s$|milk|juice|cocoa/.test(label(w.b)) ? '' : 'a ') + label(w.b) + (w.t.length ? ' with ' + w.t.map(label).join(' and ') : '');
 const CHAIR = ['#c98f4e', '#ff8787', '#74c0fc', '#b197fc', '#ffd43b', '#63e6be'];
 
 export class Scene {
@@ -15,11 +16,11 @@ export class Scene {
   constructor(host, o) {
     Object.assign(this, o); this.host = host; host.scene = this; this.cv = document.createElement('canvas'); this.cv.className = 'scene'; host.append(this.cv); this.c = this.cv.getContext('2d');
     this.cache = new Map(); this.fx = []; this.parts = []; this.texts = []; this.bumps = {}; this.cs = []; this.leavers = []; this.hide = {}; this.who = 0;
-    this.shown = 0; this.combo = 0; this.lastPaid = -1e9; this.starsLit = 0; this.share = {}; this.sel = -1; this.paused = false; this.t0 = NOW(); this.shake = 0;
+    this.shown = 0; this.combo = 0; this.lastPaid = -1e9; this.starsLit = 0; this.share = {}; this.sel = -1; this.paused = false; this.t0 = NOW(); this.shake = 0; this.lastAct = NOW(); this.g = {};
     this.bases = BASES.filter((b) => (this.fixed ? b[0] === 'cupcake' : b[5] <= this.lv)); this.drinks = DRINKS.filter((x) => !this.fixed && x[5] <= this.lv);
     this.tops = TOPS.filter((x) => (this.fixed ? x[0] === 'choc' : x[3] <= (this.mode === 'kid' ? Math.ceil(this.lv * .8) : this.lv)));
     this.resize(); this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(host);
-    this.cv.addEventListener('pointerdown', (e) => this.down(e)); this.cv.addEventListener('pointermove', (e) => this.move(e)); this.cv.addEventListener('pointerup', (e) => this.up(e)); this.cv.addEventListener('pointercancel', () => this.drag = null);
+    this.cv.addEventListener('pointerdown', (e) => this.onDown(e)); this.cv.addEventListener('pointermove', (e) => this.onMove(e)); this.cv.addEventListener('pointerup', (e) => this.onUp(e)); this.cv.addEventListener('pointercancel', () => this.drag = null);
     this.last = NOW(); this.raf = requestAnimationFrame((t) => this.frame(t));
   }
   destroy() { cancelAnimationFrame(this.raf); this.ro.disconnect(); this.cv.remove(); this.dead = true; }
@@ -151,20 +152,28 @@ export class Scene {
     for (const o of this.stations) if (Math.abs(x - o.x) < o.w / 2 && y > o.y && y < o.y + o.h) return { st: o };
     return null;
   }
-  down(e) { const p = this.pt(e), h = this.hit(p); this.press = { p, h, t: NOW() }; if (h?.pl != null && this.S.plates[+h.pl]) { this.cv.setPointerCapture?.(e.pointerId); } }
-  move(e) {
-    const q = this.press; if (!q || q.h?.pl == null) return; const p = this.pt(e), i = +q.h.pl;
-    if (!this.drag && Math.hypot(p.x - q.p.x, p.y - q.p.y) > 14 && this.S.plates[i] && !this.S.done && !this.paused && (!this.fixed || this.allowed({ pl: String(i) }))) this.drag = { i };
+  // a tap acts on what was pressed (a finger that slides a little still counts); a drag moves a treat from a plate to a
+  // customer or the bin, a topping from the pantry onto a treat, or a treat from the pantry into an oven
+  onDown(e) { e.preventDefault?.(); const p = this.pt(e), h = this.hit(p); this.press = { p, h, t: NOW() }; try { this.cv.setPointerCapture?.(e.pointerId); } catch {} }
+  onMove(e) {
+    const q = this.press; if (!q || !q.h) return; const p = this.pt(e), h = q.h;
+    if (!this.drag && Math.hypot(p.x - q.p.x, p.y - q.p.y) > 14 && !this.S.done && !this.paused) {
+      if (h.pl != null && this.S.plates[+h.pl] && (!this.fixed || this.allowed({ pl: h.pl }))) this.drag = { i: +h.pl };
+      else if (h.bake || h.top) this.drag = { btn: h };
+    }
     if (this.drag) { this.drag.x = p.x; this.drag.y = p.y; }
   }
-  up(e) {
+  onUp(e) {
     const q = this.press; this.press = null; if (!q) return; const p = this.pt(e);
-    if (this.drag) { const d = this.drag; this.drag = null; const h = this.hit(p); if (h?.s != null) { this.sel = d.i; this.act({ s: h.s }, p); } else if (h?.a === 'toss') { this.sel = d.i; this.act({ a: 'toss' }, p); } else this.fly({ it: this.S.plates[d.i], x0: p.x, y0: p.y, x1: this.plate[d.i].x, y1: this.plate[d.i].y, s0: this.plate[d.i].w * .78, s1: this.plate[d.i].w * .78, ms: 200, arc: 0, done: () => this.bump('pl' + d.i) }); this.hide[d.i] = NOW() + 200; return; }
-    const h = this.hit(p); if (h && JSON.stringify(h.pl ?? h.bake ?? h.top ?? h.s ?? h.a) === JSON.stringify(q.h?.pl ?? q.h?.bake ?? q.h?.top ?? q.h?.s ?? q.h?.a)) this.act(h, p);
+    if (this.drag) { const d = this.drag; this.drag = null; const h = this.hit(p);
+      if (d.btn) { if (d.btn.top && h?.pl != null && this.S.plates[+h.pl]) this.sel = +h.pl; if (!(h?.bake || h?.top) || h.b === d.btn.b) this.act(d.btn, p); return; }
+      if (h?.s != null) { this.sel = d.i; this.act({ s: h.s }, p); } else if (h?.a === 'toss') { this.sel = d.i; this.act({ a: 'toss' }, p); } else this.fly({ it: this.S.plates[d.i], x0: p.x, y0: p.y, x1: this.plate[d.i].x, y1: this.plate[d.i].y, s0: this.plate[d.i].w * .78, s1: this.plate[d.i].w * .78, ms: 200, arc: 0, done: () => this.bump('pl' + d.i) }); this.hide[d.i] = NOW() + 200; return; }
+    const key = (h) => h && JSON.stringify([h.pl, h.bake, h.top, h.s, h.a, h.st?.m, h.st?.i]), h = this.hit(p);
+    if (h && key(h) === key(q.h)) this.act(h, p); else if (q.h) this.act(q.h, p);
   }
   // what a tap does (x looks like the old buttons' data: bake, top, pl, s or a)
   act(x, p) {
-    const S = this.S, s = this.sound; if (S.done || this.paused) return; if (this.fixed && !this.allowed(x)) return;
+    const S = this.S, s = this.sound; if (S.done || this.paused) return; if (this.fixed && !this.allowed(x)) return; this.lastAct = NOW();
     const nope = (k, t) => { s.oops(); if (k) this.bump(k); if (t) this.say(t); };
     if (x.bake) { const b = x.b, where = S.bake(x.bake); this.bump('b' + x.bake);
       if (where) { const o = this.where(where); s.note(520, .06); this.burst(b.x, b.y, 4, 'crumb'); this.fly({ it: { b: x.bake, t: [] }, p: 0, x0: b.x, y0: b.y, x1: o.x, y1: o.y + o.h * .52, s0: b.w * .7, s1: o.w * .5, ms: 340, arc: 60, done: () => { this.bump('o' + where); s.note(400, .05, 0, 'sine'); } }); }
@@ -180,7 +189,12 @@ export class Scene {
     if (x.s != null) { const si = +x.s; let i = this.sel >= 0 && S.fits(si, this.sel) >= 0 ? this.sel : S.plates.findIndex((_, j) => S.fits(si, j) >= 0); this.bump('s' + si);
       if (i >= 0) { const it = S.plates[i], pl = this.plate[i], c = S.seats[si]; this.share[si] = c.left / c.wait; S.serve(si, i); this.sel = -1;
         this.fly({ it, x0: pl.x, y0: pl.y, x1: this.seat[si].x, y1: this.bubble.y + this.bubble.h / 2, s0: pl.w * .78, s1: this.bubble.h * .7, ms: 340, arc: 90, done: () => s.note(880, .05, 0, 'sine') }); }
-      else nope('s' + si, this.sel >= 0 && S.plates[this.sel] ? 'That’s not what they ordered.' : 'Make what they ordered first.'); }
+      else { let miss; const c = S.seats[si], w = c?.order.find((_, j) => !c.got[j]), sel = this.sel >= 0 && S.plates[this.sel];
+        nope('s' + si, sel ? 'That’s not what they ordered.' : !w ? '' : (S.ovens.concat(S.machines)).some((o) => o?.b === w.b) ? (!S.plates.includes(null) && (S.ovens.concat(S.machines)).some((o) => o?.b === w.b && o.t <= 0) ? 'It’s done, but the plates are full. Tap a plate, then ♻️.' : 'It’s in the oven. It goes on a plate by itself when it’s done.') : (miss = S.plates.some((p) => p && p.b === w.b) && w.t.filter((t) => !S.plates.find((p) => p && p.b === w.b).t.includes(t))) ? (miss.length ? `Add ${miss.map(label).join(' and ')} from the bottom first.` : 'That’s not what they ordered.') : `Make ${what(w)} first: tap it at the bottom.`); } }
+    if (x.st) { const o = x.st, it = (o.m ? S.machines : S.ovens)[o.i]; this.bump((o.m ? 'm' : 'o') + o.i);
+      if (!it) nope(null, o.m ? 'Tap a drink at the bottom to pour it.' : 'Tap a treat at the bottom to bake it.');
+      else if (it.t > 0) { s.note(500, .04); this.say('Almost done! It goes on a plate by itself.'); }
+      else nope(null, 'All the plates are full! Tap a plate, then ♻️, to make room.'); }
     if (x.a === 'toss') { if (this.sel < 0 || !S.plates[this.sel]) return nope('bin', S.plates.some(Boolean) ? 'Tap a treat first, then the bin.' : ''); const pl = this.plate[this.sel], it = S.plates[this.sel];
       this.fly({ it, x0: pl.x, y0: pl.y, x1: this.bin.x, y1: this.bin.y - this.bin.w * .2, s0: pl.w * .7, s1: pl.w * .3, ms: 260, arc: 50, done: () => { this.bump('bin'); this.puff(this.bin.x, this.bin.y - this.bin.w * .4); } }); S.toss(this.sel); this.sel = -1; s.note(300, .08); }
     for (const v of S.ev.splice(0)) this.on(v); this.onStep?.();
@@ -198,6 +212,7 @@ export class Scene {
   draw(t) {
     const c = this.c, { W, H, L, R, cY, cH, kY, hudH } = this.L, S = this.S;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); if (this.shake) c.translate((Math.random() - .5) * this.shake, 0);
+    this.g = this.fixed || S.done ? {} : this.guide(); const ready = new Set((this.g.serve || []).map((x) => x.pl)), want = new Set((this.g.serve || []).map((x) => x.si));
     this.bg ||= this.paintBack(); this.fg ||= this.paintFront(); c.drawImage(this.bg, 0, 0, W, cY);
     // chairs (the comfy chairs upgrade) behind each seat
     const cl = this.up.chairs || 0; if (cl) for (const s of this.seat) { const w = Math.min(s.w * .74, this.ch * .92), h = this.ch * .78, x0 = s.x - w / 2, y0 = cY - h, col = CHAIR[cl % CHAIR.length];
@@ -218,7 +233,7 @@ export class Scene {
     // plates and the bin
     this.plate.forEach((p, i) => { const it = S.plates[i], sel = this.sel === i && it, k = this.bumps['pl' + i] ? pop((t - this.bumps['pl' + i]) / 280) : 1, lift = sel ? -6 + Math.sin(t / 160) * 2 : 0;
       c.save(); c.translate(p.x, p.y + lift); c.scale(k, k);
-      if (sel) { c.beginPath(); c.ellipse(0, p.w * .1, p.w * .58, p.w * .3, 0, 0, 7); c.fillStyle = `rgba(255,212,59,${.55 + Math.sin(t / 150) * .2})`; c.fill(); }
+      if (sel || ready.has(i)) { c.beginPath(); c.ellipse(0, p.w * .1, p.w * .62, p.w * .32, 0, 0, 7); c.fillStyle = ready.has(i) ? `rgba(64,192,87,${.5 + Math.sin(t / 150) * .25})` : `rgba(255,212,59,${.55 + Math.sin(t / 150) * .2})`; c.fill(); }
       c.beginPath(); c.ellipse(0, p.w * .14, p.w * .48, p.w * .2, 0, 0, 7); c.fillStyle = 'rgba(90,53,36,.22)'; c.fill();
       c.beginPath(); c.ellipse(0, p.w * .1, p.w * .48, p.w * .2, 0, 0, 7); c.fillStyle = it ? '#ffffff' : 'rgba(255,255,255,.7)'; c.fill(); c.lineWidth = 2; c.strokeStyle = 'rgba(90,53,36,.35)'; c.stroke();
       c.beginPath(); c.ellipse(0, p.w * .1, p.w * .32, p.w * .12, 0, 0, 7); c.strokeStyle = 'rgba(173,181,189,.6)'; c.stroke(); c.restore();
@@ -228,7 +243,7 @@ export class Scene {
     // ovens and drink machines
     for (const o of this.stations) this.station(o, t);
     // the pantry buttons
-    const hint = this.mode === 'kid' && !this.fixed ? this.hint() : {};
+    const G = this.g, hint = this.mode === 'kid' && G.do ? { [G.do.bake || G.do.top]: 1 } : {};
     for (const b of this.btns) if (hint[b.key]) { c.save(); c.translate(b.x, b.y); const a = .45 + Math.sin(t / 180) * .3; rr(c, -b.w / 2 - 6, -b.w / 2 - 6, b.w + 12, b.w + 12, b.w * .28); c.fillStyle = `rgba(255,212,59,${a})`; c.fill(); c.restore(); }
     for (const b of this.btns) { const k = this.bumps[(b.k === 'bake' ? 'b' : 't') + b.key] ? pop((t - this.bumps[(b.k === 'bake' ? 'b' : 't') + b.key]) / 260) : 1;
       const spr = this.sprite(`btn|${b.k}|${b.key}|${Math.round(b.w)}`, b.w + 8, b.w + 8, (x) => { const w = b.w, col = b.k === 'top' ? ['#fff', '#ffe3ec'] : b.drink ? ['#e7f5ff', '#a5d8ff'] : ['#fff4e6', '#ffd8a8'];
@@ -239,6 +254,7 @@ export class Scene {
     this.seat.forEach((s, i) => { const cu = S.seats[i], v = this.cs[i]; if (!cu || !v || t - v.t0 < 500) return; const a = clamp((t - v.t0 - 500) / 200, 0, 1), f = cu.left / cu.wait, n = cu.order.length, bh = this.bubble.h, bw = Math.min(s.w * .92, bh * (n === 1 ? 1.25 : 2.1)), bx = s.x - bw / 2, by = this.bubble.y, wob = f < .25 ? Math.sin(t / 50) * 1.5 : 0;
       const k = (this.bumps['s' + i] ? pop((t - this.bumps['s' + i]) / 300) : 1) * (.6 + .4 * a);
       c.save(); c.translate(s.x + wob, by + bh / 2); c.scale(k, k); c.translate(-s.x, -(by + bh / 2)); c.globalAlpha = a;
+      if (want.has(i)) { rr(c, bx - 6, by - 6, bw + 12, bh + 12, 21); c.fillStyle = `rgba(64,192,87,${.55 + Math.sin(t / 150) * .3})`; c.fill(); }
       rr(c, bx, by + 3, bw, bh, 16); c.fillStyle = 'rgba(90,53,36,.18)'; c.fill(); rr(c, bx, by, bw, bh, 16); c.fillStyle = '#fff'; c.fill();
       c.beginPath(); c.moveTo(s.x - 9, by + bh - 1); c.lineTo(s.x, by + bh + 11); c.lineTo(s.x + 9, by + bh - 1); c.fill();
       cu.order.forEach((it, j) => { const ix = bx + bw * (n === 1 ? .5 : j ? .74 : .3), iy = by + bh * .46; this.blit(this.item(it, bh * .72), ix, iy, 1, 0, cu.got[j] ? .35 : 1);
@@ -253,6 +269,7 @@ export class Scene {
       else this.blit(this.item(f.it, sz, f.p ?? 1), x, y, sq);
       return true; });
     // what's being dragged
+    if (this.drag?.btn) { const b = this.drag.btn.b, it = this.drag.btn.top; this.blit(it ? this.sprite(`tp|${it}|${Math.round(b.w * .8)}`, b.w, b.w, (q) => drawTopping(q, it, b.w * .8)) : this.item({ b: this.drag.btn.bake, t: [] }, b.w * .8), this.drag.x, this.drag.y - 24, 1.08); }
     if (this.drag && this.S.plates[this.drag.i]) { const p = this.plate[this.drag.i]; this.blit(this.item(this.S.plates[this.drag.i], p.w * .9), this.drag.x, this.drag.y - 20, 1.08); }
     // sparkles, hearts, steam and crumbs
     for (const p of this.parts) { const a = clamp(p.life / p.max, 0, 1); c.save(); c.globalAlpha = a; c.translate(p.x, p.y); c.rotate(p.rot || 0);
@@ -264,20 +281,50 @@ export class Scene {
     // words that float up
     for (const x of this.texts) { if (t < x.t0) continue; const u = clamp((t - x.t0) / 1200, 0, 1), sc = u < .15 ? .5 + u / .15 * .7 : 1.2 - Math.min(.2, (u - .15));
       c.save(); c.globalAlpha = 1 - Math.max(0, u - .7) / .3; c.translate(x.x, x.y - u * 50); c.scale(sc, sc); c.font = FONT(x.size); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 7; c.strokeStyle = '#fff'; c.lineJoin = 'round'; c.strokeText(x.s, 0, 0); c.fillStyle = x.col; c.fillText(x.s, 0, 0); c.restore(); }
+    // the 👆 on level 1, in kids mode's first levels, and for anyone who hasn't tapped anything useful for a while
+    if (this.g.do && !this.drag && t - this.t0 > 1900 && (this.lv <= 1 || (this.mode === 'kid' && this.lv <= 2) || t - this.lastAct > 7000)) { const h = this.handAt(this.g.do); if (h) this.hand(h.x, h.y, t); }
     this.hud(t);
     // the sign at the start and when the last customer is done
     const st = (t - this.t0) / 1900; if (st < 1) this.sign(this.title, 'Open for business!', st);
     if (this.closed) this.sign('🎉 All done!', `${this.S.happy} happy customers`, Math.min(.5, (t - this.closed) / 2600));
   }
-  // kids mode: which treat (or topping) the customer who has waited longest needs next, so its button can glow
-  hint() {
-    const S = this.S, busy = [...S.ovens, ...S.machines, ...S.plates].filter(Boolean), h = {};
-    const order = S.seats.map((c, i) => c && { c, i }).filter(Boolean).sort((a, b) => a.c.left / a.c.wait - b.c.left / b.c.wait);
-    for (const { c } of order) { const j = c.got.findIndex((g) => !g); if (j < 0) continue; const want = c.order[j];
-      const pl = S.plates.findIndex((p) => p && p.b === want.b && p.t.every((x) => want.t.includes(x)));
-      if (pl >= 0) { const miss = want.t.find((x) => !S.plates[pl].t.includes(x)); if (miss && (this.sel === pl || S.plates.filter(Boolean).length === 1)) h[miss] = 1; return h; }
-      if (!busy.some((o) => o.b === want.b)) { h[want.b] = 1; return h; } }
-    return h;
+  // what to do next, for the 👆 and the glows: the plates that fill an order (and whose order), and the one next step
+  // (serve, topping, make room, bake) for the customers who have waited longest
+  guide() {
+    const S = this.S, P = S.plates, used = new Set(), g = { serve: [] }, want = [];
+    const making = [...S.ovens.map((o, i) => o && { ...o, id: 'o' + i }), ...S.machines.map((o, i) => o && { ...o, id: 'm' + i })].filter(Boolean);
+    S.seats.map((c, i) => c && this.cs[i] && { c, i }).filter(Boolean).sort((a, b) => a.c.left / a.c.wait - b.c.left / b.c.wait)
+      .forEach(({ c, i }) => c.order.forEach((w, j) => !c.got[j] && want.push({ w, si: i })));
+    for (const x of want) { const k = P.findIndex((p, k) => p && !used.has(k) && same(x.w, p)); if (k >= 0) { used.add(k); x.ok = 1; g.serve.push({ pl: k, si: x.si }); } }
+    if (g.serve.length) g.do = { s: g.serve[0].si };
+    for (const x of want) { if (x.ok) continue; const k = P.findIndex((p, k) => p && !used.has(k) && p.b === x.w.b && p.t.every((t) => x.w.t.includes(t))); if (k < 0) continue; used.add(k); x.ok = 1;
+      const miss = x.w.t.find((t) => !P[k].t.includes(t)), only = P.filter((p) => p && !isDrink(p.b)).length === 1; g.do ||= this.sel === k || only ? { top: miss } : { pl: k }; }
+    for (const x of want) { if (x.ok) continue; const m = making.find((o) => !o.used && o.b === x.w.b); if (m) { m.used = 1; x.ok = 1; g.wait ||= m.id; } }
+    if (!g.do && making.some((o) => o.t <= 0) && !P.includes(null)) { const k = P.findIndex((p, k) => p && !used.has(k)); if (k >= 0) g.do = this.sel === k ? { a: 'toss' } : { pl: k }; }
+    for (const x of want) { if (x.ok) continue; if ((isDrink(x.w.b) ? S.machines : S.ovens).includes(null)) { g.do ||= { bake: x.w.b }; break; } }
+    return g;
+  }
+  // the 👆: bobbing next to what to tap, with a ring that keeps spreading out from it
+  hand(x, y, t) {
+    const c = this.c, u = (t / 700) % 1, up = y + 70 < this.H, b = Math.sin(t / 200) * 7;
+    c.save(); c.beginPath(); c.arc(x, y, 16 + u * 30, 0, 7); c.strokeStyle = `rgba(255,255,255,${.95 - u * .95})`; c.lineWidth = 9; c.stroke(); c.strokeStyle = `rgba(231,73,128,${.9 - u * .9})`; c.lineWidth = 4.5; c.stroke();
+    const spr = this.sprite('hand', 64, 80, (x) => {   // a cartoon glove with its finger pointing up (drawn, not an emoji, so every phone shows it)
+      x.translate(0, -2); x.lineJoin = 'round'; x.lineWidth = 3.5; x.strokeStyle = '#5a3524'; x.fillStyle = '#fff';
+      x.beginPath(); rr(x, -7, -36, 14, 40, 7); x.fill(); x.stroke();                                         // the finger
+      for (const [dx, h] of [[10, 16], [21, 13]]) { x.beginPath(); rr(x, dx - 6, -8, 12, h + 8, 6); x.fill(); x.stroke(); }   // two curled fingers
+      x.beginPath(); rr(x, -16, -2, 40, 34, 14); x.fill(); x.stroke();                                         // the palm
+      x.beginPath(); x.ellipse(-17, 8, 7, 12, -.5, 0, 7); x.fill(); x.stroke();                              // the thumb
+      x.beginPath(); rr(x, -7, -36, 14, 30, 7); x.fill(); x.beginPath(); rr(x, -16, 2, 40, 28, 12); x.fill();  // cover the joins
+      x.strokeStyle = 'rgba(90,53,36,.35)'; x.lineWidth = 2; x.beginPath(); x.moveTo(-14, 26); x.lineTo(20, 26); x.stroke(); });
+    c.shadowColor = 'rgba(0,0,0,.3)'; c.shadowBlur = 6; c.shadowOffsetY = 3; const bob = Math.abs(b);
+    if (up) this.blit(spr, x + 6, y + 40 + bob, 1, -.2); else this.blit(spr, x + 6, y - 40 - bob, 1, Math.PI + .2); c.restore();
+  }
+  // where the 👆 goes for a step
+  handAt(d) {
+    if (d.s != null) return { x: this.seat[+d.s].x, y: this.bubble.y + this.bubble.h * .55 };
+    if (d.pl != null) { const p = this.plate[+d.pl]; return { x: p.x, y: p.y - p.w * .12 }; }
+    if (d.a) return { x: this.bin.x, y: this.bin.y };
+    const b = this.btns.find((q) => q.key === (d.bake || d.top)); return b && { x: b.x, y: b.y };
   }
   person(P, x, y, mood, blink, k = 1, a = 1) {
     const ch = this.ch, spr = this.sprite(`p|${P.face}|${P.skin}|${P.shirt}|${mood}|${blink ? 1 : 0}|${Math.round(ch)}`, ch * 1.3, ch * 1.45, (c) => { c.translate(0, ch * .14); drawPerson(c, P, mood, blink, ch); });
