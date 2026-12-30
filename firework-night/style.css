@@ -14,6 +14,8 @@
 #acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#acts button{min-height:56px;border-radius:17px;padding:4px;font-size:18px;font-weight:700;background:#33408f}#acts button span{margin-right:6px}#acts button:disabled{opacity:.45}
 #acts #fin{background:#d9480f}#acts #rec.on{background:#c92a2a;animation:rec 1.2s infinite}@keyframes rec{50%{background:#f03e3e}}
 #stop{position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));z-index:2;min-height:50px;padding:0 18px;border-radius:16px;background:rgba(24,26,60,.6);font-weight:700}
+#showPlace{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));z-index:2;min-height:50px;min-width:64px;padding:2px 12px;border-radius:16px;background:rgba(24,26,60,.6);font-size:24px;line-height:1}#showPlace small{display:block;font-size:12px;font-weight:700}
+#tools.fins #kinds .mega{background:linear-gradient(135deg,#7b2ff7,#f107a3 55%,#ff8a1f);box-shadow:0 0 14px #f107a3;min-width:96px}
 .show #app{opacity:0;pointer-events:none;visibility:hidden}
 #start{background:linear-gradient(rgba(5,7,24,.25),rgba(5,7,24,.6))}#start .card{backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);border:1px solid rgba(160,170,255,.22);max-width:560px}#start .card h2{font-size:40px;text-shadow:0 0 22px #ff8a5c,0 0 50px #ffd43b}
 .row{display:flex;align-items:center;gap:8px;margin-top:8px;padding:6px 6px 6px 14px;border-radius:18px;background:var(--soft);text-align:left}.row b{flex:1;min-width:0}.row small{display:block;font-weight:600;opacity:.85}

@@ -20,7 +20,9 @@ const picCache = {}, picture = (k) => (isLetter(k) ? letterPoints(LETTERS[k - L0
 
 // ---- sounds: everything is made here, no sound files ----
 export class Sound {
-  constructor() { this.on = true; this.mix = false; this.last = []; }
+  constructor() { this.on = true; this.mix = false; this.last = []; this.recent = {}; }
+  // at most n sounds of one kind in ms: in a huge finale the rest would only cost the device and add nothing you can hear
+  room(key, n, ms) { const now = performance.now(), l = (this.recent[key] ||= []); while (l.length && now - l[0] > ms) l.shift(); if (l.length >= n) return false; l.push(now); return true; }
   wake() {
     loud(this.mix); try {
       if (!this.ac) {
@@ -41,16 +43,16 @@ export class Sound {
     if (wet) { const w = a.createGain(); w.gain.value = wet; p.connect(w).connect(this.hall); } s.start(t, R() * 1.5); s.stop(t + d + .05);
   }
   tone({ at = 0, d, v, f0, f1, type = 'sine', attack = .004 }) { const a = this.ac; if (!a || !this.on || a.state !== 'running') return; const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + attack); g.gain.exponentialRampToValueAtTime(.0008, t + d); o.connect(g).connect(this.out); o.start(t); o.stop(t + d + .05); }
-  lift(pan, whistle) { this.hiss({ d: .22, v: .3, f0: 420, f1: 120, pan, wet: .25 }); this.hiss({ d: .9, v: .035, type: 'bandpass', f0: 900, f1: 2600, q: 2, pan, attack: .2, wet: .1 }); if (whistle) this.tone({ d: 1, v: .035, f0: 700, f1: 2300, attack: .15 }); }
+  lift(pan, whistle) { if (!this.room('lift', 6, 500)) return; this.hiss({ d: .22, v: .3, f0: 420, f1: 120, pan, wet: .25 }); this.hiss({ d: .9, v: .035, type: 'bandpass', f0: 900, f1: 2600, q: 2, pan, attack: .2, wet: .1 }); if (whistle) this.tone({ d: 1, v: .035, f0: 700, f1: 2300, attack: .15 }); }
   boom(size, pan) {
-    const now = performance.now(); this.last = this.last.filter((t) => now - t < 700); this.last.push(now); const v = [.5, .75, 1][size] / (1 + this.last.length * .12), at = .1 + size * .03;
+    if (!this.room('boom', 9, 700)) return; const now = performance.now(); this.last = this.last.filter((t) => now - t < 700); this.last.push(now); const v = [.5, .75, 1][size] / (1 + this.last.length * .12), at = .1 + size * .03;
     this.hiss({ at, d: .05, v: v * .5, type: 'highpass', f0: 1400, pan, wet: .2 }); this.hiss({ at, d: .5 + size * .28, v: v * 1.25, f0: 1500 - size * 250, f1: 70, pan, wet: .8 }); this.tone({ at, d: .35 + size * .2, v: v * .85, f0: 125 - size * 18, f1: 34 });
   }
-  crackle(n, over, pan, v = .16) { for (let i = 0; i < n; i++) this.hiss({ at: .12 + (R() + R()) * over / 2, d: .012 + R() * .03, v: v * (.4 + R()), type: 'bandpass', f0: 2200 + R() * 4200, q: 1, pan, wet: .12 }); }
+  crackle(n, over, pan, v = .16) { if (!this.room('crackle', 4, 900)) return; for (let i = 0; i < n; i++) this.hiss({ at: .12 + (R() + R()) * over / 2, d: .012 + R() * .03, v: v * (.4 + R()), type: 'bandpass', f0: 2200 + R() * 4200, q: 1, pan, wet: .12 }); }
 }
 
 export class Sky {
-  constructor(canvas, sound) { this.c = canvas; this.x = canvas.getContext('2d', { alpha: false }); this.snd = sound; this.t = 0; this.P = []; this.S = []; this.smoke = []; this.flash = []; this.em = []; this.queue = []; this.todo = []; this.q = 1; this.slow = 0; this.scene = 0; this.puffs = {}; this.size(); }
+  constructor(canvas, sound) { this.c = canvas; this.x = canvas.getContext('2d', { alpha: false }); this.snd = sound; this.t = 0; this.P = []; this.S = []; this.smoke = []; this.flash = []; this.em = []; this.queue = []; this.todo = []; this.q = 1; this.slow = 0; this.scene = 0; this.puffs = {}; this.cap = 5200; this.pool = []; this.size(); }
   size() {
     const d = Math.min(devicePixelRatio || 1, 1.5), w = this.c.clientWidth || innerWidth, h = this.c.clientHeight || innerHeight; this.d = d; this.W = this.c.width = Math.round(w * d); this.H = this.c.height = Math.round(h * d);
     this.u = Math.min(this.W, this.H * 1.15); this.ground = Math.round(this.H * .77); this.fast = cv(this.W, this.ground); this.long = cv(this.W, this.ground); this.mid = cv(this.W / 2.4, this.ground / 2.4); this.mx = this.mid.getContext('2d', { alpha: false }); this.small = cv(this.W / 5.5, this.ground / 5.5); this.tiny = cv(this.W / 16, this.ground / 16);
@@ -75,23 +77,32 @@ export class Sky {
     if (k === K.rapid) { const n = 9 + s * 3; for (let i = 0; i < n; i++) this.later(i * 120, () => { const a = (i / (n - 1) - .5) * 1.25, L = this.H * [.36, .46, .56][s]; this.shell(X, G, X + Math.sin(a) * L * .75, G - Math.cos(a) * L, .62, { k: 'mini', c: pick(i), s: 0, ball: 1 }); this.snd.hiss({ d: .13, v: .2, f0: 900, f1: 160, pan, wet: .3 }); }); return; }
     if (k === K.waterfall) { const w = this.u * [.22, .34, .46][s], top = Math.min(Math.max(.16, y) * this.H, G - this.H * .24); this.em.push({ type: 'fall', x: X, y: top, w, t: 0, life: 5.6, s, c, n: 0 }); this.snd.hiss({ d: 5.6, v: .085, type: 'highpass', f0: 1800, f1: 2600, pan, attack: .8, wet: .25 }); return; }
     if (k === K.pinwheel) { const top = Math.min(Math.max(.2, y) * this.H, G - this.u * .12); this.em.push({ type: 'wheel', x: X, y: top, t: 0, life: 5, s, c, n: 0, a: 0 }); this.snd.hiss({ d: 5, v: .07, type: 'bandpass', f0: 1200, f1: 2600, q: 2, pan, attack: .5, wet: .2 }); return; }
+    if (k === K.whistle) { const n = 5 + s; for (let i = 0; i < n; i++) this.later(i * 330, () => { this.shell(X + (R() - .5) * 8, G, X + (R() - .5) * this.u * .5, G - this.H * ([.34, .44, .54][s] + R() * .1), 1.05, { k: 'pop', c: pick(i), s: 0, ball: 1 }); this.snd.tone({ d: 1.05, v: .045, f0: 1300 + R() * 600, f1: 3300 + R() * 900, attack: .05 }); }); return; }
+    if (k === K.screw) { for (let i = 0; i < 3; i++) this.later(i * 450, () => this.em.push({ type: 'screw', x: X + (i - 1) * this.u * .07, y: G, top: G - this.H * ([.38, .48, .58][s] + R() * .05), t: 0, life: 2.1, s, c: pick(i), n: 0, ph: R() * TAU, dir: i % 2 ? 1 : -1 })); this.snd.hiss({ d: 3.2, v: .08, type: 'bandpass', f0: 900, f1: 3000, q: 3, pan, attack: .3, wet: .2 }); return; }
     const Y = Math.max(Math.min(y * this.H, G - this.H * .11), isLetter(k) || PICTURES[KINDS[k]?.[0]] ? this.u * [.125, .19, .285][s] * .95 : 0), dist = (G - Y) / this.H; this.shell(X + (R() - .5) * this.u * .12, G, X, Y, .62 + dist * .55, { k, c, s }); this.snd.lift(pan, k === K.bees || k === K.swirl);
   }
   shell(x0, y0, x1, y1, T, o) { this.S.push({ x0, y0, x1, y1, T, t: 0, x: x0, y: y0, ...o }); }
   col(c, i = R()) { return c === RAINBOW ? COLORS[Math.floor(i * 8) % 8] : COLORS[c]; }
-  add(p) { if (this.P.length < 5200) this.P.push(p); }
+  add(p) { if (this.P.length < this.cap) this.P.push(p); }
+  // how much room is left in the sky: a burst in a crowded sky (a mega finale) gets fewer sparks instead of none
+  crowd() { return Math.min(1, Math.max(.22, 1.15 - this.P.length / this.cap)); }
   // one spark: a direction and speed (vx, vy as how far it gets, in pixels), k: how fast the air slows it, g: how hard it falls
-  spark(x, y, vx, vy, o) { const k = o.k || 2.3; this.add({ x, y, px: x, py: y, vx: vx * k, vy: vy * k, k, g: (o.g ?? .16) * this.u, age: -(o.wait || 0), life: o.life || 1.8, c: o.c, c2: o.c2 || o.c, w: (o.w || 1.5) * this.d, long: o.long, tw: o.tw || 0, hot: o.hot ?? .22, end: o.end, curl: o.curl, wig: o.wig, blink: o.blink }); }
-  ball(x, y, rad, n, o, shell = .78) { n = Math.round(n * this.q); for (let i = 0; i < n; i++) { const z = 1 - 2 * (i + .5) / n, a = i * 2.39996 + R() * .3, q = Math.sqrt(1 - z * z), s = rad * (shell + R() * (1.04 - shell)), v = typeof o === 'function' ? o(i, n) : o; this.spark(x, y, q * Math.cos(a) * s, (q * Math.sin(a) * .97 + z * .12) * s, { ...v, life: (v.life || 1.8) * (.8 + R() * .35) }); } }
+  // (sparks that burn out are kept in a pool and used again, so a sky full of them makes no garbage to clear)
+  spark(x, y, vx, vy, o) {
+    if (this.P.length >= this.cap) return; const k = o.k || 2.3, p = this.pool.pop() || {};
+    p.x = p.px = x; p.y = p.py = y; p.vx = vx * k; p.vy = vy * k; p.k = k; p.g = (o.g ?? .16) * this.u; p.age = -(o.wait || 0); p.life = o.life || 1.8; p.c = o.c; p.c2 = o.c2 || o.c; p.w = (o.w || 1.5) * this.d; p.long = o.long; p.tw = o.tw || 0; p.hot = o.hot ?? .22; p.end = o.end; p.curl = o.curl; p.wig = o.wig; p.blink = o.blink; this.P.push(p);
+  }
+  ball(x, y, rad, n, o, shell = .78) { n = Math.round(n * this.q * this.crowd()); for (let i = 0; i < n; i++) { const z = 1 - 2 * (i + .5) / n, a = i * 2.39996 + R() * .3, q = Math.sqrt(1 - z * z), s = rad * (shell + R() * (1.04 - shell)), v = typeof o === 'function' ? o(i, n) : o; this.spark(x, y, q * Math.cos(a) * s, (q * Math.sin(a) * .97 + z * .12) * s, { ...v, life: (v.life || 1.8) * (.8 + R() * .35) }); } }
   mini(x, y, c, rad, n = 26) { const C = this.col(c); this.ball(x, y, rad, n, { c: C[1], c2: C[2], w: 1.7, life: 1 }); this.flash.push({ x, y, c: C[1], r: rad * 3, t: 0, v: .2 }); this.snd.hiss({ at: .05, d: .22, v: .16, f0: 2200, f1: 200, pan: x / this.W * 1.6 - .8, wet: .5 }); }
   burst(x, y, k, c, s) {
     if (k === 'mini') { this.mini(x, y, c, this.u * .055); return; }
+    if (k === 'pop') { const C = this.col(c); this.ball(x, y, this.u * .05, 22, { c: C[1], c2: GOLD, w: 1.5, life: .7, end: 'pop' }); this.flash.push({ x, y, c: C[1], r: this.u * .12, t: 0, v: .2 }); this.snd.crackle(10, .5, x / this.W * 1.6 - .8, .12); return; }
     const rad = this.u * [.125, .19, .285][s], n = [.62, 1, 1.6][s], C = this.col(c), pan = x / this.W * 1.6 - .8, life = [.85, 1, 1.25][s]; let crack = 0;
     this.flash.push({ x, y, c: C[1], r: rad * 3.4, t: 0, v: [.3, .42, .6][s] }); for (let i = 0; i < 3 + s; i++) this.smoke.push({ x: x + (R() - .5) * rad, y: y + (R() - .5) * rad, r: rad * (.35 + R() * .3), t: 0, life: 3.5 + R() * 2, c: C[1] }); if (this.smoke.length > 46) this.smoke.splice(0, this.smoke.length - 46);
     const name = KINDS[k]?.[0], two = () => { const q = this.col(c); return { c: q[1], c2: R() < .5 ? q[2] : q[1] }; };
     if (isLetter(k) || PICTURES[name]) {
       const pts = picture(k), tilt = (R() - .5) * .22, ca = Math.cos(tilt), sa = Math.sin(tilt), S = rad * (isLetter(k) ? .82 : 1.02), w = [2.8, 3.8, 5][s];
-      for (const [a, b, q] of pts) { const j = 1 + (R() - .5) * .03, col = typeof q === 'string' ? q : c === RAINBOW ? COLORS[Math.floor((Math.atan2(b, a) / TAU + .5) * 8) % 8][1] : isLetter(k) ? C[1] : C[1 + q]; this.spark(x, y, (a * ca - b * sa) * S * j, (a * sa + b * ca) * S * j, { c: col, w, k: 3, g: .045, life: 2.5 * life * (.94 + R() * .1), hot: .1, tw: R() < .25 ? .5 : 0 }); }
+      const keep = Math.max(.55, this.crowd()); for (const [a, b, q] of pts) { if (keep < 1 && R() > keep) continue; const j = 1 + (R() - .5) * .03, col = typeof q === 'string' ? q : c === RAINBOW ? COLORS[Math.floor((Math.atan2(b, a) / TAU + .5) * 8) % 8][1] : isLetter(k) ? C[1] : C[1 + q]; this.spark(x, y, (a * ca - b * sa) * S * j, (a * sa + b * ca) * S * j, { c: col, w, k: 3, g: .045, life: 2.5 * life * (.94 + R() * .1), hot: .1, tw: R() < .25 ? .5 : 0 }); }
       this.ball(x, y, rad * .25, 14, { c: WHITE, life: .5, w: 1 });
     } else if (name === 'ball') this.ball(x, y, rad, 120 * n, () => ({ ...two(), w: 1.9 }));
     else if (name === 'flower') { this.ball(x, y, rad * 1.08, 110 * n, () => ({ ...two(), long: 1, w: 1.25, life: 2.1 * life })); this.ball(x, y, rad * .4, 34 * n, { c: C[2], life: 1.3, w: 1.8 }, .5); }
@@ -114,6 +125,13 @@ export class Sky {
     else if (name === 'wiggle') { this.ball(x, y, rad * 1.35, 26 * n, () => ({ ...two(), long: 1, w: 2, life: 2.2 * life, k: 1.2, g: .06, curl: (R() < .5 ? -1 : 1) * 13, wig: 1 }), .6); this.snd.tone({ at: .2, d: 1.2, v: .03, f0: 900, f1: 1900 }); }
     else if (name === 'spinner') { this.ball(x, y, rad * 1.25, 15 * n, () => ({ ...two(), long: 1, w: 2.2, life: 2.1 * life, k: 1.5, g: .05, curl: (R() < .5 ? -1 : 1) * (11 + R() * 5), wig: 2 }), .5); this.snd.hiss({ at: .15, d: 1.6, v: .06, type: 'bandpass', f0: 1500, f1: 3200, q: 5, pan, attack: .3 }); }
     else if (name === 'multi') { const m = 7 + s * 3; for (let i = 0; i < m; i++) { const a = i / m * TAU + R() * .5, v = rad * (.35 + R() * .7), X = x + Math.cos(a) * v, Y = y + Math.sin(a) * v * .9; this.spark(x, y, Math.cos(a) * v, Math.sin(a) * v * .9, { c: GOLD, w: 1.2, k: 5, g: .02, life: .5 }); this.later(350 + i * 85 + R() * 120, () => this.mini(X, Y, c === RAINBOW ? i % 8 : c, rad * .36, 24)); } }
+    else if (name === 'atom') { for (let j = 0; j < 3; j++) { const a = j / 3 * Math.PI + .3, o = c === RAINBOW ? COLORS[[1, 4, 6][j]] : j === 1 ? [0, C[2], C[1]] : C, m = Math.round(44 * n * this.q * this.crowd()); for (let i = 0; i < m; i++) { const q = i / m * TAU, X = Math.cos(q) * rad * 1.15, Y = Math.sin(q) * rad * .3; this.spark(x, y, X * Math.cos(a) - Y * Math.sin(a), X * Math.sin(a) + Y * Math.cos(a), { c: o[1], c2: o[2], w: 2.8, k: 2.8, g: .06, life: 2.1 * life }); } } this.ball(x, y, rad * .2, 26 * n, { c: WHITE, c2: C[1], w: 2.4, k: 2.8, g: .06, life: 1.8 * life }, .2); }
+    else if (name === 'triple') { const cs = c === RAINBOW ? [1, 3, 5] : [c, c === 8 ? 5 : 8, c === 0 ? 1 : 0]; for (let j = 0; j < 3; j++) this.later(j * 430, () => { const q = COLORS[cs[j]]; this.ball(x, y, rad * (.5 + j * .3), (40 + j * 32) * n, () => ({ c: q[1], c2: R() < .5 ? q[2] : q[1], w: 1.9, life: (1.1 + j * .35) * life })); if (j) { this.flash.push({ x, y, c: q[1], r: rad * (2 + j), t: 0, v: .3 + j * .1 }); this.snd.boom(Math.min(2, j), pan); } }); }
+    else if (name === 'chameleon') this.ball(x, y, rad * 1.1, 110 * n, () => { const a = this.col(c), b = c === RAINBOW ? this.col(RAINBOW) : COLORS[(c + 4) % 9]; return { c: a[1], c2: b[1], w: 2, life: 2.4 * life, k: 2.2 }; }, .85);
+    else if (name === 'rain') { const G2 = c ? C : [0, '#ffd27a', GOLD], m = Math.round(150 * n * this.q * this.crowd()); for (let i = 0; i < m; i++) { const a = R() * TAU, d = Math.sqrt(R()) * rad * 1.3; this.spark(x + Math.cos(a) * d, y + Math.sin(a) * d * .6, Math.cos(a) * rad * .08, -rad * .05, { c: G2[1], c2: G2[2], long: 1, w: 1.2, k: 1.4, g: .26, life: (2.4 + R() * 1.6) * life, tw: .8, hot: .05, wait: R() * .35 }); } this.ball(x, y, rad * .9, 50 * n, { c: G2[1], w: 1.4, life: .6 }, .6); crack = 24; }
+    else if (name === 'shooting') { const m = 5 + s * 2; for (let i = 0; i < m; i++) { const a = (i / m) * TAU + R() * .5, d = rad * (1.5 + R() * .8); this.shell(x, y, x + Math.cos(a) * d * 1.2, y + Math.abs(Math.sin(a)) * d * .5 + rad * .5 * (Math.sin(a) > 0 ? 1 : .2), 1.15, { comet: 1, c: c === RAINBOW ? i % 8 : c, s }); } this.ball(x, y, rad * .3, 30 * n, { c: WHITE, c2: C[1], w: 1.8, life: .9 }); }
+    else if (name === 'magic') { this.later(420, () => { const M = Math.round(95 * n * this.q * this.crowd()); for (let i = 0; i < M; i++) { const a = i * 2.39996, z = 1 - 2 * (i + .5) / M, q = Math.sqrt(1 - z * z), px = q * Math.cos(a), py = q * Math.sin(a), o = c === RAINBOW ? COLORS[Math.floor((Math.atan2(py, px) / TAU + .5) * 8) % 8] : i % 3 ? C : COLORS[8]; this.spark(x + px * rad * .85, y + py * rad * .85, px * rad * .35, py * rad * .35, { c: o[1], c2: o[2], w: 2.4, k: 2.4, g: .08, life: 2 * life, tw: .5, hot: .4 }); } this.flash.push({ x, y, c: C[1], r: rad * 3, t: 0, v: .35 }); this.snd.crackle(16, .4, pan, .1); }); }
+    else if (name === 'confetti') this.ball(x, y, rad * 1.1, 120 * n, () => { const q = c === RAINBOW || R() < .5 ? COLORS[Math.floor(R() * 8)] : C; return { c: q[1], c2: q[2], w: 2.6, k: 2.6, g: .14, life: 2.6 * life, curl: (R() < .5 ? -1 : 1) * (5 + R() * 6), wig: 1, tw: .3 }; }, .7);
     this.snd.boom(s, pan); if (crack) this.later(name === 'crackle' ? 850 : 650, () => this.snd.crackle(crack, .8, pan));
   }
 
@@ -130,18 +148,19 @@ export class Sky {
     this.S = this.S.filter((s) => !s.gone);
     for (const e of this.em) { e.t += dt; const on = Math.min(1, e.t * 3, (e.life - e.t) * 2);
       if (e.type === 'fall') { e.n += dt * 125 * (.6 + e.s * .4) * this.q * on; while (e.n > 1) { e.n--; const v = R(), C = this.col(e.c, v * .999); this.spark(e.x + (v - .5) * 2 * e.w / 2, e.y + Math.abs(v - .5) * this.u * .012, (R() - .5) * this.u * .02, this.u * .02 * R(), { c: C[1], c2: C[2], w: 1.2, k: .9, g: .34 + R() * .1, life: 1.5 + R() * .9, tw: .5, long: 1, hot: .12 }); } continue; }
+      if (e.type === 'screw') { const v = Math.min(1, e.t / e.life), cx = e.x + Math.sin(e.ph + e.dir * e.t * 11) * this.u * .028 * (1 - v * .4), cy = e.y + (e.top - e.y) * (1 - (1 - v) ** 1.6), C = this.col(e.c); e.n += dt * 170 * this.q; while (e.n > 1) { e.n--; this.spark(cx, cy, (R() - .5) * this.u * .03, R() * this.u * .03, { c: C[1], c2: GOLD, w: 1.7, k: 2, g: .2, life: .45 + R() * .5, hot: .45 }); } if (e.t >= e.life) this.mini(cx, cy, e.c, this.u * .075, 40); continue; }
       if (e.type === 'wheel') { const n = 4 + e.s, rr = this.u * [.035, .05, .07][e.s]; e.a += dt * (4 + 7 * on); e.n += dt * 300 * this.q * on; while (e.n > 1) { e.n--; const i = Math.floor(R() * n), a = e.a - R() * dt * 9 + i / n * TAU, C = e.c === RAINBOW ? COLORS[i % 8] : COLORS[e.c], v = this.u * (.1 + e.s * .035) * (.7 + R() * .5); this.spark(e.x + Math.cos(a) * rr, e.y + Math.sin(a) * rr, Math.cos(a - 1.1) * v, Math.sin(a - 1.1) * v, { c: C[1], c2: C[2], w: 1.6, k: 2.6, g: .14, life: .7 + R() * .5, tw: .3, hot: .25 }); } continue; }
       e.n += dt * 110 * (e.q || 1) * this.q * Math.min(1, e.t * 3, (e.life - e.t) * 2); const up = this.H * [.16, .24, .33][e.s]; while (e.n > 1) { e.n--; const C = this.col(e.c); this.spark(e.x + (R() - .5) * 3, this.ground, (R() + R() + R() - 1.5) * up * .3, -up * (.72 + R() * .5), { c: C[1], c2: C[2], w: 1.3, k: 1.7, g: .75, life: .9 + R() * .5, tw: .3, hot: .3 }); } }
     this.em = this.em.filter((e) => e.t < e.life);
     const more = []; let o = 0;
     for (const p of this.P) {
       p.age += dt; if (p.age < 0) { this.P[o++] = p; continue; } p.px = p.x; p.py = p.y; const f = Math.exp(-p.k * dt); p.vx *= f; p.vy = p.vy * f + p.g * dt; if (p.curl) { const a = p.curl * dt * (p.wig === 1 ? Math.cos(p.age * 11) : p.wig ? Math.min(1, p.age / .8) ** 2 : 1), x = p.vx; p.vx = x * Math.cos(a) - p.vy * Math.sin(a); p.vy = x * Math.sin(a) + p.vy * Math.cos(a); }
-      p.x += p.vx * dt + 6 * this.d * dt; p.y += p.vy * dt; if (p.age < p.life && p.y < this.ground + 2) this.P[o++] = p; else if (p.end && p.y < this.ground) more.push(p);
+      p.x += p.vx * dt + 6 * this.d * dt; p.y += p.vy * dt; if (p.age < p.life && p.y < this.ground + 2) this.P[o++] = p; else if (p.end && p.y < this.ground) more.push(p); else if (this.pool.length < 9000) this.pool.push(p);
     }
     this.P.length = o;
     for (const p of more) { if (p.end === 'pop') for (let i = 0; i < 5; i++) { const a = R() * TAU, v = this.u * .022 * (.5 + R()); this.spark(p.x, p.y, Math.cos(a) * v, Math.sin(a) * v, { c: '#fff3c8', c2: GOLD, w: 1.5, life: .16 + R() * .3, k: 6, tw: 1, g: .05, hot: .9, wait: R() * .35 }); } else for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + .78, v = this.u * .062; for (let j = 0; j < 3; j++) this.spark(p.x, p.y, Math.cos(a) * v * (1 - j * .12), Math.sin(a) * v * (1 - j * .12), { c: p.c, c2: WHITE, w: 2.1 - j * .4, long: 1, life: 1, k: 3, g: .1 }); } }
     for (const s of this.smoke) { s.t += dt; s.x += this.u * .012 * dt; s.y -= this.u * .004 * dt; } this.smoke = this.smoke.filter((s) => s.t < s.life);
-    for (const s of this.flash) s.t += dt; this.flash = this.flash.filter((s) => s.t < .45);
+    for (const s of this.flash) s.t += dt; this.flash = this.flash.filter((s) => s.t < .45); if (this.flash.length > 26) this.flash.splice(0, this.flash.length - 26);
   }
 
   // ---- drawing
@@ -174,7 +193,7 @@ export class Sky {
   frame(ms) {
     const dt = Math.min(.05, Math.max(.001, ms / 1000)); this.step(dt); this.draw(dt);
     // a slow device gets fewer sparks
-    if (this.P.length > 300) { this.slow += ms > 26 ? 1 : ms < 19 ? -.4 : 0; if (this.slow > 24) { this.q = Math.max(.35, this.q * .8); this.slow = 0; } if (this.slow < -300) { this.q = Math.min(1, this.q * 1.15); this.slow = 0; } this.slow = Math.max(-301, this.slow); }
+    if (this.P.length > 300) { this.slow += ms > 26 ? 1 : ms < 19 ? -.4 : 0; if (this.slow > 24) { this.q = Math.max(.35, this.q * .8); this.slow = 0; } if (this.slow < -300) { this.q = Math.min(1, this.q * 1.15); this.slow = 0; } this.cap = Math.round(5200 * (.45 + .55 * this.q)); this.slow = Math.max(-301, this.slow); }
   }
 }
 // smoke lit by a burst: its color, a little gray

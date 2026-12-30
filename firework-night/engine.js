@@ -14,6 +14,10 @@ const MORE = [
   ['moon', '🌙', 'Moon'], ['snow', '❄️', 'Snowflake'], ['blossom', '🌸', 'Blossom'], ['diamond', '💎', 'Diamond'], ['crown', '👑', 'Crown'], ['note', '🎵', 'Music'], ['pumpkin', '🎃', 'Pumpkin'], ['tree', '🎄', 'Tree'], ['dog', '🐶', 'Puppy'], ['bunny', '🐰', 'Bunny'], ['usa', '🇺🇸', 'US flag'], ['bolt', '🌩️', 'Lightning'], ['ghost', '👻', 'Ghost'], ['sun', '☀️', 'Sun'], ['clover', '🍀', 'Clover'], ['rocket', '🚀', 'Rocket'],
   // 💥 finales. Each is one entry in a show; what goes off is worked out by finale().
   ['fGold', '👑', 'Golden sky'], ['fRainbow', '🌈', 'Rainbow storm'], ['fUSA', '🎇', 'Red, white, blue'], ['fHearts', '💖', 'All hearts'], ['fChase', '🌊', 'Side to side'], ['fThunder', '⚡', 'Thunder'], ['fShapes', '🖼️', 'Picture party'], ['fFalls', '⛲', 'Fire falls'], ['fCandy', '🍬', 'Candy pop'],
+  // added Dec 2026 (still only at the end)
+  ['atom', '⚛️', 'Atom'], ['triple', '🎊', 'Three in one'], ['chameleon', '🦎', 'Color change'], ['rain', '🌧️', 'Golden rain'], ['shooting', '🌠', 'Shooting stars'], ['magic', '🪄', 'Magic'], ['confetti', '🎉', 'Confetti'], ['whistle', '📢', 'Whistlers'], ['screw', '➰', 'Corkscrew'],
+  ['baseball', '⚾', 'Baseball'], ['balloon', '🎈', 'Balloon'], ['icecream', '🍦', 'Ice cream'], ['boat', '⛵', 'Sailboat'], ['house', '🏡', 'House'], ['cupcake', '🧁', 'Cupcake'], ['trophy', '🏆', 'Trophy'], ['bird', '🐦', 'Bird'], ['pizza', '🍕', 'Pizza'], ['peace', '☮️', 'Peace'],
+  ['fMega', '🤯', 'Mega finale'], ['fHomer', '🏟️', 'Home run'],
 ];
 export const L0 = 26, M0 = 64, KINDS = []; FIRST.forEach((k, i) => { KINDS[i] = k; }); MORE.forEach((k, i) => { KINDS[M0 + i] = k; });
 export const K = {}; KINDS.forEach(([k], i) => { K[k] = i; });
@@ -21,15 +25,17 @@ export const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?';   // letter fir
 export const letterKind = (c) => { const i = LETTERS.indexOf(String(c).toUpperCase()); return i < 0 ? -1 : L0 + i; };
 export const isLetter = (k) => k >= L0 && k < L0 + LETTERS.length, kindOk = (k) => !!KINDS[k] || isLetter(k);
 export const nameOf = (k) => (isLetter(k) ? LETTERS[k - L0] : KINDS[k][2]);
-export const FINALES = [K.finale, K.fGold, K.fRainbow, K.fUSA, K.fHearts, K.fChase, K.fThunder, K.fShapes, K.fFalls, K.fCandy], isFinale = (k) => FINALES.includes(k);
+export const FINALES = [K.finale, K.fGold, K.fRainbow, K.fUSA, K.fHearts, K.fChase, K.fThunder, K.fShapes, K.fFalls, K.fCandy, K.fHomer, K.fMega], isFinale = (k) => FINALES.includes(k);
 // for the 📚 list of all of them
-export const GROUPS = [['🎆 Bursts', ['ball', 'flower', 'willow', 'palm', 'dahlia', 'pistil', 'brocade', 'ring', 'double', 'spider', 'horsetail', 'swirl', 'jelly']], ['✨ Sparkle and pop', ['crackle', 'twinkle', 'strobe', 'split', 'multi', 'bees', 'wiggle', 'spinner']],
-  ['🖼️ Pictures', ['heart', 'star', 'smile', 'moon', 'sun', 'planet', 'cat', 'dog', 'bunny', 'butterfly', 'fish', 'flag', 'blossom', 'clover', 'snow', 'diamond', 'crown', 'note', 'bolt', 'rocket', 'usa', 'pumpkin', 'ghost', 'tree']], ['🌋 From the ground', ['fountain', 'mine', 'candle', 'rapid', 'comets', 'waterfall', 'pinwheel']]].map(([n, l]) => [n, l.map((k) => K[k])]);
+export const GROUPS = [['🎆 Bursts', ['ball', 'flower', 'willow', 'palm', 'dahlia', 'pistil', 'brocade', 'ring', 'double', 'spider', 'horsetail', 'swirl', 'jelly', 'atom', 'triple', 'chameleon', 'rain']], ['✨ Sparkle and pop', ['crackle', 'twinkle', 'strobe', 'split', 'multi', 'bees', 'wiggle', 'spinner', 'shooting', 'magic', 'confetti']],
+  ['🖼️ Pictures', ['heart', 'star', 'smile', 'moon', 'sun', 'planet', 'cat', 'dog', 'bunny', 'butterfly', 'fish', 'flag', 'blossom', 'clover', 'snow', 'diamond', 'crown', 'note', 'bolt', 'rocket', 'usa', 'pumpkin', 'ghost', 'tree', 'baseball', 'balloon', 'icecream', 'boat', 'house', 'cupcake', 'trophy', 'bird', 'pizza', 'peace']], ['🌋 From the ground', ['fountain', 'mine', 'candle', 'rapid', 'comets', 'waterfall', 'pinwheel', 'whistle', 'screw']]].map(([n, l]) => [n, l.map((k) => K[k])]);
 // [name, main, second]: a burst opens in the first color and many turn to the second
 export const COLORS = [['Gold', '#ffc24a', '#ff8a1f'], ['Red', '#ff3b30', '#ff9a5c'], ['Orange', '#ff8c1a', '#ffd34d'], ['Green', '#38f06a', '#d6ff8a'], ['Aqua', '#2fe6e0', '#b8fffb'], ['Blue', '#3d7bff', '#9cc7ff'], ['Purple', '#a855ff', '#e3b3ff'], ['Pink', '#ff4fb0', '#ffc1e6'], ['White', '#fff4e0', '#cfe3ff'], ['Rainbow', '#ff4fb0', '#2fe6e0']];
 export const RAINBOW = 9;
-export const SCENES = [['lake', '🏞️', 'Lake'], ['city', '🏙️', 'City'], ['fair', '🎡', 'Fair'], ['chicago', '🍕', 'Chicago'], ['newyork', '🗽', 'New York'], ['sanfrancisco', '🌉', 'San Francisco'], ['washington', '🏛️', 'Washington, D.C.'], ['seattle', '☕', 'Seattle'], ['paris', '🥐', 'Paris'], ['london', '💂', 'London'], ['sydney', '🦘', 'Sydney']];
-export const MAX = 300, MAX_MS = 5 * 60000, MAX_SHOWS = 12, FINALE_MS = 15000;
+export const SCENES = [['lake', '🏞️', 'Lake'], ['city', '🏙️', 'City'], ['fair', '🎡', 'Fair'], ['chicago', '🍕', 'Chicago'], ['newyork', '🗽', 'New York'], ['sanfrancisco', '🌉', 'San Francisco'], ['washington', '🏛️', 'Washington, D.C.'], ['seattle', '☕', 'Seattle'], ['paris', '🥐', 'Paris'], ['london', '💂', 'London'], ['sydney', '🦘', 'Sydney'],
+  ['ballpark', '⚾', 'Ball game'], ['beach', '🏖️', 'Beach'], ['mountains', '🏔️', 'Mountains'], ['park', '🌳', 'Town park'], ['farm', '🚜', 'Farm'], ['castle', '🏰', 'Castle']];
+export const MAX = 300, MAX_MS = 5 * 60000, MAX_SHOWS = 12, FINALE_MS = 16500, MEGA_MS = 26500;
+export const finaleMs = (k) => (k === K.fMega ? MEGA_MS : FINALE_MS);
 
 // Always the same "random" numbers for the same seed, so a finale looks the same every time it's played
 export function rng(a) { return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -53,7 +59,7 @@ export function decode(s) {
   for (let i = 1; i < n.length; i += 6) { at += (n[i] * 64 + n[i + 1]) * TICK; const more = n[i + 5] >= 30, x = n[i + 5] - (more ? 30 : 0), c = Math.floor(x / 3), k = n[i + 4] + (more ? M0 : 0); if (!kindOk(k) || c >= COLORS.length || at > MAX_MS + 1e5) return null; ev.push([at, n[i + 2] / 63, n[i + 3] / 63, k, c, x % 3]); }   // the last character says which half of the kinds it is
   return { sc: n[0], ev };
 }
-export const lengthOf = (ev) => (ev.length ? Math.max(...ev.map((e) => e[0] + (isFinale(e[3]) ? FINALE_MS : [K.fountain, K.waterfall, K.pinwheel, K.candle].includes(e[3]) ? 6500 : 3500))) : 0);
+export const lengthOf = (ev) => (ev.length ? Math.max(...ev.map((e) => e[0] + (isFinale(e[3]) ? finaleMs(e[3]) : [K.fountain, K.waterfall, K.pinwheel, K.candle, K.whistle, K.screw].includes(e[3]) ? 6500 : 3500))) : 0);
 
 // ---- 💥 the grand finale: faster and faster, bigger and bigger, then a wall of gold ----
 // The seed comes from where and in which color it was set off, so nothing more has to go in the link.
@@ -66,7 +72,19 @@ export function finale(x, y, color, kind = K.finale) {
   while (t < 9300) { const big = t / 9300; add(t, .08 + r() * .84, .1 + r() * .45, P([K.ball, K.ball, K.flower, K.flower, K.ring, K.crackle, K.twinkle, K.double, K.split, K.palm]), col(), r() < big * .7 ? 2 : 1); t += gap * (.6 + r() * .8); gap = Math.max(115, gap * .955); }
   for (const [a, b, d] of [[.5, .2, 0], [.2, .27, 160], [.8, .27, 230], [.35, .12, 480], [.65, .12, 540]]) add(9900 + d, a, b, K.crackle, 8, 2);
   for (const [a, b, d] of [[.5, .16, 0], [.24, .22, 170], [.76, .22, 240], [.08, .3, 400], [.92, .3, 460], [.5, .32, 620]]) add(11100 + d, a, b, K.willow, 0, 2);
-  return ev.sort((a, b) => a[0] - b[0]);
+  return grow(ev, Math.round(x * 63) * 4096 + Math.round(y * 63) * 64 + color + 7);
+}
+// Kinds that go up from the ground (they don't care how high they were set off)
+const LOW = () => [K.fountain, K.mine, K.candle, K.rapid, K.comets, K.waterfall, K.pinwheel, K.whistle, K.screw];
+// Every finale (since Dec 2026) ends bigger: its own fireworks come faster and faster all over the sky,
+// then one last row of giant ones right across. Nothing it had before changes; this only adds to it.
+function grow(ev, seed) {
+  const r = rng(seed * 31 + 99991), P = (a) => a[Math.floor(r() * a.length)], air = ev.filter((e) => !LOW().includes(e[3])), end = Math.max(...ev.map((e) => e[0])), out = [...ev], add = (t, a, b, k, c, s) => out.push([Math.round(t), a, b, k, c, s]);
+  let t = end - 3800, g = 150; while (t < end + 250) { const e = P(air); add(t, .04 + r() * .92, .08 + r() * .5, e[3], e[4], r() < .55 ? 2 : 1); t += g * (.6 + r() * .8); g = Math.max(48, g * .94); }
+  const last = air.slice(-7), T = end + 750;
+  for (let i = 0; i < 9; i++) { const e = last[i % last.length]; add(T + Math.abs(i - 4) * 80, .05 + .9 * i / 8, .14 + .1 * Math.abs(i - 4) / 4, e[3], e[4], 2); }
+  for (let i = 0; i < 7; i++) add(T + 520 + i * 40, .1 + .8 * i / 6, .3 + (i % 2) * .1, K.crackle, 8, 2);
+  return out.sort((a, b) => a[0] - b[0]);
 }
 // The other finales. They all build up, then end with one huge moment.
 function special(x, y, color, kind) {
@@ -81,8 +99,30 @@ function special(x, y, color, kind) {
   else if (kind === K.fThunder) { build(0, 4200, 700, 260, (t) => add(t, .1 + r() * .8, .12 + r() * .35, P([K.strobe, K.crackle, K.bolt]), P([8, 8, 0]), 1)); for (let b = 0; b < 4; b++) for (let k = 0; k < 6; k++) add(4600 + b * 1150 + k * 60, .08 + r() * .84, .1 + r() * .42, P([K.crackle, K.strobe, K.multi]), P([8, 0, 5]), b > 1 ? 2 : 1); wall(9900, K.crackle, 8, 2, 6); wall(10800, K.multi, 8, 2, 5); wall(11800, K.crackle, 0, 2, 7); }
   else if (kind === K.fShapes) { const S = [K.smile, K.star, K.heart, K.cat, K.dog, K.bunny, K.butterfly, K.moon, K.sun, K.crown, K.note, K.diamond, K.blossom, K.clover, K.rocket, K.fish].sort(() => r() - .5); S.slice(0, 11).forEach((k, i) => add(i * (760 - i * 28), [.25, .75, .5][i % 3] + (r() - .5) * .16, .2 + r() * .2, k, any(), 1)); build(1000, 8300, 700, 300, (t) => add(t, r(), .3 + r() * .3, P([K.ball, K.twinkle, K.ring]), any(), 0)); [[.18, .3], [.5, .2], [.82, .3]].forEach(([a, b], i) => add(9000 + i * 260, a, b, S[11 + i], any(), 2)); add(10900, .5, .28, K.smile, 0, 2); wall(11700, K.flower, any, 2, 6); }
   else if (kind === K.fFalls) { add(0, .5, .3, K.waterfall, 0, 2); wall(400, K.fountain, 0, 1, 4); build(1500, 8000, 560, 220, (t) => add(t, .08 + r() * .84, .1 + r() * .22, P([K.horsetail, K.willow, K.palm, K.ball]), color === RAINBOW ? any() : P([color, 0]), 1)); add(6000, .5, .24, K.waterfall, 8, 2); wall(8700, K.mine, 0, 2, 7); wall(9900, K.horsetail, 0, 2, 6); wall(11300, K.willow, 0, 2, 6); }
+  else if (kind === K.fMega) {
+    // 🤯 the mega finale: a line of fire, then faster and faster, side to side, then the whole sky at once, for seconds
+    const col = (k) => (color === RAINBOW ? (k ?? any()) % 8 : r() < .5 ? color : P([any(), 8, 0])), AIR = [K.ball, K.flower, K.dahlia, K.pistil, K.ring, K.crackle, K.twinkle, K.double, K.split, K.palm, K.willow, K.brocade, K.strobe, K.chameleon, K.atom, K.confetti, K.horsetail, K.rain];
+    for (let k = 0; k < 10; k++) { add(k * 110, .05 + k * .1, 1, K.mine, col(k), 1); add(400 + k * 90, .05 + k * .1, 1, K.fountain, 0, 2); }
+    for (let k = 0; k < 8; k++) add(1000 + k * 120, .06 + k * .125, .5, K.comets, col(k), 1);
+    build(1900, 9600, 320, 75, (t, v) => add(t, .04 + r() * .92, .07 + r() * .5, P(AIR), col(), r() < .3 + v * .5 ? 2 : 1));
+    for (let run = 0; run < 4; run++) for (let k = 0; k < 12; k++) { const u = k / 11; add(9900 + run * 720 + k * 45, run % 2 ? .96 - u * .92 : .04 + u * .92, .13 + run * .07 + .06 * Math.sin(u * Math.PI * 2), P([K.dahlia, K.ball, K.pistil, K.chameleon]), col(k), 1); }
+    for (let k = 0; k < 9; k++) add(12700 + k * 70, .05 + k * .1125, 1, P([K.mine, K.rapid]), col(k), 2);
+    build(13000, 19600, 70, 22, (t) => add(t, r(), .05 + r() * .6, P(AIR), col(), r() < .6 ? 2 : 1));
+    wall(20000, K.brocade, 0, 2, 11); wall(20800, K.crackle, 8, 2, 11); wall(21500, K.willow, 0, 2, 13); wall(21650, K.dahlia, (i) => col(i), 2, 9);
+    for (let k = 0; k < 16; k++) add(22300 + k * 35, r(), .1 + r() * .45, K.crackle, P([8, 0]), 2);
+    return ev.sort((a, b) => a[0] - b[0]);
+  }
+  else if (kind === K.fHomer) {
+    // ⚾ home run: the crack of the bat, the ball flies out, the crowd goes wild in red, white and blue
+    const C = [1, 8, 5];
+    add(0, .2, .62, K.strobe, 8, 0); add(150, .24, .58, K.shooting, 8, 1); add(1100, .5, .3, K.baseball, 8, 2);
+    for (let k = 0; k < 6; k++) add(1900 + k * 150, .1 + k * .16, 1, K.candle, C[k % 3], 1);
+    build(2400, 8200, 520, 170, (t, v, i) => add(t, .08 + r() * .84, .1 + r() * .42, i % 6 === 5 ? K.baseball : P([K.ball, K.star, K.pistil, K.dahlia, K.crackle, K.chameleon]), C[i % 3], r() < v * .6 ? 2 : 1));
+    for (const [a, d] of [[.2, 0], [.5, 220], [.8, 440]]) add(8700 + d, a, .26, K.star, C[d / 220], 2);
+    add(9800, .5, .28, K.trophy, 0, 2); wall(10900, K.dahlia, (i) => C[i % 3], 2, 7); wall(11700, K.crackle, 8, 2, 5);
+  }
   else { const C = [7, 4, 6, 3]; build(0, 8400, 420, 130, (t, v, i) => add(t, .06 + r() * .88, .12 + r() * .44, P([K.multi, K.swirl, K.pistil, K.spinner, K.wiggle, K.twinkle]), C[i % 4], r() < v * .4 ? 2 : r() < .5 ? 1 : 0)); wall(9000, K.multi, (i) => C[i % 4], 2, 6); wall(10300, K.swirl, RAINBOW, 2, 4); wall(11400, K.pistil, (i) => C[i % 4], 2, 7); }
-  return ev.sort((a, b) => a[0] - b[0]);
+  return grow(ev, Math.round(x * 63) * 4096 + Math.round(y * 63) * 64 + color + kind * 977);
 }
 // ---- 🎇 a ready-made show, a new one every time (about a minute) ----
 export function readyMade(seed) {
@@ -143,5 +183,15 @@ export const PICTURES = {
   ghost: () => [...line((u) => { const a = Math.PI * (1 + u); return [.66 * Math.cos(a), -.2 + .74 * Math.sin(a)]; }, 32, '#fff4e0'), ...poly([[-.66, -.2], [-.7, .86], [-.44, .62], [-.22, .88], [0, .62], [.22, .88], [.44, .62], [.7, .86], [.66, -.2]], 60, '#fff4e0', false), ...[-1, 1].flatMap((s) => circ(s * .24, -.28, .1, 9, '#a855ff', .15)), ...circ(0, .1, .1, 8, '#a855ff')],
   tree: () => [...poly([[0, -.86], [.34, -.4], [.18, -.4], [.52, .06], [.3, .06], [.72, .58], [-.72, .58], [-.3, .06], [-.52, .06], [-.18, -.4], [-.34, -.4]], 84, '#38f06a'), ...poly([[-.12, .58], [-.12, .84], [.12, .84], [.12, .58]], 9, '#c98a4b', false), ...circ(0, -.98, .07, 6, '#ffe14d'), ...[[0, -.35, '#ff3b30'], [-.2, .0, '#3d7bff'], [.2, .08, '#ffe14d'], [-.38, .4, '#ff4fb0'], [0, .36, '#2fe6e0'], [.4, .42, '#ff3b30']].flatMap(([a, b, q]) => circ(a, b, .045, 4, q))],
   usa: () => [...Array.from({ length: 7 }, (_, i) => line((u) => [(i < 4 ? -.02 : -1.15) + u * (i < 4 ? 1.22 : 2.35), -.7 + i * .22 + .07 * Math.sin(u * 5 + (i < 4 ? 2.4 : 0))], i < 4 ? 13 : 25, i % 2 ? '#fff4e0' : '#ff3b30')).flat(), ...Array.from({ length: 20 }, (_, i) => [-1.12 + (i % 5) * .24 + (Math.floor(i / 5) % 2) * .06, -.72 + Math.floor(i / 5) * .19, i % 2 ? '#fff4e0' : '#3d7bff'])],
+  baseball: () => [...circ(0, 0, 1, 56, '#fff4e0'), ...[-1, 1].flatMap((s) => { const at = (a) => [s * (-1.3 + .8 * Math.cos(a)), .8 * Math.sin(a)]; return [...line((u) => at(-.95 + 1.9 * u), 16, '#ff3b30'), ...Array.from({ length: 7 }, (_, i) => { const a = -.8 + i * .27, [px, py] = at(a), nx = Math.cos(a) * s, ny = Math.sin(a); return [[px + nx * .1 - ny * .08 * s, py + ny * .1 + nx * .08 * s, '#ff3b30'], [px - nx * .1 - ny * .08 * s, py - ny * .1 + nx * .08 * s, '#ff3b30']]; }).flat()]; })],
+  balloon: () => [...line((u) => { const a = u * TAU; return [.66 * Math.cos(a), -.28 + .78 * Math.sin(a) * (Math.sin(a) > 0 ? .92 : 1)]; }, 50), ...poly([[-.1, .62], [0, .5], [.1, .62]], 7, 0), ...line((u) => [.06 * Math.sin(u * 9), .62 + u * .42], 14, '#fff4e0'), ...circ(-.3, -.52, .08, 5, '#fff4e0', .14)],
+  icecream: () => [...poly([[-.5, .02], [.5, .02], [0, 1.05]], 40, '#e0a35a'), ...poly([[-.3, .02], [.15, .65]], 6, '#c98a4b', false), ...poly([[.3, .02], [-.15, .65]], 6, '#c98a4b', false), ...line((u) => { const a = Math.PI * (1 + u); return [.62 * Math.cos(a), -.18 + .7 * Math.sin(a)]; }, 34), ...line((u) => [-.62 + 1.24 * u, -.08 + .09 * Math.sin(u * Math.PI * 6)], 20), ...circ(0, -.98, .12, 8, '#ff3b30')],
+  boat: () => [...poly([[-1, .38], [1, .38], [.68, .74], [-.68, .74]], 42, '#c98a4b'), ...poly([[0, .38], [0, -1]], 12, '#fff4e0', false), ...poly([[.06, -.95], [.06, .26], [.8, .26]], 40, 0), ...poly([[-.06, -.72], [-.06, .26], [-.62, .26]], 30, 1), ...line((u) => [-1.15 + 2.3 * u, .92 + .06 * Math.sin(u * 22)], 20, '#2fe6e0')],
+  house: () => [...poly([[-.68, -.06], [-.68, .86], [.68, .86], [.68, -.06]], 40, 0, false), ...poly([[-.92, -.02], [0, -.86], [.92, -.02]], 32, '#ff3b30', false), ...poly([[.4, -.52], [.4, -.86], [.58, -.86], [.58, -.36]], 10, '#ff3b30', false), ...poly([[-.16, .86], [-.16, .34], [.16, .34], [.16, .86]], 14, 1, false), ...poly([[-.52, .1], [-.28, .1], [-.28, .34], [-.52, .34]], 10, '#ffd43b'), ...poly([[.28, .1], [.52, .1], [.52, .34], [.28, .34]], 10, '#ffd43b')],
+  cupcake: () => [...poly([[-.62, .12], [.62, .12], [.46, .92], [-.46, .92]], 40, '#ff4fb0'), ...[-.3, 0, .3].flatMap((v) => poly([[v, .2], [v * .8, .84]], 5, '#ffc1e6', false)), ...line((u) => { const a = Math.PI * (1 + u), q = 1 + .12 * Math.cos(u * Math.PI * 10); return [.72 * Math.cos(a) * q, .1 + .62 * Math.sin(a) * q]; }, 44, 0), ...circ(0, -.7, .13, 9, '#ff3b30'), ...poly([[0, -.82], [.12, -1.02]], 4, '#38f06a', false), ...[[-.3, -.2, '#38f06a'], [.25, -.3, '#3d7bff'], [0, -.05, '#ffd43b'], [.42, -.02, '#a855ff']].map(([a, b, q]) => [a, b, q])],
+  trophy: () => [...poly([[-.62, -.86], [.62, -.86], [.5, -.3], [.18, .08], [-.18, .08], [-.5, -.3]], 50, '#ffc24a'), ...[-1, 1].flatMap((s) => line((u) => { const a = -Math.PI / 2 + u * Math.PI; return [s * (.6 + .26 * Math.cos(a)), -.58 + .24 * Math.sin(a)]; }, 10, '#ffc24a')), ...poly([[0, .08], [0, .5]], 5, '#ffc24a', false), ...poly([[-.42, .5], [.42, .5], [.42, .78], [-.42, .78]], 24, '#c98a4b'), ...poly([[0, -.72], [.07, -.56], [.24, -.54], [.11, -.43], [.15, -.26], [0, -.35], [-.15, -.26], [-.11, -.43], [-.24, -.54], [-.07, -.56]], 20, '#fff4e0')],
+  bird: () => [...line((u) => { const a = u * TAU; return [-.05 + .62 * Math.cos(a), .12 + .42 * Math.sin(a)]; }, 40), ...circ(.6, -.32, .3, 20), ...poly([[.86, -.38], [1.12, -.28], [.86, -.2]], 8, '#ff8c1a', false), ...circ(.66, -.38, .05, 4, 1), ...poly([[-.62, .02], [-1.06, -.3], [-.96, .12], [-1.1, .32], [-.6, .26]], 18, 1, false), ...line((u) => { const a = Math.PI * (.95 + .9 * u); return [-.06 + .5 * Math.cos(a), .14 + .3 * Math.sin(a)]; }, 14, 1), ...poly([[-.1, .54], [-.14, .82]], 4, '#ff8c1a', false), ...poly([[.16, .54], [.14, .82]], 4, '#ff8c1a', false)],
+  pizza: () => [...poly([[-.84, -.6], [.84, -.6], [0, 1]], 54, '#ffd43b'), ...line((u) => [-.92 + 1.84 * u, -.72 + .08 * Math.sin(u * Math.PI)], 22, '#c98a4b'), ...[[-.34, -.26], [.3, -.32], [0, .1], [-.04, -.42], [.16, .42]].flatMap(([a, b]) => circ(a, b, .11, 7, '#ff3b30'))],
+  peace: () => [...circ(0, 0, 1, 60), ...poly([[0, -1], [0, 1]], 18, 1, false), ...poly([[0, .05], [-.7, .7]], 10, 1, false), ...poly([[0, .05], [.7, .7]], 10, 1, false)],
   flag: () => ['#ff3b30', '#ff8c1a', '#ffd43b', '#38f06a', '#3d7bff', '#a855ff'].flatMap((c, i) => line((u) => { const a = Math.PI * (1 + u * 1.02), r = 1 - i * .11; return [r * Math.cos(a), .45 + r * Math.sin(a)]; }, 34 - i * 3, c)),
 };

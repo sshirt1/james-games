@@ -6,7 +6,7 @@ const cv = (w, h) => { const c = document.createElement('canvas'); c.width = Mat
 
 export function paintScene(k, W, H, ground, seed = 3) {
   const back = cv(W, H), front = cv(W, H), b = back.getContext('2d'), f = front.getContext('2d'), r = rng(seed + k), u = Math.min(W, H * 1.15), name = SCENES[k][0];
-  const sky = b.createLinearGradient(0, 0, 0, ground); sky.addColorStop(0, '#03040f'); sky.addColorStop(.55, '#0a1030'); sky.addColorStop(1, ['#23305c', '#3a2c55', '#2d2757', '#33305f', '#3d2f58', '#3c3358', '#28335f', '#27395c', '#40305a', '#2f3158', '#26386a'][k]); b.fillStyle = sky; b.fillRect(0, 0, W, ground);
+  const sky = b.createLinearGradient(0, 0, 0, ground); sky.addColorStop(0, '#03040f'); sky.addColorStop(.55, '#0a1030'); sky.addColorStop(1, ['#23305c', '#3a2c55', '#2d2757', '#33305f', '#3d2f58', '#3c3358', '#28335f', '#27395c', '#40305a', '#2f3158', '#26386a', '#2c3566', '#2b3a66', '#2a3460', '#2d3360', '#33305a', '#352d5e'][k] || '#28335f'); b.fillStyle = sky; b.fillRect(0, 0, W, ground);
   for (let i = 0; i < W * ground / 4200; i++) { b.globalAlpha = .2 + r() * .7; b.fillStyle = ['#fff', '#cfe0ff', '#ffe9cf'][Math.floor(r() * 3)]; const s = r() ** 5 * 1.6 + .5; b.beginPath(); b.arc(r() * W, r() ** 1.3 * ground, s, 0, TAU); b.fill(); } b.globalAlpha = 1;
   const wat = b.createLinearGradient(0, ground, 0, H); wat.addColorStop(0, '#1a2447'); wat.addColorStop(1, '#050816'); b.fillStyle = wat; b.fillRect(0, ground, W, H - ground);
   const hill = (base, amp, col, n) => { f.fillStyle = col; f.beginPath(); f.moveTo(0, ground + 1); const p = [r() * 9, r() * 9, r() * 9]; for (let x = 0; x <= W + 8; x += 8) { const a = (x / W) * n; f.lineTo(x, ground - base - amp * (.5 + .3 * Math.sin(a + p[0]) + .2 * Math.sin(a * 2.7 + p[1]) + .08 * Math.sin(a * 7 + p[2]))); } f.lineTo(W, ground + 1); f.fill(); };
@@ -140,6 +140,120 @@ export function paintScene(k, W, H, ground, seed = 3) {
       // the white sails
       { const v = .0, sail = (x, h, w, d, c) => { f.fillStyle = c; f.beginPath(); f.moveTo(X(v + x), Y(.018)); f.quadraticCurveTo(X(v + x + d * w * .12), Y(.018 + h * .75), X(v + x + d * w), Y(.018 + h)); f.quadraticCurveTo(X(v + x + d * w * .92), Y(.018 + h * .42), X(v + x + d * w * .62), Y(.018)); f.fill(); }; glow(v, .05, .13, '#dfe8ff', .45); poly([[v - .095, 0], [v - .09, .02], [v + .09, .02], [v + .095, 0]], '#6b5a58'); for (let q = -.086; q < .09; q += .01) dot(v + q, .011, WARM, px); sail(.075, .034, .05, -1, '#aeb8dc'); sail(-.018, .085, .066, 1, '#cfd8f3'); sail(-.044, .072, .058, 1, '#e4eafc'); sail(-.07, .054, .05, 1, '#f7f9ff'); sail(-.018, .042, .04, -1, '#bcc6e6'); }
       quay(14);
+    },
+
+    // ---- places that aren't by the water (Dec 2026): what's below the line is drawn solid, so it covers the reflection ----
+    ballpark() {
+      // ⚾ a night game, seen from behind home plate: fireworks over center field
+      const B = H - ground, edge = W / 2 / u, wall = ground + B * .07, HP = [W / 2, H - B * .13];
+      const bleach = (vin, v1, top, slope) => { for (let h = .007; h < top; h += .0105) { const vi = vin(h); for (let v = Math.min(vi, v1) + .006; v < Math.max(vi, v1) - .004; v += .0075) if (r() < .3) dot(v, h, ['#fff', '#ffe9b0', '#bcd8ff', '#ffd0e8'][Math.floor(r() * 4)], px * (.6 + r() * .5)); } };
+      // the bleachers out past the wall, all the way across, with the crowd's phone lights in them
+      poly([[-edge - .05, 0], [-edge - .05, .036], [edge + .05, .036], [edge + .05, 0]], '#0e1230'); bleach(() => -edge, edge, .032);
+      // the big upper decks on both sides
+      for (const sd of [-1, 1]) {
+        const v0 = sd * Math.max(.2, edge * .56), v1 = sd * (edge + .03), top = .21, inner = (h) => (h < .05 ? v0 + sd * .04 * h / .05 : v0 + sd * .04 + (v1 - v0 - sd * .04) * (h - .05) / (top - .05));
+        poly([[v0, 0], [v0 + sd * .04, .05], [v1, top], [v1, 0]], '#0b0f26'); line([[v0 + sd * .04, .05], [v1, top]], '#4a5588', px * 1.6); bleach(inner, v1, top - .01);
+        // a light tower on top of each deck, with its glow and its light falling on the field
+        const lv = sd * Math.max(.24, edge * .8), lh = .05 + (top - .05) * Math.min(1, Math.abs(lv - v0 - sd * .04) / Math.max(.01, Math.abs(v1 - v0 - sd * .04)));
+        line([[lv, lh], [lv, lh + .1]], '#59649a', px * 1.8); glow(lv, lh + .11, .2, '#fff3d6', .5);
+        poly([[lv - .035, lh + .095], [lv - .035, lh + .125], [lv + .035, lh + .125], [lv + .035, lh + .095]], '#c9cbe0');
+        for (let a = -.03; a < .031; a += .0085) for (const h of [.101, .112, .12]) dot(lv + a, h + lh, '#fffbea', px * 1.4);
+        f.globalAlpha = .07; f.fillStyle = '#fff6dc'; f.beginPath(); f.moveTo(X(lv - .03), Y(lh + .1)); f.lineTo(X(lv + .03), Y(lh + .1)); f.lineTo(W / 2 - sd * W * .1, H); f.lineTo(W / 2 + sd * W * .35, H); f.fill(); f.globalAlpha = 1;
+      }
+      // the scoreboard in center field
+      { const w = Math.min(.3, edge * .62); for (const sd of [-1, 1]) poly([[sd * w * .35 - .006, 0], [sd * w * .35 - .006, .08], [sd * w * .35 + .006, .08], [sd * w * .35 + .006, 0]], '#1a2048');
+        poly([[-w / 2, .075], [-w / 2, .17], [w / 2, .17], [w / 2, .075]], '#141a3c'); poly([[-w / 2 + .008, .083], [-w / 2 + .008, .162], [w / 2 - .008, .162], [w / 2 - .008, .083]], '#05081a'); glow(0, .12, .2, '#6d8cff', .35);
+        f.fillStyle = '#ffd43b'; f.textAlign = 'center'; f.textBaseline = 'middle'; f.font = `800 ${u * w * .12}px system-ui,sans-serif`; f.fillText('FIREWORK NIGHT', X(0), Y(.138));
+        for (let i = 0; i < 9; i++) for (const [h, c] of [[.106, '#ff6b6b'], [.094, '#9cc7ff']]) poly([[-w * .4 + i * w * .09, h - .004], [-w * .4 + i * w * .09, h + .004], [-w * .4 + i * w * .09 + w * .06, h + .004], [-w * .4 + i * w * .09 + w * .06, h - .004]], r() < .7 ? c : '#232a50'); }
+      // the outfield wall, the grass in stripes, the dirt, the bases
+      f.fillStyle = '#123a2c'; f.fillRect(0, ground, W, wall - ground + 1); f.fillStyle = '#ffd43b'; f.fillRect(0, ground, W, Math.max(1.5, u * .003));
+      const grass = f.createLinearGradient(0, wall, 0, H); grass.addColorStop(0, '#1f6e3a'); grass.addColorStop(1, '#2f9a4e'); f.fillStyle = grass; f.fillRect(0, wall, W, H - wall);
+      f.save(); f.beginPath(); f.rect(0, wall, W, H - wall); f.clip(); f.fillStyle = 'rgba(255,255,255,.07)'; for (let i = -14; i < 14; i += 2) { f.beginPath(); f.moveTo(HP[0], HP[1]); f.lineTo(HP[0] + i * W * .09, wall); f.lineTo(HP[0] + (i + 1) * W * .09, wall); f.fill(); }
+      const rx = Math.min(W * .34, B * 2.2), ry = (HP[1] - wall) * .86; f.fillStyle = '#8f6140'; f.beginPath(); f.ellipse(HP[0], HP[1], rx, ry, 0, Math.PI, TAU); f.lineTo(HP[0] + rx * .2, H); f.lineTo(HP[0] - rx * .2, H); f.fill();
+      const b1 = [HP[0] + rx * .6, HP[1] - ry * .42], b2 = [HP[0], HP[1] - ry * .8], b3 = [HP[0] - rx * .6, HP[1] - ry * .42], ins = (p, q = .8) => { const c = [HP[0], HP[1] - ry * .4]; return [c[0] + (p[0] - c[0]) * q, c[1] + (p[1] - c[1]) * q]; };
+      f.fillStyle = '#2a8a46'; f.beginPath(); for (const p of [HP, b1, b2, b3].map((p) => ins(p))) f.lineTo(p[0], p[1]); f.fill();
+      f.fillStyle = '#8f6140'; f.beginPath(); f.ellipse(HP[0], HP[1] - ry * .4, rx * .07, ry * .07, 0, 0, TAU); f.fill(); f.fillStyle = '#fff'; f.fillRect(HP[0] - rx * .018, HP[1] - ry * .41, rx * .036, Math.max(1, ry * .015));
+      f.strokeStyle = 'rgba(255,255,255,.85)'; f.lineWidth = Math.max(1.2, u * .0025); for (const p of [b1, b3]) { const t = (HP[1] - wall) / (HP[1] - p[1]); f.beginPath(); f.moveTo(HP[0], HP[1]); f.lineTo(HP[0] + (p[0] - HP[0]) * t, wall); f.stroke(); }
+      const base = (p, s2) => { f.fillStyle = '#fff'; f.beginPath(); f.moveTo(p[0], p[1] - s2 * .55); f.lineTo(p[0] + s2, p[1]); f.lineTo(p[0], p[1] + s2 * .55); f.lineTo(p[0] - s2, p[1]); f.fill(); }; const bs = Math.max(2.5, rx * .028); base(b1, bs); base(b2, bs * .85); base(b3, bs); base(HP, bs * 1.1);
+      f.restore();
+      // the people in the front rows
+      f.fillStyle = '#05060f'; for (let x = -10; x < W + 10; x += B * (.07 + r() * .05)) { const rr = B * (.045 + r() * .02); f.beginPath(); f.arc(x, H - rr * .3, rr, 0, TAU); f.fill(); f.fillRect(x - rr * 1.4, H - rr * .2, rr * 2.8, rr); }
+    },
+    beach() {
+      // 🏖️ the sea in the middle (it shows the fireworks), sand in front, palm trees, a lighthouse and a pier
+      const B = H - ground, edge = W / 2 / u, shore = (x) => ground + B * (.52 + .05 * Math.sin(x / W * 5 + 1) + .02 * Math.sin(x / W * 17));
+      { const v = -edge + .08; poly([[-edge - .05, 0], [-edge - .05, .045], [v - .04, .05], [v + .05, .03], [v + .14, 0]], '#0c1126'); poly([[v - .011, .045], [v - .007, .14], [v + .007, .14], [v + .011, .045]], '#e6e8f7'); for (const h of [.065, .1]) poly([[v - .0102, h], [v - .0094, h + .016], [v + .0094, h + .016], [v + .0102, h]], '#e0473a'); poly([[v - .011, .14], [v - .011, .155], [v + .011, .155], [v + .011, .14]], '#ffe9a8'); poly([[v - .013, .155], [v, .17], [v + .013, .155]], '#e0473a'); glow(v, .148, .12, '#ffe9a8', .55);
+        b.globalAlpha = .1; b.fillStyle = '#ffe9a8'; b.beginPath(); b.moveTo(X(v), Y(.148)); b.lineTo(X(v + .9), Y(.25)); b.lineTo(X(v + .9), Y(.1)); b.fill(); b.globalAlpha = 1; }
+      { const v0 = Math.max(.12, edge * .4); poly([[v0, .012], [edge + .1, .012], [edge + .1, .02], [v0, .02]], '#1a1f40'); for (let v = v0; v < edge + .1; v += .022) { line([[v, 0], [v, .012]], '#1a1f40', px); dot(v, .026, WARM, px * 1.3); } poly([[v0 - .005, .02], [v0 - .005, .05], [v0 + .045, .05], [v0 + .045, .02]], '#20264a'); windows(v0, v0 + .04, .02, .05, .6); glow(v0 + .02, .04, .07, '#ffd98a', .4); }
+      for (let i = 0; i < 8; i++) lamp(W * (.35 + r() * .6), ground - 2, WARM, 2);
+      const sand = f.createLinearGradient(0, ground + B * .45, 0, H); sand.addColorStop(0, '#3b3150'); sand.addColorStop(1, '#1d1729'); f.fillStyle = sand; f.beginPath(); f.moveTo(0, H); for (let x = 0; x <= W + 8; x += 8) f.lineTo(x, shore(x)); f.lineTo(W, H); f.fill();
+      for (const [dy, a] of [[0, .5], [-B * .05, .18], [-B * .11, .1]]) { f.strokeStyle = `rgba(220,235,255,${a})`; f.lineWidth = Math.max(1.2, u * .0024); f.beginPath(); for (let x = 0; x <= W + 8; x += 8) f.lineTo(x, shore(x) + dy - 2 + Math.sin(x * .05 + dy) * 1.5); f.stroke(); }
+      // an umbrella and the lifeguard's chair on the sand
+      const D = '#07091a', sx = W * .66, sy = H - B * .2; f.fillStyle = D; f.fillRect(sx - 1, sy - B * .32, Math.max(2, u * .004), B * .32); f.beginPath(); f.moveTo(sx - B * .2, sy - B * .3); f.quadraticCurveTo(sx, sy - B * .48, sx + B * .2, sy - B * .3); f.fill();
+      const lx = W * .3, ly = H - B * .12; f.strokeStyle = D; f.lineWidth = Math.max(2, u * .005); f.beginPath(); f.moveTo(lx - B * .1, ly); f.lineTo(lx - B * .05, ly - B * .35); f.moveTo(lx + B * .1, ly); f.lineTo(lx + B * .05, ly - B * .35); f.moveTo(lx - B * .08, ly - B * .12); f.lineTo(lx + B * .08, ly - B * .12); f.stroke(); f.fillStyle = D; f.fillRect(lx - B * .08, ly - B * .42, B * .16, B * .08); f.fillRect(lx - B * .08, ly - B * .55, B * .02, B * .14); f.fillRect(lx + B * .06, ly - B * .55, B * .02, B * .14); f.fillRect(lx - B * .1, ly - B * .58, B * .2, B * .04);
+      // palm trees at both sides
+      const palm = (x0, lean, h) => { const tx = x0 + lean * u * .09, ty = ground - u * h; f.strokeStyle = D; f.lineCap = 'round'; f.lineWidth = Math.max(4, u * .014); f.beginPath(); f.moveTo(x0, H + 4); f.quadraticCurveTo(x0 + lean * u * .01, (H + ty) / 2, tx, ty); f.stroke(); f.lineWidth = Math.max(2, u * .007);
+        for (let i = 0; i < 8; i++) { const a = -Math.PI / 2 + (i / 7 - .5) * Math.PI * 1.7 + lean * .2, L = u * (.075 + r() * .03), ex = tx + Math.cos(a) * L, ey = ty + Math.sin(a) * L * .55 + L * .35; f.fillStyle = D; f.beginPath(); f.moveTo(tx, ty); f.quadraticCurveTo(tx + Math.cos(a) * L * .6, ty + Math.sin(a) * L * .6 - L * .18, ex, ey); f.quadraticCurveTo(tx + Math.cos(a) * L * .5, ty + Math.sin(a) * L * .5 - L * .02, tx, ty); f.fill(); } f.lineCap = 'butt'; };
+      palm(W * .06, 1, .2); palm(W * .95, -1, .25); palm(W * .87, -.6, .14);
+    },
+    mountains() {
+      // 🏔️ snowy mountains and a quiet lake, with a cabin and a moon
+      { const mx = W * .8, my = ground * .2, mr = u * .032; const g = b.createRadialGradient(mx, my, 0, mx, my, mr * 5); g.addColorStop(0, 'rgba(255,246,220,.35)'); g.addColorStop(1, 'rgba(255,246,220,0)'); b.fillStyle = g; b.fillRect(mx - mr * 5, my - mr * 5, mr * 10, mr * 10); b.fillStyle = '#fff6dc'; b.beginPath(); b.arc(mx, my, mr, 0, TAU); b.fill(); b.fillStyle = 'rgba(200,190,170,.35)'; for (const [a, c, q] of [[-.3, -.2, .25], [.35, .1, .18], [-.05, .4, .15]]) { b.beginPath(); b.arc(mx + a * mr, my + c * mr, q * mr, 0, TAU); b.fill(); } }
+      const edge = W / 2 / u, range = (pts, col, snow) => { poly(pts, col); if (snow) for (let i = 1; i < pts.length - 1; i++) { const [v, h] = pts[i]; if (h > snow) { const d = (h - snow) * .9; poly([[v - d * .8, h - d], [v, h], [v + d * .7, h - d], [v + d * .25, h - d * .7], [v - d * .2, h - d * .85]], '#c6cfec'); } } };
+      const P1 = [[-edge - .1, 0]]; for (let v = -edge - .1, i = 0; v < edge + .15; v += .07 + r() * .06, i++) P1.push([v, (i % 2 ? .07 : .15) + r() * .09]); P1.push([edge + .2, 0]); range(P1, '#2c3566', .13);
+      const P2 = [[-edge - .1, 0]]; for (let v = -edge - .05, i = 0; v < edge + .15; v += .05 + r() * .05, i++) P2.push([v, (i % 2 ? .03 : .07) + r() * .04]); P2.push([edge + .2, 0]); range(P2, '#161d40', .085);
+      // pine trees along the shore, thicker at the sides
+      for (let x = -5; x < W + 5; x += u * (.008 + r() * .02)) { const side = Math.abs(x / W - .5) * 2, h = u * (.025 + r() * .05) * (.6 + side * .9), w = h * .38; f.fillStyle = '#04070f'; for (let j = 0; j < 4; j++) { const y = ground - h * (.08 + j * .23); f.beginPath(); f.moveTo(x - w * (.62 - j * .13), y); f.lineTo(x, y - h * .36); f.lineTo(x + w * (.62 - j * .13), y); f.fill(); } }
+      { const v = -.16, w = .05; poly([[v - w / 2, 0], [v - w / 2, .026], [v + w / 2, .026], [v + w / 2, 0]], '#1c1426'); poly([[v - w / 2 - .008, .024], [v, .05], [v + w / 2 + .008, .024]], '#120d1c'); poly([[v + .012, .04], [v + .012, .056], [v + .02, .056], [v + .02, .033]], '#120d1c'); for (const a of [-.014, .008]) poly([[v + a, .008], [v + a, .018], [v + a + .009, .018], [v + a + .009, .008]], '#ffcf7a'); glow(v, .02, .05, '#ffcf7a', .45); lamp(X(v - .01), ground - 3, '#ffcf7a', 3); lamp(X(v + .012), ground - 3, '#ffcf7a', 3); }
+      for (let i = 0; i < 4; i++) lamp(W * (.55 + r() * .4), ground - 2, '#ffcf7a', 1.6);
+    },
+    park() {
+      // 🌳 a small town's park on the Fourth: people on blankets, a bandstand with lights, the town behind
+      const B = H - ground, edge = W / 2 / u, D = '#060914';
+      for (let v = -edge - .05; v < edge + .05;) { const w = .035 + r() * .045, h = .025 + r() * .035; poly([[v, 0], [v, h], [v + w / 2, h + .018], [v + w, h], [v + w, 0]], '#141a36'); windows(v, v + w, 0, h, .35, undefined, .1); v += w + .004; }
+      { const v = edge * .45; poly([[v - .018, 0], [v - .018, .075], [v + .018, .075], [v + .018, 0]], '#1b2140'); poly([[v - .022, .075], [v, .17], [v + .022, .075]], '#1b2140'); line([[v, .17], [v, .195]], '#59649a', px); line([[v - .007, .186], [v + .007, .186]], '#59649a', px); f.fillStyle = '#fff3cf'; f.beginPath(); f.arc(X(v), Y(.055), .008 * u, 0, TAU); f.fill(); glow(v, .06, .05, '#fff3cf', .4); }
+      { const v = -edge * .5; for (const sd of [-1, 1]) line([[v + sd * .03, 0], [v + sd * .02, .09]], '#2a3160', px * 1.4); f.fillStyle = '#2a3160'; f.beginPath(); f.ellipse(X(v), Y(.11), .045 * u, .03 * u, 0, 0, TAU); f.fill(); poly([[v - .008, .14], [v, .155], [v + .008, .14]], '#2a3160'); }
+      // big round trees at the sides
+      for (const [vx, sz] of [[-edge + .02, 1], [-edge + .11, .8], [edge - .03, 1.1], [edge - .13, .75]]) { f.fillStyle = D; f.fillRect(X(vx) - u * .006, Y(.1 * sz), u * .012, .1 * sz * u + B); for (let i = 0; i < 9; i++) { f.beginPath(); f.arc(X(vx + (r() - .5) * .1 * sz), Y((.12 + r() * .09) * sz), u * .045 * sz * (.7 + r() * .5), 0, TAU); f.fill(); } }
+      // the lawn, solid
+      const lawn = f.createLinearGradient(0, ground, 0, H); lawn.addColorStop(0, '#0f2a1c'); lawn.addColorStop(1, '#07160e'); f.fillStyle = lawn; f.fillRect(0, ground, W, B + 1);
+      // the bandstand with strings of lights
+      { const cx = W / 2 + u * .02, by = ground + B * .18, w = Math.min(W * .3, u * .22), hh = u * .07; f.fillStyle = '#1c223f'; f.fillRect(cx - w / 2, by - u * .012, w, u * .012); for (let i = 0; i < 6; i++) f.fillRect(cx - w / 2 + i * (w - 4) / 5, by - hh, Math.max(2, u * .004), hh); f.beginPath(); f.moveTo(cx - w * .6, by - hh); f.lineTo(cx, by - hh - u * .05); f.lineTo(cx + w * .6, by - hh); f.fill(); f.fillStyle = 'rgba(255,214,140,.18)'; f.fillRect(cx - w / 2, by - hh, w, hh - u * .012); }
+      const string = (x0, x1, y0, sag) => { for (let i = 0; i <= 24; i++) { const t = i / 24, x = x0 + (x1 - x0) * t, y = y0 + sag * 4 * t * (1 - t); f.fillStyle = ['#ff6b6b', '#ffd43b', '#4dabf7', '#69db7c', '#f783ac'][i % 5]; f.beginPath(); f.arc(x, y, Math.max(1.3, u * .0028), 0, TAU); f.fill(); } };
+      string(0, W / 2 - u * .1, ground - u * .07, u * .03); string(W / 2 + u * .14, W, ground - u * .07, u * .03);
+      // people sitting on blankets, watching
+      const bl = ['#5c2b3f', '#24456b', '#4a3a1f', '#2f4d2f', '#4b2f5c'];
+      for (let i = 0; i < 14; i++) { const x = W * (.04 + r() * .92), y = ground + B * (.4 + r() * .55), s2 = B * (.07 + (y - ground) / B * .1); f.fillStyle = bl[i % 5]; f.beginPath(); f.ellipse(x, y + s2 * .3, s2 * 1.6, s2 * .35, 0, 0, TAU); f.fill(); f.fillStyle = D; for (const dx of [-.5, .55]) { f.beginPath(); f.ellipse(x + dx * s2, y - s2 * .15, s2 * .32, s2 * .45, 0, 0, TAU); f.fill(); f.beginPath(); f.arc(x + dx * s2, y - s2 * .72, s2 * .22, 0, TAU); f.fill(); } }
+      for (const v of [-edge * .3, edge * .2]) { line([[v, 0], [v, .05]], '#2a3160', px * 1.3); dot(v, .052, '#ffe6a8', px * 3); glow(v, .05, .04, '#ffe6a8', .5); }
+    },
+    farm() {
+      // 🚜 a farm: a red barn, a silo, a windmill, a fence and a field with fireflies
+      const B = H - ground, edge = W / 2 / u, D = '#070a18'; hill(u * .03, u * .07, '#141a38', 3); hill(u * .005, u * .03, '#0d1229', 5);
+      { const v = -Math.min(.2, edge * .45), w = .1, R2 = '#5b1f27'; poly([[v - w / 2, 0], [v - w / 2, .055], [v - w * .32, .09], [v, .108], [v + w * .32, .09], [v + w / 2, .055], [v + w / 2, 0]], R2); line([[v - w / 2, .055], [v - w * .32, .09], [v, .108], [v + w * .32, .09], [v + w / 2, .055]], '#e9e3f5', px * 1.3);
+        poly([[v - .018, 0], [v - .018, .04], [v + .018, .04], [v + .018, 0]], '#ffcf7a'); line([[v - .018, 0], [v + .018, .04]], R2, px * 1.4); line([[v + .018, 0], [v - .018, .04]], R2, px * 1.4); line([[v - .018, 0], [v - .018, .04], [v + .018, .04], [v + .018, 0]], '#e9e3f5', px); glow(v, .02, .07, '#ffcf7a', .45);
+        poly([[v - .009, .065], [v - .009, .083], [v + .009, .083], [v + .009, .065]], '#ffcf7a');
+        const sv = v + w / 2 + .025; poly([[sv - .016, 0], [sv - .016, .13], [sv + .016, .13], [sv + .016, 0]], '#3a4166'); f.fillStyle = '#4b5380'; f.beginPath(); f.ellipse(X(sv), Y(.13), .016 * u, .016 * u, 0, Math.PI, 0); f.fill(); for (let h = .02; h < .13; h += .02) line([[sv - .016, h], [sv + .016, h]], '#2a3050', 1); }
+      { const v = Math.min(.28, edge * .6), T = .16; for (const sd of [-1, 1]) line([[v + sd * .025, 0], [v + sd * .004, T]], '#3d4675', px * 1.2); for (let h = .03; h < T; h += .03) { const q = .025 - .021 * h / T; line([[v - q, h], [v + q, h]], '#3d4675', 1); }
+        f.strokeStyle = '#59649a'; f.lineWidth = Math.max(1, u * .002); f.beginPath(); f.arc(X(v), Y(T + .012), .035 * u, 0, TAU); f.stroke(); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; f.beginPath(); f.moveTo(X(v), Y(T + .012)); f.lineTo(X(v) + Math.cos(a) * .035 * u, Y(T + .012) + Math.sin(a) * .035 * u); f.stroke(); } poly([[v + .004, T + .01], [v + .06, T + .02], [v + .06, T + .002]], '#3d4675'); }
+      // the field, solid, with rows
+      const fld = f.createLinearGradient(0, ground, 0, H); fld.addColorStop(0, '#16210f'); fld.addColorStop(1, '#0b1408'); f.fillStyle = fld; f.fillRect(0, ground, W, B + 1);
+      f.strokeStyle = 'rgba(120,160,80,.22)'; f.lineWidth = Math.max(1, u * .002); for (let i = -20; i <= 20; i++) { f.beginPath(); f.moveTo(W / 2 + i * W * .012, ground); f.lineTo(W / 2 + i * W * .16, H); f.stroke(); }
+      // the fence and round hay bales
+      f.fillStyle = '#2a2240'; const fy = ground + B * .22; for (let x = W * .02; x < W; x += W * .07) f.fillRect(x, fy - B * .14, Math.max(2, u * .005), B * .16); f.fillRect(0, fy - B * .12, W, Math.max(1.5, u * .003)); f.fillRect(0, fy - B * .05, W, Math.max(1.5, u * .003));
+      for (const [x, y, s2] of [[.72, .55, .14], [.84, .62, .17], [.12, .7, .19]]) { f.fillStyle = '#3a3020'; f.beginPath(); f.ellipse(W * x, ground + B * y, B * s2 * 1.1, B * s2, 0, 0, TAU); f.fill(); f.strokeStyle = '#5a4a2e'; f.beginPath(); f.ellipse(W * x - B * s2 * .4, ground + B * y, B * s2 * .45, B * s2 * .8, 0, 0, TAU); f.stroke(); }
+      for (let i = 0; i < 30; i++) { const x = W * r(), y = ground + B * (.05 + r() * .85); f.globalAlpha = .5 + r() * .5; f.fillStyle = '#e6ff7a'; f.beginPath(); f.arc(x, y, Math.max(1.2, u * .0025), 0, TAU); f.fill(); f.globalAlpha = .15; f.beginPath(); f.arc(x, y, u * .009, 0, TAU); f.fill(); } f.globalAlpha = 1;
+    },
+    castle() {
+      // 🏰 a storybook castle on a hill, over a lake
+      const edge = W / 2 / u; hill(u * .01, u * .04, '#141a3a', 4);
+      poly([[-.32, 0], [-.18, .05], [-.1, .065], [.1, .065], [.18, .05], [.32, 0]], '#10152f');
+      const S = '#3a3d66', L = '#4b4f80', T = '#7a4fd0', wall = (v0, v1, h0, h1) => { poly([[v0, h0], [v0, h1], [v1, h1], [v1, h0]], S); for (let v = v0; v < v1 - .004; v += .009) poly([[v, h1], [v, h1 + .007], [v + .005, h1 + .007], [v + .005, h1]], S); };
+      const tower = (v, w, h0, h1, roof) => { poly([[v - w / 2, h0], [v - w / 2, h1], [v + w / 2, h1], [v + w / 2, h0]], L); poly([[v - w / 2 - .004, h1], [v, h1 + roof], [v + w / 2 + .004, h1]], T); line([[v, h1 + roof], [v, h1 + roof + .02]], '#9aa3d6', 1); poly([[v, h1 + roof + .02], [v + .012, h1 + roof + .016], [v, h1 + roof + .012]], '#ff6b6b'); for (let h = h0 + .02; h < h1 - .01; h += .028) poly([[v - .0035, h], [v - .0035, h + .011], [v + .0035, h + .011], [v + .0035, h]], r() < .8 ? '#ffd98a' : '#2a2d50'); };
+      glow(0, .14, .25, '#a07cff', .3); wall(-.14, .14, .065, .12);
+      tower(-.14, .036, .065, .17, .055); tower(.14, .036, .065, .17, .055); tower(-.07, .032, .1, .2, .05); tower(.07, .032, .1, .2, .05); tower(0, .05, .1, .25, .08);
+      f.fillStyle = '#1a1030'; f.beginPath(); f.moveTo(X(-.016), Y(.065)); f.lineTo(X(-.016), Y(.09)); f.arc(X(0), Y(.09), .016 * u, Math.PI, 0); f.lineTo(X(.016), Y(.065)); f.fill(); poly([[-.012, .065], [-.012, .068], [.012, .068], [.012, .065]], '#ffd98a');
+      for (let v = -.12; v < .12; v += .022) if (Math.abs(v) > .03) poly([[v, .085], [v, .097], [v + .006, .097], [v + .006, .085]], r() < .7 ? '#ffd98a' : '#2a2d50');
+      trees(.03); for (let i = 0; i < 6; i++) lamp(X((r() - .5) * .3), ground - 3, '#ffd98a', 2); quay(6, ['#ffd98a']);
     },
   };
   paint[name]();

@@ -7,9 +7,9 @@ import { loud, iPhone } from '../pinochle/js/loud.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
 const { K, KINDS, COLORS, SCENES } = E, snd = new Sound(), sky = new Sky($('sky'), snd);
 const save = smallSave({ game: 'firework_night', key: 'fireworkNight.v1', empty: E.empty, merge: E.merge, changed: () => { if (!$('start').hidden) menu(); } });
-const ANY = -1, LETTER = -2, SHAPES = [K.heart, K.star, K.smile, K.cat, K.butterfly, K.fish, K.flag, K.planet, K.dog, K.bunny, K.moon, K.sun, K.crown, K.note, K.blossom, K.clover, K.snow, K.diamond, K.bolt, K.rocket];
+const ANY = -1, LETTER = -2, SHAPES = [K.heart, K.star, K.smile, K.cat, K.butterfly, K.fish, K.flag, K.planet, K.dog, K.bunny, K.moon, K.sun, K.crown, K.note, K.blossom, K.clover, K.snow, K.diamond, K.bolt, K.rocket, K.baseball, K.balloon, K.icecream, K.boat, K.house, K.cupcake, K.trophy, K.bird, K.pizza, K.peace];
 // the order in the row at the bottom
-const ROW = [K.ball, K.flower, K.willow, K.heart, K.smile, K.star, K.brocade, K.dahlia, K.crackle, K.multi, K.spider, K.waterfall, K.mine, K.candle, K.rapid, K.pinwheel, K.pistil, K.strobe, K.palm, K.horsetail, K.twinkle, K.split, K.double, K.ring, K.spinner, K.wiggle, K.bees, K.swirl, K.jelly, K.fountain, K.comets]; for (const k of E.GROUPS[2][1]) if (!ROW.includes(k)) ROW.push(k);
+const ROW = [K.ball, K.flower, K.willow, K.heart, K.smile, K.star, K.brocade, K.dahlia, K.crackle, K.multi, K.spider, K.waterfall, K.mine, K.candle, K.rapid, K.pinwheel, K.pistil, K.strobe, K.palm, K.horsetail, K.twinkle, K.split, K.double, K.ring, K.spinner, K.wiggle, K.bees, K.swirl, K.jelly, K.fountain, K.comets, K.atom, K.triple, K.chameleon, K.rain, K.shooting, K.magic, K.confetti, K.whistle, K.screw]; for (const k of E.GROUPS[2][1]) if (!ROW.includes(k)) ROW.push(k);
 let finRow = false, lastFin = -1, kind = ANY, color = ANY, size = 1, letter = 'A', show = null, kept = true, rec = null, playing = null, coach = null, P = null, given = false;
 const clock = (ms) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const about = (sh) => `${sh.ev.length} firework${sh.ev.length === 1 ? '' : 's'} · ${clock(E.lengthOf(sh.ev))}`;
@@ -18,14 +18,14 @@ const about = (sh) => `${sh.ev.length} firework${sh.ev.length === 1 ? '' : 's'} 
 function tools() {
   const b = (v, e, n) => `<button data-kind="${v}" aria-pressed="${kind === v}">${e}<small>${n}</small></button>`, one = (i) => b(i, KINDS[i][1], KINDS[i][2]);
   $('tools').classList.toggle('fins', finRow);
-  $('kinds').innerHTML = finRow ? `<button data-fin="-1">🎲<small>Surprise</small></button>` + E.FINALES.map((k) => `<button data-fin="${k}">${KINDS[k][1]}<small>${KINDS[k][2]}</small></button>`).join('')
+  $('kinds').innerHTML = finRow ? `<button data-fin="-1">🎲<small>Surprise</small></button>` + [K.fMega, ...E.FINALES.filter((k) => k !== K.fMega)].map((k) => `<button data-fin="${k}"${k === K.fMega ? ' class="mega"' : ''}>${KINDS[k][1]}<small>${KINDS[k][2]}</small></button>`).join('')
     : b(ANY, '🎲', 'Surprise') + '<button data-all="1">📚<small>See all</small></button>' + ROW.slice(0, 6).map(one).join('') + b(LETTER, `<b>${esc(letter)}</b>`, 'Letters') + ROW.slice(6).map(one).join('');
   $('cols').innerHTML = [0, 1, 2].map((s) => `<button class="sz s${s}" data-size="${s}" aria-pressed="${size === s}" aria-label="${['Small', 'Medium', 'Giant'][s]}"><i></i></button>`).join('') + '<span class="gap"></span>' + `<button data-col="-1" aria-pressed="${color === ANY}" aria-label="Any color">🎲</button>` +
     COLORS.map(([n, c], i) => `<button data-col="${i}" aria-pressed="${color === i}" aria-label="${n}"><i style="--c:${c}${i === E.RAINBOW ? ';background:conic-gradient(#ff3b30,#ffd34d,#38f06a,#2fe6e0,#3d7bff,#a855ff,#ff3b30)' : ''}"></i></button>`).join('');
   bar();
 }
 function bar() {
-  $('rec').innerHTML = rec ? '<span>⏹️</span>Stop' : '<span>⏺️</span>Record'; $('rec').classList.toggle('on', !!rec); $('play').innerHTML = '<span>▶️</span>My show'; $('play').disabled = !!rec || !show || !!P; $('place').textContent = SCENES[sky.scene][1]; $('fin').innerHTML = finRow ? '<span>↩️</span>Back' : '<span>💥</span>Finale!';
+  $('rec').innerHTML = rec ? '<span>⏹️</span>Stop' : '<span>⏺️</span>Record'; $('rec').classList.toggle('on', !!rec); $('play').innerHTML = '<span>▶️</span>My show'; $('play').disabled = !!rec || !show || !!P; $('place').textContent = SCENES[sky.scene][1]; $('showPlace').innerHTML = `${SCENES[sky.scene][1]}<small>Place</small>`; $('fin').innerHTML = finRow ? '<span>↩️</span>Back' : '<span>💥</span>Finale!';
 }
 const keepScroll = (f) => { const a = $('kinds').scrollLeft, b = $('cols').scrollLeft; f(); $('kinds').scrollLeft = a; $('cols').scrollLeft = b; };
 $('tools').onclick = (e) => {
@@ -48,8 +48,8 @@ function letters() {
 let lastTap = 0;
 function launch(x, y, k = kind, c = color) {
   const now = performance.now(); if (now - lastTap < 60) return; lastTap = now; snd.wake();
-  if (k === ANY) k = pick([K.ball, K.ball, K.flower, K.flower, K.willow, K.palm, K.ring, K.crackle, K.split, K.twinkle, K.double, K.bees, K.dahlia, K.dahlia, K.pistil, K.brocade, K.brocade, K.spider, K.strobe, K.horsetail, K.multi, K.multi, K.wiggle, K.spinner, K.swirl, pick(SHAPES), pick(SHAPES), pick(SHAPES), pick(SHAPES), pick(SHAPES), pick(SHAPES), pick(SHAPES)]); if (k === LETTER) k = E.letterKind(letter);
-  if (c === ANY) c = [K.willow, K.palm, K.fountain, K.brocade, K.horsetail, K.waterfall, K.spider].includes(k) && Math.random() < .6 ? 0 : k === K.smile ? pick([0, 0, 2, 7]) : k === K.heart ? pick([1, 7]) : E.isFinale(k) || Math.random() < .12 ? E.RAINBOW : pick([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  if (k === ANY) k = pick([K.ball, K.ball, K.flower, K.flower, K.willow, K.palm, K.ring, K.crackle, K.split, K.twinkle, K.double, K.bees, K.dahlia, K.dahlia, K.pistil, K.brocade, K.brocade, K.spider, K.strobe, K.horsetail, K.multi, K.multi, K.wiggle, K.spinner, K.swirl, K.atom, K.triple, K.chameleon, K.chameleon, K.rain, K.shooting, K.magic, K.confetti, pick(SHAPES), pick(SHAPES), pick(SHAPES), pick(SHAPES), pick(SHAPES), pick(SHAPES), pick(SHAPES), pick(SHAPES)]); if (k === LETTER) k = E.letterKind(letter);
+  if (c === ANY) c = [K.willow, K.palm, K.fountain, K.brocade, K.horsetail, K.waterfall, K.spider, K.rain].includes(k) && Math.random() < .6 ? 0 : k === K.smile ? pick([0, 0, 2, 7]) : k === K.heart ? pick([1, 7]) : E.isFinale(k) || Math.random() < .12 ? E.RAINBOW : pick([0, 1, 2, 3, 4, 5, 6, 7, 8]);
   const ev = [0, Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y)), k, c, size];
   if (rec) {
     if (rec.ev.length + rec.base.length >= E.MAX) { toast('That’s a full show! Tap Stop.', 2500); return; }
@@ -62,8 +62,8 @@ $('sky').addEventListener('pointerdown', (e) => { if (playing || !$('start').hid
 // 💥 the finales: Finale! swaps the row for them, so the sky stays in view
 $('fin').onclick = () => { snd.wake(); if (P) { if (P.s < 3) toast('Soon!'); else bigEnd(K.finale); return; } finRow = !finRow; tools(); $('kinds').scrollLeft = 0; };
 function bigEnd(k) {
-  if (rec?.ev.some((e) => E.isFinale(e[3]) && sky.t - rec.t0 - e[0] < 9000) || sky.queue.length > 30) { toast('💥 One finale at a time!'); return; }
-  if (k < 0) k = pick(E.FINALES.filter((x) => x !== lastFin)); lastFin = k; finRow = false; tools(); if (!P) toast(`${KINDS[k][1]} ${KINDS[k][2]}!`, 2200); launch(Math.random(), Math.random(), k);
+  if (rec?.ev.some((e) => E.isFinale(e[3]) && sky.t - rec.t0 - e[0] < E.finaleMs(e[3]) - 6000) || sky.queue.length > 30) { toast('💥 One finale at a time!'); return; }
+  if (k < 0) k = pick(E.FINALES.filter((x) => x !== lastFin)); lastFin = k; finRow = false; tools(); if (!P) toast(k === K.fMega ? '🤯 MEGA FINALE! Hold on…' : `${KINDS[k][1]} ${KINDS[k][2]}!`, 2200); launch(Math.random(), Math.random(), k);
 }
 addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey || $('dlg').open || document.getElementById('cloudLogin') || !$('start').hidden || P) return; if (playing) { if (e.key === 'Escape') endPlay(true); return; } const k = E.letterKind(e.key); if (e.key.length === 1 && k >= 0) launch(.12 + Math.random() * .76, .15 + Math.random() * .3, k); else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); launch(.1 + Math.random() * .8, .12 + Math.random() * .35, ANY); } });
 
@@ -92,11 +92,11 @@ async function share(sh) {
 
 // ---- ▶️ watching a show ----
 function run(sh, ready) {
-  stopRec(); snd.wake(); sky.clear(); if (sky.scene !== sh.sc) sky.setScene(sh.sc); $('start').hidden = true; document.body.classList.add('show'); $('stop').hidden = false; bar();
+  stopRec(); snd.wake(); sky.clear(); if (ready && fav != null) sh.sc = fav; if (sky.scene !== sh.sc) sky.setScene(sh.sc); $('start').hidden = true; document.body.classList.add('show'); $('stop').hidden = $('showPlace').hidden = false; bar();
   const lead = 900 - Math.min(900, sh.ev[0]?.[0] || 0); for (const e of sh.ev) sky.at(e[0] + lead, e); playing = { sh, ready, end: sky.t + lead + E.lengthOf(sh.ev) + 1200 };
 }
 function endPlay(early) {
-  if (!playing) return; const { sh, ready: made } = playing; playing = null; if (early) sky.clear(); document.body.classList.remove('show'); $('stop').hidden = true; bar(); if (early && !given && !made) return;
+  if (!playing) return; const { sh, ready: made } = playing; playing = null; if (early) sky.clear(); document.body.classList.remove('show'); $('stop').hidden = $('showPlace').hidden = true; bar(); if (early && !given && !made) return;
   if (made) box('<div style="font-size:54px">👏</div><h2>What a show!</h2>', [['🎆 Make my own', () => enter(), 'go'], ['🎇 Watch another one', () => run(E.readyMade(Date.now() % 1e9), true)], ['📤 Share this one', () => { share(sh); enter(); }], ['☰ Menu', () => menu()]]);
   else if (given) box('<div style="font-size:54px">👏</div><h2>What a show!</h2>', [['🔁 Watch it again', () => run(sh)], ['🎆 Make my own', () => enter(), 'go'], ['💾 Keep this one', () => { keepIt(); enter(); }]]);
   else box('<div style="font-size:54px">👏</div><h2>What a show!</h2>', [['🔁 Watch it again', () => run(sh)], ['📤 Share it', () => share(sh), 'go'], ...(kept ? [] : [['💾 Keep it', keepIt]]), ['🎆 Back to the sky', null]]);
@@ -122,13 +122,19 @@ function menu() {
 $('start').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return; if (b.dataset.do === 'music') { music(); return; } const d = b.dataset, v = save.data.shows[d.open || d.share || d.del]; snd.wake();
   if (d.do === 'go') { sky.clear(); enter(); } if (d.do === 'learn') learn(); if (d.do === 'sign') signIn(); if (d.do === 'auto') run(E.readyMade(Date.now() % 1e9), true);
-  if (d.do === 'how') box(`<h2>❓ How to play</h2><p>🎆 Tap the sky. A firework flies up and bursts right there!</p><p>Pick a kind, a color and a size at the bottom, or 🎲 for a surprise. Slide the row to see them all.</p><p>📚 shows every kind there is.</p><p>💥 Finale: pick a big ending, and it goes off all by itself. No two are quite the same.</p><p>🌃 The picture at the top changes the place: Chicago, New York, Paris and more.</p><p>⏺️ Record your show, ⏹️ Stop, then watch it, add more to it, or 📤 send it to someone as a link.</p>${iPhone() ? '<p>🎵 My own music: play fireworks along with a song from your music app.</p>' : ''}<p>No sound? Turn the volume up, and check 🔊 at the top.</p>`, [['👍 Got it', null, 'go']]);
+  if (d.do === 'how') box(`<h2>❓ How to play</h2><p>🎆 Tap the sky. A firework flies up and bursts right there!</p><p>Pick a kind, a color and a size at the bottom, or 🎲 for a surprise. Slide the row to see them all.</p><p>📚 shows every kind there is.</p><p>💥 Finale: pick a big ending, and it goes off all by itself. 🤯 Mega finale fills the whole sky!</p><p>🌃 The picture at the top changes the place: a ball game, the beach, a castle, Chicago, Paris and more. You can change it while a show plays too.</p><p>⏺️ Record your show, ⏹️ Stop, then watch it, add more to it, or 📤 send it to someone as a link.</p>${iPhone() ? '<p>🎵 My own music: play fireworks along with a song from your music app.</p>' : ''}<p>No sound? Turn the volume up, and check 🔊 at the top.</p>`, [['👍 Got it', null, 'go']]);
   if (d.open) sure(() => { show = E.decode(v.s); kept = true; given = false; run(show); }); if (d.share) share(E.decode(v.s));
   if (d.del) box(`<h2>Throw away Show ${v.n}?</h2>`, [['Keep it', null, 'go'], ['🗑️ Throw away', () => { save.data.shows[d.del] = { x: Date.now() }; save.put(); menu(); }]]);
 };
 $('menu').onclick = () => { if (P) { coach.exit(); return; } if (rec) stopRec(); else { menu(); } };
 $('mute').onclick = () => { snd.wake(); snd.hush(!snd.on); $('mute').textContent = snd.on ? '🔊' : '🔇'; };
-$('place').onclick = () => { if (P) return; const d = box(`<h2>Where is your show?</h2><div class="pls">${SCENES.map(([, e, n], i) => `<button data-pl="${i}" aria-pressed="${sky.scene === i}"><img src="${placePic(i)}" alt="">${e} ${n}</button>`).join('')}</div>`, [['↩️ Back', null]]), was = d.onclick; d.onclick = (e) => { const p = e.target.closest('[data-pl]')?.dataset.pl; if (p == null) return was(e); sky.setScene(+p); d.close(); bar(); }; d.scrollTop = 0; };
+// 🏞️ where the show is: any time, also while one is playing. The last one picked is remembered on this device.
+const PLACE = 'fireworkNight.place'; let fav = null; try { const v = localStorage.getItem(PLACE); if (v != null && SCENES[+v]) fav = +v; } catch (e) { /* */ }
+function places() {
+  if (P) return; snd.wake(); const d = box(`<h2>Where is your show?</h2><div class="pls">${SCENES.map(([, e, n], i) => `<button data-pl="${i}" aria-pressed="${sky.scene === i}"><img src="${placePic(i)}" alt="">${e} ${n}</button>`).join('')}</div>`, [['↩️ Back', null]]), was = d.onclick;
+  d.onclick = (e) => { const p = e.target.closest('[data-pl]')?.dataset.pl; if (p == null) return was(e); fav = +p; try { localStorage.setItem(PLACE, p); } catch (x) { /* */ } sky.setScene(fav); if (playing) { playing.sh.sc = fav; if (show && playing.sh === show) show = { ...show, sc: fav }; } d.close(); bar(); }; d.scrollTop = 0;
+}
+$('place').onclick = places; $('showPlace').onclick = places;
 addEventListener('beforeunload', (e) => { if (!kept || rec?.ev.length) e.preventDefault(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (rec) stopRec(); snd.ac?.suspend?.().catch(() => {}); } else snd.ac?.resume?.().catch(() => {}); });
 let rs = 0; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => sky.size(), 150); });
@@ -153,7 +159,7 @@ function loop(t) {
   if (rec) { const s = rec.t0 == null ? 0 : sky.t - rec.t0; $('title').textContent = `🔴 ${clock(s)}`; if (s > E.MAX_MS) stopRec(); } else if ($('title').textContent) $('title').textContent = '';
   if (playing && sky.t > playing.end) endPlay();
 }
-sky.setScene(Math.floor(Math.random() * SCENES.length)); tools(); menu(); requestAnimationFrame(loop);
+sky.setScene(fav ?? Math.floor(Math.random() * SCENES.length)); tools(); menu(); requestAnimationFrame(loop);
 document.fonts?.load('700 100px Fredoka').catch(() => {});
 // a show someone sent: it's all in the link
 function fromLink() {
