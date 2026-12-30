@@ -23,7 +23,7 @@ function menu(stay) {
   G = P = null; document.body.classList.remove('prac');
   const d = D(), can = E.opened(d.done), up = E.nextUp(d.done), here = E.groupOf(up || 1);
   $('start').hidden = false;
-  $('start').innerHTML = `<div class="card">${sign('h2', 'Bonus Round')}
+  $('start').innerHTML = `<div data-duel-top>${duel ? duel.top() : ''}</div><div class="card">${sign('h2', 'Bonus Round')}
     <p>Pick a category, pick your letters, then beat the clock!</p>${many() ? `<p class="first"><b>🎯 ${first()}</b> solved on the first try</p><p>${many()} of ${E.COUNT} levels solved · ⭐ ${total()}</p>` : ''}${placeHTML('bonus_round', first(), 'first')}
     <button class="wide go" data-n="${up || 1}">${up ? `▶️ Play level ${up}` : '👑 All solved! Play again'}</button>
     <button class="wide" data-do="how" data-played="${many()}">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
@@ -207,5 +207,5 @@ const duelMenu = () => box('<h2>⏱️ The clock keeps going!</h2><p>You can com
     stop: () => menu(),
     about: (z) => { const p = E.more(z.q); return `<p class="q"><small>${esc(E.catName(p.cat))}</small>${esc(p.text)}</p>`; } });
   if (link) duel.open(link); else duel.start();
-  if (!link && window.jgUsage?.last() === 'duel') window.jgUsage.scrollToLast(() => (G ? null : document.querySelector('[data-duel]')));   // a challenge was the last thing played
+  if (!link && window.jgUsage?.last() === 'duel') window.jgUsage.scrollToLast(() => (G ? null : document.querySelector('[data-duel-top] .card') || document.querySelector('[data-duel]')));   // a challenge was the last thing played
 })().catch((e) => console.warn('duel', e));
