@@ -72,7 +72,7 @@ export class Duels {
     }
     if (over) { if (this.rvAt !== g.id) { this.rvAt = g.id; this.rv?.load(); } if (this.rv?.ready) body += this.L.rivalBox(this.rv.get(them.id), them.name, 'All-time in Daily Five'); }   // ⚔️ with this one counted
     const sum = fin.reduce((a, x) => a + x.n, 0);
-    return `<h2>${head}</h2>${err}<div class="vs"><div>${this.face(this.o.me())}You</div><strong>vs</strong><div>${this.face(them.id)}${n}</div></div>${body}
+    return `<h2>${head}</h2>${err}<div class="vs"><div>${this.face(this.o.me())}You</div><strong>vs</strong>${this.L.themLink(them, this.face(them.id))}</div>${body}
       ${!over && fin.length < E.ROUNDS ? `<button class="wide play" data-d="play" ${this.busy ? 'disabled' : ''}>${this.busy ? '⏳ One moment…' : mid ? '▶️ Keep going' : `▶️ Play word ${fin.length + 1}`}</button>` : ''}${over ? `<button class="wide play" data-d="create" data-v="${esc(them.id)}" ${this.busy ? 'disabled' : ''}>🔁 Challenge ${n} again</button>` : ''}
       <div style="margin-top:14px"><div class="t" style="border:0"><b style="text-transform:none">You${!over && sum ? ` (${sum})` : ''}</b><span></span><b style="text-transform:none">${n}</b></div>${table}</div>
       ${!over && fin.length === E.ROUNDS && ['off', 'install'].includes(this.push) ? '<button class="wide" data-d="bell">🔔 Tell me when they finish</button>' : ''}<button class="wide" data-d="close">☰ Back</button>${over ? '<button class="wide" data-d="hide">🗑️ Take off my list</button>' : '<button class="wide" data-d="quit">🏳️ End the challenge</button>'}`;

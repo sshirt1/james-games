@@ -23,7 +23,7 @@
 import { account } from './account.js';
 import { listGames, getGame, createGame, makeMove, friendPeople, hideGame, watchGames, notifications, setBadge } from './async.js';
 import { avatarHTML, wantAvatars, onAvatars } from './avatar.js';
-import { challengesHTML, recent, rowRecord, veteran, Rivals, rivalHTML, rivalBox } from './rivals.js';
+import { challengesHTML, recent, rowRecord, veteran, Rivals, rivalHTML, rivalBox, themLink } from './rivals.js';
 
 const ROUNDS = { 3: '3', 5: '5', 7: '7' };
 export const TOP = 24 * 3600 * 1000;
@@ -45,7 +45,7 @@ export function afterFinish(S) {
 const CSS = `.duel{position:fixed;inset:0;z-index:4;overflow:auto;background:var(--bg);padding:calc(14px + env(safe-area-inset-top)) 14px 40px}.duel .card h2{font-size:28px;line-height:1.1}
 .du-row{display:flex;align-items:center;gap:10px;width:100%;min-height:62px;margin-top:8px;padding:6px 12px;border-radius:18px;background:var(--soft);text-align:left;font-weight:600;line-height:1.2}.du-row.me{background:#ffe066;color:#2b2540}.du-row>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}.du-row small{display:block;font-size:15px;opacity:.85}.du-row b.go{flex:none;font-size:16px}
 .du-av{flex:none;width:44px;height:44px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#fff;font-size:26px}
-.du-vs{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:8px 0}.du-vs>div{display:grid;justify-items:center;gap:4px;font-weight:700;overflow-wrap:anywhere}.du-vs .du-av{width:70px;height:70px;font-size:42px}.du-vs strong{font-size:44px;line-height:1}
+.du-vs{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:8px 0}.du-vs>div,.du-vs>a{display:grid;justify-items:center;gap:4px;font-weight:700;overflow-wrap:anywhere}.du-vs .du-av{width:70px;height:70px;font-size:42px}.du-vs strong{font-size:44px;line-height:1}
 .du-r{display:grid;grid-template-columns:1fr 70px 1fr;gap:6px;align-items:center;min-height:40px;border-top:2px solid var(--soft);font-size:17px}.du-r>span{padding:5px 2px;border-radius:10px}.du-r .won{background:#b2f2bb;color:#123d1c;font-weight:700}
 .du-seg{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:6px 0 12px}.du-seg button{min-height:54px;min-width:64px;padding:0 14px;border-radius:16px;background:var(--soft);font-weight:700}.du-seg button[aria-pressed=true]{background:#1a7f4b;color:#fff}
 .du-err{background:#ffe3e3;color:#8a1c1c;border-radius:14px;padding:10px}`;
@@ -113,7 +113,7 @@ export class Duel {
     else { head = `Round ${S.r.length + 1} of ${+S.o.rounds}`; body = '<p>You go first on this one. The clock <b>keeps going</b> once you start, even if you leave.</p>'; }
     const res = last && (done || last === r || my) ? `<p style="font-size:21px"><b>Round ${i}: ${w < 0 ? '🤝 a tie!' : w === k ? '🎉 you won!' : `${n} won`}</b><br>You ${this.time(last.t[k])} · ${n} ${this.time(last.t[1 - k])}</p>${this.c.about?.(last.z) || ''}` : '';
     const cell = (x, j) => { const a = roundWinner(x); return `<span class="${a === j ? 'won' : ''}">${j === k ? this.time(x.t[j]) || (x.s[j] ? '⏱️ playing' : '·') : x.t[j] != null ? (x.t[k] != null ? this.time(x.t[j]) : '✅ done') : x.s[j] ? '⏱️ playing' : '·'}</span>`; };
-    return `<h2>${head}</h2>${err}<div class="du-vs"><div><span class="du-av">${avatarHTML(this.me, '🙂')}</span>You</div><strong>${s[k]}–${s[1 - k]}</strong><div><span class="du-av">${avatarHTML(them.id, '🙂')}</span>${n}</div></div>${res}${body}
+    return `<h2>${head}</h2>${err}<div class="du-vs"><div><span class="du-av">${avatarHTML(this.me, '🙂')}</span>You</div><strong>${s[k]}–${s[1 - k]}</strong>${themLink(them, `<span class="du-av">${avatarHTML(them.id, '🙂')}</span>`)}</div>${res}${body}
       ${my ? `<button class="wide go" data-du="play" ${this.busy ? 'disabled' : ''}>${this.busy ? '⏳ One moment…' : r && r.t[k] == null && r.s[k] ? '▶️ Keep going' : '▶️ Start'}</button>` : ''}
       ${done ? `<button class="wide go" data-du="again">🔁 Play ${n} again</button>` : ''}
       ${!done && !my && ['off', 'install'].includes(this.push) ? `<button class="wide" data-du="bell">🔔 Tell me when it’s my turn</button>` : ''}
