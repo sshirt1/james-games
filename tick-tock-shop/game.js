@@ -50,51 +50,76 @@ $('start').onclick = async (e) => {
 // ---- a level ----
 function start(mode, lv) {
   const d = D(); if (mode === 'kid' && lv > 1 && d.lq < lv - 1) { toast('First, a quick learning game!', 2200); return learnAfter(lv - 1, () => start(mode, lv)); }
-  G = { mode, lv }; sel = -1; S = new Shift(plan(lv, mode === 'kid'), kitchen(d.up, mode === 'kid')); $('start').hidden = true; window.jgUsage?.start(); go();
+  G = { mode, lv }; sel = -1; S = new Shift(plan(lv, mode === 'kid'), kitchen(d.up, mode === 'kid')); $('start').hidden = true; window.jgUsage?.start(); go(); sign(`${MODES[mode][0]} Level ${lv}`, 'Open for business!');
 }
-function go() { $('play').className = 'bake'; $('play').onclick = tap; draw(); cancelAnimationFrame(raf); last = performance.now(); paused = false; raf = requestAnimationFrame(loop); }
-function stopPlay() { cancelAnimationFrame(raf); S = null; G = null; if (coach) coach.close(); }
+// ✨ the moving parts: who just walked in (enter), who is walking out (ghost), what just landed on a plate (land), what to fly after the next draw
+let fx = { enter: {}, ghost: {}, land: {}, fly: [] }; const NOW = () => performance.now(), WALK = 650, OUT = 1100;
+function go() { fx = { enter: {}, ghost: {}, land: {}, fly: [] }; $('play').className = 'bake'; $('play').onclick = tap; draw(); cancelAnimationFrame(raf); last = NOW(); paused = false; raf = requestAnimationFrame(loop); }
+function stopPlay() { cancelAnimationFrame(raf); S = null; G = null; if (coach) coach.close(); document.querySelectorAll('.fly,.float,.sign').forEach((e) => e.remove()); }
 function loop(t) {
   if (!S) return; raf = requestAnimationFrame(loop); const dt = Math.min(.25, (t - last) / 1000); last = t; if (paused || document.hidden) return;
-  S.tick(dt); if (S.ev.length) { const ev = S.ev.splice(0); for (const e of ev) on(e); if (S) draw(); } else bars();
+  S.tick(dt); let redraw = false; for (const [i, g] of Object.entries(fx.ghost)) if (NOW() - g.t > OUT) { delete fx.ghost[i]; redraw = true; }
+  if (S.ev.length) { const ev = S.ev.splice(0); for (const e of ev) on(e); redraw = true; } if (S && redraw) draw(); else bars();
 }
+const rect = (q) => document.querySelector(q)?.getBoundingClientRect();
 function on(e) {
-  if (e.k === 'arrive') note(880, .06);
+  const t = NOW();
+  if (e.k === 'arrive') { note(880, .06); note(1175, .08, .08); fx.enter[e.i] = t; delete fx.ghost[e.i]; }
   if (e.k === 'ready') note(1320, .08, 0, 'sine');
-  if (e.k === 'plate' && sel < 0 && !isDrink(S.plates[e.i].b)) sel = e.i;
-  if (e.k === 'leave') { oops(); toast('😠 A customer got tired of waiting', 1600); }
-  if (e.k === 'got') good();
-  if (e.k === 'paid') { good(); note(1568, .1, .1); float(`+${e.m} 🪙`, `[data-s="${e.i}"]`); }
-  if (e.k === 'end') { const g = G; setTimeout(() => G === g && !g.fixed && S?.done && end(e.stars), 500); }
+  if (e.k === 'plate') { if (sel < 0 && !isDrink(e.b)) sel = e.i; fx.land[e.i] = t + 360; fx.fly.push([emoji(e.b), rect(`[data-ob="${e.from}"] .itm`), `[data-pl="${e.i}"]`, 360]); }
+  if (e.k === 'leave') { oops(); fx.ghost[e.i] = { face: e.face, t, mad: 1 }; toast('😠 A customer got tired of waiting', 1600); }
+  if (e.k === 'got') { good(); fx.bump = e.i; }
+  if (e.k === 'paid') { good(); note(1568, .1, .1); fx.ghost[e.i] = { face: e.face, t }; const r = rect(`[data-s="${e.i}"]`); float(`+${e.m} 🪙`, r); coins(r, Math.min(6, 2 + Math.round(e.m / 8))); }
+  if (e.k === 'end') { const g = G; setTimeout(() => G === g && !g.fixed && S?.done && end(e.stars), 900); }
 }
 const item = (it, got) => `<span class="it${got ? ' got' : ''}"><span class="b">${emoji(it.b)}</span>${it.t.length ? `<span class="tp">${it.t.map(emoji).join('')}</span>` : ''}</span>`;
+const late = (t0, ms) => `animation-delay:${Math.round(t0 - NOW())}ms`;   // keeps an animation going smoothly across redraws
+function seat(c, i) {
+  const t = NOW(), g = fx.ghost[i], e = fx.enter[i] != null && t - fx.enter[i] < WALK ? fx.enter[i] : null;
+  if (c) return `<button class="cust${e != null ? ' enter' : ''}${fx.bump === i ? ' got' : ''}" data-s="${i}"${e != null ? ` style="${late(e)}"` : ''}><i>${c.face}</i><span class="mood" data-md="${i}"></span><span class="bub">${c.order.map((it, j) => item(it, c.got[j])).join('')}</span><span class="pat"><i data-pt="${i}"></i></span></button>`;
+  if (g) return `<div class="cust ghost ${g.mad ? 'mad' : 'happy'}" data-s="${i}" style="${late(g.t)}"><i>${g.face}</i><span class="mood">${g.mad ? '😠' : '😋'}</span>${g.mad ? '' : '<b class="hearts">💖</b>'}</div>`;
+  return `<div class="cust empty">${S.next < S.p.people.length ? '<span class="door">🚪</span>' : ''}</div>`;
+}
 function draw() {
-  const p = S.p, top = p.goal[2] * 1.12, w = (n) => Math.min(100, n / top * 100), k = S.k;
-  $('title').textContent = G.fixed ? '🎓 Practice' : `${MODES[G.mode][0]} Level ${G.lv}`; $('hud').textContent = `🪙 ${S.coins}`;
-  const tops = TOPS.filter((t) => G.fixed ? t[0] === 'choc' : t[3] <= (G.mode === 'kid' ? Math.ceil(G.lv * .8) : G.lv)), bases = BASES.filter((b) => G.fixed ? b[0] === 'cupcake' : b[5] <= G.lv), drinks = DRINKS.filter((x) => !G.fixed && x[5] <= G.lv);
-  $('play').innerHTML = `<div class="goal"><i id="gl" style="width:${w(S.coins)}%"></i>${p.goal.map((g, i) => `<b style="left:${w(g)}%">${'⭐'.repeat(i + 1)}</b>`).join('')}</div>
-    <div class="seats" style="--n:${p.seats}">${S.seats.map((c, i) => c ? `<button class="cust" data-s="${i}"><i>${c.face}</i><span class="bub">${c.order.map((it, j) => item(it, c.got[j])).join('')}</span><span class="pat"><i data-pt="${i}"></i></span></button>` : `<div class="cust empty">${S.next < p.people.length ? '🚪' : ''}</div>`).join('')}</div>
-    <div class="label">🍽️ Counter</div><div class="counter">${S.plates.map((pl, i) => `<button class="plate${sel === i && pl ? ' sel' : ''}" data-pl="${i}" ${pl ? '' : 'disabled'}>${pl ? item(pl) : ''}</button>`).join('')}<button class="trash" data-a="toss" aria-label="Throw away" ${sel >= 0 && S.plates[sel] ? '' : 'disabled'}>🗑️</button></div>
-    <div class="kitchen">${S.ovens.map((o, i) => `<div class="oven${o && o.t <= 0 ? ' full' : ''}"><span>${o ? emoji(o.b) : '🔥'}</span><i data-ov="o${i}" style="width:${o ? Math.min(100, (1 - o.t / o.of) * 100) : 0}%"></i></div>`).join('')}${drinks.length ? S.machines.map((o, i) => `<div class="oven drink${o && o.t <= 0 ? ' full' : ''}"><span>${o ? emoji(o.b) : '🚰'}</span><i data-ov="m${i}" style="width:${o ? Math.min(100, (1 - o.t / o.of) * 100) : 0}%"></i></div>`).join('') : ''}</div>
+  const p = S.p, top = p.goal[2] * 1.12, w = (n) => Math.min(100, n / top * 100), t = NOW();
+  $('title').textContent = G.fixed ? '🎓 Practice' : `${MODES[G.mode][0]} Level ${G.lv}`; $('hud').innerHTML = `<span id="cn">🪙 ${S.coins}</span>`;
+  const tops = TOPS.filter((x) => G.fixed ? x[0] === 'choc' : x[3] <= (G.mode === 'kid' ? Math.ceil(G.lv * .8) : G.lv)), bases = BASES.filter((b) => G.fixed ? b[0] === 'cupcake' : b[5] <= G.lv), drinks = DRINKS.filter((x) => !G.fixed && x[5] <= G.lv);
+  const oven = (o, id, drink) => `<div class="oven${drink ? ' drink' : ''}${o ? (o.t <= 0 ? ' full' : ' on') : ''}" data-ob="${id}" style="--p:${o ? Math.min(1, 1 - o.t / o.of).toFixed(3) : 0}"><span class="ring"></span><span class="itm">${o ? emoji(o.b) : drink ? '🚰' : ''}</span>${o && o.t <= 0 ? '<b class="ding">✨</b>' : ''}</div>`;
+  const plate = (pl, i) => { const l = fx.land[i] && t < fx.land[i] + 300 ? fx.land[i] : null; return `<button class="plate${sel === i && pl ? ' sel' : ''}${l ? ' land' : ''}${fx.top === i ? ' bump' : ''}" data-pl="${i}" ${pl ? '' : 'disabled'}${l ? ` style="${late(l)}"` : ''}>${pl ? item(pl) : ''}</button>`; };
+  $('play').innerHTML = `<div class="shopfront"><div class="goal"><i id="gl" style="width:${w(S.coins)}%"></i>${p.goal.map((g, i) => `<b class="${S.coins >= g ? 'got' : ''}" style="left:${w(g)}%">${'⭐'.repeat(i + 1)}</b>`).join('')}</div>
+    <div class="seats" style="--n:${p.seats}">${S.seats.map(seat).join('')}</div></div>
+    <div class="counter">${S.plates.map(plate).join('')}<button class="trash" data-a="toss" aria-label="Throw away" ${sel >= 0 && S.plates[sel] ? '' : 'disabled'}>🗑️</button></div>
+    <div class="kitchen">${S.ovens.map((o, i) => oven(o, 'o' + i)).join('')}${drinks.length ? S.machines.map((o, i) => oven(o, 'm' + i, true)).join('') : ''}</div>
     <div class="pantry"><div class="row">${bases.map((b) => `<button data-bake="${b[0]}" aria-label="Bake a ${b[2]}">${b[1]}</button>`).join('')}${drinks.map((x) => `<button class="dk" data-bake="${x[0]}" aria-label="Pour ${x[2]}">${x[1]}</button>`).join('')}</div>
-      <div class="row tops">${tops.map((t) => `<button data-top="${t[0]}" aria-label="Add ${t[2]}">${t[1]}</button>`).join('')}</div></div>`;
-  bars(); tips();
+      <div class="row tops">${tops.map((x) => `<button data-top="${x[0]}" aria-label="Add ${x[2]}">${x[1]}</button>`).join('')}</div></div>`;
+  fx.bump = fx.top = null; bars(); tips();
+  for (const [h, from, to, ms] of fx.fly.splice(0)) fly(h, from, to, ms);
 }
 function bars() {
-  if (!S) return; S.seats.forEach((c, i) => { const e = document.querySelector(`[data-pt="${i}"]`); if (c && e) { const f = Math.max(0, c.left / c.wait); e.style.width = f * 100 + '%'; e.className = f < .25 ? 'low' : f < .5 ? 'mid' : ''; } });
-  [['o', S.ovens], ['m', S.machines]].forEach(([n, l]) => l.forEach((o, i) => { const e = document.querySelector(`[data-ov="${n}${i}"]`); if (e && o) e.style.width = Math.min(100, (1 - o.t / o.of) * 100) + '%'; }));
+  if (!S) return; S.seats.forEach((c, i) => { const e = document.querySelector(`[data-pt="${i}"]`); if (!c || !e) return; const f = Math.max(0, c.left / c.wait), m = f < .25 ? 'low' : f < .5 ? 'mid' : ''; e.style.width = f * 100 + '%'; if (e.className !== m) { e.className = m; const md = document.querySelector(`[data-md="${i}"]`); md.textContent = f < .25 ? '😠' : f < .5 ? '😐' : ''; md.parentElement.classList.toggle('mad', f < .25); } });
+  [['o', S.ovens], ['m', S.machines]].forEach(([n, l]) => l.forEach((o, i) => { const e = document.querySelector(`[data-ob="${n}${i}"]`); if (e && o) e.style.setProperty('--p', Math.min(1, 1 - o.t / o.of).toFixed(3)); }));
 }
-function float(t, at) { const el = document.querySelector(at), f = document.createElement('div'); f.className = 'float'; f.textContent = t; const r = el?.getBoundingClientRect(); f.style.left = (r ? r.left + r.width / 2 : innerWidth / 2) + 'px'; f.style.top = (r ? r.top : 120) + 'px'; document.body.append(f); setTimeout(() => f.remove(), 1300); }
+// something flies in an arc from one place to another (from: a rect, to: a selector)
+function fly(html, from, to, ms = 380, cls = '') {
+  const b = rect(to); if (!from || !b || !document.body.animate) return; const el = document.createElement('div'); el.className = 'fly ' + cls; el.innerHTML = html; document.body.append(el);
+  const x0 = from.left + from.width / 2, y0 = from.top + from.height / 2, dx = b.left + b.width / 2 - x0, dy = b.top + b.height / 2 - y0; el.style.left = x0 + 'px'; el.style.top = y0 + 'px';
+  const a = el.animate([{ transform: 'translate(-50%,-50%) scale(.8)' }, { transform: `translate(calc(-50% + ${dx / 2}px), calc(-50% + ${dy / 2 - 50}px)) scale(1.2)`, offset: .5 }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.9)` }], { duration: ms, easing: 'ease-in-out' });
+  a.onfinish = () => el.remove(); return a;
+}
+// coins spill out of a happy customer and fly to the coin count
+function coins(from, n) { for (let k = 0; k < n; k++) setTimeout(() => { if (!S) return; const r = from && { left: from.left + from.width * (.2 + Math.random() * .6), top: from.top + from.height * .3, width: 0, height: 0 }, a = fly('🪙', r, '#cn', 520, 'coin-fly'); if (a) a.finished.then(() => { const c = $('cn'); c?.classList.remove('bump'); void c?.offsetWidth; c?.classList.add('bump'); note(1800 + k * 120, .04, 0, 'sine', .06); }).catch(() => {}); }, 120 + k * 70); }
+function float(t, r) { const f = document.createElement('div'); f.className = 'float'; f.textContent = t; f.style.left = (r ? r.left + r.width / 2 : innerWidth / 2) + 'px'; f.style.top = (r ? r.top : 120) + 'px'; document.body.append(f); setTimeout(() => f.remove(), 1300); }
+function sign(a, b) { const s = document.createElement('div'); s.className = 'sign'; s.innerHTML = `<b>${a}</b><span>${b}</span>`; document.body.append(s); setTimeout(() => s.remove(), 1900); }
 function nope(b, t) { oops(); if (b) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); } if (t) toast(t, 1600); }
 function tap(e) {
   const b = e.target.closest('button'); if (!b || !S || S.done || paused) return; const x = b.dataset; if (G.fixed && !allowed(x)) return;
-  if (x.bake) { if (S.bake(x.bake)) note(520, .06); else nope(b, isDrink(x.bake) ? 'The drink machine is busy.' : 'All the ovens are busy.'); }
+  if (x.bake) { const where = S.bake(x.bake); if (where) { note(520, .06); fx.fly.push([emoji(x.bake), b.getBoundingClientRect(), `[data-ob="${where}"]`, 300]); } else nope(b, isDrink(x.bake) ? 'The drink machine is busy.' : 'All the ovens are busy.'); }
   if (x.pl != null) { const i = +x.pl; sel = sel === i ? -1 : i; note(700, .04); }
   if (x.top) { let i = sel >= 0 && S.plates[sel] && !isDrink(S.plates[sel].b) ? sel : -1; if (i < 0) { const can = S.plates.map((p, j) => (p && !isDrink(p.b) ? j : -1)).filter((j) => j >= 0); if (can.length === 1) i = sel = can[0]; }
-    if (i < 0) nope(b, S.plates.some(Boolean) ? 'Tap a treat on the counter first.' : 'Bake something first!'); else if (S.top(i, x.top)) note(990, .05); else nope(b, S.plates[i].t.includes(x.top) ? `It already has ${emoji(x.top)}.` : 'That’s enough toppings!'); }
+    if (i < 0) nope(b, S.plates.some(Boolean) ? 'Tap a treat on the counter first.' : 'Bake something first!'); else if (S.top(i, x.top)) { note(990, .05); fx.top = i; fx.fly.push([emoji(x.top), b.getBoundingClientRect(), `[data-pl="${i}"]`, 260]); } else nope(b, S.plates[i].t.includes(x.top) ? `It already has ${emoji(x.top)}.` : 'That’s enough toppings!'); }
   if (x.s != null) { const s = +x.s; let i = sel >= 0 && S.fits(s, sel) >= 0 ? sel : S.plates.findIndex((_, j) => S.fits(s, j) >= 0);
-    if (i >= 0) { S.serve(s, i); sel = -1; } else nope(b, sel >= 0 && S.plates[sel] ? 'That’s not what they ordered.' : 'Make what they ordered first.'); }
-  if (x.a === 'toss' && sel >= 0) { S.toss(sel); sel = -1; note(300, .08); }
+    if (i >= 0) { const from = rect(`[data-pl="${i}"]`), what = emoji(S.plates[i].b); S.serve(s, i); sel = -1; fx.fly.push([what, from, `[data-s="${s}"]`, 320]); } else nope(b, sel >= 0 && S.plates[sel] ? 'That’s not what they ordered.' : 'Make what they ordered first.'); }
+  if (x.a === 'toss' && sel >= 0) { fx.fly.push(['💨', rect(`[data-pl="${sel}"]`), '[data-a="toss"]', 250]); S.toss(sel); sel = -1; note(300, .08); }
   if (S && !S.done) { const ev = S.ev.splice(0); for (const v of ev) on(v); draw(); }
 }
 function end(st) {
