@@ -313,7 +313,7 @@ begin
     q as (select device, game from jg_usage where kind in ('start', 'join') and not signed_in and (p_games is null or game = any(p_games))
           and at >= greatest(d0, first_day)::timestamp at time zone 'America/Chicago')
     select jsonb_build_object(
-      'players', coalesce((select jsonb_agg(jsonb_build_object('id', p.player_id, 'name', a.name, 'n', p.n, 'days', p.days, 'last', p.last_at,
+      'players', coalesce((select jsonb_agg(jsonb_build_object('id', p.player_id, 'name', a.name, 'guest', coalesce((to_jsonb(a) ->> 'guest')::boolean, false), 'n', p.n, 'days', p.days, 'last', p.last_at,
           'top', (select g.game from g where g.player_id = p.player_id order by g.n desc, g.game limit 1)) order by p.n desc, a.name)
         from p join pinochle_players a on a.id = p.player_id), '[]'::jsonb),
       'guests', jsonb_build_object(

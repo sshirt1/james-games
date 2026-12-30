@@ -5,7 +5,8 @@
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { friendButton } from '../pinochle/js/lobbyhelp.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
-import { listGames, getGame, createGame, makeMove, friendPeople, hideGame, watchGames, notifications, setBadge } from '../pinochle/js/async.js';
+import { listGames, getGame, createGame, makeMove, friendPeople, hideGame, watchGames, notifications, setBadge, timeLeft, LIMIT, setLimit } from '../pinochle/js/async.js';
+import { limitHTML } from '../pinochle/js/rivals.js';
 import { usageStart } from '../pinochle/js/usage.js';
 // 🎓 Learn to play: a coached practice game (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
@@ -170,7 +171,7 @@ function gameItem(g) {
   } else if (g.turn === account.user.id) { tag = '▶️ Your move'; cls = 'mine'; } else tag = `⏳ ${esc(g.players.find((p) => p.id === g.turn)?.name || '')}`;
   const score = s.scores ? `You ${s.scores[myIdx] ?? 0} · ` + others.map((p) => `${esc(p.name)} ${s.scores[s.players.findIndex((q) => q.id === p.id)] ?? 0}`).join(' · ') : '';
   return `<button class="gitem ${cls}" data-a="open" data-v="${g.id}"><span class="faces">${others.map((p) => `<span>${avatarHTML(p.id, initial(p.name), '100%')}</span>`).join('')}</span>
-    <span class="who"><b>with ${others.map((p) => esc(p.name)).join(', ')}</b><span>${score}</span><span>${esc(g.summary || '')}</span></span><span class="tag">${tag}</span></button>`;
+    <span class="who"><b>with ${others.map((p) => esc(p.name)).join(', ')}</b><span>${score}</span><span>${esc(g.summary || '')}</span>${g.status === 'active' && g.deadline ? `<span>⏰ ${esc(timeLeft(g))}</span>` : ''}</span><span class="tag">${tag}</span></button>`;
 }
 function pushHTML() {
   if (pushState === 'on') return '<p class="soft" style="margin:12px 0 0">🔔 Notifications are on for this device. <button class="btn small gray" data-a="pushOff">Turn off</button></p>';
@@ -217,6 +218,7 @@ function newOnlineHTML() {
     ${ppl && ppl.length ? '<button class="btn gray" data-a="friends" style="margin-top:8px">👥 Add more friends</button>' : ''}
     <label class="lbl">Garden size</label>${boardChoices()}
     ${wordChoices()}
+    ${limitHTML(LIMIT, 'a')}
     <p class="soft" style="font-size:16px">You go first. Then everyone takes their turn whenever they can, and the game waits for them.</p>
     ${online.error ? `<p class="msg">${esc(online.error)}</p>` : ''}
     <button class="btn big green" data-a="startOnline" ${online.pick.length ? '' : 'disabled'}>🌱 Start the game</button>
@@ -369,7 +371,7 @@ function moveText(m) {
   if (m.kind === 'play') return `${who === 'You' ? 'You' : who} played ${m.words[0]} for ${m.pts}${m.bingo ? ' 🌈 Full Bloom!' : ''}`;
   if (m.kind === 'swap') return `${who} swapped ${m.n} tile${m.n > 1 ? 's' : ''}`;
   if (m.kind === 'pass') return `${who} passed`;
-  if (m.kind === 'out') return `${who} gave up`;
+  if (m.kind === 'out') return m.late ? `⏰ ${who} ran out of time` : `${who} gave up`;
   return '';
 }
 
@@ -787,6 +789,7 @@ async function act(a, v, el) {
     // 👥 Friends (pinochle/js/friends.js); the list of people to pick comes back with any new friends after it closes
     case 'friends': import('../pinochle/js/friends.js').then((m) => m.openFriends(() => { if (screen === 'new') toNew(); })).catch(() => {}); return;
     case 'startOnline': startOnline(); return;
+    case 'limit': setLimit(+v); render(); return;
     case 'open': openOnline(v); return;
     case 'set': setup[el.dataset.k] = el.dataset.k === 'bots' ? +v : v; render(); return;
     case 'pick': {

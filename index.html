@@ -658,6 +658,13 @@ function acBoxRender() {
   const u = acUser();
   document.body.classList.toggle('signedin', !!u?.name);
   document.getElementById('acctFoot').hidden = !!u?.name;
+  if (u?.name && u.guest) {   // 👤 a guest (from a 🔗 challenge link, stats/supabase/guests.sql): keep their games with an account
+    acBox.className = 'acct'; acBox.hidden = false;
+    acBox.innerHTML = `<div class="ae">💾</div><div class="at"><b>You’re playing as a guest</b>
+      <span>Your games are only on this device. Make a free account to keep them and play from anywhere.</span></div>
+      <div class="ab"><button data-acct="keep">💾 Keep my games</button></div>`;
+    return;
+  }
   if (u?.name) {
     acBox.className = 'acct in'; acBox.hidden = false;
     acBox.innerHTML = `<a class="frbtn pf" href="profile/">👤 Profile</a>
@@ -756,6 +763,7 @@ document.addEventListener('click', (e) => {
     try { localStorage.setItem(AC_LATER, String(Date.now() + 7 * 864e5)); } catch (x) { /* */ }
     acBoxRender(); return;
   }
+  if (b.dataset.acct === 'keep') { acLoad().then(() => import('./pinochle/js/guest.js')).then((m) => m.openKeep()).catch(() => {}); return; }
   acOpen(b.dataset.acct);
 });
 document.getElementById('acClose').onclick = () => acEl.close();

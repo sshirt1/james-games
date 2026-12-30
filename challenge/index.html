@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1b2a4a">
+<title>Challenge · James Games</title>
+<!-- seo: written by tools/seo.mjs -->
+<meta name="description" content="A friend challenged you to a puzzle! Tap to play, no account needed.">
+<meta name="robots" content="noindex">
+<meta property="og:site_name" content="James Games">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Challenge · James Games">
+<meta property="og:description" content="A friend challenged you to a puzzle! Tap to play, no account needed.">
+<meta property="og:url" content="https://jamesgames.online/challenge/">
+<meta property="og:image" content="https://jamesgames.online/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /seo -->
+<meta name="claude:search" content="A 🔗 challenge link on James Games: someone challenged you to a take-your-time puzzle duel (Bonus Round, Cryptograms, Calc Quest, Daily Five or Word Shake). Open it and play straight away: with your account if you have one, or as a guest by just picking a name (no PIN, kept on that one device). Whoever opens the link first takes the challenge. A guest can make a free account later from the game (💾 Keep my games) and keeps all their games and records.">
+<link rel="icon" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../icon-512.png">
+<link rel="stylesheet" href="../groups/style.css">
+<style>.vs-big{font-size:64px;line-height:1;text-align:center;margin:6px 0 10px}.card h2{text-align:center}.or{text-align:center;margin:14px 0 4px}</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="hbtn" href="../" aria-label="All games">🏠</a>
+    <h1>📬 Challenge</h1>
+    <span class="hbtn ghost"></span>
+  </header>
+  <div id="out"><div class="msg">⏳ Loading…</div></div>
+</div>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module">
+// 🔗 A challenge link (stats/supabase/guests.sql): shows who it's from, lets the visitor play with their account or as a
+// guest (pinochle/js/account.js signInGuest), takes the challenge and opens the game's own ?g=<id> page.
+import { account, verify, signInGuest, supabaseClient as sb } from '../pinochle/js/account.js';
+import { openSignIn } from '../pinochle/js/cloudlogin.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const token = (new URLSearchParams(location.search).get('c') || '').toLowerCase();
+const LIMITS = { 24: '1 day', 72: '3 days', 168: '1 week' };
+const st = { peek: null, msg: '', busy: false };
+
+function draw() {
+  const p = st.peek, home = '<a class="btn wide gray" href="../">🏠 See all the games</a>';
+  if (!p) { $('out').innerHTML = `<div class="card"><p class="big">${esc(st.msg || '⏳ Loading…')}</p>${st.msg ? home : ''}</div>`; return; }
+  const [emoji, ...rest] = String(p.label || '🎮 A game').split(' '), name = rest.join(' ') || p.label;
+  let body;
+  if (p.mine) body = '<p>This is your own challenge link. Send it to a friend! Whoever opens it first plays you.</p>' + home;
+  else if (!p.open) body = '<p>Someone already took this challenge, or it ran out of time. Ask for a new link!</p>' + home;
+  else if (account.user) body = `<p>Same puzzle for both of you, played whenever you like. Each move has ${LIMITS[p.limitHours] || '3 days'}.</p>
+    <button class="btn wide go" data-a="take" ${st.busy ? 'disabled' : ''}>${st.busy ? '⏳ One moment…' : `▶️ Play as ${esc(account.user.name)}`}</button>`;
+  else body = `<p>Same puzzle for both of you, played whenever you like. No account needed: just pick a name.</p>
+    <form id="f"><label class="lab" for="nm">Your name</label><input class="in" id="nm" maxlength="20" autocomplete="nickname" autocapitalize="words" placeholder="Your name">
+    <button class="btn wide go" type="submit" ${st.busy ? 'disabled' : ''}>${st.busy ? '⏳ One moment…' : '▶️ Play as a guest'}</button></form>
+    <p class="or soft">Already on James Games?</p><button class="btn wide gray" data-a="sign">🔑 Sign in</button>`;
+  $('out').innerHTML = `<div class="card"><div class="vs-big">${esc(emoji)}</div><h2>${esc(p.from)} challenged you to ${esc(name)}!</h2>${st.msg ? `<p class="msg bad" role="alert">${esc(st.msg)}</p>` : ''}${body}</div>`;
+  const f = $('f'); if (f) f.onsubmit = (e) => { e.preventDefault(); guest($('nm').value); };
+}
+
+async function take() {
+  st.busy = true; st.msg = ''; draw();
+  try {
+    const { data, error } = await sb.rpc('jg_async_offer_take', { p_token: token }); if (error) throw error;
+    if (!/^[a-z0-9-]{1,32}$/.test(data?.game || '') || !/^[0-9a-f-]{36}$/.test(data?.id || '')) throw new Error('Something went wrong. Try again.');
+    location.replace(`../${data.game}/?g=${data.id}`);
+  } catch (e) { st.busy = false; st.msg = /fetch|network/i.test(e.message) ? 'Couldn’t reach the games server. Check your internet and try again.' : e.message; await look(); }
+}
+async function guest(name) {
+  if (st.busy) return; st.busy = true; st.msg = ''; draw();
+  try { await signInGuest(name); st.busy = false; await take(); } catch (e) { st.busy = false; st.msg = e.message; draw(); }
+}
+async function look() {
+  try { const { data, error } = await sb.rpc('jg_async_offer_peek', { p_token: token }); if (error) throw error; st.peek = data; if (!data) st.msg = 'That challenge link isn’t here any more.'; }
+  catch (e) { st.msg = /fetch|network/i.test(e.message) ? 'Couldn’t reach the games server. Check your internet and try again.' : 'Challenge links aren’t switched on yet.'; }
+  draw();
+}
+document.addEventListener('click', async (e) => {
+  const a = e.target.closest('[data-a]')?.dataset.a;
+  if (a === 'take') take();
+  if (a === 'sign' && await openSignIn('Sign in to take the challenge.')) { await verify(); await look(); }
+});
+
+if (!sb) { st.msg = 'Accounts aren’t available right now.'; draw(); }
+else if (!/^[0-9a-f]{16}$/.test(token)) { st.msg = 'This link is missing part of its address. Ask for the link again.'; draw(); }
+else {
+  await verify().catch(() => {});
+  await look();
+  if (st.peek?.gameId && /^[a-z0-9-]{1,32}$/.test(st.peek.game)) location.replace(`../${st.peek.game}/?g=${st.peek.gameId}`);   // already taken by me: straight to it
+}
+</script>
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

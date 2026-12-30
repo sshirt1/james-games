@@ -4,7 +4,7 @@
 -- Every page sends one jg_arrive() per browser tab, and only when the visit came from outside the site
 -- (pinochle/js/usage.js with pinochle/js/arrive.js). What is kept: the made-up device number, the time, the kind of
 -- site it came from (a short name like 'google' or 'homescreen', or another site's bare domain, never its address),
--- a ?utm_source / ?ref word, what kind of James Games link it was ('room', 'game', 'quiz', 'night', 'group', 'share'
+-- a ?utm_source / ?ref word, what kind of James Games link it was ('room', 'game', 'challenge', 'quiz', 'night', 'group', 'share'
 -- or 'none', never the code itself), the page it opened, whether the device was new, and when that device next
 -- started or joined a game (within a day). No names, accounts, IP addresses or full addresses.
 
@@ -14,11 +14,19 @@ create table if not exists public.jg_arrivals (
   device text not null check (device ~ '^[a-z0-9]{8,32}$'),
   source text not null check (source ~ '^[a-z0-9._-]{1,60}$'),
   tag text check (tag is null or tag ~ '^[a-z0-9._-]{1,30}$'),
-  link text not null default 'none' check (link in ('none', 'room', 'game', 'quiz', 'night', 'group', 'share')),
+  link text not null default 'none' check (link in ('none', 'room', 'game', 'challenge', 'quiz', 'night', 'group', 'share')),
   page text not null check (page ~ '^[a-z0-9-]{1,32}$'),
   fresh boolean not null default false,   -- the device's first visit
   played_at timestamptz                   -- it started or joined a game within a day of arriving
 );
+-- 🔗 challenge links came later: let the table take them too
+do $$ declare c text; begin
+  select conname into c from pg_constraint where conrelid = 'public.jg_arrivals'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%link%' and pg_get_constraintdef(oid) not like '%challenge%';
+  if c is not null then
+    execute format('alter table public.jg_arrivals drop constraint %I', c);
+    alter table public.jg_arrivals add constraint jg_arrivals_link_check check (link in ('none', 'room', 'game', 'challenge', 'quiz', 'night', 'group', 'share'));
+  end if;
+end $$;
 create index if not exists jg_arrivals_at on public.jg_arrivals (at);
 create index if not exists jg_arrivals_device on public.jg_arrivals (device, at);
 alter table public.jg_arrivals enable row level security;   -- no policies: only the functions below read or write it
@@ -33,7 +41,7 @@ language plpgsql security definer set search_path = public as $$
 declare
   s text := lower(p_source);
   t text := case when lower(p_tag) ~ '^[a-z0-9._-]{1,30}$' then lower(p_tag) end;
-  l text := case when p_link in ('room', 'game', 'quiz', 'night', 'group', 'share') then p_link else 'none' end;
+  l text := case when p_link in ('room', 'game', 'challenge', 'quiz', 'night', 'group', 'share') then p_link else 'none' end;
 begin
   if p_device !~ '^[a-z0-9]{8,32}$' or s !~ '^[a-z0-9._-]{1,60}$' or p_page !~ '^[a-z0-9-]{1,32}$' then return; end if;   -- quietly ignore anything odd
   -- a device clock set to UTC is a test browser on a server (as in jg_log)
