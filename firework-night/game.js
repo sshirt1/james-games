@@ -129,7 +129,7 @@ $('start').onclick = (e) => {
 $('menu').onclick = () => { if (P) { coach.exit(); return; } if (rec) stopRec(); else { menu(); } };
 $('mute').onclick = () => { snd.wake(); snd.hush(!snd.on); $('mute').textContent = snd.on ? '🔊' : '🔇'; };
 // 🏞️ where the show is: any time, also while one is playing. The last one picked is remembered on this device.
-const PLACE = 'fireworkNight.place', PLACE_ORDER = [...SCENES.keys()].sort((a, b) => (b >= 11) - (a >= 11) || a - b);   // the places that aren't cities first let fav = null; try { const v = localStorage.getItem(PLACE); if (v != null && SCENES[+v]) fav = +v; } catch (e) { /* */ }
+const PLACE = 'fireworkNight.place', PLACE_ORDER = [...SCENES.keys()].sort((a, b) => (b >= 11) - (a >= 11) || a - b); let fav = null; try { const v = localStorage.getItem(PLACE); if (v != null && SCENES[+v]) fav = +v; } catch (e) { /* */ }   // (the places that aren't cities come first)
 function places() {
   if (P) return; snd.wake(); const d = box(`<h2>Where is your show?</h2><div class="pls">${PLACE_ORDER.map((i) => [i, ...SCENES[i]]).map(([i, , e, n]) => `<button data-pl="${i}" aria-pressed="${sky.scene === i}"><img src="${placePic(i)}" alt="">${e} ${n}</button>`).join('')}</div>`, [['↩️ Back', null]]), was = d.onclick;
   d.onclick = (e) => { const p = e.target.closest('[data-pl]')?.dataset.pl; if (p == null) return was(e); fav = +p; try { localStorage.setItem(PLACE, p); } catch (x) { /* */ } sky.setScene(fav); if (playing) { playing.sh.sc = fav; if (show && playing.sh === show) show = { ...show, sc: fav }; } d.close(); bar(); }; d.scrollTop = 0;
