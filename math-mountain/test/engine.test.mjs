@@ -43,9 +43,9 @@ assert.deepEqual(E.nextTier(1, 2), [2, 0]); assert.deepEqual(E.nextTier(3, 5), [
 // a round of 8 all right from tier 1 reaches tier 3
 { let tier = 1, run = 0; for (let i = 0; i < 8; i++) { run++; [tier, run] = E.nextTier(tier, run); } assert.equal(tier, 3); }
 
-// 🧭 find my spot: a 5th grader gets 5th grade right and 6th wrong, so they start in 6th; a beginner misses kindergarten
-const play = (start, knows) => { const s = { g: start, n: 0, ok: {} }; for (let g = E.checkNext(s); g != null; g = E.checkNext(s)) { s.g = g; s.ok[g] = g <= knows; s.n++; } return E.checkResult(s); };
-assert.equal(play(5, 5), 6); assert.equal(play(3, 5), 6); assert.equal(play(8, 5), 6); assert.equal(play(2, -1), 0); assert.equal(play(4, 8), 8); assert.equal(play(0, 0), 1);
+// 🧭 find my spot: they start at the highest grade they get right (two in a row), so a 5th grader still gets 5th grade decimals
+const play = (start, knows) => { const s = { g: start, n: 0, ok: {}, c: {} }; for (let g = E.checkNext(s); g != null; g = E.checkNext(s)) { s.g = g; E.checkAnswer(s, g <= knows); } return [E.checkResult(s), s.n]; };
+assert.deepEqual(play(5, 5), [5, 3]); assert.deepEqual(play(3, 5), [5, 7]); assert.deepEqual(play(8, 5), [5, 5]); assert.deepEqual(play(2, -1), [0, 3]); assert.deepEqual(play(4, 8), [8, 10]); assert.deepEqual(play(0, 0), [0, 3]);
 assert.equal(E.CHECK.length, 9); for (const [g, id] of E.CHECK.entries()) assert.equal(E.topic(id).g, g);
 
 // the save

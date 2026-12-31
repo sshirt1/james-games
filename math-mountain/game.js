@@ -78,7 +78,7 @@ function round(id) {
 function warm() { L = null; G = { kind: 'warm', id: 'warmup', n: 0, of: E.WARM, list: E.warmup(D()), right: 0, items: [], t0: Date.now() }; window.jgUsage?.start(); $('start').hidden = true; next(); }
 function next() {
   if (!G) return; if (G.n >= G.of) return finish();
-  G.p = G.kind === 'topic' ? E.make(G.id, G.tier) : G.kind === 'warm' ? G.list[G.n] : E.make(E.CHECK[G.g], 2);
+  G.p = G.kind === 'topic' ? E.make(G.id, G.tier) : G.kind === 'warm' ? G.list[G.n] : { ...E.make(E.CHECK[G.g], 2), pic: null };
   G.typed = ''; G.tries = 0; G.shown = false; G.done = false; draw();
 }
 const KEYS = (p) => { const k = E.keysFor(p.t); return ['7', '8', '9', '4', '5', '6', '1', '2', '3', k.includes('.') ? '.' : k.includes('-') ? '-' : k.includes('R') ? 'R' : '', '0', '⌫']; };
@@ -104,13 +104,13 @@ function type(k) {
 function answer(v) {
   if (!G || G.wait || G.shown === 'ans') return; const { p } = G; if (v == null || v === '' || E.clean(v) == null) { toast(p.op === 'divr' ? 'Type the answer, then R and what’s left over.' : 'Type your answer first.'); return; }
   const ok = E.right(p, v), first = G.tries === 0 && !G.shown;
-  if (first) { G.items.push([p.t, p.op, p.a, p.b, E.clean(v)]); if (ok) G.right++; if (G.kind === 'topic') score(ok); if (G.kind === 'check') G.ok[G.g] = ok; }
+  if (first) { G.items.push([p.t, p.op, p.a, p.b, E.clean(v)]); if (ok) G.right++; if (G.kind === 'topic') score(ok); if (G.kind === 'check') E.checkAnswer(G, ok); }
   if (ok) {
     good(); G.wait = true; G.done = true; const c = $('qcard'); c?.classList.add('ok'); if (first) confetti(8); toast(first ? pick(['✅ Right!', '🎉 Yes!', '⭐ Great!', '👏 Nice!', '💪 You got it!']) : '✅ That’s it!', 900);
-    setTimeout(() => { if (!G) return; G.wait = false; G.n++; if (G.coach) return tip(); nextCheck(); }, 950); return;
+    setTimeout(() => { if (!G) return; G.wait = false; if (G.kind !== 'check') G.n++; if (G.coach) return tip(); nextCheck(); }, 950); return;
   }
   G.tries++; oops(); const q = $('qcard'); q?.classList.remove('shake'); void q?.offsetWidth; q?.classList.add('shake');
-  if (G.kind === 'check') { G.n++; nextCheck(); return; }
+  if (G.kind === 'check') { nextCheck(); return; }
   if (G.tries >= 2) { G.shown = 'ans'; draw(); toast('Here’s how it works.', 1600); return; }
   G.typed = ''; if (!G.shown) { G.shown = true; } draw(); toast('Not quite. Read the help and try again!', 2200);
 }
@@ -130,7 +130,7 @@ function tapAct(b) {
   if (x.k) return type(x.k); if (x.c != null) { if (b.disabled) return; const ok = E.right(G.p, x.c); b.classList.add(ok ? 'yes' : 'no'); if (!ok) b.disabled = true; return answer(x.c); }
   if (x.a === 'ok') return answer(G.typed); if (x.a === 'go') { G.n++; return next(); }
   if (x.a === 'hint' && !G.shown) { G.shown = true; draw(); ping(880, .15); }   // a hint first means it doesn't count as right the first time
-  if (x.a === 'skip') { G.items.push([G.p.t, G.p.op, G.p.a, G.p.b, '']); G.ok[G.g] = false; G.n++; nextCheck(); }
+  if (x.a === 'skip') { E.checkAnswer(G, false); nextCheck(); }
 }
 $('play').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (L) return lessonTap(b); if (G) { if (G.coach && !coachOK(b)) return; tapAct(b); } };
 addEventListener('keydown', (e) => {
@@ -154,7 +154,7 @@ function finish() {
 // ---- 🧭 find my spot ----
 function check() {
   box(`<div class="big">🧭</div><h2>What grade are you in?</h2><p>Then a few quick problems find the best place to start. It's fine to say "I don't know"!</p><div class="grades">${E.GRADES.map((g, i) => `<button data-g="${i}">${i ? g.replace(' grade', '') : 'K'}</button>`).join('')}<button data-g="3" class="wide2">🙂 Grown-up or not sure</button></div>`, [['🏔️ Not now', null]]);
-  $('dlg').querySelector('.grades').onclick = (e) => { const g = e.target.closest('[data-g]')?.dataset.g; if (g == null) return; $('dlg').close(); D().grade = +g; put(); L = null; G = { kind: 'check', g: +g, n: 0, of: E.CHECK_MAX, ok: {}, right: 0, items: [] }; window.jgUsage?.start(); $('start').hidden = true; next(); };
+  $('dlg').querySelector('.grades').onclick = (e) => { const g = e.target.closest('[data-g]')?.dataset.g; if (g == null) return; $('dlg').close(); D().grade = +g; put(); L = null; G = { kind: 'check', g: +g, n: 0, of: E.CHECK_MAX, ok: {}, c: {}, right: 0, items: [] }; window.jgUsage?.start(); $('start').hidden = true; next(); };
 }
 function checkDone() {
   const g = G, at = E.checkResult(g); G = null; tada(); D().placed = at; for (const x of E.TOPICS) if (x.g < at && !D().tp[x.id]?.m && !D().tp[x.id]?.p) D().tp[x.id] = { ...(D().tp[x.id] || {}), k: 1, tr: 2 }; put(); place(at); report(g);

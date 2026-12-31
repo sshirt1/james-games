@@ -174,17 +174,21 @@ export function nextTier(tier, streak) { if (streak >= 2 && tier < 3) return [ti
 export const startTier = (st) => Math.min(3, Math.max(1, st?.tr || 1));
 
 // ---- 🧭 find my spot: a quick check that climbs up or down a grade at a time ----
+// Two problems a grade: both right and it goes up a grade, a miss and it goes down. It starts them at the highest grade they
+// got right, so nothing they still need (like decimals for a 5th grader) is skipped.
 export const CHECK = ['add10', 'add20', 'add100', 'times', 'longdiv', 'decmul', 'divdec', 'negadd', 'powers'];   // one for each grade
-export const CHECK_MAX = 7;
-// state: { g: grade being tried, n: asked, ok: { grade: true/false } } → the next grade to ask, or null when done
+export const CHECK_MAX = 10, CHECK_EACH = 2;
+// state: { g: grade being tried, n: asked, ok: { grade: true/false }, c: { grade: right so far } }
+export function checkAnswer(s, ok) { s.n++; if (!ok) s.ok[s.g] = false; else if ((s.c[s.g] = (s.c[s.g] || 0) + 1) >= CHECK_EACH) s.ok[s.g] = true; }
+// → the next grade to ask, or null when done
 export function checkNext(s) {
   if (s.n >= CHECK_MAX) return null; const g = s.g; if (s.ok[g] === undefined) return g;
   const up = g + 1, down = g - 1;
   if (s.ok[g]) { if (up > 8 || s.ok[up] === false) return null; return up; }
   if (down < 0 || s.ok[down] === true) return null; return down;
 }
-// The grade they're ready for: one past the highest grade they got right with no miss above it
-export function checkResult(s) { let best = -1; for (let g = 0; g <= 8; g++) if (s.ok[g] === true && !Object.keys(s.ok).some((h) => +h < g && s.ok[h] === false)) best = g; return Math.min(8, best + 1); }
+// The grade to start at: the highest one they got right with no miss below it
+export function checkResult(s) { let best = 0; for (let g = 0; g <= 8; g++) if (s.ok[g] === true && !Object.keys(s.ok).some((h) => +h < g && s.ok[h] === false)) best = g; return best; }
 
 // ---- ☀️ the daily warm-up: 5 problems from stops they've been working on ----
 export const WARM = 5;
