@@ -397,12 +397,12 @@ function wedge(a, b, fill) {
   return `<path d="M${CX} ${CY} L${f2(x1)} ${f2(y1)} A${R} ${R} 0 0 1 ${f2(x2)} ${f2(y2)} Z" fill="${fill}"/>`;
 }
 const ZONE = ['#c5f6fa', '#66d9e8', '#15aabf', '#f03e3e']; // 1, 2, 3, 4 points
-function zoneSVG(t) {
+function zoneSVG(t, B = E.BANDS) {   // B: the bands to draw (📬 the team challenge leaves out the 1-point one)
   let h = '';
-  for (let i = E.BANDS.length - 1; i >= 0; i--) { const [w, p] = E.BANDS[i]; h += wedge(t - w, t + w, ZONE[p - 1]); }
+  for (let i = B.length - 1; i >= 0; i--) { const [w, p] = B[i]; h += wedge(t - w, t + w, ZONE[p - 1]); }
   // the points in each band
   const spots = [[t, 4]];
-  for (let i = 1; i < E.BANDS.length; i++) { const mid = (E.BANDS[i - 1][0] + E.BANDS[i][0]) / 2; spots.push([t - mid, E.BANDS[i][1]], [t + mid, E.BANDS[i][1]]); }
+  for (let i = 1; i < B.length; i++) { const mid = (B[i - 1][0] + B[i][0]) / 2; spots.push([t - mid, B[i][1]], [t + mid, B[i][1]]); }
   for (const [v, p] of spots) {
     if (v < 1 || v > 99) continue;
     const [x, y] = pol(v, 74);
@@ -412,14 +412,14 @@ function zoneSVG(t) {
 }
 const needleSVG = (v, color, id = '', w = 3.5) => `<g ${id ? `id="${id}"` : ''} transform="rotate(${f2((v - 50) * 1.8)} ${CX} ${CY})"><line x1="${CX}" y1="${CY}" x2="${CX}" y2="${CY - R + 10}" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/><circle cx="${CX}" cy="${CY - R + 10}" r="${w + 0.8}" fill="${color}" stroke="#fff" stroke-width="1"/></g>`;
 // zone: the target (or null to hide it); needles: [{ v, color, id }]; live: can be turned here.
-function meterHTML(g, { zone = null, needles = [], live = false } = {}) {
+function meterHTML(g, { zone = null, needles = [], live = false, bands } = {}) {
   let ticks = '';
   for (let v = 0; v <= 100; v += 10) { const [x1, y1] = pol(v, R + 1), [x2, y2] = pol(v, R + (v % 50 ? 5 : 8)); ticks += `<line x1="${f2(x1)}" y1="${f2(y1)}" x2="${f2(x2)}" y2="${f2(y2)}" stroke="rgba(255,255,255,.6)" stroke-width="1.2"/>`; }
   const svg = `<svg viewBox="-8 -8 216 116" aria-label="Meter">
     <defs><linearGradient id="mmEdge" x1="0" x2="1"><stop offset="0" stop-color="#4dabf7"/><stop offset="1" stop-color="#ff922b"/></linearGradient></defs>
     <path d="M${CX - R - 4} ${CY} A${R + 4} ${R + 4} 0 0 1 ${CX + R + 4} ${CY}" fill="none" stroke="url(#mmEdge)" stroke-width="7"/>
     <path d="M${CX - R} ${CY} A${R} ${R} 0 0 1 ${CX + R} ${CY} Z" fill="#fdf6e3"/>
-    ${zone != null ? zoneSVG(zone) : ''}${ticks}
+    ${zone != null ? zoneSVG(zone, bands) : ''}${ticks}
     ${needles.map((n) => needleSVG(n.v, n.color, n.id, n.w)).join('')}
     <circle cx="${CX}" cy="${CY}" r="8" fill="#06323a"/><circle cx="${CX}" cy="${CY}" r="3" fill="#ffd43b"/>
   </svg>`;
