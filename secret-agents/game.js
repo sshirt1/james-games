@@ -879,7 +879,7 @@ function render() {
   if (practice) { coach.show(practiceTip()); practiceBots(); } else coach.close();
 }
 
-const rNum = (g) => (isCoop(g) ? `Clue ${Math.min(g.turn + 1, g.cfg.turns)} of ${g.cfg.turns}` : `Red ${E.remaining(g, 0)} left, Blue ${E.remaining(g, 1)} left`);
+const rNum = (g) => (isCoop(g) ? (g.sudden ? '⚡ Last chance' : `Clue ${Math.min(g.turn + 1, g.cfg.turns)} of ${g.cfg.turns}`) : `Red ${E.remaining(g, 0)} left, Blue ${E.remaining(g, 1)} left`);
 const winText = (g) => (g.winTeam == null ? (g.why === 'double' ? '🎭 The double agent got you!' : '⏳ Out of clues!') : isCoop(g) ? '🎉 You found all the agents!' : `🏆 ${teamName(g, g.winTeam)} wins!`);
 function renderTop(g) {
   $('roomTag').textContent = practice ? '🎓' : online() ? `🌐 ${NET.code}${NET.lost ? ' ⚠️' : ''}` : '';
@@ -901,11 +901,11 @@ function renderBar(g) {
   const me = mySeat(), mine = me == null ? null : g.players[me].team;
   const what = { clue: '🕵️ Clue', guess: '👆 Guessing', object: g.object?.stage === 'vote' ? '🗳️ Voting' : '✋ Fair?' }[g.phase];
   const pill = (t) => `<div class="team ${isCoop(g) ? 'tg' : `t${t}`} ${g.team === t ? 'on' : ''}"><b>${g.counts[t]}</b><span><span style="display:block"><i class="td" style="font-style:normal">${teamDot(g, t)} </i>${teamName(g, t)}</span><small>${!isCoop(g) && mine === t ? 'your team' : 'left'}</small></span></div>`;
-  const left = g.cfg.turns - g.turn;
+  const left = Math.max(0, g.cfg.turns - g.turn);
   const key = `${g.id}|${g.counts}|${g.team}|${mine}|${what}|${g.endsAt ? 1 : 0}|${g.turn}`;
   if (key !== barKey) {
     barKey = key;
-    $('bar').innerHTML = pill(0) + (isCoop(g) ? `<div class="team tc"><b>${left}</b><span><span style="display:block">clue${left === 1 ? '' : 's'}</span><small>left</small></span></div>` : pill(1))
+    $('bar').innerHTML = pill(0) + (isCoop(g) ? `<div class="team tc"><b>${g.sudden ? '⚡' : left}</b><span><span style="display:block">${g.sudden ? 'last' : `clue${left === 1 ? '' : 's'}`}</span><small>${g.sudden ? 'chance' : 'left'}</small></span></div>` : pill(1))
       + `<div class="clock" id="clock"><div class="t"><span id="tleft"></span><small>${what}</small></div><div class="tbar" ${g.endsAt ? '' : 'hidden'}><i id="tbar"></i></div></div><button class="hist" data-a="clues" aria-label="Clues so far">📜<small>Clues</small></button>`;
   }
   updateClock();
@@ -1020,6 +1020,12 @@ function actHTML(g) {
     return `${h}<p class="lead">⏳ ${w.length ? `${names(g, w)} ${w.length > 1 || w[0] === me ? 'are' : 'is'} thinking of a clue for ${T}…` : `Waiting for ${T}’s clue giver…`}</p>`;
   }
   const c = g.clue;
+  if (g.sudden) {   // ⚡ out of clues: no clue, no stopping, no mistakes
+    h += '<div class="near"><p class="nq">⚡ Last chance! The clues ran out.</p><p>Find the agents still hiding, with no clue. <b>One wrong card and you lose.</b></p></div>';
+    if (canGuess(g)) h += `<div class="row lockRow"><button class="btn gold big2" data-a="lock" ${pick < 0 ? 'disabled' : ''}>${pick < 0 ? '👆 Tap a card' : `🔒 Lock in ${esc(g.words[pick])}`}</button></div>`;
+    else h += `<p class="hint">${me != null && g.players[me].giver ? '🤐 No hints!' : 'The guessers are picking.'}</p>`;
+    return h;
+  }
   h += `<div class="clue ${isCoop(g) ? 'tg' : `t${g.team}`}"><span class="cw">${esc(c.w)}</span><span class="cn">${c.n}</span></div>`;
   if (g.phase === 'object') return h + objectHTML(g);
   if (g.ask) {
@@ -1053,7 +1059,11 @@ const hostRow = (g) => (isHost() && !practice ? `<div class="row hostRow"><butto
 
 function overTop(g) {
   const me = mySeat(), won = me != null && g.winners.includes(me);
-  const why = g.why === 'double' ? `🎭 ${esc(nameOf(g, g.last.by))} picked <b>${esc(g.words[g.last.i])}</b>, the double agent.` : g.why === 'turns' ? `You found ${9 - g.counts[0]} of 9 agents. So close!` : isCoop(g) ? `With ${g.cfg.turns - g.turn - 1} clue${g.cfg.turns - g.turn - 1 === 1 ? '' : 's'} to spare.` : 'They found all their agents.';
+  const all = g.key.filter((x) => x === 0).length, spare = g.cfg.turns - g.turn - 1;
+  const why = g.why === 'double' ? `🎭 ${esc(nameOf(g, g.last.by))} picked <b>${esc(g.words[g.last.i])}</b>, the double agent.`
+    : g.why === 'sudden' ? `⚡ ${esc(nameOf(g, g.last.by))} picked <b>${esc(g.words[g.last.i])}</b> on the last chance. You found ${all - g.counts[0]} of ${all} agents.`
+    : g.why === 'turns' ? `You found ${all - g.counts[0]} of ${all} agents. So close!`
+    : isCoop(g) ? (g.sudden ? '⚡ On the last chance!' : `With ${spare} clue${spare === 1 ? '' : 's'} to spare.`) : 'They found all their agents.';
   return `<div class="overTop"><h2>${winText(g)}${won && !isCoop(g) ? ' 🎉' : ''}</h2><p>${why}</p></div>`;
 }
 function overHTML(g) {
@@ -1072,7 +1082,7 @@ function overHTML(g) {
 }
 const END = { stop: 'stopped', time: '⏰ out of time', skip: '⏭️ ended by the host', used: 'no guesses left', all: '🏆 found them all' };
 function turnsHTML(g) {
-  return `<div class="turnsWrap"><table class="rt"><thead><tr><th>Clue</th><th>From</th><th>Cards</th></tr></thead><tbody>${g.history.map((t) => `<tr><td>${teamDot(g, t.team)} ${t.w ? `<b>${esc(t.w)} ${t.n}</b>` : '<i>no clue</i>'}</td><td>${t.by == null ? '' : esc(g.players[t.by].name)}</td>
+  return `<div class="turnsWrap"><table class="rt"><thead><tr><th>Clue</th><th>From</th><th>Cards</th></tr></thead><tbody>${g.history.map((t) => `<tr><td>${teamDot(g, t.team)} ${t.w ? `<b>${esc(t.w)} ${t.n}</b>` : t.sudden ? '<b>⚡ Last chance</b>' : '<i>no clue</i>'}</td><td>${t.by == null ? '' : esc(g.players[t.by].name)}</td>
     <td>${t.picks.map((x) => `<span class="pk ${kindClass(g, x.kind)}">${kindIcon(g, x.kind)} ${esc(g.words[x.i])}</span>`).join(' ')}${END[t.end] ? ` <small>${END[t.end]}</small>` : ''}${t.stars?.length ? `<div class="meant">⭐ Meant: ${t.stars.map((i) => `${esc(g.words[i])}${t.picks.some((x) => x.i === i) ? ' ✓' : ''}`).join(', ')}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
@@ -1177,9 +1187,9 @@ const MODES = { teams: '🔴🔵 Red against Blue', coop: '🤝 Together' };
 const PACK = { easy: '🧸 Easy', regular: '🎓 Regular', mix: '🌈 Mix' };
 // What each host setting means, for the pop-up when someone taps it in the waiting room.
 const CFG_HELP = {
-  mode: '🔴🔵 Red against Blue: two teams race to find their own agents first. For 4 or more players.\n🤝 Together: everyone is on one team. Find all 9 agents before you run out of clues. For 2 or more players.',
+  mode: '🔴🔵 Red against Blue: two teams race to find their own agents first. For 4 or more players.\n🤝 Together: everyone is on one team, like the two-player board game. Find all 15 agents before you run out of clues, and watch out for 3 double agents. For 2 or more players.',
   pack: '🧸 Easy: simple words for ages 6 to 10.\n🎓 Regular: words for the whole family.\n🌈 Mix: some of each.',
-  turns: 'How many clues your team gets to find all 9 agents. Fewer clues is harder.',
+  turns: 'How many clues your team gets to find all 15 agents. 9 is the board game’s number. Fewer clues is harder. When they run out, you get one last chance with no clue, and one wrong card loses.',
   clueTime: 'How long a clue giver has to think of a clue. When time runs out, their team misses that turn. “No limit” waits (the host can always end the turn).',
   guessTime: 'How long a team has to guess after each clue. When time runs out, their turn is over. “No limit” waits.',
 };
@@ -1198,7 +1208,7 @@ function settingsHTML(c, edit) {
   return `<div class="settings">
     <div class="step"><span>${tip('🎮 Way to play', CFG_HELP.mode)}</span>${seg(Object.entries(MODES), c.mode, 'cfgMode')}</div>
     <div class="step"><span>${tip('📚 Words', CFG_HELP.pack)}</span>${seg(Object.entries(PACK), c.pack, 'cfgPack')}</div>
-    ${coop ? `<div class="step"><span>${tip('💡 Clues', CFG_HELP.turns)}</span>${seg([[8, '8 easy'], [6, '6'], [5, '5 hard'], [4, '4 expert']], c.turns, 'cfgTurns')}</div>` : ''}
+    ${coop ? `<div class="step"><span>${tip('💡 Clues', CFG_HELP.turns)}</span>${seg([[11, '11 easier'], [9, '9'], [7, '7 harder']], c.turns, 'cfgTurns')}</div>` : ''}
     <div class="step"><span>${tip('🕵️ Time for a clue', CFG_HELP.clueTime)}</span>${seg(times, c.clueTime, 'cfgClue')}</div>
     <div class="step"><span>${tip('👆 Time to guess', CFG_HELP.guessTime)}</span>${seg(times, c.guessTime, 'cfgGuess')}</div>
     <p class="soft" style="font-size:14px">During the game you can always ⏭️ end a turn, ➕ add time, or help a team from 👥.</p>
@@ -1244,9 +1254,9 @@ function lobbyHTML() {
 function helpHTML() {
   const now = S?.cfg || NET.lobby && NET.cfg, coop = now?.mode === 'coop', both = !now;
   return `<div class="help"><h2 style="text-align:center">❓ How to play</h2>
-  <p>🕵️ Secret agents hide behind 25 words. ${coop ? 'Find all 9 of yours before you run out of clues!' : 'Find all of your team’s agents before the other team finds theirs!'}</p>
+  <p>🕵️ Secret agents hide behind 25 words. ${coop ? 'Find all 15 of yours before you run out of clues!' : 'Find all of your team’s agents before the other team finds theirs!'}</p>
   <p>🗺️ The <b>clue giver</b> sees a secret map of who is where. Everyone else sees only the words.</p>
-  <p>${coop ? '▲ green: your agents' : '◆ red and ● blue: each team’s agents'} · 🚶 tan: neutral bystanders · 🎭 black: the double agent.</p>
+  <p>${coop ? '▲ green: your agents' : '◆ red and ● blue: each team’s agents'} · 🚶 tan: neutral bystanders · 🎭 black: ${coop ? 'the 3 double agents' : 'the double agent'}.</p>
   <h3>💬 The clue</h3>
   <p>The clue giver says <b>one word</b> and <b>a number</b>. <b>OCEAN 2</b> means “two cards go with ocean”.</p>
   <p>A clue can’t be a word on the board, or too close to one (no SNOWMAN when SNOW is there). Then no more hints!</p>
@@ -1257,10 +1267,11 @@ function helpHTML() {
   <p>✅ <b>Your agent:</b> the game asks <b>“Guess again?”</b> Any guesser can tap yes or no for the team. You can guess up to <b>one more</b> than the number, which is handy for a card you missed from an older clue.</p>
   <p>🚶 <b>A bystander:</b> your turn is over.</p>
   ${coop ? '' : '<p>😬 <b>The other team’s agent:</b> your turn is over, and you helped them!</p>'}
-  <p>🎭 <b>The double agent:</b> you lose right away!</p>
+  <p>🎭 <b>A double agent:</b> you lose right away!</p>
+  ${coop || both ? '<p>⚡ <b>Together, out of clues:</b> you get one last chance with no clue. Keep picking agents. One wrong card and you lose.</p>' : ''}
   ${coop ? '' : '<h3>✋ Is the clue fair?</h3><p>Before the first card is locked in, the <b>other</b> clue giver can say a clue isn’t fair. The clue giver changes it, or keeps it and everyone who isn’t a clue giver votes. It takes more than half to throw a clue out.</p>'}
-  ${both ? '<h3>🤝 Together</h3><p>With 2 or more players, you can all be one team: find 9 agents before you run out of clues.</p>' : ''}
-  ${both ? '<h3>📬 Take turns with a friend</h3><p>Two friends play one board together, each whenever they can. You both have your own secret map with 8 agents and a double agent. On your turn, guess the cards your friend’s clue is about, then give a clue for your own agents. Find all 16 agents together before the clues run out!</p><p>Cards on your own map have a colored edge: they can’t be your friend’s agents, so you can’t pick them.</p>' : ''}
+  ${both ? '<h3>🤝 Together</h3><p>With 2 or more players, you can all be one team, set up like the two-player board game: find 15 agents before you run out of clues (11, 9 or 7), with 3 double agents to stay away from.</p>' : ''}
+  ${both ? '<h3>📬 Take turns with a friend</h3><p>Two friends play one board together, each whenever they can, just like the two-player board game. You both have your own secret map with 9 agents and 3 double agents, and 3 of the agents are on both maps, so there are 15 to find. On your turn, guess the cards your friend’s clue is about (keep going as long as you find agents), then give a clue for your own agents.</p><p>🚶 A bystander ends your guessing, but it may still be one of <b>your</b> agents, so your friend can pick it later. 🎭 A double agent ends the game.</p><p>You get 11, 9 or 7 clues together. ⚡ When they run out, you each get one last turn to pick the other’s agents with no clue, and one wrong card loses.</p>' : ''}
   <h3>🧑‍✈️ For the host</h3>
   <p>During the game you can ⏭️ end a turn, ➕ add time, and use 👥 to pick a new clue giver, move a guesser to the other team, or take someone out.</p>
   <div class="row"><button class="btn go" data-a="close">👍 Got it</button></div></div>`;
