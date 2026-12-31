@@ -46,7 +46,12 @@
   }
   function pill(k, g) {
     const x = FITS[g.folder];
-    if (k === 'live') return `<span class="len" aria-label="${x.on[0]} to ${x.on[1]} players">👥 ${x.on[0]}–${x.on[1]}</span>`;
+    if (k === 'live') {
+      // 👥 the group size it's most fun with (best), not everything it allows (on), and 📺 if it also works on one shared device
+      const [a, b] = x.best || x.on, n = a === b ? `${a}` : `${a}–${b}`;
+      return `<span class="len" title="Best with ${n} players. ${x.on[0]} to ${x.on[1]} can play." aria-label="Best with ${n} players, ${x.on[0]} to ${x.on[1]} can play">👥 Best ${n}</span>`
+        + (x.pass ? '<span class="len dev" title="Also works on one shared device" aria-label="Also works on one shared device">📺<b> One device</b></span>' : '');
+    }
     if (k === 'challenge' && x.ch === 'team') return '<span class="len">🤝 Together</span>';
     if (k === 'challenge' && !x.ch && x.group) return '<span class="len">👥 Group</span>';
     return '';
@@ -74,6 +79,7 @@
     const sw = `<button type="button" class="kidsw" data-kids aria-pressed="${kids}"><i aria-hidden="true">${kids ? '✓' : ''}</i>🧸 Little kids</button>${window.jgOrder ? window.jgOrder.switchHTML() : ''}`;
     if (k === 'live') {
       return `<form class="joinbox" data-joinbox autocomplete="off"><label for="jcMode">🔑 Got a room code?</label><div class="jbrow"><input id="jcMode" class="jbin" maxlength="5" placeholder="_____" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="Room code"><button class="jbgo" type="submit">▶️ Join</button><button class="jbwatch" type="submit" value="watch" aria-label="Just watch">👀</button></div><p class="jberr" aria-live="polite" hidden></p></form>
+        <p class="mnote">👥 Best: the group size each game is most fun with. 📺 One device: everyone can also play together on one screen. A TV, computer or tablet works best, not a phone.</p>
         <div class="mtools">${sw}<button type="button" data-q="pick">🎯 What should we play?</button><a href="vote/">🗳️ Vote together</a>${signedIn() ? '<a href="night/?new=1">📅 Plan a game night</a>' : ''}</div>`;
     }
     if (k === 'challenge') return `<div class="mtools">${sw}${signedIn() ? '<a href="challenges/">⚔️ My challenges</a>' : ''}</div>`;

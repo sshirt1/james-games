@@ -959,7 +959,7 @@ async function inviteGroup() {
   const kind = ev.kind === 'tournament' ? 'tournament' : 'quiz';
   const { openInvite } = await import('../pinochle/js/friends.js');
   openInvite({ code: ev.code, game: GAME.folder, label: `${GAME.emoji} the ${GAME.name} ${kind}`,
-    what: `Invite people to your ${kind} “${ev.name}”. It stays on their lists until it closes.`,
+    what: `Invite people to the ${kind} “${ev.name}”. It stays on their lists until it closes.`,
     groupNote: 'Everyone in the group gets a 🔔 notification (if they turned them on) and sees it in 💡 Quiz time on their home page until it closes.',
     through: { group: (id) => send({ p_group: id }), friends: (ids) => send({ p_ids: ids }) } });
 }

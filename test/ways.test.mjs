@@ -34,6 +34,10 @@ for (const g of GAMES.filter((x) => !x.hidden)) {
   assert.ok(x.solo || x.ch || x.on || x.pass || x.local, `${g.folder} has no way to play in fits.js`);
 }
 for (const g of GAMES) assert.match(g.added || '', /^20\d\d-[01]\d-[0-3]\d$/, `${g.folder} needs added: 'YYYY-MM-DD' in GAMES (✨ New this week)`);
+for (const [f, x] of Object.entries(FITS)) if (x.on) {
+  assert.ok(Array.isArray(x.best), `${f} needs best: [a, b] in fits.js (the 🎉 live list shows it)`);
+  assert.ok(x.best[0] >= x.on[0] && x.best[1] <= x.on[1] && x.best[0] <= x.best[1], `${f}: best must sit inside on`);
+}
 for (const f of Object.keys(FITS)) assert.ok(GAMES.some((g) => g.folder === f), `fits.js has ${f}, which isn't in GAMES`);
 const n = (k) => GAMES.filter((g) => !g.hidden && FITS[g.folder] && k(FITS[g.folder])).length;
 console.log(`ok: ${n((x) => x.solo)} solo, ${n((x) => x.ch)} challenge (${team.length} team, ${n((x) => x.group)} group), ${n((x) => x.on && !x.async)} live`);

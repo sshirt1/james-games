@@ -1,6 +1,6 @@
 -- 🧩 Daily Fours: results, streaks and medals on the player's account, one small row per player in each table.
 -- Uses the shared accounts (pinochle_players), jg_can_see() and the medals (stats/supabase/medals.sql), so those come first.
--- The page can only call daily_fours_load(), daily_fours_save(), daily_fours_day(), daily_fours_guest(), daily_fours_guest_undo() and daily_fours_leaderboard(). Safe to run again.
+-- The page can only call daily_fours_load(), daily_fours_save(), daily_fours_day(), daily_fours_friends(), daily_fours_guest(), daily_fours_guest_undo() and daily_fours_leaderboard(). Safe to run again.
 -- Puzzle #1 is Dec 27, 2026: keep daily_fours_today() in step with START in daily-fours/engine.js.
 
 -- Finished puzzles. Only changes when a puzzle is finished, so the medal check runs only then.
@@ -128,6 +128,18 @@ create or replace function public.daily_fours_day(p_n int) returns jsonb languag
 $$;
 revoke all on function public.daily_fours_guest(uuid, int, int), public.daily_fours_guest_undo(uuid), public.daily_fours_day(int) from public, anon, authenticated;
 grant execute on function public.daily_fours_guest(uuid, int, int), public.daily_fours_guest_undo(uuid), public.daily_fours_day(int) to anon, authenticated;
+
+-- 👥 How I and my friends (jg_can_see) did on one day's puzzle, played on its own day: names and mistakes (0-3, or -1 for not
+-- solved), solved first and fewest mistakes first. Only for someone signed in; the page shows it once they've finished that day.
+create or replace function public.daily_fours_friends(p_n int) returns jsonb language sql stable security definer set search_path = '' as $$
+  select case when auth.uid() is null then null else coalesce((select jsonb_agg(jsonb_build_object('id', pl.id, 'name', pl.name, 'v', x.v, 'me', pl.id = auth.uid())
+      order by x.v < 0, x.v, pl.id <> auth.uid(), pl.name)
+    from (select player_id, (days ->> p_n::text)::int as v from public.daily_fours_progress where days ? p_n::text) x
+    join public.pinochle_players pl on pl.id = x.player_id
+    where pl.id = auth.uid() or public.jg_can_see(pl.id)), '[]'::jsonb) end
+$$;
+revoke all on function public.daily_fours_friends(int) from public, anon, authenticated;
+grant execute on function public.daily_fours_friends(int) to authenticated;
 
 -- ---------------------------------------------------------------- leaderboard (used by stats/, groups and medals)
 create or replace function public.daily_fours_leaderboard_all() returns jsonb language sql stable security definer set search_path = '' as $$
