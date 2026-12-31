@@ -108,7 +108,7 @@ function draw() {
   }
   if (!st.games) { out.innerHTML = '<div class="msg">⏳ Loading your challenges…</div>'; return; }
   const err = st.err ? `<div class="msg bad" role="alert">📡 ${esc(st.err)} Tap 🔄 to try again.</div>` : '';
-  out.innerHTML = err + (st.game ? gameHTML() + listHTML() : todayHTML() + listHTML() + recordHTML() + newHTML());
+  out.innerHTML = err + (st.game ? gameHTML() : todayHTML() + listHTML() + recordHTML() + newHTML());
 }
 
 function todayHTML() {
