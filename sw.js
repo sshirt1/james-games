@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v243';   // also the site's version: pinochle/js/update.js compares it with the server's
+const CACHE = PREFIX + 'v244';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/arrive.js', './pinochle/js/update.js', './pinochle/js/corner.js',
@@ -45,7 +45,7 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   './fill-the-blank/', './fill-the-blank/index.html', './fill-the-blank/engine.js', './fill-the-blank/cues.js', './fill-the-blank/game.js', './fill-the-blank/net.js', './fill-the-blank/thumb.jpg',
   './if-you-were/', './if-you-were/index.html', './if-you-were/engine.js', './if-you-were/game.js', './if-you-were/net.js', './if-you-were/questions.js', './if-you-were/thumb.jpg',
   './echo-cave/', './echo-cave/index.html', './echo-cave/engine.js', './echo-cave/game.js', './echo-cave/net.js', './echo-cave/words.js', './echo-cave/thumb.jpg',
-  './mind-meter/', './mind-meter/index.html', './mind-meter/engine.js', './mind-meter/game.js', './mind-meter/net.js', './mind-meter/cards.js', './mind-meter/thumb.jpg',
+  './mind-meter/', './mind-meter/index.html', './mind-meter/engine.js', './mind-meter/game.js', './mind-meter/net.js', './mind-meter/cards.js', './mind-meter/duel.js', './mind-meter/thumb.jpg',
   './family-game/', './family-game/index.html', './family-game/engine.js', './family-game/game.js', './family-game/net.js', './family-game/questions.js', './family-game/thumb.jpg',
   './letter-lists/', './letter-lists/index.html', './letter-lists/engine.js', './letter-lists/game.js', './letter-lists/net.js', './letter-lists/words.js', './letter-lists/thumb.jpg',
   './gem-hunt/', './gem-hunt/index.html', './gem-hunt/engine.js', './gem-hunt/game.js', './gem-hunt/net.js', './gem-hunt/prompts.js', './gem-hunt/prompts-new.js', './gem-hunt/prompts-more.js', './gem-hunt/thumb.jpg',
@@ -60,10 +60,10 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   './germ-patrol/', './germ-patrol/index.html', './germ-patrol/engine.js', './germ-patrol/map.js', './germ-patrol/game.js', './germ-patrol/net.js', './germ-patrol/thumb.jpg',
   './word-shake/', './word-shake/index.html', './word-shake/engine.js', './word-shake/duel.js', './word-shake/game.js', './word-shake/net.js', './word-shake/thumb.jpg',
   './word-garden/', './word-garden/index.html', './word-garden/engine.js', './word-garden/game.js', './word-garden/everyday.txt', './word-garden/common.txt', './word-garden/words.txt', './word-garden/thumb.jpg',
-  './two-truths/', './two-truths/index.html', './two-truths/engine.js', './two-truths/game.js', './two-truths/net.js', './two-truths/thumb.jpg',
+  './two-truths/', './two-truths/index.html', './two-truths/engine.js', './two-truths/game.js', './two-truths/net.js', './two-truths/duel.js', './two-truths/thumb.jpg',
   // shared with Pinochle: online play and accounts (Tile Tycoon, Yaniv, Casino, Chinese Patience, Island Builders, Mind Match, Capture the Flag, Letter Lists, Gem Hunt, Two Truths, Draw & Guess, Doodle Telephone, the Family Game, Mind Meter, Bingo, Germ Patrol, Sudogku and Pocket Pet load these)
   './pinochle/vendor/peerjs.min.js', './pinochle/vendor/supabase.js', './pinochle/js/account.js', './pinochle/js/live.js', './pinochle/js/cloudlogin.js', './pinochle/js/config.js',
-  './pinochle/js/avatar.js', './pinochle/js/media.js', './pinochle/js/hosttools.js', './pinochle/js/async.js', './pinochle/js/duel.js', './pinochle/js/rivals.js', './pinochle/js/guest.js', './pinochle/js/bricks.js', './pinochle/js/gifts.js', './pinochle/js/pause.js',
+  './pinochle/js/avatar.js', './pinochle/js/media.js', './pinochle/js/hosttools.js', './pinochle/js/async.js', './pinochle/js/duel.js', './pinochle/js/turns.js', './pinochle/js/turns-rules.js', './pinochle/js/rivals.js', './pinochle/js/guest.js', './pinochle/js/bricks.js', './pinochle/js/gifts.js', './pinochle/js/pause.js',
   './pinochle/js/lobbyhelp.js', './pinochle/js/roomcode.js', './pinochle/js/rooms.js', './pinochle/js/roomlist.js', './pinochle/js/relay.js', './pinochle/js/direct.js', './pinochle/js/backup.js', './pinochle/js/errlog.js', './pinochle/js/meter.js', './pinochle/js/gamename.js', './pinochle/js/friends.js', './pinochle/js/gametime.js', './pinochle/js/groups.js', './pinochle/js/watch.js',
   './pinochle/js/reactions.js', './pinochle/js/chat.js', './pinochle/js/playersfold.js', './pinochle/js/topmenu.js', './pinochle/js/rematch.js', './pinochle/js/coach.js',
   // 🏘️ groups and 📅 game nights

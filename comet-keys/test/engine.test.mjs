@@ -13,3 +13,8 @@ assert.equal(percentile(52), 50); assert(Math.abs(percentile(72) - 84) <= 1 && M
 for (let w = 0; w < WHO.length; w++) for (const x of [0, 3, 8, 25, 60, 150]) { const c = compare(w, x); assert(c.text && !/undefined|NaN/.test(c.text)); assert.equal(c.p != null, w === ADULT, 'no made-up percentiles for grades'); }
 assert.deepEqual(merge({ tests: [[5, 30, 90]] }, { tests: [[5, 30, 90], [2, 20, 80]], who: 3, t: 1 }).tests, [[2, 20, 80], [5, 30, 90]]);
 console.log('Comet Keys: all OK');
+// 📬 challenges: passages only use the test's keys, two different lines, and mistakes left at the end cost 2 seconds each
+{ const { racePassage, raceTime, PENALTY } = await import('../engine.js');
+  for (const len of ['short', 'long']) for (let k = 0; k < 50; k++) { const t = racePassage(len); assert(/^[a-z ,.]+$/.test(t), t); const [a, b] = t.split('. '); assert(a !== b?.replace(/\.$/, ''), t); }
+  assert.deepEqual(raceTime('ab c', [...'ab c'], 5000), { wrong: 0, ms: 5000 }); assert.deepEqual(raceTime('ab c', [...'xb d'], 5000), { wrong: 2, ms: 5000 + 2 * PENALTY });
+  console.log('Comet Keys challenges: OK'); }

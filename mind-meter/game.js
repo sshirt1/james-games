@@ -22,9 +22,11 @@ import { foldPlayers } from '../pinochle/js/playersfold.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 // 🎓 Practice round with pretend players and a coach (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
+import { mindMeterChallenges, MMC_CSS } from './duel.js';   // 📬 take-turns challenges with a friend
 const GAME_TAG = gameNameTag('🎯 Mind Meter'); // shown at the top of what ☰ opens and of the waiting room
 
 const E = window.MindMeterEngine;
+let challenges = null;   // 📬 set up at the bottom
 const ONLINE_KEY = 'mindMeter.online.v1', CFG_KEY = 'mindMeter.setup', NAME_KEY = 'mindMeter.name', TOKEN_KEY = 'mindMeter.token';
 const DONE_KEY = 'mindMeter.reported', PENDING_KEY = 'mindMeter.pendingReports';
 const $ = (id) => document.getElementById(id);
@@ -1234,6 +1236,7 @@ function menuHTML() {
     ${pickCodeButton()}
     ${joinBox(form.code, NET.busy)}
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
+    <div class="ttslot">${challenges?.card() || ''}</div>
     <div class="row"><button class="btn gray" data-a="stats">📊 Stats</button><button class="btn gray" data-a="help">❓ How to play</button><a class="btn gray" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div>
     <button class="big learn" data-a="practice" style="margin-top:12px">🎓 Learn to play<small>A practice round with pretend players</small></button>`;
 }
@@ -1397,10 +1400,10 @@ async function act(a, v) {
     case 'hideSignIn': form.showSignIn = false; NET.msg = ''; render(); return;
     case 'signIn':
       NET.msg = n ? 'Making your account…' : 'Signing in…'; render();
-      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); }
+      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); challenges?.start(); }
       catch (e) { NET.msg = e.message || String(e); }
       render(); return;
-    case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; render(); return;
+    case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; if (challenges) challenges.games = null; render(); return;
   }
 }
 function rememberName() { if (form.name.trim()) localStorage.setItem(NAME_KEY, form.name.trim()); }
@@ -1437,6 +1440,10 @@ onAvatars(() => { stageKey = ''; render(); });
 addEventListener('resize', () => { render(); });
 addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */ } });
 
+// 📬 take-turns challenges (duel.js, pinochle/js/turns.js): opens ?g=<id> and ?challenge=<friend> links by itself once signed in
+{ const st = document.createElement('style'); st.textContent = MMC_CSS + '.ttslot{margin:12px 0}.ttslot .tt-box{background:rgba(0,0,0,.18);border-radius:16px;padding:12px}'; document.head.append(st); }
+challenges = mindMeterChallenges({ E, meterHTML, valueAt, changed: () => { if (!S && !NET.lobby && !practice) render(); } });
+
 // Start: re-open a room after the host reloads, join a room from a link, or show the menu.
 const q = new URLSearchParams(location.search);
 const savedOnline = loadJSON(ONLINE_KEY);
@@ -1455,5 +1462,5 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   form.code = q.get('watch').toUpperCase();
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
-verify().then(() => { render(); flushPending(); }).catch(() => {});
+verify().then(() => { render(); flushPending(); challenges.start(); }).catch(() => {});
 window.__mm = { get S() { return S; }, set S(x) { S = x; }, NET, E, act, render, viewFor: (k) => viewFor(k), playerTotals, get practice() { return practice; } };
