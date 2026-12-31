@@ -48,6 +48,14 @@ await one('select daily_fours_guest_undo($1)', [G(11)]); assert.deepEqual(await 
 await day(9); await guest(16, 9, 1); assert.deepEqual(await dayOf(3), { played: 4, solved: 3, perfect: 2, mine: null }); assert.equal(await one('select count(*)::int from daily_fours_guests'), 1);
 await guest(17, 3, 0); assert.equal((await dayOf(3)).played, 4);   // too late
 assert.equal(await one(`select has_function_privilege('anon', 'daily_fours_guest(uuid,int,int)', 'execute')`), true); assert.equal(await one(`select has_table_privilege('anon', 'daily_fours_guests', 'select')`), false);
+// 👥 friends' results for a day: me and friends only, solved and fewest mistakes first, not for guests
+const fr = (n) => one('select daily_fours_friends($1)', [n]);
+await as(''); assert.equal(await fr(3), null); assert.equal(await one(`select has_function_privilege('anon', 'daily_fours_friends(int)', 'execute')`), false);
+await as(A); assert.deepEqual(await fr(3), [{ id: A, name: 'Ann', v: 1, me: true }]); assert.deepEqual(await fr(99), []);
+await db.exec(`create or replace function jg_can_see(p uuid) returns boolean language sql as $$ select true $$`);
+assert.deepEqual(await fr(3), [{ id: B, name: 'Ben', v: 0, me: false }, { id: A, name: 'Ann', v: 1, me: true }]);
+assert.deepEqual((await fr(4)).map((x) => [x.name, x.v]), [['Ben', -1], ['Ann', -1]].sort((a, b) => (a[0] === 'Ann' ? -1 : 1)));
+await db.exec(`create or replace function jg_can_see(p uuid) returns boolean language sql as $$ select p = auth.uid() $$`);
 await db.exec(`delete from daily_fours_progress where player_id = '${B}'; delete from jg_medals where player_id = '${B}'`); await day(20);
 await as(B); assert.deepEqual((await one('select daily_fours_load()')).days, {}); assert.equal(await row(), undefined);
 for (const f of ['daily_fours_leaderboard_all()', 'daily_fours_today()']) assert.equal(await one(`select has_function_privilege('authenticated', '${f}', 'execute')`), false);

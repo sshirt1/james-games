@@ -39,3 +39,5 @@ dialog{border:0;border-radius:26px;padding:20px 22px;width:min(480px,calc(100vw 
 @media(min-width:760px) and (min-height:700px){#msg{font-size:21px}header h1{font-size:26px}main{gap:10px}#grid,#found{gap:10px}.g b{font-size:22px}.g span{font-size:18px}}
 @media(max-width:899px){.prac main{padding-bottom:230px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+
+.pals{margin:10px auto 6px;max-width:420px;text-align:left}.pals h3{margin:0 0 6px;text-align:center;font-size:19px}.pal{display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:44px;padding:6px 12px;margin-top:6px;border-radius:14px;background:rgba(127,127,127,.12);font-size:17px}.pal span{min-width:0;overflow-wrap:anywhere}.pal b{flex:none;font-size:16px}.pal.me{background:rgba(255,224,102,.35)}
