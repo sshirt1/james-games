@@ -128,7 +128,7 @@ export class Duels {
     if (a === 'next') return this.next();
     if (a === 'create' && this.pick !== 'link') { const cur = this.L.M.matchWith((this.games || []).filter((g) => g.state?.grids), this.pick); if (cur) { this.pick = null; if (cur.status === 'active') return this.openGame(cur.id); this.row = cur; return this.next(E.cleanCfg(this.cfg)); } }   // 🔁 a match with them already
     if (a === 'create') {
-      const c = E.cleanCfg(this.cfg), cfg = { size: c.size, time: c.time, rounds: c.rounds, minLen: c.minLen, words: c.words, same: c.same }, me = this.o.me(), to = this.pick;
+      const c = E.cleanCfg(this.cfg), cfg = { size: c.size, time: c.time, rounds: 1, minLen: c.minLen, words: c.words, same: c.same }, me = this.o.me(), to = this.pick;   // 🔁 a match round is one grid
       if (to === 'link') {   // 🔗 whoever opens it gets the same letters
         const url = await this.work(async () => this.L.makeLink({ game: 'word-shake', label: '🔠 Word Shake', state: { v: 1, cfg, grids: await this.o.grids(cfg), c: [0, 0], match: this.L.M.newMatch() }, summary: `${this.o.name()} challenged you to the same letters.` }));
         if (url) { this.url = url; this.said = ''; this.pick = null; this.view = 'sent'; this.draw(); this.toTop(); } return;
@@ -164,7 +164,7 @@ export class Duels {
     const row = later || await this.work(() => this.newRound(g, c)); if (row) await this.openGame(row.id);
   }
   async newRound(g, c) {
-    const M = this.L.M, cfg = c ? { size: c.size, time: c.time, rounds: c.rounds, minLen: c.minLen, words: c.words, same: c.same } : g.state.cfg;
+    const M = this.L.M, cfg = c ? { size: c.size, time: c.time, rounds: 1, minLen: c.minLen, words: c.words, same: c.same } : g.state.cfg;
     return M.nextRound(g, { game: 'word-shake', label: '🔠 Word Shake', turn: this.them(g).id, state: { v: 1, cfg, grids: await this.o.grids(cfg), c: [0, 0] }, summary: `Round ${M.tally(g).n + 1}: new letters are ready.` });
   }
 

@@ -390,7 +390,7 @@ const duels = new Duels({
   inMenu: () => ui === 'menu' && !S && !online(), changed: () => render(),
   // a round, or a finished challenge's words, gives way to the challenge's own screens
   show: (on) => { if (S?.duel) { S = null; pending = []; showWord = null; clearPick(); } ui = on ? 'duel' : 'menu'; render(); },
-  cfg: () => cfg, settings: (c) => settingsHTML(c, true), summary: (c) => settingsHTML(c, false).replace('The host’s settings', 'This challenge'),
+  cfg: () => cfg, settings: (c) => settingsHTML(c, true, true), summary: (c) => settingsHTML(c, false, (c.rounds || 1) === 1).replace('The host’s settings', 'This challenge'),
   grids: async (c) => { const [list, common] = await Promise.all([loadDict(c.words), loadDict('common')]); return Array.from({ length: c.rounds }, () => E.makeGrid(c.size, common || list, { seed: E.newId(), minLen: c.minLen })); },
   ready: (c) => loadDict(c.words),
   play: ({ row, k, n, words, goAt, endsAt }) => {
@@ -1280,12 +1280,12 @@ const CFG_HELP = {
   nextTime: 'How long the round’s scores stay on the screen before the next round starts by itself. “👆 Host taps” means the next round only starts when the host taps 🎲 Shake a new grid.',
 };
 const optName = (list, v) => (list.find((o) => String(o[0]) === String(v)) || [, '?'])[1];
-function settingsHTML(c, edit) {
+function settingsHTML(c, edit, duel = false) {   // duel: a 📬 match round is one grid, so no 🔁 Rounds
   if (!edit) {
     return `<div class="settings">${settingsList([
       { label: '🔠 Grid', value: optName(SIZES, c.size), text: CFG_HELP.size },
       { label: '⏱️ Time', value: optName(TIMES, c.time), text: CFG_HELP.time },
-      { label: '🔁 Rounds', value: `${c.rounds}`, text: CFG_HELP.rounds },
+      duel ? null : { label: '🔁 Rounds', value: `${c.rounds}`, text: CFG_HELP.rounds },
       { label: '📚 Words', value: E.WORD_LISTS[c.words]?.label || '', text: CFG_HELP.words },
       { label: '✋ Shortest word', value: `${c.minLen} letters`, text: CFG_HELP.minLen },
       { label: '👯 Same words', value: optName(SAME_OPTS, E.sameOf(c)), text: CFG_HELP.cancel },
@@ -1295,7 +1295,7 @@ function settingsHTML(c, edit) {
   return `<div class="settings">
     <div class="step"><span>${tip('🔠 Grid', CFG_HELP.size)}</span>${seg(SIZES, c.size, 'cfgSize')}</div>
     <div class="step"><span>${tip('⏱️ Time', CFG_HELP.time)}</span>${seg(TIMES, c.time, 'cfgTime')}</div>
-    <div class="step"><span>${tip('🔁 Rounds', CFG_HELP.rounds)}</span>${seg(ROUNDS, c.rounds, 'cfgRounds')}</div>
+    ${duel ? '' : `<div class="step"><span>${tip('🔁 Rounds', CFG_HELP.rounds)}</span>${seg(ROUNDS, c.rounds, 'cfgRounds')}</div>`}
     <div class="step"><span>${tip('📚 Words', CFG_HELP.words)}</span>${seg([['everyday', E.WORD_LISTS.everyday.label], ['all', E.WORD_LISTS.all.label]], c.words, 'cfgWords')}</div>
     <div class="step"><span>${tip('✋ Shortest word', CFG_HELP.minLen)}</span>${seg([[3, '3 letters'], [4, '4 letters'], [5, '5 letters'], [6, '6 letters']], c.minLen, 'cfgMinLen')}</div>
     <div class="step"><span>${tip('👯 Same words', CFG_HELP.cancel)}</span>${seg(SAME_OPTS, E.sameOf(c), 'cfgSame')}</div>
