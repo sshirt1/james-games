@@ -5,6 +5,10 @@
 import * as E from './engine.js';
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const clock = (ms) => { const s = Math.floor(ms / 1000); return s < 3600 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 3600)} hr ${Math.floor(s / 60) % 60} min`; };
+// 📏 The rules picked for new challenges (E.RULES), on this device. A challenge keeps the sender's rules in state.o, and
+// daily_five_duel() plays by them too.
+const RULES = 'dailyFive.v1.duelRules', rulesNow = () => { try { return E.rules(JSON.parse(localStorage.getItem(RULES))); } catch (e) { return E.rules(); } };
+const ruled = (o) => { const t = Object.keys(E.RULES).filter((k) => o?.[k]).map((k) => E.RULES[k].join(' ')).join(' · '); return t ? `<p class="ruled">📏 ${t}</p>` : ''; };
 const HEAD = '<h3>📬 Challenge a friend</h3><p>You both get the same 5 words. Play whenever you can! You won’t see how the other did until you’ve both finished.</p>';
 
 export class Duels {
@@ -48,7 +52,16 @@ export class Duels {
   back() { clearInterval(this.tick); this.view = 'game'; this.draw(); }
   draw() {
     const err = this.err ? `<p class="err" role="alert">${esc(this.err)}</p>` : '';
-    this.o.screen(`<div class="card">${this.view === 'new' ? this.newHTML(err) : this.view === 'sent' ? `${this.L.linkSentHTML(this.url, this.said, 'd')}<button class="wide" data-d="close">☰ Back</button>` : this.row ? this.gameHTML(err) : `<p>⏳ One moment…</p>${err}<button class="wide" data-d="close">☰ Back</button>`}</div>`);
+    this.o.screen(`<div class="card">${this.view === 'new' ? this.newHTML(err + this.rulesHTML()) : this.view === 'sent' ? `${this.L.linkSentHTML(this.url, this.said, 'd')}<button class="wide" data-d="close">☰ Back</button>` : this.row ? this.gameHTML(err + ruled(this.row.state?.o)) : `<p>⏳ One moment…</p>${err}<button class="wide" data-d="close">☰ Back</button>`}</div>`);
+  }
+  rulesHTML() {
+    const o = rulesNow(), row = (k, t) => `<button class="row tog" data-d="rule" data-v="${k}" aria-pressed="${o[k]}"><span class="av">${E.RULES[k][0]}</span><span>${E.RULES[k][1]}<small>${t}</small></span><b>${o[k] ? '✅ On' : '⬜ Off'}</b></button>`;
+    return `<div class="rules"><p>📏 Rules you both play by</p>${row('s', 'Every guess has to fit what you know.')}${row('c', 'One letter off counts, if it could have been the word.')}</div>`;
+  }
+  // Every new challenge (a friend, a link, Challenge again) carries the rules picked above
+  withRules() {
+    if (!this.L || this.L.ruled) return; const { createGame, makeLink } = this.L, add = (x) => (x?.state?.v === 1 && !x.state.o ? { ...x, state: { ...x.state, o: this.view === 'game' && this.row?.state?.o ? E.rules(this.row.state.o) : rulesNow() } } : x);   // 🔁 Challenge again: the same rules
+    Object.assign(this.L, { ruled: true, createGame: (x) => createGame(add(x)), makeLink: (x) => makeLink(add(x)) });
   }
   newHTML(err) {
     const P = this.people && [...this.people].sort((a, b) => (b.id === this.pick) - (a.id === this.pick)); if (P) this.L.wantAvatars(P.map((p) => p.id));
@@ -57,7 +70,7 @@ export class Duels {
   gameHTML(err) {
     const g = this.row, st = g.state, k = this.seat(), them = this.them(), n = esc(them.name), over = g.status === 'done', fin = this.mine.filter((x) => x.t), mid = this.mine.length > fin.length, theirs = st.c?.[1 - k] || 0;
     this.L.wantAvatars(g.players.map((p) => p.id));
-    const how = (x) => (x.n < E.MISS ? `${x.n} guess${x.n > 1 ? 'es' : ''}` : 'missed it'), dots = (x, w) => `<pre aria-hidden="true">${(x.g || []).map((t) => E.marks(t, w).map((m) => E.DOTS[m]).join('')).join('\n')}</pre>`;
+    const how = (x) => (x.n < E.MISS ? `${x.n} guess${x.n > 1 ? 'es' : ''}${x.k ? ' 🎯' : ''}` : 'missed it'), dots = (x, w) => `<pre aria-hidden="true">${(x.g || []).map((t) => E.marks(t, w).map((m) => E.DOTS[m]).join('')).join('\n')}</pre>`;
     let head, body, table;
     if (over && st.r) {
       const T = E.totals(st.r), tie = g.winners?.length > 1, won = g.winners?.includes(this.o.me()), byTime = !tie && T[0].n === T[1].n;
@@ -84,6 +97,8 @@ export class Duels {
   async work(f) { if (this.busy) return null; this.busy = true; this.err = ''; this.draw(); try { return await f(); } catch (e) { this.err = e.message; return null; } finally { this.busy = false; if (this.view) this.draw(); } }
   got(d) { this.row = d.game; this.mine = d.mine; }
   async tap(a, v) {
+    if (a === 'rule') { const o = rulesNow(); try { localStorage.setItem(RULES, JSON.stringify({ ...o, [v]: !o[v] })); } catch (e) { /* private mode */ } this.draw(); return; }
+    if (a === 'create') this.withRules();
     if (a === 'sign') { await this.o.signIn('Challenges need an account, so your friend can find you.'); return; }
     if (a === 'open') { this.openGame(v); return; }
     if (a === 'close') { this.view = ''; this.o.menu(); this.pull(); return; }
@@ -117,7 +132,7 @@ export class Duels {
   async play() {
     const n = this.mine.filter((x) => x.t).length, was = this.mine[n], d = await this.work(() => this.rpc({ p_id: this.row.id, p_n: n, p_tries: was?.g || [] })); if (!d) return; this.got(d);
     const x = this.mine[n], id = this.row.id; if (!x || x.t || this.row.status !== 'active') { this.draw(); return; }
-    this.view = ''; const t0 = was ? Math.min(Date.now(), x.s) : Date.now(), b = { mode: 'duel', w: this.row.state.w[n], tries: [...x.g], title: '' }; let end = 0;
+    this.view = ''; const t0 = was ? Math.min(Date.now(), x.s) : Date.now(), b = { mode: 'duel', w: this.row.state.w[n], tries: [...x.g], title: '', o: E.rules(this.row.state.o) }; let end = 0;
     const show = () => { b.title = `📬 Word ${n + 1} of 5 · ${clock((end || Date.now()) - t0)}`; this.o.title(); }; show(); clearInterval(this.tick); this.tick = setInterval(show, 1000);
     b.guess = (tries, s) => { if (s.over) { end = Date.now(); clearInterval(this.tick); show(); } this.save({ p_id: id, p_n: n, p_tries: [...tries], p_ms: Math.max(1, (end || Date.now()) - t0) }); };
     b.done = async (s) => { this.view = 'game'; this.busy = true; this.draw(); await this.saving; this.busy = false; if (this.view === 'game') this.draw(); if (n === E.ROUNDS - 1 && !this.err) this.L.notifyMove(id); };

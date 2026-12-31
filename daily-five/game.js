@@ -22,18 +22,22 @@ const keep = () => { if (!guest()) write(KEY + owner, S); };
 const todays = () => { const c = cur(), n = today(); return c?.n === n ? c : { mode: 'daily', n, w: E.answer(n), tries: [] }; };
 const day = (n, o) => E.dateOf(n).toLocaleDateString('en-US', o);
 const FREE = () => `${KEY + owner}.free`;
-function free() { const f = read(FREE()); return f && E.ANSWERS.includes(f.w) && E.goodTries(f.tries, f.w) && !E.look(f.tries, f.w).over ? { mode: 'free', ...f } : { mode: 'free', w: E.pick()[0], tries: [] }; }
+// 📏 Free play's rules (E.RULES), on this device. A word keeps the rules it started with.
+const RULES = `${KEY}rules`, myRules = () => E.rules(read(RULES));
+function free() { const f = read(FREE()), o = E.rules(f?.o); return f && E.ANSWERS.includes(f.w) && E.goodTries(f.tries, f.w, o) && !E.look(f.tries, f.w, o).over ? { mode: 'free', w: f.w, tries: f.tries, o } : { mode: 'free', w: E.pick()[0], tries: [], o: myRules() }; }
+const icons = (o) => Object.keys(E.RULES).filter((k) => o?.[k]).map((k) => E.RULES[k][0]).join('');
+export const rulesText = (o) => Object.keys(E.RULES).filter((k) => o?.[k]).map((k) => E.RULES[k].join(' ')).join(' · ');
 
 // ---- playing
 function say(t) { $('msg').textContent = t; }
 function open(g) {
-  G = g; typed = ''; $('start').hidden = true; document.body.classList.toggle('prac', g.mode === 'learn'); const s = E.look(g.tries, g.w);
-  say(s.over ? '' : g.tries.length ? 'Welcome back! Keep going.' : 'Guess the secret 5-letter word.');
+  G = g; typed = ''; $('start').hidden = true; document.body.classList.toggle('prac', g.mode === 'learn'); const s = E.look(g.tries, g.w, g.o);
+  say(s.over ? '' : g.tries.length ? 'Welcome back! Keep going.' : g.o?.s ? '🔒 Every guess has to fit what you know.' : 'Guess the secret 5-letter word.');
   if (!g.tries.length && (g.mode === 'daily' || g.mode === 'free')) window.jgUsage?.start('solo');
   render(); scrollTo(0, 0);
 }
 function render(fresh = false) {
-  const s = E.look(G.tries, G.w), left = E.TRIES - G.tries.length;
+  const s = E.look(G.tries, G.w, G.o), left = E.TRIES - G.tries.length;
   title();
   const cell = (ch, m, i) => `<span class="c ${m == null ? (ch ? 'on' : '') : `m${m}`}" style="--i:${i}">${ch}</span>`;
   $('grid').innerHTML = Array.from({ length: E.TRIES }, (_, r) => {
@@ -45,14 +49,14 @@ function render(fresh = false) {
   clearTimeout(render.t); const rest = () => { keys(); $('keys').hidden = s.over; $('msg').hidden = end; $('end').hidden = !end; if (end) ending(s); };
   if (fresh) render.t = setTimeout(rest, hold); else rest();
 }
-function title() { if (G) $('title').textContent = { daily: `Daily Five #${G.n}`, free: '♾️ Free play', learn: '🎓 Practice', duel: G.title }[G.mode]; }
+function title() { if (G) $('title').textContent = { daily: `Daily Five #${G.n}`, free: `♾️ Free play${icons(G.o) ? ` ${icons(G.o)}` : ''}`, learn: '🎓 Practice', duel: G.title }[G.mode]; }
 function keys() {
   const k = E.known(G.tries, G.w), names = ['not in the word', 'in the word, wrong spot', 'right spot'];
   $('keys').innerHTML = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map((r, i) => `<div class="kr">${i === 2 ? '<button class="big" data-k="go" aria-label="Enter">Enter</button>' : ''}${[...r].map((c) => `<button data-k="${c}" class="${c in k ? `m${k[c]}` : ''}" aria-label="${c}${c in k ? `, ${names[k[c]]}` : ''}">${c}</button>`).join('')}${i === 2 ? '<button class="big" data-k="back" aria-label="Delete">⌫</button>' : ''}</div>`).join('');
 }
 let busy = false;
 function press(k) {
-  if (!G || busy || !$('start').hidden || $('dlg').open || E.look(G.tries, G.w).over) return;
+  if (!G || busy || !$('start').hidden || $('dlg').open || E.look(G.tries, G.w, G.o).over) return;
   if (G.mode === 'learn' && !lesson.ok(k)) return;
   if (k === 'back') typed = typed.slice(0, -1); else if (k === 'go') { enter(); return; } else if (typed.length < E.LEN) typed += k; else return;
   const row = $('grid').querySelector('.now'); if (row) [...row.children].forEach((c, i) => { c.textContent = typed[i] || ''; c.className = `c ${typed[i] ? 'on' : ''}`; });
@@ -63,11 +67,12 @@ function enter() {
   if (typed.length < E.LEN) { shake('That needs 5 letters.'); return; }
   if (!E.isWord(typed)) { shake('Not in our word list. Try another!'); return; }
   if (G.tries.includes(typed)) { shake('You already tried that one.'); return; }
-  G.tries.push(typed); typed = ''; const g = G, s = E.look(G.tries, G.w), left = E.TRIES - G.tries.length;
+  if (G.o?.s && !E.fits(typed, G.tries, G.w)) { shake(`🔒 ${E.why(typed, G.tries, G.w)}`); return; }
+  G.tries.push(typed); typed = ''; const g = G, s = E.look(G.tries, G.w, G.o), left = E.TRIES - G.tries.length;
   if (G.mode === 'daily') { keepCur(G); if (s.over) S.days[G.n] ??= s.n; if (!guest()) { S.dirty++; keep(); clearTimeout(send.t); send.t = setTimeout(send, s.over ? 0 : 3000); } else if (s.over) countGuest().then(count); }
-  if (G.mode === 'free') write(FREE(), s.over ? null : { w: G.w, tries: G.tries });
+  if (G.mode === 'free') write(FREE(), s.over ? null : { w: G.w, tries: G.tries, o: G.o });
   if (G.mode === 'duel') G.guess(G.tries, s);
-  busy = true; render(true); say('');
+  busy = true; render(true); say(s.near ? `🎯 Close enough! It counts. The word was ${G.w.toUpperCase()}.` : '');
   setTimeout(() => { busy = false; if (G !== g) return; if (!s.over) say(left === 1 ? 'Last guess! You can do it.' : `${left} guesses left`); if (G.mode === 'learn') lesson.tip(); if (G.mode === 'duel' && s.over) G.done(s); }, 1200);
 }
 $('keys').addEventListener('click', (e) => { const k = e.target.closest('[data-k]')?.dataset.k; if (k) press(k); });
@@ -107,7 +112,8 @@ function bars(v) { const k = E.stats(S.days, today()), max = Math.max(1, ...k.sp
 const PRAISE = ['🤯 In one?!', '🤩 Amazing!', '🌟 Fantastic!', '🎉 Great job!', '👏 Nicely done!', '😅 Phew! You got it!'];
 function ending(s) {
   const d = G.mode === 'daily';
-  $('end').innerHTML = `<h2>${s.won ? PRAISE[s.n - 1] : 'Good try!'}</h2><p>${s.won ? `You found it in <b>${s.n}</b> guess${s.n > 1 ? 'es' : ''}.` : 'The word was'}</p><p><span class="ans">${G.w}</span></p>
+  const last = G.tries[G.tries.length - 1];
+  $('end').innerHTML = `<h2>${s.near ? '🎯 Close enough!' : s.won ? PRAISE[s.n - 1] : 'Good try!'}</h2><p>${s.near ? `<b>${last.toUpperCase()}</b> counts, in <b>${s.n}</b> guess${s.n > 1 ? 'es' : ''}! It could have been the word. The word was` : s.won ? `You found it in <b>${s.n}</b> guess${s.n > 1 ? 'es' : ''}.` : 'The word was'}</p><p><span class="ans">${G.w}</span></p>
     ${d ? `${G.n === today() ? everyone(G.n) : ''}${guest() ? '' : numbers() + bars(S.days[G.n]) + cloud()}<button class="wide play" data-a="share">📤 Share my result</button><p style="margin:12px 0 0">Sharing never gives away the word.<br>Next word in <b>${untilNext()}</b>.</p>
       ${guest() ? signUp('Playing as a guest, so this isn’t saved. Sign in to keep it, see your average and earn medals!') : '<button class="wide" data-a="compare">📊 Compare with friends</button>'}<button class="wide" data-a="free">♾️ Play more words</button>`
     : '<button class="wide play" data-a="another">▶️ Another word</button>'}<button class="wide" data-a="menu">☰ Daily Five menu</button><a class="wide" href="../">🏠 All games</a>`;
@@ -119,7 +125,13 @@ async function share() {
   catch (e) { ask('<h2>📤 Copy this</h2><textarea readonly rows="8" style="width:100%;font:inherit"></textarea><button class="wide play" data-v="x">👍 Done</button>'); const t = $('dlg').querySelector('textarea'); t.value = text; t.select(); }
 }
 function ask(html, then) { const d = $('dlg'); d.innerHTML = html; d.onclick = (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v || e.target === d) { d.close(); if (v) then?.(v); } }; if (!d.open) d.showModal(); }
-const how = () => ask(`<h2>❓ How to play</h2><p>Find the secret <b>5-letter word</b> in <b>6 guesses</b>. After each guess, the letters show how close you are:</p><ul><li><span class="c m2">a</span><span><b>Purple circle:</b> right letter, right spot.</span></li><li><span class="c m1">b</span><span><b>Orange square:</b> it’s in the word, but in another spot.</span></li><li><span class="c m0">c</span><span><b>Gray:</b> it’s not in the word (or not again).</span></li></ul><p>There’s a <b>new daily word at midnight</b>, the same one for everyone. Your average counts daily words only, and a word you miss counts as ${E.MISS}.</p><button class="wide play" data-v="x">👍 Got it</button>`);
+// 📏 Free play's two rules, switched on and off here
+function rulesDlg() {
+  const o = myRules(), f = read(FREE()), row = (k, t) => `<button class="row tog" data-v="${k}" aria-pressed="${o[k]}"><span class="av">${E.RULES[k][0]}</span><span>${E.RULES[k][1]}<small>${t}</small></span><b>${o[k] ? '✅ On' : '⬜ Off'}</b></button>`;
+  ask(`<h2>📏 Free play rules</h2>${row('s', 'Every guess has to fit what you know.')}${row('c', 'One letter off counts, if your word could still have been the answer.')}${f?.tries?.length ? '<p style="margin:12px 0 0">These start with your next free play word.</p>' : ''}<button class="wide play" data-v="x">👍 Done</button>`,
+    (v) => { if (v in E.RULES) { write(RULES, { ...o, [v]: !o[v] }); if (!G) menu(); rulesDlg(); } });
+}
+const how = () => ask(`<h2>❓ How to play</h2><p>Find the secret <b>5-letter word</b> in <b>6 guesses</b>. After each guess, the letters show how close you are:</p><ul><li><span class="c m2">a</span><span><b>Purple circle:</b> right letter, right spot.</span></li><li><span class="c m1">b</span><span><b>Orange square:</b> it’s in the word, but in another spot.</span></li><li><span class="c m0">c</span><span><b>Gray:</b> it’s not in the word (or not again).</span></li></ul><p>There’s a <b>new daily word at midnight</b>, the same one for everyone. Your average counts daily words only, and a word you miss counts as ${E.MISS}.</p><p>In <b>free play</b> and <b>challenges</b> you can turn on two extra rules (in a challenge, the one who sends it picks):</p><ul><li><span class="c m1">🔒</span><span><b>Possible words only:</b> every guess has to fit what you know. No gray letters, purple ones stay put, and orange ones go somewhere new.</span></li><li><span class="c m2">🎯</span><span><b>Close counts:</b> one letter off counts as solved, if your word could still have been the answer.</span></li></ul><button class="wide play" data-v="x">👍 Got it</button>`);
 // 📊 averages: me and my friends, ranked after 10 daily words
 async function compare() {
   ask('<h2>📊 Average guesses</h2><p>⏳ One moment…</p><button class="wide" data-v="x">Close</button>');
@@ -137,13 +149,13 @@ function menu() {
   duels.shut(); const g = todays(), s = E.look(g.tries, g.w), y = $('start').hidden ? 0 : $('start').scrollTop, f = read(FREE());
   screen(`<div class="card top"><div class="logo" aria-hidden="true">${[...'daily'].map((c, i) => `<span class="c m${[2, 0, 1, 2, 1][i]}">${c}</span>`).join('')}</div><h2>Daily Five</h2><p>Find the secret word in 6 guesses!</p><p><b>${day(g.n, { weekday: 'long', month: 'long', day: 'numeric' })}</b></p>
     <button class="wide play" data-a="today">${s.over ? '👀 See my result' : g.tries.length ? '▶️ Keep going' : '▶️ Play today’s word'}</button>${s.over ? `<p style="margin:12px 0 0">Next word in <b>${untilNext()}</b>.</p>${everyone(g.n)}` : ''}
-    <button class="wide" data-a="free">♾️ ${f?.tries?.length ? 'Finish my free play word' : 'Free play'}</button><button class="wide" data-a="how">❓ How to play</button><button class="wide learn" data-a="learn">🎓 Learn to play</button><a class="wide" href="../">🏠 All games</a></div>
+    <button class="wide" data-a="free">♾️ ${f?.tries?.length ? 'Finish my free play word' : 'Free play'}</button><button class="rl" data-a="rules">📏 Free play rules: <b>${rulesText(myRules()) || 'normal'}</b></button><button class="wide" data-a="how">❓ How to play</button><button class="wide learn" data-a="learn">🎓 Learn to play</button><a class="wide" href="../">🏠 All games</a></div>
     <div class="card" id="duels">${duels.card()}</div>
     <div class="card">${guest() ? `<h3>📊 Averages, streaks and medals</h3>${signUp('Sign in to save your daily results. They’ll be there on every phone, tablet and computer you use.')}` : `<h3>📊 My daily words</h3>${numbers()}${E.stats(S.days, today()).games ? bars(S.days[today()]) : ''}${cloud()}<button class="wide" data-a="compare">📊 Compare with friends</button><a class="wide" href="../stats/">🏅 Medals and leaderboard</a>`}</div>`);
   $('start').scrollTop = y;
 }
 const duels = new Duels({ screen, menu, open, title, signIn: signin, me, client: () => acct, inMenu: () => !G && !!$('duels') });
-document.addEventListener('click', (e) => { const a = e.target.closest('[data-a]')?.dataset.a; ({ today: () => open(todays()), free: () => open(free()), another: () => open(free()), how, learn: practice, share, signin: () => signin(), compare, menu })[a]?.(); });
+document.addEventListener('click', (e) => { const a = e.target.closest('[data-a]')?.dataset.a; ({ today: () => open(todays()), free: () => open(free()), another: () => open(free()), how, learn: practice, share, signin: () => signin(), compare, menu, rules: rulesDlg })[a]?.(); });
 $('menu').onclick = () => { if (G?.mode === 'learn') coach.exit(); else if (G?.mode === 'duel') duels.back(); else menu(); }; $('help').onclick = how;
 // Left open overnight: show the new day
 let seen = today();

@@ -53,6 +53,20 @@ d = await duel(g, 4, ['house']); assert.equal(d.game.status, 'done');
 g = (await make()).id; await as(A); await playAll(0); await as(B); await playAll(0); assert.deepEqual(d.game.winners, [A, B]);
 // ending it: the other wins, and nothing more counts
 g = (await make()).id; await as(A); d = await duel(g, 0, []); await one('select jg_async_move($1, $2, $3, null, null, true, $4, true)', [g, d.game.version, json({ ...d.game.state, quit: 0 }), [B]]); d = await duel(g, 0, ['plant'], 5); assert.equal(d.mine[0].t, undefined);
+// 📏 rules: the database's marks, fits and close agree with engine.js, and a challenge plays by its rules (state.o)
+const any = () => E.ANSWERS[Math.floor(Math.random() * E.ANSWERS.length)], pairs = Array.from({ length: 400 }, () => [any(), [any(), any()], any()]);
+const sq = (await db.query(`select public.daily_five_marks(g, w)::text m, public.daily_five_fits(g, p, w) f, public.daily_five_close(g, p, w) c from jsonb_to_recordset($1) x (g text, p jsonb, w text)`, [json(pairs.map(([g, p, w]) => ({ g, p, w })))])).rows;
+pairs.forEach(([g, p, w], i) => { assert.equal(sq[i].m, `{${E.marks(g, w).join(',')}}`); assert.equal(sq[i].f, E.fits(g, p, w)); assert.equal(sq[i].c, E.close(g, p, w)); });
+assert.equal(await one(`select public.daily_five_close('fairy', '[]', 'hairy')`), true); assert.equal(await one(`select public.daily_five_close('fairy', '["fudge"]', 'hairy')`), false);
+const R2 = ['hairy', 'plant', 'eject', 'tiger', 'house'], ruled = (o) => one('select jg_async_create($1, $2, $3, $4, $5)', ['daily-five', '🖐️ Daily Five', [A, B], B, json({ v: 1, w: R2, c: [0, 0], o })]);
+g = (await ruled({ s: true, c: true })).id; await as(A); d = await duel(g, 0, []); d = await duel(g, 0, ['fairy'], 5); assert.equal(d.mine[0].n, 1); assert.equal(d.mine[0].k, true); assert.deepEqual(d.game.state.c, [1, 0]);
+d = await duel(g, 1, []); d = await duel(g, 1, ['train'], 5); await assert.rejects(duel(g, 1, ['train', 'giant'], 5), /fit/); await assert.rejects(duel(g, 1, ['train', 'slant', 'plant'], 5)); d = await duel(g, 1, ['train', 'slant'], 5); assert.equal(d.mine[1].n, 2); assert.equal(d.mine[1].k, true);   // SLANT was already close
+d = await duel(g, 2, []); await assert.rejects(duel(g, 2, ['eject', 'tiger'], 5)); d = await duel(g, 2, ['fudge'], 5); await assert.rejects(duel(g, 2, ['fudge', 'fairy'], 5), /fit/);   // solved before the end; F is gray
+g = (await ruled({ c: true })).id; await as(A); d = await duel(g, 0, []); d = await duel(g, 0, ['fudge', 'fairy'], 5); assert.equal(d.mine[0].t, undefined); d = await duel(g, 0, ['fudge', 'fairy', 'dairy'], 5); assert.equal(d.mine[0].t, undefined);
+d = await duel(g, 0, ['fudge', 'fairy', 'dairy', 'hairy'], 5); assert.equal(d.mine[0].n, 4); assert.equal(d.mine[0].k, undefined);
+g = (await ruled({ c: true })).id; d = await duel(g, 0, []); d = await duel(g, 0, ['train', 'dairy'], 5); assert.equal(d.mine[0].n, 2); assert.equal(d.mine[0].k, true);
+g = (await make()).id; d = await duel(g, 0, []); d = await duel(g, 0, ['plank', 'stone'], 5); assert.equal(d.mine[0].t, undefined);   // no rules: one off is just a guess
+assert.equal(fs.readFileSync(root + 'supabase/daily_five.sql', 'utf8').includes(file('supabase/daily_five_rules.sql').split('\n-- ---- copied from daily_five.sql\n')[1].trim()), true);
 for (const f of ['daily_five_leaderboard_all()', 'daily_five_today()']) assert.equal(await one(`select has_function_privilege('authenticated', '${f}', 'execute')`), false);
 for (const f of ['daily_five_save(jsonb)', 'daily_five_duel(uuid,int,jsonb,int)', 'daily_five_compare()']) assert.equal(await one(`select has_function_privilege('anon', '${f}', 'execute')`), false);
 console.log('ok: database');
