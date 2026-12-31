@@ -56,7 +56,7 @@ export class Duels {
   }
   rulesHTML() {
     const o = rulesNow(), row = (k, t) => `<button class="row tog" data-d="rule" data-v="${k}" aria-pressed="${o[k]}"><span class="av">${E.RULES[k][0]}</span><span>${E.RULES[k][1]}<small>${t}</small></span><b>${o[k] ? '✅ On' : '⬜ Off'}</b></button>`;
-    return `<div class="rules"><p>📏 Rules you both play by</p>${row('s', 'Every guess has to fit what you know.')}${row('c', 'One letter off counts, if it could have been the word.')}</div>`;
+    return `<div class="rules"><h3>📏 Rules you both play by</h3>${row('s', 'Every guess has to fit what you know.')}${row('c', 'One letter off counts, if it could have been the word.')}</div>`;
   }
   // Every new challenge (a friend, a link, Challenge again) carries the rules picked above
   withRules() {

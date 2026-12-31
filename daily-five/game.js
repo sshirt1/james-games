@@ -26,7 +26,6 @@ const FREE = () => `${KEY + owner}.free`;
 const RULES = `${KEY}rules`, myRules = () => E.rules(read(RULES));
 function free() { const f = read(FREE()), o = E.rules(f?.o); return f && E.ANSWERS.includes(f.w) && E.goodTries(f.tries, f.w, o) && !E.look(f.tries, f.w, o).over ? { mode: 'free', w: f.w, tries: f.tries, o } : { mode: 'free', w: E.pick()[0], tries: [], o: myRules() }; }
 const icons = (o) => Object.keys(E.RULES).filter((k) => o?.[k]).map((k) => E.RULES[k][0]).join('');
-export const rulesText = (o) => Object.keys(E.RULES).filter((k) => o?.[k]).map((k) => E.RULES[k].join(' ')).join(' · ');
 
 // ---- playing
 function say(t) { $('msg').textContent = t; }
@@ -149,7 +148,7 @@ function menu() {
   duels.shut(); const g = todays(), s = E.look(g.tries, g.w), y = $('start').hidden ? 0 : $('start').scrollTop, f = read(FREE());
   screen(`<div class="card top"><div class="logo" aria-hidden="true">${[...'daily'].map((c, i) => `<span class="c m${[2, 0, 1, 2, 1][i]}">${c}</span>`).join('')}</div><h2>Daily Five</h2><p>Find the secret word in 6 guesses!</p><p><b>${day(g.n, { weekday: 'long', month: 'long', day: 'numeric' })}</b></p>
     <button class="wide play" data-a="today">${s.over ? '👀 See my result' : g.tries.length ? '▶️ Keep going' : '▶️ Play today’s word'}</button>${s.over ? `<p style="margin:12px 0 0">Next word in <b>${untilNext()}</b>.</p>${everyone(g.n)}` : ''}
-    <button class="wide" data-a="free">♾️ ${f?.tries?.length ? 'Finish my free play word' : 'Free play'}</button><button class="rl" data-a="rules">📏 Free play rules: <b>${rulesText(myRules()) || 'normal'}</b></button><button class="wide" data-a="how">❓ How to play</button><button class="wide learn" data-a="learn">🎓 Learn to play</button><a class="wide" href="../">🏠 All games</a></div>
+    <button class="wide" data-a="free">♾️ ${f?.tries?.length ? 'Finish my free play word' : 'Free play'}</button><button class="rl" data-a="rules">📏 Free play rules: <b>${icons(myRules()) || 'normal'}</b></button><button class="wide" data-a="how">❓ How to play</button><button class="wide learn" data-a="learn">🎓 Learn to play</button><a class="wide" href="../">🏠 All games</a></div>
     <div class="card" id="duels">${duels.card()}</div>
     <div class="card">${guest() ? `<h3>📊 Averages, streaks and medals</h3>${signUp('Sign in to save your daily results. They’ll be there on every phone, tablet and computer you use.')}` : `<h3>📊 My daily words</h3>${numbers()}${E.stats(S.days, today()).games ? bars(S.days[today()]) : ''}${cloud()}<button class="wide" data-a="compare">📊 Compare with friends</button><a class="wide" href="../stats/">🏅 Medals and leaderboard</a>`}</div>`);
   $('start').scrollTop = y;
