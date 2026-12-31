@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1b2a4a">
+<title>Notifications · James Games</title>
+<!-- seo: written by tools/seo.mjs -->
+<meta name="description" content="Pick which notifications you get from James Games.">
+<meta name="robots" content="noindex">
+<meta property="og:site_name" content="James Games">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Notifications · James Games">
+<meta property="og:description" content="Pick which notifications you get from James Games.">
+<meta property="og:url" content="https://jamesgames.online/notifications/">
+<meta property="og:image" content="https://jamesgames.online/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /seo -->
+<meta name="claude:search" content="🔔 Notifications on James Games: a settings page (notifications/, linked from ⚙️ My account on your 👤 Profile, the home page's 🔔 Your move box, Word Garden and the 👥 Friends pop-up) where a signed-in player turns notifications on or off for this device and picks which kinds they get on all their devices, with a switch for each: ⚔️ challenges (it's my turn, time is almost up, a game is over), 🧩 today's daily puzzles (off at first; once a day at an hour they pick, only if they haven't played them), 🎁 Bricks (a friend sent me Bricks; my Bricks disappear in an hour, off at first), 👥 friends (friend requests, invites to play live, added to a group, a paused game is ready), 📅 game nights (planned or cancelled; starting soon or the room is open) and 🧠 Brain Wager tournament rounds (ready; closing soon). Choices are kept on the account (stats/supabase/notify_prefs.sql) and supabase/functions/jg-push checks them before every send.">
+<link rel="icon" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../icon-512.png">
+<link rel="stylesheet" href="../groups/style.css">
+<style>
+.sw{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:18px;background:#f2f4fa;margin:8px 0;min-height:72px;cursor:pointer}
+.sw .e{font-size:30px;flex:none;width:40px;text-align:center}
+.sw .w{flex:1;min-width:0}
+.sw .w b{display:block;font-size:19px;line-height:1.25}
+.sw .w span{display:block;font-size:15px;color:var(--soft);margin-top:2px}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.tog{flex:none;width:64px;height:38px;border-radius:19px;background:#c5cde0;position:relative;transition:background .15s}
+.tog::after{content:'';position:absolute;top:4px;left:4px;width:30px;height:30px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25);transition:left .15s}
+.sw input:checked + .tog{background:#2bb673}
+.sw input:checked + .tog::after{left:30px}
+.sw input:focus-visible + .tog{outline:4px solid #ffd43b}
+.sw.busy{opacity:.6}
+.hourrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 10px 54px;font-weight:800}
+.hourrow select{width:auto;min-width:150px;min-height:52px}
+.state{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:800;margin:4px 0}
+.state i{font-style:normal;font-size:34px}
+.saved{min-height:24px;text-align:center;font-weight:800;color:#1d7f50;margin:6px 0 0}
+h3.grp{display:flex;align-items:center;gap:8px}
+@media (max-width:430px){.sw{padding:10px;gap:10px}.sw .w b{font-size:18px}.hourrow{margin-left:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="hbtn" id="home" href="../" aria-label="All games">🏠</a>
+    <h1>🔔 Notifications</h1>
+    <button class="hbtn" id="refresh" aria-label="Refresh">🔄</button>
+  </header>
+  <div id="out"><div class="msg">⏳ Loading…</div></div>
+</div>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module">
+// 🔔 Which notifications a player gets. Two parts:
+//   📱 This device: turn notifications on or off here (notifications.enable / disable in pinochle/js/async.js).
+//   🔔 What buzzes: one switch per kind, saved on the account (stats/supabase/notify_prefs.sql), so it's the same on every
+//      device. supabase/functions/jg-push checks them (jg_push_who) before every send.
+// KINDS must have the same keys as jg_push_kinds() in notify_prefs.sql (stats/test/notify-prefs.test.mjs checks); the
+// defaults come from the database. Reads once when the page opens and when 🔄 is tapped, saves on each tap.
+import { account, verify, supabaseClient as sb } from '../pinochle/js/account.js';
+import { openSignIn } from '../pinochle/js/cloudlogin.js';
+import { notifications, notifyPrefs } from '../pinochle/js/async.js';
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const KINDS = [
+  ['⚔️ Challenges and take-your-time games', [
+    ['turn', '🔔', 'It’s my turn', 'A friend made their move and it’s your go.'],
+    ['clock', '⏰', 'Time is almost up', 'A day before a challenge runs out of time (6 hours for 1-day ones).'],
+    ['result', '🏁', 'A game is over', 'Who won, or that time ran out.'],
+  ]],
+  ['🧩 Daily puzzles', [
+    ['daily', '🧩', 'Today’s puzzles are ready', 'Once a day at the time you pick, only if you haven’t played them yet.'],
+  ]],
+  ['🧱 Bricks', [
+    ['gift', '🎁', 'A friend sent me Bricks', 'At most one every 8 hours, however many friends send them.'],
+    ['gift_end', '⌛', 'My Bricks are about to disappear', 'An hour before a gift you haven’t collected is gone.'],
+  ]],
+  ['👥 Friends', [
+    ['friend', '👥', 'Friend requests', 'Someone wants to be your friend.'],
+    ['invite', '📨', 'Invites to play live', 'A friend opened a room and invited you.'],
+    ['group', '🏘️', 'Added to a group', 'A friend added you to a group.'],
+    ['resume', '⏸️', 'A paused game is ready', 'Someone opened a game you paused together.'],
+  ]],
+  ['📅 Game nights', [
+    ['night', '📅', 'Game night planned or cancelled', 'A friend planned a game night with you, or called it off.'],
+    ['night_soon', '🎉', 'Game night is starting', '15 minutes before, and when the room opens.'],
+  ]],
+  ['🧠 Brain Wager tournaments', [
+    ['trivia', '🧠', 'A new round is ready', 'When the next round of a tournament you’re in opens.'],
+    ['trivia_soon', '⏰', 'A round closes soon', 'If you haven’t played a round that’s about to close.'],
+  ]],
+];
+const HOURS = [6, 7, 8, 9, 10, 12, 15, 16, 17, 18, 19, 20];
+const hourText = (h) => new Date(2026, 0, 1, h).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+const st = { device: null, prefs: null, hour: 8, err: '', saved: '', busy: new Set(), loading: false };
+const me = () => account.user?.id || null;
+
+async function load() {
+  if (st.loading) return; st.loading = true; st.err = '';
+  const [d, p] = await Promise.allSettled([notifications.status(), notifyPrefs.get()]);
+  st.device = d.status === 'fulfilled' ? d.value : 'off';
+  if (p.status === 'fulfilled' && p.value?.prefs) { st.prefs = p.value.prefs; st.hour = p.value.hour ?? 8; }
+  else st.err = 'Couldn’t load your choices. Check the internet and tap 🔄.';
+  st.loading = false;
+  draw();
+}
+
+function deviceHTML() {
+  const d = st.device;
+  const body = d === 'on' ? `<div class="state"><i>✅</i><span>On for this device</span></div><p class="soft">This device buzzes for the kinds switched on below.</p>
+      <button class="btn wide gray" data-a="off">🔕 Turn off on this device</button>`
+    : d === 'install' ? `<div class="state"><i>📲</i><span>Add James Games to your Home Screen first</span></div>
+      <p class="soft">On an iPhone or iPad: tap Share ⬆️, then “Add to Home Screen”. Open James Games from there and come back here to turn notifications on.</p>`
+    : d === 'denied' ? `<div class="state"><i>🔕</i><span>Blocked on this device</span></div>
+      <p class="soft">Notifications are turned off for James Games in this device’s Settings. Turn them on there, then tap 🔄.</p>`
+    : d === 'unsupported' ? `<div class="state"><i>🚫</i><span>This browser can’t show notifications</span></div>
+      <p class="soft">You can still pick what you want below for your other devices.</p>`
+    : `<div class="state"><i>🔕</i><span>Off for this device</span></div><button class="btn wide go" data-a="on">🔔 Turn on for this device</button>`;
+  return `<div class="card"><h2>📱 This device</h2>${body}</div>`;
+}
+
+function switchHTML([k, e, name, about]) {
+  const on = !!st.prefs?.[k], busy = st.busy.has(k);
+  const hour = k === 'daily' && on ? `<div class="hourrow"><label for="hour">⏰ Remind me at</label>
+    <select class="in" id="hour">${[...new Set([...HOURS, st.hour])].sort((a, b) => a - b).map((h) => `<option value="${h}"${h === st.hour ? ' selected' : ''}>${esc(hourText(h))}</option>`).join('')}</select></div>` : '';
+  return `<label class="sw${busy ? ' busy' : ''}"><span class="e" aria-hidden="true">${e}</span><span class="w"><b>${esc(name)}</b><span>${esc(about)}</span></span>
+    <input type="checkbox" data-k="${k}"${on ? ' checked' : ''}${busy ? ' disabled' : ''}><span class="tog" aria-hidden="true"></span></label>${hour}`;
+}
+
+function draw() {
+  const out = $('out');
+  if (!sb) { out.innerHTML = '<div class="msg">📡 Accounts aren’t available right now.</div>'; return; }
+  if (!me()) {
+    out.innerHTML = `<div class="card"><h2>🔔 Choose your notifications</h2><p>Sign in to pick which buzzes you get, like when it’s your turn in a challenge or a friend sends you Bricks.</p>
+      <button class="btn wide go" data-a="sign">🔑 Sign in</button><a class="btn wide gray" href="../">🏠 All games</a></div>`;
+    return;
+  }
+  if (st.device == null) { out.innerHTML = '<div class="msg">⏳ Loading…</div>'; return; }
+  const list = st.prefs ? KINDS.map(([title, rows]) => `<h3 class="grp">${esc(title)}</h3>${rows.map(switchHTML).join('')}`).join('') : '';
+  out.innerHTML = deviceHTML() + (st.err ? `<div class="msg bad" role="alert">${esc(st.err)}</div>` : '')
+    + (st.prefs ? `<div class="card"><h2>🔔 What should buzz me?</h2>
+      <p class="soft">These choices are saved on your account, so they work on all your devices.</p>${list}
+      <p class="saved" role="status">${esc(st.saved)}</p></div>` : '');
+}
+
+let savedTimer = 0;
+function showSaved(t) { st.saved = t; clearTimeout(savedTimer); savedTimer = setTimeout(() => { st.saved = ''; const s = document.querySelector('.saved'); if (s) s.textContent = ''; }, 2500); }
+
+async function save(change, hour) {
+  const r = await notifyPrefs.save(change, hour);
+  if (r?.prefs) { st.prefs = r.prefs; st.hour = r.hour ?? st.hour; }
+}
+
+document.addEventListener('change', async (e) => {
+  const box = e.target.closest('input[data-k]');
+  if (box) {
+    const k = box.dataset.k, want = box.checked;
+    st.busy.add(k); st.prefs[k] = want; st.err = ''; draw();
+    try { await save({ [k]: want }); showSaved(want ? '✅ Saved. You’ll get these.' : '✅ Saved. No more of these.'); }
+    catch (x) { st.prefs[k] = !want; st.err = 'That didn’t save. Check the internet and try again.'; }
+    st.busy.delete(k); draw();
+    return;
+  }
+  if (e.target.id === 'hour') {
+    const h = Number(e.target.value); st.hour = h;
+    try { await save({}, h); showSaved(`✅ Saved. The reminder comes at ${hourText(h)}.`); } catch (x) { st.err = 'That didn’t save. Check the internet and try again.'; }
+    draw();
+  }
+});
+
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-a]');
+  if (!el || el.disabled) return;
+  const a = el.dataset.a;
+  if (a === 'sign') { if (await openSignIn('Sign in to choose your notifications.')) { await verify().catch(() => {}); draw(); if (me()) load(); } return; }
+  if (a === 'on') {
+    el.disabled = true; st.err = '';
+    try { st.device = await notifications.enable(); } catch (x) { st.err = x.message; st.device = await notifications.status().catch(() => 'off'); }
+    draw(); return;
+  }
+  if (a === 'off') {
+    if (!confirm('Turn off all notifications on this device? Your other devices keep theirs.')) return;
+    el.disabled = true;
+    st.device = await notifications.disable().catch(() => 'off');
+    draw();
+  }
+});
+$('refresh').onclick = () => { if (me()) load(); else draw(); };
+addEventListener('pageshow', (e) => { if (e.persisted && me()) load(); });
+
+if (!sb) draw();
+else { await verify().catch(() => {}); draw(); if (me()) await load(); }
+</script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

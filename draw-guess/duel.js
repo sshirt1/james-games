@@ -321,7 +321,7 @@ export class TakeTurns {
     if (a === 'share') { this.said = sharedSaid(await shareLink(this.url, `🎨 ${account.user.name} drew you something! Can you guess it?`)); this.draw(); return; }
     if (a === 'relink') { await shareLink(linkFor(v), `🎨 ${account.user.name} drew you something! Can you guess it?`); return; }
     if (a === 'unlink') { await cancelLink(v).catch(() => {}); this.pull(); return; }
-    if (a === 'bell') { try { this.push = await notifications.enable(); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
+    if (a === 'bell') { try { this.push = await notifications.enable('turn'); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
     if (a === 'again') { this.pick = this.them().id; this.lv = this.row.state.lv || this.lv; this.err = ''; this.startDrawing({ to: this.pick, lv: this.lv }); return; }
     if (a === 'hide') { const id = this.row.id; this.close(); await hideGame(id).catch(() => {}); this.pull(); return; }
     if (a === 'quit') { this.el.querySelector('[data-t=quit]').outerHTML = '<p><b>Stop playing? Your streak and points stay on the game.</b></p><button class="btn red wide" data-t="quit2">🏁 Yes, stop</button><button class="btn gray wide" data-t="keep">Keep playing</button>'; return; }

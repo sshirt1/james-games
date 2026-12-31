@@ -1090,7 +1090,8 @@ async function startTurns() {
     if (!live.length && !paused.length) { box.hidden = true; return; }
     const pausedHTML = paused.length ? `<h3 style="margin:18px 0 10px;font-size:24px">⏸️ Paused games</h3><div class="tlist">${paused.map(pausedItem).join('')}</div>` : '';
     const pushBtn = push === 'off' ? '<button data-push>🔔 Tell me when it’s my move</button>'
-      : push === 'install' ? '<span>🔔 Tip: add James Games to your Home Screen to get a buzz when it’s your move.</span>' : '';
+      : push === 'install' ? '<span>🔔 Tip: add James Games to your Home Screen to get a buzz when it’s your move.</span>'
+      : push === 'on' ? '<a href="notifications/">🔔 Notifications</a>' : '';
     const errTxt = pushErr ? `<span>😕 ${esc(pushErr)}</span>` : '';
     const head = mine.length ? `🔔 Your move! (${mine.length})` : ready.length ? '🔔 Ready to finish!' : live.length ? '⏳ Waiting for others' : '⏸️ Finish later';
     const sub = mine.length ? 'These games are waiting for you to play.' : ready.length ? 'Someone opened a paused game. Tap Join to finish it together.'
@@ -1106,7 +1107,7 @@ async function startTurns() {
     if (e.target.closest('[data-waiting]')) { showWaiting = !showWaiting; draw(); }
     if (e.target.closest('[data-push]')) {
       pushErr = '';
-      try { push = await A.notifications.enable(); } catch (err) { pushErr = err.message; push = await A.notifications.status(); }
+      try { push = await A.notifications.enable('turn'); } catch (err) { pushErr = err.message; push = await A.notifications.status(); }
       draw();
     }
   });

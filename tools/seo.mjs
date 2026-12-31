@@ -77,6 +77,7 @@ const PRIVATE = {
   'cryptograms-race': ['Cryptogram Race · James Games', 'Race friends online to crack the same secret quote first!'],
   'dogdoku-race': ['Sudogku Race · James Games', 'Race friends online to find the hidden dogs first!'],
   groups: ['Groups · James Games', 'Make a group to play with and invite people to join it.'],
+  notifications: ['Notifications · James Games', 'Pick which notifications you get from James Games.'],
   night: ['Game night · James Games', 'See what we’re playing and when, and say if you’re coming.'],
   profile: ['Profile · James Games', 'A James Games player’s own page.'],
   stats: ['Leaderboard · James Games', 'Scores and medals from the games on James Games.'],

@@ -33,8 +33,15 @@
 // POST { action: 'async_due' }         → { sent }        (no sign-in: run every 10 minutes by stats/supabase/time_limits_cron.sql)
 //   ⏰ take-your-time games and challenges: "time is almost up" to whoever still has to move, and "… ran out of time" to
 //   everyone in a game that just ended that way (jg_async_due() claims each one once, so calling it often is safe).
+// POST { action: 'extra_due' }         → { sent }        (no sign-in: run every 10 minutes by stats/supabase/notify_prefs_cron.sql)
+//   ⌛ "Your Bricks disappear in an hour" (jg_gifts_due) and 🧩 the daily puzzles reminder at the player's own hour
+//   (jg_daily_due). Both claim each one once, so calling it often is safe.
 // POST { action: 'feedback', id: n }    → { sent }        (someone just sent 💬 Feedback; guests too)
 //   Tells the site owners who have alerts on (stats/supabase/feedback.sql). Each item once, only while it's new.
+//
+// 🔔 Every send names its kind (KINDS in notifications/index.html), and only players who want that kind get it
+// (jg_push_who in stats/supabase/notify_prefs.sql: switched on, or never changed and on by default). Owner alerts
+// (feedback) have their own switch in the 📬 Inbox.
 
 const SITE = (globalThis.Deno?.env.get('SITE_URL')) || 'https://sshirt1.github.io/james-games/';
 const CORS = {
@@ -145,7 +152,18 @@ async function signedInUser(req) {
   return (await res.json())?.id || null;
 }
 
-async function sendTo(players, payload, topic) {
+// 🔔 Only the players who want this kind of notification (stats/supabase/notify_prefs.sql). If the check can't be made
+// (say, the SQL isn't in yet), everyone still gets it, as before.
+async function wanting(players, kind) {
+  players = [...new Set((players || []).filter((p) => /^[0-9a-f-]{36}$/.test(String(p))))];
+  if (!kind || !players.length) return players;
+  try { return (await db('rpc/jg_push_who', { method: 'POST', body: JSON.stringify({ p_ids: players, p_kind: kind }) })) || []; }
+  catch (e) { console.warn('push prefs', e.message); return players; }
+}
+
+async function sendTo(players, payload, topic, kind) {
+  players = await wanting(players, kind);
+  if (!players.length) return 0;
   const keys = await getKeys();
   const subs = await db(`jg_push_subs?player_id=in.(${players.join(',')})&select=endpoint,player_id,p256dh,auth`);
   let sent = 0;
@@ -177,7 +195,7 @@ async function notifyResume(id, me) {
     body: `${host?.name || 'Someone'} is ready to finish your paused game! Tap to join.`,
     url: `${g.game}/?join=${encodeURIComponent(g.code)}`,
     tag: 'p' + g.id,
-  }, 'p' + g.id.replace(/-/g, '').slice(0, 31));
+  }, 'p' + g.id.replace(/-/g, '').slice(0, 31), 'resume');
   return { sent };
 }
 
@@ -198,7 +216,7 @@ async function notifyInvites(ids, me) {
       body: `Come play ${name}. Tap to join the game.`,
       url: `${i.game}/?join=${encodeURIComponent(i.code)}`,
       tag: 'i' + i.id,
-    }, 'i' + i.id.replace(/-/g, '').slice(0, 31));
+    }, 'i' + i.id.replace(/-/g, '').slice(0, 31), 'invite');
   }
   return { sent };
 }
@@ -216,7 +234,7 @@ async function notifyFriend(to, me) {
     body: `${from?.name || 'Someone'} wants to be your friend on James Games. Tap to say yes or no.`,
     url: './#friends',
     tag: 'f' + me,
-  }, 'f' + me.replace(/-/g, '').slice(0, 31));
+  }, 'f' + me.replace(/-/g, '').slice(0, 31), 'friend');
   return { sent };
 }
 
@@ -235,7 +253,7 @@ async function notifyGift(id, me) {
     body: 'Tap to collect them. They wait for 24 hours.',
     url: './#gifts',
     tag: 'gift',
-  }, 'gift');
+  }, 'gift', 'gift');
   return { sent };
 }
 
@@ -272,7 +290,7 @@ async function notifyGroup(group, ids, me) {
     body: `Join ${g?.name || 'the group'} on James Games to see each other’s scores and plan game nights. Tap to say yes or no.`,
     url: `groups/?id=${group}`,
     tag: 'g' + group,
-  }, topicOf('g', group));
+  }, topicOf('g', group), 'group');
   return { sent };
 }
 
@@ -289,7 +307,7 @@ async function notifyNight(id, me) {
     body: `${gameName(n.label, n.game)}, ${whenText(n.starts_at, n.tz)}. Tap to say if you’re coming and add it to your calendar.`,
     url: `night/?id=${n.id}`,
     tag: 'n' + n.id,
-  }, topicOf('n', n.id));
+  }, topicOf('n', n.id), 'night');
   return { sent };
 }
 
@@ -310,7 +328,7 @@ async function notifyNightOpen(id, me) {
     body: `${(await nameOf(me)) || 'Someone'} is waiting for you. Tap to join the game night.`,
     url: `${n.game}/?join=${encodeURIComponent(n.room)}`,
     tag: 'n' + n.id,
-  }, topicOf('n', n.id));
+  }, topicOf('n', n.id), 'night_soon');
   return { sent };
 }
 
@@ -327,7 +345,7 @@ async function notifyNightCancel(id, me) {
     body: `${(await nameOf(me)) || 'The host'} cancelled ${gameName(n.label, n.game)} on ${whenText(n.starts_at, n.tz)}.`,
     url: `night/?id=${n.id}`,
     tag: 'n' + n.id,
-  }, topicOf('n', n.id));
+  }, topicOf('n', n.id), 'night');
   return { sent };
 }
 
@@ -346,7 +364,7 @@ async function nightsDue() {
       body: 'Game night is almost here. Tap to see who’s coming and join the room.',
       url: `night/?id=${n.id}`,
       tag: 'n' + n.id,
-    }, topicOf('n', n.id));
+    }, topicOf('n', n.id), 'night_soon');
   }
   return { sent };
 }
@@ -393,7 +411,7 @@ async function triviaDue() {
       body: 'A new Brain Wager quiz is waiting for you. Tap to play.',
       url: `brain-wager/?t=${d.code}`,
       tag: `bw${d.code}${d.no}`,
-    }, `bw${d.code}${d.no}`);
+    }, `bw${d.code}${d.no}`, d.kind === 'soon' ? 'trivia_soon' : 'trivia');
   }
   return { sent };
 }
@@ -407,13 +425,43 @@ async function asyncDue() {
     if (d.kind === 'soon') {
       const to = (d.to || []).filter(isId); if (!to.length) continue;
       const hours = Math.max(1, Math.round((Date.parse(d.deadline) - Date.now()) / 3600000));
-      sent += await sendTo(to, { title, body: `⏰ About ${hours} hour${hours === 1 ? '' : 's'} left to make your move. Tap to play.`, url, tag: d.id }, d.id.replace(/-/g, ''));
+      sent += await sendTo(to, { title, body: `⏰ About ${hours} hour${hours === 1 ? '' : 's'} left to make your move. Tap to play.`, url, tag: d.id }, d.id.replace(/-/g, ''), 'clock');
     } else if (d.kind === 'late') {
       const all = (d.to || []).filter(isId), won = (d.winners || []).filter(isId), solo = won.length === 1;
-      if (solo) sent += await sendTo(won, { title, body: `${d.summary || '⏰ Time ran out.'} 🏆 You win!`, url, tag: d.id }, d.id.replace(/-/g, ''));
+      if (solo) sent += await sendTo(won, { title, body: `${d.summary || '⏰ Time ran out.'} 🏆 You win!`, url, tag: d.id }, d.id.replace(/-/g, ''), 'result');
       const rest = all.filter((p) => !solo || !won.includes(p));
-      if (rest.length) sent += await sendTo(rest, { title, body: d.summary || '⏰ Time ran out.', url, tag: d.id }, d.id.replace(/-/g, ''));
+      if (rest.length) sent += await sendTo(rest, { title, body: d.summary || '⏰ Time ran out.', url, tag: d.id }, d.id.replace(/-/g, ''), 'result');
     }
+  }
+  return { sent };
+}
+
+// ⌛ Bricks about to disappear and 🧩 today's puzzles (stats/supabase/notify_prefs.sql), for the players who asked.
+const PUZZLES = { fours: '🧩 Daily Fours', five: '🔤 Daily Five', sudogku: '🐶 Daily Sudogku' };
+export function dailyText(left) {
+  const names = (left || []).map((k) => PUZZLES[k]).filter(Boolean);
+  if (!names.length) return null;
+  const list = names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+  return { title: '🧩 Today’s puzzles are ready!', body: `${list} ${names.length === 1 ? 'is' : 'are'} waiting for you. Tap to play.` };
+}
+async function extraDue() {
+  let sent = 0;
+  const gifts = (await db('rpc/jg_gifts_due', { method: 'POST', body: '{}' }).catch((e) => { console.warn(e.message); return []; })) || [];
+  for (const g of gifts.slice(0, 200)) {
+    if (!isId(g.to)) continue;
+    const mins = Math.max(1, Math.round(Number(g.mins) || 60)), n = Math.max(1, Math.round(Number(g.n) || 1));
+    sent += await sendTo([g.to], {
+      title: `⌛ Your ${n} Bricks disappear soon!`,
+      body: `A friend’s gift is waiting. Collect it in the next ${mins >= 55 ? 'hour' : `${mins} minutes`} or it’s gone.`,
+      url: './#gifts',
+      tag: 'gift',
+    }, 'gift', 'gift_end');
+  }
+  const daily = (await db('rpc/jg_daily_due', { method: 'POST', body: '{}' }).catch((e) => { console.warn(e.message); return []; })) || [];
+  for (const d of daily.slice(0, 500)) {
+    const t = isId(d.to) && dailyText(d.left);
+    if (!t) continue;
+    sent += await sendTo([d.to], { ...t, url: './#daily', tag: 'daily' }, 'daily', 'daily');
   }
   return { sent };
 }
@@ -426,7 +474,7 @@ async function notify(gameId, me) {
   const claimed = await db(`jg_async_games?id=eq.${gameId}&pushed=lt.${g.version}`, {
     method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ pushed: g.version }) });
   if (!claimed?.length) return { sent: 0 };
-  const to = g.status === 'done' ? g.players.filter((p) => p !== me) : (g.turn && g.turn !== me ? [g.turn] : []);
+  const to = await wanting(g.status === 'done' ? g.players.filter((p) => p !== me) : (g.turn && g.turn !== me ? [g.turn] : []), g.status === 'done' ? 'result' : 'turn');
   if (!to.length) return { sent: 0 };
   const keys = await getKeys();
   const subs = await db(`jg_push_subs?player_id=in.(${to.join(',')})&select=endpoint,player_id,p256dh,auth`);
@@ -487,6 +535,7 @@ export async function handle(req) {
     if (body.action === 'nights_due') return json(await nightsDue());
     if (body.action === 'trivia_due') return json(await triviaDue());
     if (body.action === 'async_due') return json(await asyncDue());
+    if (body.action === 'extra_due') return json(await extraDue());
     if (['group', 'night', 'night_open', 'night_cancel'].includes(body.action)) {
       const me = await signedInUser(req);
       if (!me) return json({ error: 'Not signed in.' }, 401);

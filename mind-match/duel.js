@@ -281,7 +281,7 @@ export class Duels {
       else { this.view = 'game'; this.L.notifyMove(id); this.L.notifications.status().then((s) => { this.push = s; if (this.view === 'game') this.draw(); }).catch(() => {}); }
       this.draw(); this.el.querySelector('.mmd-body').scrollTop = 0; return;
     }
-    if (a === 'bell') { try { this.push = await this.L.notifications.enable(); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
+    if (a === 'bell') { try { this.push = await this.L.notifications.enable('turn'); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
     if (a === 'hide') { const id = this.row.id; await this.L.hideGame(id).catch(() => {}); this.games = (this.games || []).filter((g) => g.id !== id); this.close(); return; }
     if (a === 'quit') { this.el.querySelector('[data-mmd=quit]').outerHTML = '<p style="margin:14px 0 0"><b>Stop it? Your points so far stay, but you can’t add more.</b></p><button class="wide" data-mmd="quit2">⏹️ Yes, stop it</button><button class="wide" data-mmd="game">Keep playing</button>'; return; }
     if (a === 'quit2') {

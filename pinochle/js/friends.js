@@ -156,6 +156,7 @@ function signInHTML(what) {
 function pushHTML(v) {
   if (v.push === 'off') return '<button class="fr-b fr-big" data-fr="push">🔔 Get a buzz when friends invite you</button>';
   if (v.push === 'install') return '<p class="fr-soft">🔔 Tip: add James Games to your Home Screen to get a buzz when friends invite you.</p>';
+  if (v.push === 'on') return `<p class="fr-soft"><a href="${new URL('../../notifications/', import.meta.url).href}">🔔 Choose which notifications you get</a></p>`;
   return '';
 }
 function friendsHTML(v) {
@@ -264,7 +265,7 @@ function onTap(a, id) {
     case 'keep': v.confirm = null; draw(); return;
     case 'remove': v.confirm = null; act(() => removeFriend(id), `${nameOf(id)} isn’t on your friends list any more.`); return;
     case 'push':
-      notifications.enable().then((s) => { v.push = s; v.msg = s === 'on' ? '🔔 Done! You’ll get a buzz when friends invite you.' : ''; v.bad = false; draw(); },
+      notifications.enable('invite').then((s) => { v.push = s; v.msg = s === 'on' ? '🔔 Done! You’ll get a buzz when friends invite you.' : ''; v.bad = false; draw(); },
         (e) => { v.msg = e.message; v.bad = true; draw(); });
       return;
     case 'toFriends': { const inv = v.invite, ppl = v.people; openFriends(inv ? () => openInvite(inv) : ppl ? () => openAddFromGame(ppl) : null); return; }

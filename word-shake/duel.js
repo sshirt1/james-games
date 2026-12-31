@@ -124,7 +124,7 @@ export class Duels {
     }
     if (a === 'play') return this.kept(this.row.id, this.mine.filter((x) => x.d).length).d ? this.openGame(this.row.id) : this.play();
     if (a === 'see') return this.o.review(this.row, this.seat(), +v);
-    if (a === 'bell') { try { this.push = await this.L.notifications.enable(); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
+    if (a === 'bell') { try { this.push = await this.L.notifications.enable('turn'); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
     if (a === 'hide') { const id = this.row.id; await this.L.hideGame(id).catch(() => {}); return this.leave(); }
     if (a === 'quit') { this.ending = true; this.draw(); return; }
     if (a === 'keep') { this.ending = false; this.draw(); return; }

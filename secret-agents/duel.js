@@ -278,7 +278,7 @@ export class Pairs {
       if (bad) { this.err = bad; this.draw(); return; }
       await this.move({ p_act: 'clue', p_w: w, p_n: this.num }); return;
     }
-    if (a === 'bell') { try { this.push = await this.L.notifications.enable(); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
+    if (a === 'bell') { try { this.push = await this.L.notifications.enable('turn'); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
     if (a === 'hide') { const id = this.row.id; await this.L.hideGame(id).catch(() => {}); return this.leave(); }
     if (a === 'quit') { this.ending = true; this.draw(); return; }
     if (a === 'keep') { this.ending = false; this.draw(); return; }
