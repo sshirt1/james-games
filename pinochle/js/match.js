@@ -69,7 +69,7 @@ export function matchWith(games, them) { return matchRows(games).find((g) => mat
 export function matchNote(g, k, me) {
   const t = tally(g), s = `${t.w[k]}–${t.w[1 - k]}${t.t ? `, ${t.t} tie${t.t > 1 ? 's' : ''}` : ''}`, rounds = `${t.n} round${t.n === 1 ? '' : 's'}`;
   if (g.status === 'active') return `${g.turn === me ? 'Your turn' : 'Their turn'} · round ${t.n + 1}${t.n ? ` · ${s} so far` : ''}`;
-  if (ended(g) != null) return `🏁 Match over · ${s} in ${rounds}`;
+  if (ended(g) != null) return t.n ? `🏁 Match over · ${s} in ${rounds}` : '🏁 Match over · no rounds played';
   return t.n ? `😴 Resting · ${s} after ${rounds}` : '😴 Resting';
 }
 // The go button's words for the row
@@ -78,7 +78,7 @@ export function matchGo(g, me) { return g.status === 'active' ? (g.turn === me ?
 export function matchHTML(g, k, name) {
   const t = tally(g); if (!t) return '';
   const c = g.status === 'done' && !dropped(g) ? cheer(t.n) : '', since = day(t.at);
-  return `<p class="jgm-box" style="margin:10px 0;padding:10px 12px;border-radius:14px;background:rgba(127,127,127,.14);font-size:17px;line-height:1.35">${c ? `<b style="display:block;font-size:21px">${c}</b>` : ''}🔁 <b>Your match with ${esc(name)}</b>${since ? ` · since ${esc(since)}` : ''}<br>${t.n ? `${t.n} round${t.n === 1 ? '' : 's'} played · ${esc(scoreText(t, k, name))}` : 'The first round'}</p>`;
+  return `<p class="jgm-box" style="margin:10px 0;padding:10px 12px;border-radius:14px;background:rgba(127,127,127,.14);font-size:17px;line-height:1.35">${c ? `<b style="display:block;font-size:21px">${c}</b>` : ''}🔁 <b>Your match with ${esc(name)}</b>${since ? ` · since ${esc(since)}` : ''}<br>${t.n ? `${t.n} round${t.n === 1 ? '' : 's'} played · ${esc(scoreText(t, k, name))}` : ended(g) != null ? 'No rounds played' : 'The first round'}</p>`;
 }
 // What the screen says about a match that stopped: who ended it, or that it's resting
 export function stoppedText(g, k, name) {
