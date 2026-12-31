@@ -18,6 +18,8 @@ for (const r of rows) {
   const name = kind === 'daily' ? 'daily' : 'b' + r.n;
   if (seen.has(r.p)) continue;
   const n = r.n, reg = Array.from(r.p.slice(0, n * n), (c) => B36.indexOf(c));
+  const size = Array(n).fill(0); reg.forEach((g) => size[g]++);
+  if (Math.max(...size) > 3.3 * n) continue;   // leave out yards where one pen takes up a third of the board
   if (r.p.length !== n * n + n || D.countSolutions(n, reg) !== 1 || !D.solveLogic(n, reg, r.t).solved) throw new Error('bad puzzle ' + JSON.stringify(r));
   (lists[name] = lists[name] || []).push({ n, t: r.t, p: r.p });
   seen.add(r.p);
