@@ -121,8 +121,8 @@ begin
   foreach f in array array['jg_brick_duel', 'jg_async_offer'] loop
     select pg_get_functiondef(p.oid) into d from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = f;
     if d is not null and position('''mind-match''' in d) = 0 then
-      if position('''treat-tray'')' in d) = 0 then raise exception '% has changed: add mind-match to its list by hand', f; end if;
-      execute replace(d, '''treat-tray'')', '''treat-tray'', ''mind-match'')');
+      if position('''treat-tray''' in d) = 0 then raise exception '% has changed: add mind-match to its list by hand', f; end if;
+      execute replace(d, '''treat-tray''', '''treat-tray'', ''mind-match''');
     end if;
   end loop;
 end $$;

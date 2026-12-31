@@ -32,6 +32,7 @@ import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTM
 import { Reactions } from '../pinochle/js/reactions.js';
 import { foldPlayers } from '../pinochle/js/playersfold.js';
 import { Rematch } from '../pinochle/js/rematch.js';
+import { TakeTurns } from './duel.js';
 const GAME_TAG = gameNameTag('🎨 Draw & Guess'); // shown at the top of what ☰ opens and of the waiting room
 const E = window.DrawGuessEngine;
 const WORDS = window.DrawGuessWords;
@@ -79,6 +80,10 @@ tool.shape = null; tool.bucket = false; tool.more = COLORS.indexOf(tool.color) >
 // step: 'setup' (choosing), or 'teams' (the players voted for Team Race and now pick their teams).
 const NET = { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, cfg: { ...cfg }, step: 'setup', msg: '', busy: false, lost: false };
 const online = () => NET.mode !== 'offline';
+// 📬 Take turns with a friend (duel.js): draw one, they guess it within a minute and draw one back
+const turns = new TakeTurns({ words: WORDS, tool, saveTool: () => { try { localStorage.setItem(TOOL_KEY, JSON.stringify(tool)); } catch (e) { /* */ } },
+  signIn: () => { form.showSignIn = true; form.signName = form.signName || form.name; ui = 'menu'; render(); },
+  inMenu: () => $('overlay').classList.contains('show') && !!$('modal').querySelector('[data-dgt]'), cheer: () => { burst('🎉'); chime([784, 988, 1319]); } });
 
 function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function save() { if (practice) return;
@@ -1480,6 +1485,8 @@ function helpHTML() {
   <p>With 🎤 on, the drawer can tap <b>✅ Someone said it!</b> and pick who.</p>
   <h3>🗳️ Voting</h3>
   <p>The host can let everyone <b>vote</b> for the game in the room. Most votes wins! If Team Race wins, everyone taps <b>Join</b> on the team they want.</p>
+  <h3>📬 Take turns with a friend</h3>
+  <p>No need to be online at the same time! Tap <b>📬 New challenge</b>, pick a friend and draw a word. When they open it they get <b>1 minute</b> to guess it, then they draw one back for you. You play as a <b>team</b>: fast guesses earn more ⭐ points, and 🔥 counts how many you’ve guessed in a row.</p>
   <h3>⭐ For the host</h3>
   <p>Pick time limits so nobody gets stuck. You can always ⏭️ go on without waiting, ➕ add time, 🔄 get a new word, and take out (or let back in) a player from 👥.</p>
   <div class="row"><button class="btn go" data-a="close">👍 Got it</button></div></div>`;
@@ -1493,9 +1500,10 @@ function menuHTML() {
     ${pickCodeButton()}
     ${joinBox(form.code, NET.busy)}
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
+    <div class="dgbox" data-dgt>${turns.card()}</div>
     <div class="menugrid">
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
-      <button class="big" data-a="help">❓ How to play<small>All 3 ways to play</small></button>
+      <button class="big" data-a="help">❓ How to play<small>All the ways to play</small></button>
       <button class="big learn" data-a="practice" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>A practice round with pretend players</small></button>
     </div>
     <div class="row"><a class="btn gray small" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div>`;
@@ -1717,10 +1725,10 @@ async function act(a, v) {
     case 'hideSignIn': form.showSignIn = false; NET.msg = ''; render(); return;
     case 'signIn':
       NET.msg = n ? 'Making your account…' : 'Signing in…'; render();
-      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); }
+      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); turns.start(); }
       catch (e) { NET.msg = e.message || String(e); }
       render(); return;
-    case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; render(); return;
+    case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; turns.reset(); render(); return;
   }
 }
 function rememberName() { if (form.name.trim()) localStorage.setItem(NAME_KEY, form.name.trim()); }
@@ -1771,6 +1779,8 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
 } else if (q.get('watch')) { // 👀 a watch link
   form.code = q.get('watch').toUpperCase();
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
+} else if (q.get('g')) { // 📬 a take-turns game (from the 🔔 Your move list or a notification)
+  render(); turns.open(q.get('g'));
 } else render();
-verify().then(() => { render(); flushPending(); }).catch(() => {});
-window.__dg = { get S() { return S; }, get V() { return V; }, NET, E, act, get PIC() { return PIC; }, pads, get practice() { return practice; } };
+verify().then(() => { render(); flushPending(); turns.start(); }).catch(() => { turns.start(); });
+window.__dg = { get S() { return S; }, get V() { return V; }, NET, E, act, turns, get PIC() { return PIC; }, pads, get practice() { return practice; } };
