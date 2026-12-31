@@ -46,10 +46,18 @@ window.log = (t) => { const p = document.createElement('div'); p.textContent = t
 for (const [uid, name] of [[A, 'Ann'], [B, 'Ben']]) { const mem = new Map(); window.stores.set(uid, { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear(), key: (i) => [...mem.keys()][i] ?? null, get length() { return mem.size; } }); window.stores.get(uid).setItem('pinochle.account', JSON.stringify({ id: uid, name })); }
 open(A, 'Ann', 390, 664); open(B, 'Ben', 390, 664);
 document.getElementById('st').textContent = 'Ready: Ann (left) and Ben (right), both on a phone.';
-// 🎲 Put known tiles in the newest game's racks, so a test can plan known words.
+// 🎲 Set up the newest game for a test: the racks (Ann, Ben), tiles already on the board ("59C 60A 61T", square numbers
+// count across from the top left, 0 first) and whose move it is.
 document.getElementById('rig').onclick = async () => {
-  const a = document.getElementById('ra').value.toUpperCase(), b = document.getElementById('rb').value.toUpperCase();
-  await db.query(`update jg_async_games set state = jsonb_set(state, '{racks}', $1::jsonb), version = version + 1 where id = (select id from jg_async_games order by created_at desc limit 1)`, [JSON.stringify([a, b])]);
+  const v = (id) => document.getElementById(id).value.trim().toUpperCase();
+  const g = (await db.query(`select id, state, players from jg_async_games order by created_at desc limit 1`)).rows[0];
+  if (!g) { window.log('Start a game first.'); return; }
+  const st = g.state, b = st.board.split('');
+  for (const w of v('bd').split(/[\s,]+/).filter(Boolean)) { const m = w.match(/^(\d+)([A-Z])$/); if (m) b[+m[1]] = m[2]; }
+  st.board = b.join(''); st.racks = [v('ra'), v('rb')];
+  const who = document.getElementById('tn').value === 'Ben' ? 1 : 0;
+  st.turn = who;
+  await db.query(`update jg_async_games set state = $1::jsonb, turn = $2, version = version + 1 where id = $3`, [JSON.stringify(st), g.players[who], g.id]);
   window.poke();
-  window.log(`Tiles set: Ann ${a}, Ben ${b}`);
+  window.log(`Set: Ann ${v('ra')}, Ben ${v('rb')}, board ${v('bd') || '(same)'}, ${who ? 'Ben' : 'Ann'} to move`);
 };
