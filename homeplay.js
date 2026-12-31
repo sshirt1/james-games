@@ -16,6 +16,9 @@
 .jcin{text-align:center;text-transform:uppercase;letter-spacing:8px;font-weight:900!important;font-size:34px!important}
 .jcwatch{display:block;width:100%;min-height:52px;margin-top:10px;border:0;border-radius:16px;background:#e9edf6;color:#1b2a4a;font:inherit;font-size:18px;font-weight:800;cursor:pointer}
 .jcin::placeholder{letter-spacing:8px;color:#c3cbdb}
+.fbsend[data-state="short"]{background:#adb5bd}
+.fbsend[data-state="ok"]{background:#2b8a3e}
+.fberr.good{color:#2b8a3e}
 .wprow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px}
 .wprow b{flex:0 0 100%;font-size:17px}
 .wpc{min-height:48px;min-width:48px;padding:0 14px;border:3px solid #d6dcea;border-radius:16px;background:#fff;color:#1b2a4a;font:inherit;font-size:17px;font-weight:800;cursor:pointer}
@@ -47,22 +50,49 @@
   /* ───────── 🔑 Join with a code ───────── */
   const nameOf = (folder) => { const g = GAMES.find((x) => x.folder === folder); return g ? `${g.emoji || '🎮'} ${g.name}` : folder; };
   // Look a code up and go there. ui: the form's code box, where to say what's wrong, and its two buttons.
+  // The ▶️ Join button shows how far along the code is (data-state): grey while it's short, yellow once all 5 are in,
+  // green once the room is found. A full code is looked up once (one tiny read, kept a minute), never on a timer.
+  const found = new Map();   // code → { t, r }
+  async function lookup(code) {
+    const c = found.get(code);
+    if (c && Date.now() - c.t < 60e3) return c.r;
+    try {
+      const cf = await import('./pinochle/js/config.js');
+      const res = await fetch(`${cf.SUPABASE_URL}/rest/v1/rpc/jg_room_find`, { method: 'POST', headers: { apikey: cf.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_code: code }) });
+      if (!res.ok) return null;
+      const r = await res.json();
+      if (r?.game) found.set(code, { t: Date.now(), r });
+      return r;
+    } catch (x) { return null; }
+  }
+  const real = (r) => r?.game && (r.game === 'vote' || GAMES.some((g) => g.folder === r.game));
   function wire(form, input, say, go, eye) {
     const label = go.textContent;
-    input.addEventListener('input', () => { const v = input.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v !== input.value) input.value = v; say(''); });
+    let wait = 0;
+    const state = (v) => { go.dataset.state = v; };
+    const check = () => {
+      const v = input.value; clearTimeout(wait); say('');
+      if (v.length === 6) { state('ready'); return; }   // a Brain Wager quiz (only the 🔑 Join with a code box takes 6)
+      if (v.length !== 5) { state('short'); return; }
+      state('ready');
+      wait = setTimeout(async () => {
+        const r = await lookup(v);
+        if (input.value !== v || go.disabled) return;   // typed on, or already going
+        if (real(r)) { state('ok'); say(`✅ Found it: ${r.game === 'vote' ? '🗳️ a vote' : nameOf(r.game)}`, true); }
+        else if (r) say('No open room has that code yet. Check it with the host.');
+      }, 250);
+    };
+    input.addEventListener('input', () => { const v = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, +input.maxLength > 0 ? +input.maxLength : 6); if (v !== input.value) input.value = v; check(); });
+    check();
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const code = input.value, watch = e.submitter?.value === 'watch';
       if (code.length === 6) { location.href = `brain-wager/?t=${code}`; return; }   // Brain Wager's take-your-time quizzes
       if (code.length !== 5) { say(code ? `That’s ${code.length}. A room code has 5 letters or numbers.` : 'Type the code first.'); input.focus(); return; }
+      clearTimeout(wait);
       go.disabled = true; if (eye) eye.disabled = true; go.textContent = '🔍 Finding…'; say('');
-      let r = null;
-      try {
-        const c = await import('./pinochle/js/config.js');
-        const res = await fetch(`${c.SUPABASE_URL}/rest/v1/rpc/jg_room_find`, { method: 'POST', headers: { apikey: c.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_code: code }) });
-        if (res.ok) r = await res.json();
-      } catch (x) { /* said below */ }
-      if (r?.game && (r.game === 'vote' || GAMES.some((g) => g.folder === r.game))) {
+      const r = await lookup(code);
+      if (real(r)) {
         go.textContent = `Going to ${r.game === 'vote' ? '🗳️ the vote' : nameOf(r.game)}…`;
         location.href = `${r.game}/?${watch && !['vote', 'bingo'].includes(r.game) ? 'watch' : 'join'}=${code}`;   // (those two have no watching)
         return;
@@ -75,7 +105,7 @@
   window.jgJoinBox = (form) => {
     if (!form || form.dataset.wired) return; form.dataset.wired = '1';
     const err = form.querySelector('.jberr');
-    wire(form, form.querySelector('input'), (t) => { err.textContent = t; err.hidden = !t; }, form.querySelector('.jbgo'), form.querySelector('.jbwatch'));
+    wire(form, form.querySelector('input'), (t, good) => { err.textContent = t; err.hidden = !t; err.classList.toggle('good', !!good); }, form.querySelector('.jbgo'), form.querySelector('.jbwatch'));
   };
   document.querySelectorAll('[data-joinbox]').forEach(window.jgJoinBox);
   function openJoin() {
@@ -85,7 +115,7 @@
       <p class="fbhint">The host sees it in their waiting room. You don’t need to know which game it is.</p>
       <p class="fberr" aria-live="polite" hidden></p><button class="fbsend" type="submit">▶️ Join</button><button class="jcwatch" type="submit" value="watch">👀 Just watch</button></form>`;
     const input = body.querySelector('input'), err = body.querySelector('.fberr'), go = body.querySelector('.fbsend');
-    wire(body.querySelector('form'), input, (t) => { err.textContent = t; err.hidden = !t; }, go, body.querySelector('.jcwatch'));
+    wire(body.querySelector('form'), input, (t, good) => { err.textContent = t; err.hidden = !t; err.classList.toggle('good', !!good); }, go, body.querySelector('.jcwatch'));
     if (!box.open) box.showModal();
     input.focus();
   }

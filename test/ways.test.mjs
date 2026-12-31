@@ -31,6 +31,7 @@ for (const g of GAMES.filter((x) => !x.hidden)) {
   assert.ok(x, `${g.folder} needs a line in fits.js`);
   assert.ok(x.solo || x.ch || x.on || x.pass || x.local, `${g.folder} has no way to play in fits.js`);
 }
+for (const g of GAMES) assert.match(g.added || '', /^20\d\d-[01]\d-[0-3]\d$/, `${g.folder} needs added: 'YYYY-MM-DD' in GAMES (✨ New this week)`);
 for (const f of Object.keys(FITS)) assert.ok(GAMES.some((g) => g.folder === f), `fits.js has ${f}, which isn't in GAMES`);
 const n = (k) => GAMES.filter((g) => !g.hidden && FITS[g.folder] && k(FITS[g.folder])).length;
 console.log(`ok: ${n((x) => x.solo)} solo, ${n((x) => x.ch)} challenge (${team.length} team), ${n((x) => x.on && !x.async)} live`);
