@@ -26,6 +26,7 @@ import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTM
 import { Reactions } from '../pinochle/js/reactions.js';
 import { foldPlayers } from '../pinochle/js/playersfold.js';
 import { Rematch } from '../pinochle/js/rematch.js';
+import { Duels } from './duel.js';
 const NAME_TAG = gameNameTag('📝 Letter Lists');   // shown at the top of what ☰ opens and of the waiting room
 const E = window.LetterListsEngine;
 const PACKS = window.LL_PACKS;
@@ -52,6 +53,12 @@ const form = { name: localStorage.getItem(NAME_KEY) || '', code: '', pin: '', si
 if (!localStorage.getItem(TOKEN_KEY)) localStorage.setItem(TOKEN_KEY, Math.random().toString(36).slice(2) + Date.now().toString(36));
 const myToken = localStorage.getItem(TOKEN_KEY);
 
+// 📬 team challenges with a friend (duel.js): their box on the start screen, and their own screens over the game
+const duels = new Duels({
+  me: () => account.user?.id || null, myName: () => myName(), render: () => render(),
+  signIn: () => { ui = 'menu'; form.showSignIn = true; form.signName = form.signName || form.name; render(); document.querySelector('#modal [data-f=signName]')?.scrollIntoView({ block: 'center' }); },
+  inMenu: () => !!document.getElementById('duels'),
+});
 let S = null;          // the game (on a joined device: the host's copy, with other lists hidden while writing)
 let mine = [];         // my answers this round
 let mineKey = '';      // which game and round `mine` belongs to
@@ -1331,6 +1338,7 @@ function menuHTML() {
     ${pickCodeButton()}
     ${joinBox(form.code, NET.busy)}
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
+    <div class="duelbox" id="duels">${duels.card()}</div>
     <div class="menugrid three">
       <button class="big" data-a="custom">✏️ Our categories<small>${customList.length ? `${customList.length} made` : 'Make your own'}</small></button>
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Yours and everyone’s' : 'Everyone’s'}</small></button>
@@ -1500,6 +1508,10 @@ function helpHTML() {
   <p>The host can pick <b>👯 Match</b> instead of <b>🦄 Regular</b>. Now you want the <b>same</b> answers as everyone else! If someone else has the same answer, everyone with it gets <b>1 point</b>, however many of you there are. No match = 0.</p>
   <p>With <b>2 players</b> the game picks 👯 Match for you: you’re a <b>🤝 team</b> with one score, trying to beat your best. With 3 or more it picks 🦄 Regular. The host can still change it.</p>
   <div class="ex">Letter <b>B</b>, 🐾 Animals:<br>You, Mom and Dad: <b>Bear</b> → 1 point each 👯<br>Grandpa: <b>Baboon</b> → 0 (nobody matched)</div>
+  <h3>📬 Team up with a friend</h3>
+  <p>Send a friend a <b>team challenge</b>: you both get the same letter and the same list, and each of you plays whenever you like. When you’ve both finished a round, you see each other’s answers. Every answer you <b>both</b> wrote is a point for your team 👯. Capitals, “the” and plurals don’t matter (<b>Bear</b> = <b>bears</b>), and neither do small spelling slips the game knows. There’s no voting: if you both thought of it, it counts!</p>
+  <div class="ex">Letter <b>B</b>, 🐾 Animals: you <b>Bear</b>, your friend <b>Bears</b> → 👯 1 point together<br>🍕 Foods: you <b>Banana</b>, your friend <b>Bagel</b> → no point</div>
+  <p>Try to beat your best score together!</p>
   <h3>🔍 Checking</h3>
   <p>When time’s up, everyone checks the answers. Tap any answer to vote 👍 or 👎 on it, or to say it’s the <b>same</b> as someone else’s (like <b>Bears</b> and <b>Big Bear</b>). The game adds up the points. Tap <b>✅ Done checking</b> when you’re happy.</p>
   <h3>🏁 The end</h3>
@@ -1624,10 +1636,10 @@ async function act(a, v) {
     case 'hideSignIn': form.showSignIn = false; NET.msg = ''; render(); return;
     case 'signIn':
       NET.msg = n ? 'Making your account…' : 'Signing in…'; render();
-      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); loadCustom().then(render); }
+      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); loadCustom().then(render); duels.start(); }
       catch (e) { NET.msg = e.message || String(e); }
       render(); return;
-    case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; customWhere = 'device'; customList = loadJSON(CUSTOM_KEY) || []; render(); return;
+    case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; duels.signedOut(); customWhere = 'device'; customList = loadJSON(CUSTOM_KEY) || []; render(); return;
   }
 }
 function rememberName() { if (form.name.trim()) localStorage.setItem(NAME_KEY, form.name.trim()); }
@@ -1696,7 +1708,7 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
 } else if (q.get('watch')) {   // 👀 a watch link
   form.code = q.get('watch').toUpperCase();
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
-} else if (lastWay() === 'solo' && !savedLocal()) act('setup');   // the way you played last
+} else if (lastWay() === 'solo' && !savedLocal() && !q.get('g') && !q.get('challenge')) act('setup');   // the way you played last
 else render();
-verify().then(() => { render(); flushPending(); loadCustom().then(render); }).catch(() => {});
-window.__ll = { get S() { return S; }, NET, E, act, get mine() { return mine; }, get ui() { return ui; }, get practice() { return practice; } };
+verify().then(() => { render(); flushPending(); loadCustom().then(render); duels.start(); }).catch(() => {});
+window.__ll = { get S() { return S; }, NET, E, act, duels, get mine() { return mine; }, get ui() { return ui; }, get practice() { return practice; } };

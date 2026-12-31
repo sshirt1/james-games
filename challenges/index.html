@@ -37,6 +37,7 @@ a.av{text-decoration:none}
 .pick{font-size:15px;font-weight:800;color:#1d7f50;background:#d3f9d8;border-radius:999px;padding:2px 10px;margin-left:6px;white-space:nowrap}
 .step{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#4c6ef5;color:#fff;font-size:19px;margin-right:6px}
 .more{min-height:52px;padding:0 16px;border:0;border-radius:16px;background:#e9ecf5;color:var(--dark);font:inherit;font-weight:800;cursor:pointer;margin-top:8px}
+.teamup{margin:16px 0 4px;font-size:20px}.teamup span{display:block;font-size:15px;font-weight:600;color:var(--soft)}
 </style>
 </head>
 <body>
@@ -142,7 +143,7 @@ function gameRow(g) {
   const others = g.players.filter((p) => p.id !== me()), done = g.status === 'done', my = !done && g.turn === me(), won = g.winners?.includes(me()), tie = g.winners?.length > 1;
   const who = others.map((p) => esc(p.name)).join(', '), left = timeLeft(g);
   const note = done && TOGETHER.has(g.game) ? (won ? '🎉 You won together' : esc(g.summary || '😬 The agents got away'))   // 🕵️ played together
-    : done && info?.team ? ((g.game === 'mind-match' || g.game === 'mind-meter') && g.summary ? esc(g.summary) : '🏁 Over · you played as a team') : done ? (tie ? '🤝 It ended in a tie' : won ? '🏆 You won' : `${esc(others.find((p) => g.winners?.includes(p.id))?.name || others[0]?.name)} won`) : esc(g.summary || '');
+    : done && info?.team ? ((g.game === 'mind-match' || g.game === 'mind-meter' || g.game === 'letter-lists') && g.summary ? esc(g.summary) : '🏁 Over · you played as a team') : done ? (tie ? '🤝 It ended in a tie' : won ? '🏆 You won' : `${esc(others.find((p) => g.winners?.includes(p.id))?.name || others[0]?.name)} won`) : esc(g.summary || '');
   const go = done ? '👀 See' : my ? '▶️ Play' : '⏳ Their turn';
   return `<a class="row ${my ? 'hot' : ''}" href="../${esc(FOLDER_RE.test(g.game) ? g.game : '')}/?g=${esc(g.id)}">${others.length === 1 ? face(others[0].id, false) : `<span class="e">${esc(emoji)}</span>`}
     <span class="w"><b class="wrap">${esc(emoji)} ${esc(name)} · ${who}</b><span>${note}</span>${left ? `<span class="tl">⏰ ${esc(left)}</span>` : ''}</span><span class="go">${go}</span></a>`;
@@ -189,12 +190,13 @@ function newHTML() {
     return `<button class="row ${st.pick === p.id ? 'on' : ''}" data-a="who" data-v="${esc(p.id)}" aria-pressed="${st.pick === p.id}">${face(p.id, false)}<span class="w"><b>${esc(p.name)}</b><span>${esc(s || 'No challenges together yet')}</span></span><span class="tag">${st.pick === p.id ? '✅' : ''}</span></button>`; }).join('')
     + (order.length > SHOW && !st.allFriends ? `<button class="more" data-a="allfriends">⬇️ Show all ${order.length} friends</button>` : '')
     + `<button class="row ${st.pick === 'link' ? 'on' : ''}" data-a="who" data-v="link" aria-pressed="${st.pick === 'link'}"><span class="e">🔗</span><span class="w"><b>Send a link</b><span>For someone without an account. They can play as a guest.</span></span><span class="tag">${st.pick === 'link' ? '✅' : ''}</span></button>`;
-  const day = gameOfDay(), list = [...CHALLENGE_GAMES].sort((a, b) => (b[0] === day) - (a[0] === day));
+  const day = gameOfDay(), together = (g) => !!g[3] || TOGETHER.has(g[0]), list = [...CHALLENGE_GAMES].sort((a, b) => together(a) - together(b) || (b[0] === day) - (a[0] === day));   // 🤝 team games together, at the end
   const pickName = st.pick && st.pick !== 'link' ? nameOf(st.pick) : '';
-  const games = list.map(([folder, emoji, name]) => {
+  const games = list.map(([folder, emoji, name], i) => {
     const off = st.pick === 'link' && NO_LINK.has(folder), r = pickName ? rivalShort(line(folder, st.pick), pickName) : '';
     const sub = off ? 'Needs a friend on James Games' : pickName ? (r ? `⚔️ ${r}` : CHALLENGE_ABOUT[folder] || 'Take turns, whenever you each have a minute.') : CHALLENGE_ABOUT[folder] || 'Take turns, whenever you each have a minute.';
-    return `<button class="row ${off ? 'off' : ''}" data-a="game" data-v="${esc(folder)}" ${off ? 'disabled' : ''}><span class="e">${esc(emoji)}</span><span class="w"><b class="wrap">${esc(name)}${folder === day ? '<span class="pick">⭐ Today’s game</span>' : ''}</b><span>${esc(sub)}</span></span><span class="go">${st.pick ? '📬 Go' : ''}</span></button>`;
+    const head = together(list[i]) && !together(list[i - 1] || []) ? '<h4 class="teamup">🤝 Team up<span>Play together and beat your best</span></h4>' : '';
+    return `${head}<button class="row ${off ? 'off' : ''}" data-a="game" data-v="${esc(folder)}" ${off ? 'disabled' : ''}><span class="e">${esc(emoji)}</span><span class="w"><b class="wrap">${esc(name)}${folder === day ? '<span class="pick">⭐ Today’s game</span>' : ''}</b><span>${esc(sub)}</span></span><span class="go">${st.pick ? '📬 Go' : ''}</span></button>`;
   }).join('');
   return `<div class="card" id="new"><h2>📬 New challenge</h2>
     <h3><span class="step">1</span>Who?</h3>${P.length ? '' : '<p>You don’t have any friends here yet. <a href="../#friends">👥 Add one</a> by their username, or send a link.</p>'}${who}

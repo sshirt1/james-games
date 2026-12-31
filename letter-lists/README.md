@@ -14,6 +14,9 @@ A fast category word game for 2–8 players. Play against the computer on one de
 - **Computers:** 1–7, each Easy, Medium or Hard. Easy ones leave more blanks and pick short, common words; Hard ones fill almost everything, pick longer words and go for bonus words when bonus is on (in Match mode they go for the most common answers). They only write answers the game knows.
 - **Against computers** the game is saved as you go. ☰ or leaving the page pauses the clock; ▶️ Keep playing picks it up again.
 
+## 📬 Team challenges (take your time)
+Two friends get the **same letter and the same categories** and each plays whenever they like (1, 3 or 5 rounds; 6, 9 or 12 categories; 1, 2 or 3 minutes). It's a 🤝 team game: every answer you **both** wrote is a point together, and the pair's best for those settings is the score to beat. When you've both finished a round, it shows to both of you with the matches lit up (👯). Answers match when they're the same word: capitals, spaces, "the", plurals and small slips of words the game knows don't matter; an answer with the wrong letter never matches, and there's no voting. Your answers stay hidden in the database until the other has finished that round. Links, time limits and guests work like every other challenge.
+
 ## Host tools (online)
 So nobody gets stuck, the host picks a **🔍 time to check** the answers (1, 2 or 3 min, or none; 2 min to start) and how long the scores stay up before the **⏭️ next round** (host taps, 15 s, 30 s or 1 min; 30 s to start). When checking time runs out, the answers are scored. During a game the host can **➕ add time** (while writing too), **⏹️ stop the timer**, **⏭️ score it now** and **✋ wait** on the scores. The host's **👥** button lists the players and can **✖ take out** someone who is stuck, so the game stops waiting for them (their points are kept). They come back by joining with the code.
 
@@ -25,6 +28,10 @@ So nobody gets stuck, the host picks a **🔍 time to check** the answers (1, 2 
 | `engine.js` | The rules: letters, categories, checking, voting, scoring, computer players and Easy-mode choices (no screen code; also runs in Node) |
 | `game.js` | Screens, controls, online play and stats |
 | `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
+| `duel.js` | 📬 Team challenges: the start screen's box and the challenge screens (`keys()` says which answers match) |
+| `supabase/letter_lists_duel.sql` | Team challenges: answers kept hidden until both finish a round, matching, and stats when it's over |
+| `test/database.test.mjs` | Checks `letter_lists_duel.sql` in PGlite: `node letter-lists/test/database.test.mjs` |
+| `test/two-players.html` | Test page: both players on one screen, Supabase replaced by PGlite in the browser |
 | `supabase/letter_lists.sql` | Stats tables, the family's own categories, security rules and functions |
 | `test/engine.test.js` | Rules checks: `node letter-lists/test/engine.test.js` |
 
