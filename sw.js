@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v247';   // also the site's version: pinochle/js/update.js compares it with the server's
+const CACHE = PREFIX + 'v248';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/arrive.js', './pinochle/js/update.js', './pinochle/js/corner.js',
@@ -32,6 +32,7 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   './treat-tray/', './treat-tray/index.html', './treat-tray/style.css', './treat-tray/engine.js', './treat-tray/levels.js', './treat-tray/game.js', './treat-tray/thumb.jpg',
   './cube-coach/', './cube-coach/index.html', './cube-coach/engine.js', './cube-coach/cube3d.js', './cube-coach/quick.js', './cube-coach/scan.js', './cube-coach/game.js', './cube-coach/thumb.jpg',
   './charge-rush/', './charge-rush/index.html', './charge-rush/thumb.jpg',
+  './pinball/', './pinball/index.html', './pinball/style.css', './pinball/engine.js', './pinball/themes.js', './pinball/game.js', './pinball/thumb.jpg',
   './letter-dash/', './letter-dash/index.html', './letter-dash/net.js', './letter-dash/thumb.jpg',
   './franchise-frenzy/', './franchise-frenzy/index.html', './franchise-frenzy/engine.js', './franchise-frenzy/levels.js', './franchise-frenzy/challenges.js', './franchise-frenzy/game.js', './franchise-frenzy/thumb.jpg',
   './tile-tycoon/', './tile-tycoon/index.html', './tile-tycoon/engine.js', './tile-tycoon/game.js', './tile-tycoon/net.js', './tile-tycoon/media.js', './tile-tycoon/thumb.jpg',

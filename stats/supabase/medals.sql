@@ -329,11 +329,23 @@ special (game, field, min, name, ico, need, tier, sort) as (values
   ('franchisefrenzy', 'athletes', 245, 'Every Star', '🌠', 'Collect all 245 star athletes: Hall of Famers and event legends too', 4, 19),
   ('franchisefrenzy', 'events', 1, 'Event Rookie', '🎉', 'Win a prize in a Franchise Frenzy event', 1, 14),
   ('franchisefrenzy', 'events', 10, 'Event Regular', '🎪', 'Win prizes in 10 events', 2, 15),
-  ('franchisefrenzy', 'events', 30, 'Event Legend', '🎆', 'Win prizes in 30 events', 3, 16)),
+  ('franchisefrenzy', 'events', 30, 'Event Legend', '🎆', 'Win prizes in 30 events', 3, 16),
+  -- Pinball (pinball/supabase/pinball.sql, which adds these too): games played, best score, missions finished
+  ('pinball', 'games', 1, 'First Flip', '🕹️', 'Play a game of Pinball', 1, 1),
+  ('pinball', 'games', 10, 'Flipper Fan', '👆', 'Play 10 games of Pinball', 1, 2),
+  ('pinball', 'games', 50, 'Arcade Regular', '🎟️', 'Play 50 games of Pinball', 2, 3),
+  ('pinball', 'games', 100, 'Pinball Hall of Fame', '🏛️', 'Play 100 games of Pinball', 3, 4),
+  ('pinball', 'best', 25000, 'Bumper Buddy', '💥', 'Score 25,000 in one game of Pinball', 1, 10),
+  ('pinball', 'best', 100000, 'High Scorer', '🌟', 'Score 100,000 in one game of Pinball', 2, 11),
+  ('pinball', 'best', 500000, 'Score Machine', '🚀', 'Score 500,000 in one game of Pinball', 3, 12),
+  ('pinball', 'best', 2000000, 'Flipper Wizard', '🧙', 'Score 2,000,000 in one game of Pinball', 4, 13),
+  ('pinball', 'missions', 10, 'Mission Ready', '🎯', 'Finish 10 Pinball missions', 1, 20),
+  ('pinball', 'missions', 50, 'Mission Hero', '🎖️', 'Finish 50 Pinball missions', 2, 21),
+  ('pinball', 'missions', 200, 'Mission Legend', '🏆', 'Finish 200 Pinball missions', 4, 22)),
 all_defs as (
   select g.game, g.fn, c.field, c.min, c.name, c.ico, format(c.need, g.title) as need, c.tier, c.sort from games g cross join common c
   union all
-  select s.game, coalesce(g.fn, case s.game when 'franchisefrenzy' then 'franchise_frenzy_leaderboard' when 'dailyfours' then 'daily_fours_leaderboard' when 'dailyfive' then 'daily_five_leaderboard' when 'bonusround' then 'bonus_round_leaderboard' when 'cryptograms' then 'cryptograms_leaderboard' when 'calcquest' then 'calc_quest_leaderboard' else 'dogdoku_leaderboard' end), s.field, s.min, s.name, s.ico, s.need, s.tier, s.sort
+  select s.game, coalesce(g.fn, case s.game when 'pinball' then 'pinball_leaderboard' when 'franchisefrenzy' then 'franchise_frenzy_leaderboard' when 'dailyfours' then 'daily_fours_leaderboard' when 'dailyfive' then 'daily_five_leaderboard' when 'bonusround' then 'bonus_round_leaderboard' when 'cryptograms' then 'cryptograms_leaderboard' when 'calcquest' then 'calc_quest_leaderboard' else 'dogdoku_leaderboard' end), s.field, s.min, s.name, s.ico, s.need, s.tier, s.sort
   from special s left join games g on g.game = s.game)
 insert into public.jg_medal_defs (id, game, fn, field, min, name, ico, need, tier, sort)
 select game || '.' || field || '.' || min, game, fn, field, min, name, ico, need, tier, sort from all_defs
