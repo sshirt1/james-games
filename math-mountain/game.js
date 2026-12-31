@@ -203,3 +203,4 @@ function tip() {
 }
 menu();
 sendWaiting();
+{ const go = new URLSearchParams(location.search).get('stop'); if (go && T(go)) stop(go); }   // ?stop=decmul opens a stop (handy for links from a teacher or parent)
