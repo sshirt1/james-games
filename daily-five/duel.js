@@ -101,7 +101,7 @@ export class Duels {
       if (row) { window.jgUsage?.start('duel'); await this.openGame(row.id); } return;
     }
     if (a === 'play') { this.play(); return; }
-    if (a === 'bell') { try { this.push = await this.L.notifications.enable(); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
+    if (a === 'bell') { try { this.push = await this.L.notifications.enable('turn'); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
     if (a === 'hide') { const id = this.row.id; await this.L.hideGame(id).catch(() => {}); this.view = ''; this.o.menu(); this.pull(); return; }
     if (a === 'quit') { document.querySelector('[data-d=quit]').outerHTML = '<p style="margin:14px 0 0"><b>End it? Your friend wins.</b></p><button class="wide" data-d="quit2">🏳️ Yes, end it</button><button class="wide" data-d="keep">Keep playing</button>'; return; }
     if (a === 'keep') { this.draw(); return; }

@@ -148,6 +148,15 @@ function deviceName() {
   return `${what}${installed() ? ' app' : ''}`;
 }
 
+// 🔔 Which notifications the account wants (stats/supabase/notify_prefs.sql, the notifications/ page). The same on every device.
+export const notifyPrefs = {
+  get: () => rpc('jg_push_prefs_get'),   // → { prefs: { kind: true|false }, hour, tz }
+  save(prefs, hour) {
+    let tz = null; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch (e) { /* */ }
+    return rpc('jg_push_prefs_save', { p: prefs || {}, p_hour: hour ?? null, p_tz: tz });
+  },
+};
+
 export const notifications = {
   // 'unsupported' | 'install' (iPhone/iPad: add to the Home Screen first) | 'denied' | 'off' | 'on'
   async status() {
@@ -161,8 +170,9 @@ export const notifications = {
       return (await rpc('jg_push_check', { p_endpoint: sub.endpoint })) ? 'on' : 'off';
     } catch (e) { return 'off'; }
   },
-  // Must be called from a tap (iPhone and iPad only ask then).
-  async enable() {
+  // Must be called from a tap (iPhone and iPad only ask then). kind: the kind of notification the button asked for (KINDS in
+  // notifications/index.html), switched on for the account too, in case it was off.
+  async enable(kind) {
     if (!sb || !account.user) throw new Error('Sign in first.');
     if (!('PushManager' in window)) throw new Error(isApple() && !installed() ? 'Add James Games to your Home Screen first, then turn on notifications there.' : 'This browser can’t show notifications.');
     const perm = await Notification.requestPermission();
@@ -172,6 +182,7 @@ export const notifications = {
     if (sub && sub.options?.applicationServerKey && b64u(new Uint8Array(sub.options.applicationServerKey)) !== key) { await sub.unsubscribe(); sub = null; }
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64u(key) });
     await rpc('jg_push_subscribe', { p_sub: sub.toJSON(), p_device: deviceName() });
+    if (kind) await notifyPrefs.save({ [kind]: true }).catch(() => {});
     return 'on';
   },
   async disable() {

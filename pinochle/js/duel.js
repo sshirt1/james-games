@@ -138,7 +138,7 @@ export class Duel {
     if (a === 'set') { const [k, x] = v.split(':'); this.o[k] = k === 'rounds' ? +x : x; this.draw(); return; }
     if (a === 'again') { this.rv.load(); const k = this.seat(); this.pick = this.row.players[1 - k].id; this.o = { ...this.o, ...this.row.state.o }; return this.create(); }
     if (a === 'create') return this.create(); if (a === 'play') return this.play();
-    if (a === 'bell') { try { this.push = await notifications.enable(); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
+    if (a === 'bell') { try { this.push = await notifications.enable('turn'); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
     if (a === 'hide') { const id = this.row.id; this.close(); await hideGame(id).catch(() => {}); this.pull?.(); return; }
     if (a === 'quit') { this.el.querySelector('[data-du=quit]').outerHTML = '<div class="du-seg" style="margin-top:12px"><span style="width:100%">End it? Your friend wins.</span><button data-du="quit2">🏳️ End it</button><button data-du="keep">Keep playing</button></div>'; return; }
     if (a === 'keep') { this.draw(); return; }

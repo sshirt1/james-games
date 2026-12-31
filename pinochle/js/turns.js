@@ -185,7 +185,7 @@ export class TakeTurns {
     if (a === 'play') return this.play();
     if (a === 'drop') { this.unsent = null; if (this.row) this.show('game'); else this.close(); return; }
     if (a === 'see') { this.just = null; this.show('game'); return; }
-    if (a === 'bell') { try { this.push = await notifications.enable(); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
+    if (a === 'bell') { try { this.push = await notifications.enable('turn'); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
     if (a === 'hide') { const id = this.row.id; this.close(); await hideGame(id).catch(() => {}); this.pull?.(); return; }
     if (a === 'quit') { this.el.querySelector('[data-tt=quit]').outerHTML = `<div class="tt-seg" style="margin-top:12px"><span style="width:100%">${team(this.row.state) ? 'End it? The game stops for both of you.' : 'End it? Your friend wins.'}</span><button data-tt="quit2">🏳️ End it</button><button data-tt="keep">Keep playing</button></div>`; return; }
     if (a === 'keep') { this.draw(); return; }

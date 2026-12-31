@@ -525,7 +525,7 @@ let acctMsg = '';
 function accountHTML() {
   return `<h2 id="account">⚙️ My account</h2><div class="card acct">
     <p class="signed">Signed in as <b>${esc(account.user?.name || P.user.name)}</b></p>
-    <div class="acts"><button class="act soft" data-a="rename">✏️ Change my name</button></div>
+    <div class="acts"><button class="act soft" data-a="rename">✏️ Change my name</button><a class="act soft" href="../notifications/">🔔 Notifications</a></div>
     <label class="acset"><input type="checkbox" id="acHide" ${hidden ? 'checked' : ''} ${hidden == null ? 'disabled' : ''}><span>🙈 Hide me from the public trophies
       <small>Your name stays off the 🌟 trophy leaders that everyone sees. Your 👥 friends still see your stats, and your wins and 🏅 medals still count.</small></span></label>
     ${hidden == null ? '<p class="err">Couldn’t load this setting. Check the internet and tap 🔄.</p>' : ''}

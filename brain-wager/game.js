@@ -1586,7 +1586,7 @@ async function act(a, v) {
     case 'shareEvent': return share(EV.name, `Play my ${GAME.name} ${EV.kind === 'tournament' ? 'tournament' : 'quiz'} “${EV.name}”! Code ${EV.code}`, evLink(EV.code));
     case 'shareRoom': return share(GAME.name, `Join my ${GAME.name} game! Room code ${NET.code}`, linkTo({ join: NET.code }));
     case 'notifOn':
-      try { notif = await notifications.enable(); toast('🔔 You’ll get a buzz when a round is ready.'); } catch (e) { toast(e.message); notif = await notifications.status().catch(() => 'off'); }
+      try { notif = await notifications.enable('trivia'); toast('🔔 You’ll get a buzz when a round is ready.'); } catch (e) { toast(e.message); notif = await notifications.status().catch(() => 'off'); }
       render(); return;
     case 'delEvent':
       if (!delArm || Date.now() - delArm > 4000) { delArm = Date.now(); render(); setTimeout(() => { delArm = 0; if (ui === 'event') render(); }, 4000); return; }

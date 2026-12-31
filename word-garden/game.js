@@ -174,7 +174,7 @@ function gameItem(g) {
     <span class="who"><b>with ${others.map((p) => esc(p.name)).join(', ')}</b><span>${score}</span><span>${esc(g.summary || '')}</span>${g.status === 'active' && g.deadline ? `<span>⏰ ${esc(timeLeft(g))}</span>` : ''}</span><span class="tag">${tag}</span></button>`;
 }
 function pushHTML() {
-  if (pushState === 'on') return '<p class="soft" style="margin:12px 0 0">🔔 Notifications are on for this device. <button class="btn small gray" data-a="pushOff">Turn off</button></p>';
+  if (pushState === 'on') return '<p class="soft" style="margin:12px 0 0">🔔 Notifications are on for this device. <a href="../notifications/">Choose which</a> <button class="btn small gray" data-a="pushOff">Turn off</button></p>';
   if (pushState === 'install') return '<p class="note">🔔 To get a buzz when it’s your move on an iPhone or iPad: tap Share ⬆️ then “Add to Home Screen”, open James Games from there, and turn on notifications.</p>';
   if (pushState === 'denied') return '<p class="note">🔕 Notifications are blocked for James Games. Turn them on in Settings to get a buzz when it’s your move.</p>';
   if (pushState === 'unsupported') return '';
@@ -804,7 +804,7 @@ async function act(a, v, el) {
     case 'more': showMore(); return;
     case 'again': again(); return;
     case 'pushOn':
-      try { pushState = await notifications.enable(); toast('🔔 You’ll get a buzz when it’s your move!'); } catch (e) { toast('😕 ' + e.message, 4000); pushState = await notifications.status(); }
+      try { pushState = await notifications.enable('turn'); toast('🔔 You’ll get a buzz when it’s your move!'); } catch (e) { toast('😕 ' + e.message, 4000); pushState = await notifications.status(); }
       render(); return;
     case 'pushOff': pushState = await notifications.disable(); render(); return;
     case 'avatar': if (await openAvatarBuilder()) render(); return;
