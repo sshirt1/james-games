@@ -16,6 +16,14 @@ A drawing and guessing party game for 2–16 players, played online. Each person
 - **🗳️ Players vote:** instead of picking the mode, the host can set **Who picks the game → 🗳️ Players vote**. Everyone in the room taps the mode they want (tap again to take a vote back), and the votes show live. When the host taps **Count the votes**, the most votes wins (a tie is picked at random; no votes means the host's last mode). If Team Race wins, everyone picks a team and the host taps Start (or 🗳️ Vote again).
 - **Joining late:** people can join after the game starts. In First to Guess and Speed Points they guess; in Team Race they join the smallest team and take their turn drawing.
 
+## 📬 Take turns with a friend (no need to be online together)
+
+The start screen's **📬 Take turns** box: pick a friend (or 🔗 send a link to anyone, who can play as a guest), the words (Easy, Medium, Hard or Mix) and the ⏰ time for each turn, then **draw the first one**: pick 1 of 3 words, draw it and tap **✅ Send**. When your friend opens it and taps Start, they get **1 minute** to guess (the clock keeps going if they leave). The drawing appears line by line, blanks show how many letters, and a letter shows at 30 and 45 seconds (never more than half). Then they draw one back for you, so there's always a turn waiting for one of you.
+
+It's a **team game**: two people trading drawings can't fairly beat each other (drawing badly would win), so you score together. A right guess earns **10 ⭐ points**, going down to 2 by the end of the minute, and **🔥** counts drawings guessed in a row (the best streak is kept). Either player can 🏁 stop the game. It has no win–loss record and pays no Bricks.
+
+It runs on the shared take-your-time games (`pinochle/js/async.js`, `jg_async_games`, game `draw-guess`): the 🔔 Your move list, notifications, ⏰ time limits and challenge links work as in the other challenges. Only the last two drawings are kept in a game (the one waiting and the last one guessed), squeezed small; the word waiting to be guessed is scrambled in the saved game. A drawing in progress and a finished guess that couldn't be sent yet are kept on the device until they are.
+
 ## Host tools (so nobody gets stuck)
 
 - **Time limits** (lobby): 🤔 picking a word 15 s / 30 s / none (not in Team Race; when it runs out the game picks one), 🎨 drawing 1 min / 90 s / 2 min / 3 min / none (90 s to start), and ⏭️ next round after 8/15/30 seconds or when the host taps. The timer shows on everyone's screen.
@@ -33,8 +41,11 @@ A drawing and guessing party game for 2–16 players, played online. Each person
 | `pad.js` | The drawing canvas: strokes in a fixed 800×600 space, the brush tools, and the small "ops" that send a drawing as it's made |
 | `game.js` | Screens, controls, timers, host tools, online play (including passing drawings on), camera/mic and stats |
 | `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
+| `turns.js` | 📬 Take turns: the rules (scoring, streaks, hints, packing drawings small; also runs in Node) |
+| `duel.js` | 📬 Take turns: its box on the start screen and its screens (new challenge, pick a word, draw, guess) |
 | `supabase/draw_guess.sql` | Stats tables, security rules and stats functions |
 | `test/engine.test.js` | Rules checks: `node draw-guess/test/engine.test.js` |
+| `test/turns.test.mjs` | Take-turns checks: `node draw-guess/test/turns.test.mjs` |
 
 It also loads `../pinochle/vendor/peerjs.min.js`, `../pinochle/vendor/supabase.js`, `../pinochle/js/account.js`, `../pinochle/js/avatar.js` and `../pinochle/js/media.js`, so one sign-in works across the games.
 

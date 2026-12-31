@@ -3,6 +3,7 @@
 -- and any new game with challenges) is a row in jg_async_games (stats/supabase/async_games.sql), and a finished one has its
 -- winners. This counts them, only for the games you played yourself, so it shows nothing about anyone else's games.
 -- Every two-player game there counts, so a new game with challenges needs no change here (Dec 31, 2026: there used to be a list).
+-- Except team games, where both players score together and nobody wins: Draw & Guess's take turns ('draw-guess').
 --
 -- jg_rivals(game) gives one line for each friend you've finished a challenge with in that game:
 --   [{ game, id: the other player, w: your wins, l: their wins, t: ties, s: 'w' | 'l' | 't' (how the last one went),
@@ -22,7 +23,7 @@ language sql stable security definer set search_path = public as $$
            when coalesce(cardinality(g.winners), 0) <> 1 then 't' when auth.uid() = any (g.winners) then 'w' else 'l' end as o,
       g.updated_at as at
     from jg_async_games g
-    where g.status = 'done' and auth.uid() = any (g.players) and cardinality(g.players) = 2
+    where g.status = 'done' and auth.uid() = any (g.players) and cardinality(g.players) = 2 and g.game <> 'draw-guess'
       and not (g.game = 'secret-agents' and g.state ? 'quit')
       and (p_game is null or g.game = p_game)
   ), a as (
