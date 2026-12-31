@@ -61,7 +61,10 @@ const reacts = new Reactions({
   toAll: (m) => { NET.net?.broadcast(m); NET.watch?.toWatchers(m); },
 });
 foldPlayers('if-you-were');   // 👥 the players strip folds into one button on small screens
+// 👥 This game needs at least 3 people (no computer players): with 2 every round is a tie.
+const MIN_PEOPLE = 3;
 const again = new Rematch({
+  min: MIN_PEOPLE,
   phase: () => watching() ? '' : (!online() ? '' : S ? (S.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''),
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
@@ -460,7 +463,7 @@ function letBack(k) {
 
 function startOnline() {
   const L = NET.lobby, c = NET.cfg;
-  if (L.length < 2) { toast('Wait for someone to join.'); return; }
+  if (L.length < MIN_PEOPLE) { toast(`This game needs at least ${MIN_PEOPLE} people.`); return; }
   try { S = E.newGame({ players: L.map((x) => ({ name: x.name })), cfg: c }); } catch (e) { toast(e.message); return; }
   S.players.forEach((p, k) => Object.assign(p, { token: L[k].token, userId: L[k].userId, peerId: L[k].peerId, cam: L[k].cam, mic: L[k].mic, away: false }));
   S.online = { code: NET.code };
@@ -1023,7 +1026,7 @@ function menuHTML() {
   return `<h2 class="title">💭 If You Were…</h2><p class="soft">If Grandma were a dessert, which would she be? Pick what everyone else will pick!</p>
     ${accountHTML()}
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
-    <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Start a room<small>2 to ${MAX_PLAYERS} players, each on their own device (3 or more is best)</small></button>
+    <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Start a room<small>${MIN_PEOPLE} to ${MAX_PLAYERS} players, each on their own device</small></button>
     ${pickCodeButton()}
     ${joinBox(form.code, NET.busy)}
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
@@ -1101,10 +1104,17 @@ function lobbyHTML() {
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${watchLobbyHTML()}
     ${lobbyHelpButton()}${inviteButton(NET.code)}
-    ${timeEstimate('if-you-were', lengthGuess(c, Math.max(2, L.length)))}
+    ${timeEstimate('if-you-were', lengthGuess(c, Math.max(MIN_PEOPLE, L.length)))}
     ${settingsHTML(c, host, L.length)}
-    ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${L.length >= 2 ? '' : 'disabled'}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">⏳ Waiting for someone to join…</p>' : ''}` : '<p class="soft">⏳ Waiting for the host to start…</p>'}
+    ${host ? `<div class="row"><button class="btn go" data-a="startOnline" ${L.length >= MIN_PEOPLE ? '' : 'disabled'}>▶️ Start!</button></div>${needMore(L.length)}` : `${needMore(L.length)}<p class="soft">⏳ Waiting for the host to start…</p>`}
     <div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>`;
+}
+
+// Why Start is grey: how many more people the room needs, and why.
+function needMore(n) {
+  if (n >= MIN_PEOPLE) return '';
+  const more = MIN_PEOPLE - n;
+  return `<p class="soft">⏳ Waiting for ${more} more ${more === 1 ? 'person' : 'people'}. This game needs at least ${MIN_PEOPLE}. With 2, both picks always count as the most popular, so both people always score.</p>`;
 }
 
 function helpHTML() {

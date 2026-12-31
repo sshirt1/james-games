@@ -1,6 +1,6 @@
 # 👨‍👩‍👧‍👦 The Family Game
 
-A party game of funny, open-ended questions for 2–10 players (3 or more is best). Online only: each person plays on their own device, joined with a room code, with 🎤 mic and 📷 camera.
+A party game of funny, open-ended questions for 3–10 players (with 2, every vote would be a tie). Online only: each person plays on their own device, joined with a room code, with 🎤 mic and 📷 camera.
 
 - **Before the game (the lobby):** anyone can send in their own questions. They're mixed in for this game only and are gone when the game ends. You can take out your own, and the host can take out any.
 - **Picking:** players take turns (in the order they joined) picking the question for everyone: one of the family's sent-in questions, one of 5 of the game's own (🔀 shows 5 others; about 160 built in, in `questions.js`: imagine-ifs, made-up rules and inventions, looking back and ahead, best/worst parts, and silly ones, all worded for any group), or ✏️ one they write right then. If time runs out, the game picks one.

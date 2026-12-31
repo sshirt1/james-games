@@ -23,6 +23,8 @@ import { gameNameTag } from '../pinochle/js/gamename.js';
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 import { Rematch } from '../pinochle/js/rematch.js';
+// 🤖 Computers the host can add to empty online seats (shared: pinochle/js/botseats.js).
+import { BotSeats } from '../pinochle/js/botseats.js';
 const E = window.CasinoEngine;
 const KEY = 'casino.v1', ONLINE_KEY = 'casino.online.v1', SETUP_KEY = 'casino.setup';
 const DONE_KEY = 'casino.reported', PENDING_KEY = 'casino.pendingReports', NAME_KEY = 'casino.name', TOKEN_KEY = 'casino.token';
@@ -32,6 +34,7 @@ const LV = { easy: { label: 'Easy', icon: '🐣' }, medium: { label: 'Medium', i
 const SEAT_COLORS = ['#4dabf7', '#ff8787', '#ffd43b', '#8ce99a'];
 const FACE = { J: '🤴', Q: '👸', K: '👑' };
 const MAX_PLAYERS = 4;
+const bots = new BotSeats({ max: MAX_PLAYERS, names: BOT_NAMES, avs: BOT_NAMES.map(() => '🤖') });
 
 let S = null;                       // the game (on a joined device: the host's copy, other hands hidden)
 let sel = { card: null, items: [] }; // what you've picked: one hand card and some table items
@@ -45,7 +48,8 @@ if (!localStorage.getItem(TOKEN_KEY)) localStorage.setItem(TOKEN_KEY, Math.rando
 const myToken = localStorage.getItem(TOKEN_KEY);
 
 // Online state. mode: 'offline', 'host' or 'client'.
-const NET = { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, target: 21, msg: '', busy: false, lost: false };
+// mates: with 2 people and 2 computers, whether the two people are partners (true) or on different teams.
+const NET = { mode: 'offline', seat: 0, code: '', peer: null, net: null, lobby: null, target: 21, mates: true, msg: '', busy: false, lost: false };
 const online = () => NET.mode !== 'offline';
 
 /* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
@@ -62,7 +66,7 @@ const again = new Rematch({
   phase: () => watching() ? '' : (!online() ? '' : S ? (S.phase === 'over' ? 'over' : '') : NET.lobby ? 'lobby' : ''),
   isHost: () => NET.mode === 'host',
   mySeat: () => NET.seat,
-  // online games have no computer players; a seat the computer covers (p.away) is someone who has gone
+  // computer players (p.ai) are ones the host added; a seat the computer covers (p.away) is someone who has gone
   people: () => (S ? S.players.map((p, k) => ({ seat: k, name: p.name, host: !p.remote && !p.ai, bot: !!p.ai, gone: !!p.away }))
     : (NET.lobby || []).map((x, k) => ({ seat: k, name: x.name, host: !!x.host }))),
   toHost: (m) => NET.net?.send(m),
@@ -75,7 +79,7 @@ const again = new Rematch({
   },
   takeOver: (code = NET.code) => {
     clearTimeout(retryTimer); retries = 99; NET.lost = false;
-    return hostGame(null, { code, target: S?.target ?? NET.target, turnTime: S?.turnTime ?? NET.turnTime });
+    return hostGame(null, { code, target: S?.target ?? NET.target, turnTime: S?.turnTime ?? NET.turnTime, bots: S ? S.players.filter((p) => p.ai).map((p) => p.ai) : bots.list, mates: NET.mates });
   },
   quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t); },
   hangUp: () => NET.net?.conn?.close(),
@@ -451,6 +455,7 @@ async function hostGame(resume, takeOver, handoff) {   // handoff = { tries, sur
     } else {
       S = null; NET.target = takeOver?.target || setup.target || 21;
       if (takeOver && okTurnTime(takeOver.turnTime)) NET.turnTime = takeOver.turnTime;
+      bots.set(takeOver?.bots); NET.mates = takeOver?.mates !== false;
       NET.lobby = [lobbySeat({ name: myName(), host: true, token: myToken, userId: account.user?.id || null, peerId: peer.id })];
     }
     ui = null; setURL({ host: code });
@@ -472,6 +477,7 @@ function hostOnJoin(conn, msg) {
     let i = L.findIndex((x) => token && x.token === token && !x.host);
     if (i < 0) { if (L.length >= MAX_PLAYERS) return { error: 'This room is full (4 players).' }; L.push(null); i = L.length - 1; }
     L[i] = lobbySeat({ name, token, userId, peerId: conn.peer });
+    bots.joined(L.length);
     return { seat: i };
   }
   // the same device, or (after ⏸️ finish later) the same account on any device
@@ -509,8 +515,12 @@ function hostOnLeave(seat) {
 function startOnline() {
   const L = NET.lobby;
   if (L.length < 2) { toast('Wait for someone to join.'); return; }
-  S = E.newGame({ players: L.map((x) => ({ name: x.name, ai: null })), target: NET.target });
-  S.players.forEach((p, k) => Object.assign(p, { token: L[k].token, userId: L[k].userId, peerId: L[k].peerId, cam: L[k].cam, mic: L[k].mic, away: false, remote: !L[k].host }));
+  const seats = seatOrder();
+  S = E.newGame({ players: seats.map((t) => (t.x ? { name: t.x.name, ai: null } : { name: t.b.name, ai: t.b.level })), target: NET.target });
+  S.players.forEach((p, k) => { const x = seats[k].x; Object.assign(p, x ? { token: x.token, userId: x.userId, peerId: x.peerId, cam: x.cam, mic: x.mic, away: false, remote: !x.host } : { away: false, remote: false }); });
+  // People may have moved seats (partners sit across): the connections follow them.
+  for (const [c, s] of NET.net.conns) { const i = seats.findIndex((t) => t.x === L[s]); if (i >= 0) NET.net.conns.set(c, i); }
+  NET.seat = seats.findIndex((t) => t.x?.host);
   S.online = { code: NET.code };
   S.turnTime = NET.turnTime; turnClock.reset();
   NET.lobby = null; sel = { card: null, items: [] };
@@ -519,7 +529,8 @@ function startOnline() {
 function backToLobby() {
   // The host (the one seat that isn't remote; after ⏸️ resume it may not be seat 0) goes first, then everyone still here.
   const hk = Math.max(0, S.players.findIndex((p) => !p.remote && !p.ai));
-  const order = [hk, ...S.players.map((p, k) => k).filter((k) => k !== hk && !S.players[k].away)];
+  bots.set(S.players.filter((p) => p.ai).map((p) => p.ai));
+  const order = [hk, ...S.players.map((p, k) => k).filter((k) => k !== hk && !S.players[k].away && !S.players[k].ai)];
   NET.lobby = order.map((k, i) => { const p = S.players[k]; return lobbySeat({ name: p.name, host: i === 0, token: p.token, userId: p.userId, peerId: p.peerId, cam: !!p.cam, mic: !!p.mic }); });
   NET.seat = 0;
   // Connections keep their old seat numbers; put them back in order.
@@ -543,7 +554,7 @@ const lobbyView = () => NET.lobby.map(({ name, host, userId, peerId, cam, mic })
 // 👀 What a watcher gets: the table with every hand face down (seat -1 is nobody's, so viewFor hides all hands and the deck).
 function watchView() {
   if (S) return { t: 'state', seat: -1, S: viewFor(-1), code: NET.code };
-  if (NET.lobby) return { t: 'lobby', seat: -1, lobby: lobbyView(), target: NET.target, turnTime: NET.turnTime, code: NET.code };
+  if (NET.lobby) return { t: 'lobby', seat: -1, lobby: lobbyView(), bots: bots.list, mates: NET.mates, target: NET.target, turnTime: NET.turnTime, code: NET.code };
   return null;
 }
 function broadcast() {
@@ -551,7 +562,7 @@ function broadcast() {
   if (S) NET.net.broadcast((seat) => ({ t: 'state', seat, S: viewFor(seat), code: NET.code }));
   else if (NET.lobby) {
     const l = lobbyView();
-    NET.net.broadcast((seat) => ({ t: 'lobby', seat, lobby: l, target: NET.target, turnTime: NET.turnTime, code: NET.code }));
+    NET.net.broadcast((seat) => ({ t: 'lobby', seat, lobby: l, bots: bots.list, mates: NET.mates, target: NET.target, turnTime: NET.turnTime, code: NET.code }));
   }
   NET.watch?.send();
   backup.send();
@@ -612,7 +623,7 @@ function clientOnMessage(msg) {
       if (sel.card && !S.hands[NET.seat]?.some((c) => c && c.id === sel.card)) sel.card = null;
       render(); turnDing(); maybeReport(); break;
     }
-    case 'lobby': NET.seat = msg.seat; NET.code = msg.code; NET.lobby = msg.lobby; NET.target = msg.target; NET.turnTime = msg.turnTime ?? 0; S = null; render(); break;
+    case 'lobby': NET.seat = msg.seat; NET.code = msg.code; NET.lobby = msg.lobby; bots.set(msg.bots); NET.mates = msg.mates !== false; NET.target = msg.target; NET.turnTime = msg.turnTime ?? 0; S = null; render(); break;
     case 'error': toast(msg.error);
       if (msg.fatal) { leaveOnline(); NET.msg = msg.error; ui = 'online'; render(); }
       break;
@@ -1055,7 +1066,7 @@ function offlineHTML() {
 }
 function onlineHTML() {
   return `<div class="setup"><h2>🌐 Play online</h2>
-    <p>2 to 4 people, each on their own device.</p>
+    <p>2 to 4 people, each on their own device. The host can add computers to empty seats.</p>
     ${account.user ? `<div class="acct">${avatarHTML(account.user.id, '🙂')} Playing as <b>${esc(account.user.name)}</b> · 📊 games count in your stats</div>`
       : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
     <div class="row"><button class="btn go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button></div>
@@ -1087,18 +1098,35 @@ function lengthGuess(target, players, turnTime) {
     how: `About ${Math.max(1, Math.round(hands))} ${Math.round(hands) > 1 ? 'hands' : 'hand'} of about ${Math.max(1, Math.round(handMin))} min each to reach ${target} points with ${players} players. Fewer points to win means a shorter game.`,
   };
 }
+// Who sits where when the game starts: the people in the room, then the host's computers. With 2 people and
+// 2 computers the host picks whether the two people are partners (they sit across: seats 0 and 2).
+function seatOrder() {
+  const t = [...NET.lobby.map((x) => ({ x })), ...bots.cfg().map((b) => ({ b }))];
+  return t.length === 4 && NET.lobby.length === 2 && NET.mates ? [t[0], t[2], t[1], t[3]] : t;
+}
+function teamsHTML(host) {
+  const seats = seatOrder();
+  if (seats.length !== 4) return '';
+  const nm = (t) => esc(t.x ? t.x.name : `🤖 ${t.b.name}`);
+  const pick = NET.lobby.length === 2 && bots.list.length === 2
+    ? (host ? `<div class="row" style="gap:6px"><button class="btn small ${NET.mates ? 'go' : 'gray'}" data-a="mates" data-v="1">🤝 You two are partners</button><button class="btn small ${NET.mates ? 'gray' : 'go'}" data-a="mates" data-v="0">⚔️ You two play against each other</button></div>` : '')
+    : '';
+  return `${pick}<p class="soft" style="font-size:15px">👥 4 players play as 2 teams. Partners sit across from each other and share cards and score.</p>
+    <p style="font-size:15px;margin:4px 0"><span class="tm" style="background:${SEAT_COLORS[0]}">Team 1</span> ${nm(seats[0])} + ${nm(seats[2])}
+    &nbsp; <span class="tm" style="background:${SEAT_COLORS[1]}">Team 2</span> ${nm(seats[1])} + ${nm(seats[3])}</p>`;
+}
 function lobbyHTML() {
-  const L = NET.lobby, host = NET.mode === 'host';
+  const L = NET.lobby, host = NET.mode === 'host', n = L.length + bots.list.length;
   wantAvatars(L.map((x) => x.userId));
-  const rows = L.map((x, i) => `<div class="prow lob"><span class="av" data-vid="${i}" style="font-size:26px">${avatarHTML(x.userId, '🙂')}</span><span class="nm2">${esc(x.name)}${x.host ? ' <span class="you">host</span>' : ''}${i === NET.seat ? ' <span class="you">you</span>' : ''}${mediaTags(x)}</span>${L.length === 4 ? `<span class="tm" style="background:${SEAT_COLORS[i % 2]}">Team ${i % 2 + 1}</span>` : ''}</div>`).join('');
+  const rows = L.map((x, i) => `<div class="prow lob"><span class="av" data-vid="${i}" style="font-size:26px">${avatarHTML(x.userId, '🙂')}</span><span class="nm2">${esc(x.name)}${x.host ? ' <span class="you">host</span>' : ''}${i === NET.seat ? ' <span class="you">you</span>' : ''}${mediaTags(x)}</span></div>`).join('');
   return `${gameNameTag('♦️ Casino')}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
     <p>Others open <b>James Games</b>, tap <b>🔑 Join with a code</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
-    <div style="margin:14px 0">${rows}</div>
+    <div style="margin:14px 0">${rows}${bots.html({ host, people: L.length })}</div>
     ${NET.media ? `<div class="row"><button class="btn ${NET.media.mic ? 'go' : 'gray'} small" data-a="mic">${NET.media.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="btn ${NET.media.cam ? 'go' : 'gray'} small" data-a="cam">${NET.media.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>` : ''}
     ${watchLobbyHTML()}
-    ${L.length === 4 ? '<p class="soft" style="font-size:15px">👥 4 players: Team 1 and Team 2. Partners sit across from each other and share cards and score.</p>' : ''}
-    ${timeEstimate('casino', lengthGuess(NET.target, Math.max(2, L.length), NET.turnTime || 0))}
+    ${teamsHTML(host)}
+    ${timeEstimate('casino', lengthGuess(NET.target, Math.max(2, n), NET.turnTime || 0))}
     ${turnTimeHTML(host)}
     ${host ? `<div class="step"><span>${tip('🎯 Points to win', TARGET_HELP)}</span>${targetSeg(NET.target, 'onlineTarget')}</div>
       <div class="row"><button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>
@@ -1237,6 +1265,8 @@ async function act(a, v) {
       try { localStorage.setItem(SETUP_KEY, JSON.stringify(setup)); } catch (e) { /* */ }
       pump(); return;
     case 'startOnline': startOnline(); return;
+    case 'botSeat': if (NET.mode === 'host' && NET.lobby && !S && bots.act(v, NET.lobby.length)) pump(); return;
+    case 'mates': if (NET.mode === 'host' && NET.lobby && !S) { NET.mates = v === '1'; pump(); } return;
     case 'lobbyAgain': lastReport = ''; backToLobby(); return;
     case 'showSignIn': form.showSignIn = true; form.signName = form.signName || form.name; render(); return;
     case 'hideSignIn': form.showSignIn = false; NET.msg = ''; render(); return;
