@@ -94,7 +94,7 @@ language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); t text := left(replace(gen_random_uuid()::text, '-', ''), 16); h int := case when p_limit in (24, 72, 168) then p_limit else 72 end;
 begin
   if me is null or not exists (select 1 from pinochle_players where id = me) then raise exception 'Not signed in.'; end if;
-  if p_game not in ('bonus-round', 'cryptograms', 'calc-quest', 'daily-five', 'word-shake', 'treat-tray') then raise exception 'That game can’t be sent as a link.'; end if;
+  if p_game not in ('bonus-round', 'cryptograms', 'calc-quest', 'daily-five', 'word-shake', 'treat-tray', 'dogdoku') then raise exception 'That game can’t be sent as a link.'; end if;
   if p_state is null or pg_column_size(p_state) > 300000 then raise exception 'The game is too big to save.'; end if;
   if (select count(*) from jg_async_offers where from_id = me and created_at > now() - interval '1 day') >= 30 then
     raise exception 'That’s a lot of links today! Try again tomorrow.';

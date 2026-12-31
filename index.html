@@ -262,18 +262,18 @@ body.searching .kinds,body.searching .jump{display:none!important}
 .hcard .bk{flex:none;font-size:22px;font-weight:800;background:#fff;color:#8c2f0b;border-radius:16px;padding:9px 13px;font-variant-numeric:tabular-nums;white-space:nowrap}
 body.searching .hcard{display:none}
 @media (max-width:640px){.hcard{margin-bottom:16px;padding:10px 14px;gap:11px;min-height:66px}.hcard .e{font-size:34px}.hcard b{font-size:18px}.hcard .bk{font-size:18px;padding:8px 10px}}
-/* 📅 today's puzzles, side by side: reminders until they're done, then how everyone did (daily-fours/home.js, daily-five/home.js) */
+/* 📅 today's puzzles, side by side: reminders until they're done, then how everyone did (daily-fours/home.js, daily-five/home.js, dogdoku/home.js) */
 .puzzles{max-width:680px;margin:0 auto 18px}.puzzles h2{margin:0 0 8px;font-size:20px;line-height:1.1;text-align:center}
-.puzzles>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.puzzles{max-width:900px}.puzzles>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .dcard{padding:11px 14px;border-radius:22px;background:#ffd43b;color:#1b2a4a;text-decoration:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;box-shadow:0 6px 0 rgba(0,0,0,.25)}
 .dcard:active{transform:translateY(3px)}.dcard .e{font-size:34px;line-height:1}.dcard .w{flex:1;min-width:0}.dcard b{display:block;font-size:20px;line-height:1.15}.dcard .w span{display:block;font-size:14px;font-weight:700;line-height:1.3;margin-top:2px}
-.dcard .bk{flex:1 0 100%;align-self:flex-end;font-size:18px;font-weight:800;background:#17586b;color:#fff;border-radius:14px;padding:9px 10px;text-align:center;white-space:nowrap}#daily5 .bk{background:#6741d9}
+.dcard .bk{flex:1 0 100%;align-self:flex-end;font-size:18px;font-weight:800;background:#17586b;color:#fff;border-radius:14px;padding:9px 10px;text-align:center;white-space:nowrap}#daily5 .bk{background:#6741d9}#dailydog .bk{background:#d9480f}
 .dcard.done{background:rgba(255,255,255,.14);color:#fff;box-shadow:none}.dcard.done .e{font-size:24px}.dcard.done b{font-size:17px}
 body.searching .puzzles{display:none}
 .puzzles .pzbar{display:none;width:100%;min-height:52px;padding:4px 8px 4px 16px;border:0;border-radius:18px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-size:17px;font-weight:800;align-items:center;gap:10px;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .puzzles .pzbar i{margin-left:auto;font-style:normal;width:44px;height:40px;display:grid;place-items:center}
 section.puzzles.alldone:not(.open){padding:0;background:none}.puzzles.alldone h2{display:none}.puzzles.alldone .pzbar{display:flex}.puzzles.alldone.open .pzbar{margin-bottom:9px}.puzzles.alldone:not(.open)>div{display:none}
-@media (max-width:640px){.puzzles{margin-bottom:14px}.puzzles>div{gap:9px}.dcard{padding:9px 10px;gap:7px}.dcard .e{font-size:26px}.dcard b{font-size:17px}.dcard .w span{font-size:13px}.dcard .bk{font-size:16px}}
+@media (max-width:640px){.puzzles{margin-bottom:14px}.puzzles>div{gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}.puzzles>div>.dcard:nth-child(3):not(.done){grid-column:1/-1}.dcard{padding:9px 10px;gap:7px}.dcard .e{font-size:26px}.dcard b{font-size:17px}.dcard .w span{font-size:13px}.dcard .bk{font-size:16px}}
 /* 👤 Sign in, top left, for guests */
 .signtop{right:auto;left:max(14px,env(safe-area-inset-left))}
 body.signedin .signtop{display:none}
@@ -289,6 +289,7 @@ body.signedin .signtop{display:none}
 <section class="puzzles" aria-label="Today’s puzzles"><h2>📅 Today’s puzzles</h2><button class="pzbar" type="button" aria-expanded="false" aria-controls="pzlist"><span>✅ Today’s puzzles: all done!</span><i aria-hidden="true">▸</i></button><div id="pzlist">
 <a class="dcard" id="daily" href="daily-fours/"><span class="e" aria-hidden="true">🧩</span><span class="w"><b>Daily Fours</b><span>Find 4 secret groups</span></span><span class="bk">▶️ Play</span></a>
 <a class="dcard" id="daily5" href="daily-five/"><span class="e" aria-hidden="true">🖐️</span><span class="w"><b>Daily Five</b><span>Guess the secret word</span></span><span class="bk">▶️ Play</span></a>
+<a class="dcard" id="dailydog" href="dogdoku/#daily"><span class="e" aria-hidden="true">🐶</span><span class="w"><b>Daily Sudogku</b><span>Find the dogs fast!</span></span><span class="bk">▶️ Play</span></a>
 </div></section>
 <div class="acct" id="acct" hidden></div>
 <a class="hcard" id="hcard" href="dream-house/"></a>
@@ -736,7 +737,7 @@ async function acSubmit(e) {
   try {
     const m = await acLoad();
     const u = await m.signIn(name, pin, create);
-    acBoxRender(); for (const f of ['fours', 'five']) import(`./daily-${f}/home.js`).then((d) => d.dailySignedIn(m.supabaseClient)).catch(() => {});
+    acBoxRender(); for (const f of ['./daily-fours/home.js', './daily-five/home.js', './dogdoku/home.js']) import(f).then((d) => d.dailySignedIn(m.supabaseClient)).catch(() => {});
     document.getElementById('acTitle').textContent = create ? '🎉 You’re in!' : '👋 Welcome back!';
     acBody.innerHTML = `<div class="fbdone"><div class="big">🎉</div><p><b>Hi, ${acEsc(u.name)}!</b></p>
       <p>You’re signed in on every game on this device. Your wins and medals will be saved.</p>
@@ -895,13 +896,14 @@ async function refreshHome() {
 <script type="module">
 // ⏱ each game's usual length (from real online games) as a ⏱️ pill on its picture; the page redraws once they arrive
 (function foldPuzzles() {   // once today's puzzles are all done, the box folds to one line; a tap opens it
-  const box = document.querySelector('.puzzles'), bar = box.querySelector('.pzbar'), cards = ['daily', 'daily5'].map((id) => document.getElementById(id));
+  const box = document.querySelector('.puzzles'), bar = box.querySelector('.pzbar'), cards = ['daily', 'daily5', 'dailydog'].map((id) => document.getElementById(id));
   const open = (on) => { box.classList.toggle('open', on); bar.setAttribute('aria-expanded', on); bar.querySelector('i').textContent = on ? '▾' : '▸'; };
   const check = () => { const all = cards.every((c) => c.classList.contains('done')); if (all !== box.classList.contains('alldone')) { box.classList.toggle('alldone', all); open(false); } };
   bar.onclick = () => open(!box.classList.contains('open'));
   const seen = new MutationObserver(check); for (const c of cards) seen.observe(c, { attributes: true, attributeFilter: ['class'] }); check();
 })();
-const daily = Promise.all(['fours', 'five'].map((f) => import(`./daily-${f}/home.js`).catch(() => null)));   // 📅 today's puzzles, at the top
+const DAILIES = ['./daily-fours/home.js', './daily-five/home.js', './dogdoku/home.js'];   // 📅 today's puzzles, at the top
+const daily = Promise.all(DAILIES.map((f) => import(f).catch(() => null)));
 import('./pinochle/js/gametime.js').then((m) => m.typicalLengths()).then((t) => {
   if (t && Object.keys(t).length) { window.JG_LENGTHS = t; render(); }
 }).catch(() => {});

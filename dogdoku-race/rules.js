@@ -15,7 +15,7 @@
 
   const DIFFS = ['easy', 'medium', 'hard'];
   const CHOICES = {
-    diff: ['easy', 'medium', 'hard', 'ultra', 'mix'],   // 🎲 mix never picks ultra
+    diff: ['easy', 'medium', 'hard', 'ultra', 'giant', 'mix'],   // 🎲 mix never picks ultra or giant
     rounds: [1, 3, 5],
     sniffs: [0, 1, 2],
     wrong: ['out', 'hearts', 'any'],
