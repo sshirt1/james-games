@@ -40,7 +40,9 @@ export class Duels {
     return `${old ? '<h3>📬 Challenges</h3>' : HEAD}${this.err ? `<p class="err">${esc(this.err)}</p>` : ''}${this.L ? this.L.challengesHTML(items, { attr: 'd', face: (id) => this.L.avatarHTML(id, '🙂') }) + this.L.linkRowsHTML(this.links, 'd') : ''}<button class="wide" data-d="new">📬 New challenge</button>`;
   }
   redraw() { if (this.o.inMenu()) { document.getElementById('duels').innerHTML = this.card(); } else if (this.view) this.draw(); }
-  async pull() { try { const L = await this.lib(); [this.games, this.links] = await Promise.all([L.listGames('daily-five'), L.myLinks('daily-five')]); this.err = ''; } catch (e) { this.err = e.message; } if (this.o.inMenu()) this.redraw(); }
+  async pull() { try { const L = await this.lib(); [this.games, this.links] = await Promise.all([L.listGames('daily-five'), L.myLinks('daily-five')]); this.err = ''; } catch (e) { this.err = e.message; }
+    const key = JSON.stringify([this.games, this.links, this.err]); if (key === this.pulled) return; this.pulled = key;   // 🖐️ redraw only when something changed, so a tap isn't lost
+    if (this.o.inMenu()) this.redraw(); }
   async start() {
     await this.lib(); this.stop ||= this.L.watchGames(() => (this.view === 'game' ? this.look() : this.o.inMenu() && this.pull()), null, { live: false });   // checks now and then: no live connection needed
     this.rv.load(); if (this.asked) this.link(); else await this.pull();

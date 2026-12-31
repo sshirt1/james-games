@@ -49,7 +49,9 @@ export class Duels {
   }
   // Is there a challenge I still have to play?
   waiting() { return !!this.o.me() && (this.games || []).some((g) => g.status === 'active' && g.state?.grids && (g.state.c?.[this.seat(g)] || 0) < this.rounds(g)); }
-  async pull() { if (!this.o.me()) return; try { const L = await this.lib(); [this.games, this.links] = await Promise.all([L.listGames('word-shake'), L.myLinks('word-shake')]); this.err = ''; } catch (e) { this.err = e.message; } if (this.o.inMenu()) this.o.changed(); }
+  async pull() { if (!this.o.me()) return; try { const L = await this.lib(); [this.games, this.links] = await Promise.all([L.listGames('word-shake'), L.myLinks('word-shake')]); this.err = ''; } catch (e) { this.err = e.message; }
+    const key = JSON.stringify([this.games, this.links, this.err]); if (key === this.pulled) return; this.pulled = key;   // 🖐️ redraw only when something changed, so a tap isn't lost
+    if (this.o.inMenu()) this.o.changed(); }
   async start() {
     if (this.asked) { this.link(); if (!this.o.me()) return; }
     if (!this.o.me()) return;
