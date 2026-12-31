@@ -1484,7 +1484,7 @@ function eventHTML() {
   let h = `${NAME_TAG}<h2>${t ? '🏆' : '📅'} ${esc(v.name)}</h2><p class="hint">${t ? 'Tournament' : 'Quiz'} by ${v.isHost ? 'you' : esc(v.host.name)} · ${what}</p>${guestNote()}`;
   const invites = v.settled ? '' : `<h3 class="left">📨 Invite people</h3>
     <div class="evrow"><span class="w"><b>🔗 One link for everyone</b><span>Anyone who opens it can join, with their account or as a guest. Or they type the code <b style="color:#ffe066;letter-spacing:2px;display:inline">${esc(v.code)}</b> in 🔑 Got a room code?</span></span><button class="btn small" data-a="shareEvent">📤 Share</button></div>
-    ${account.user?.guest ? '' : `<div class="evrow"><span class="w"><b>🏘️ A group, or friends</b><span>Each one gets a 🔔 and sees it on their home page until it closes.</span></span><button class="btn small" data-a="inviteGroup">📨 Invite</button></div>`}`;
+    <div class="evrow"><span class="w"><b>🏘️ A group, or friends</b><span>Each one gets a 🔔 and sees it on their home page until it closes.</span></span><button class="btn small" data-a="inviteGroup">📨 Invite</button></div>`;
   if ((v.players || []).length <= 1) h += invites;
   // standings
   const players = v.players || [];
