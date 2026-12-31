@@ -111,12 +111,14 @@ label.lbl{display:block;font-weight:800;margin:14px 0 8px}
 .tile.blank{color:#c2255c}
 .tile.last{box-shadow:inset 0 -3px 0 var(--wood2),0 0 0 3px #40c057}
 .tile.pend{background:linear-gradient(#fff,#ffd8a8);box-shadow:inset 0 -3px 0 #ffa94d,0 0 0 3px var(--accent);animation:pop .25s}
+.tile.pend.plan{background:linear-gradient(#fff,#e5dbff);box-shadow:inset 0 -3px 0 #9775fa,0 0 0 3px #845ef7;opacity:.92}
 .tile.hint{background:linear-gradient(#fff,#d0ebff);box-shadow:inset 0 -3px 0 #74c0fc,0 0 0 3px var(--blue)}
 @keyframes pop{from{transform:scale(.4)}}
 .tile.newin{animation:grow .5s ease}
 @keyframes grow{0%{transform:scale(0) rotate(-30deg)}70%{transform:scale(1.15)}}
 .preview{min-height:30px;text-align:center;font-weight:800;font-size:17px;color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.3)}
 .preview.bad{color:#fff;background:rgba(224,49,49,.85);border-radius:12px;padding:4px 10px;text-shadow:none}
+.preview.plan{color:#2b1d5c;background:rgba(243,240,255,.92);border-radius:12px;padding:4px 10px;text-shadow:none;font-size:15px}
 .preview.good{color:#1f3320;background:rgba(255,255,255,.85);border-radius:12px;padding:4px 10px;text-shadow:none}
 .rack{display:flex;justify-content:center;gap:6px;padding:8px;background:rgba(80,50,20,.35);border-radius:18px;min-height:76px;touch-action:none}
 .rack .tile{width:min(58px,12vw);height:min(58px,12vw);font-size:min(36px,7.5vw);flex:none;cursor:grab}
