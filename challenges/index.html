@@ -150,6 +150,9 @@ function gameRow(g) {
   return `<a class="row ${my ? 'hot' : ''}" href="../${esc(FOLDER_RE.test(g.game) ? g.game : '')}/?g=${esc(g.id)}">${others.length === 1 ? face(others[0].id, false) : `<span class="e">${esc(emoji)}</span>`}
     <span class="w"><b class="wrap">${esc(emoji)} ${esc(name)} · ${who}</b><span>${note}</span>${left ? `<span class="tl">⏰ ${esc(left)}</span>` : ''}</span><span class="go">${go}</span></a>`;
 }
+// ▶️ a ▶️ Your turn row starts a run of turns (pinochle/js/turnrun.js); opening this page ends any run
+try { sessionStorage.removeItem('jg.turnRun'); } catch (x) { /* */ }
+document.addEventListener('click', (e) => { const a = e.target.closest('a.row.hot[href*="?g="]'); if (a) try { sessionStorage.setItem('jg.turnRun', JSON.stringify({ id: new URL(a.href).searchParams.get('g') })); } catch (x) { /* */ } });
 function listHTML() {
   const shown = matchRows(st.games).filter((g) => !matchOf(g) || inBox(g));   // 🔁 one row a match
   const live = shown.filter((g) => g.status === 'active'), mine = live.filter((g) => g.turn === me()), wait = live.filter((g) => g.turn !== me()), ended = [...shown.filter((g) => g.status === 'done' && matchOf(g)), ...recent(shown.filter((g) => !matchOf(g)), 5)];
