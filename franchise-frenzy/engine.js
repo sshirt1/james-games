@@ -80,7 +80,8 @@
   const eventLineup = (slot, level) => KINDS.map((list, k) => { const have = list.filter((x) => x.from <= level); return have[(((slot + k * 2) % have.length) + have.length) % have.length].id; });
   const itemsOf = (B) => B.items || (B.event ? KINDS.map((x) => x[0].id) : lineup(B.L));
   const itemOf = (B, k) => KIND[itemsOf(B)[k]];
-  const runTime = (B, k) => STATIONS[k].time * itemOf(B, k).pace;   // seconds
+  // Seconds a run takes (with S: sped up by ⚡ speedsters and Fast Lanes; speed: boardSpeeds(S, B), if you have it already).
+  const runTime = (B, k, S, speed) => STATIONS[k].time * itemOf(B, k).pace / ((speed || (S ? boardSpeeds(S, B) : null) || [])[k] || 1);
   const joining = (L) => Object.values(KIND).filter((x) => x.from === L && L > 0);
   // Reaching one of these levels doubles a money maker's profit (and every 100 after 1000).
   const MILESTONES = [10, 25, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900, 1000];
@@ -223,6 +224,24 @@
   })));
   for (const ev of EVENTS) MORE_STARS[ev.id].forEach(([name, team, color, ink, num, pos, look], i) => {
     CARDS.push({ id: `ev-${ev.id}-${i + 2}`, name, team, color, ink, num, pos, sport: null, look, event: ev.id, rarity: 'legendary', station: null, special: true }); });
+  // ── ⚡ Speedsters: athletes famous for being fast. They don't add coins: they make money makers run faster (so they earn
+  //    more often). Each speeds up one spot in the line-up, whichever kind of money maker is there (legends: every spot),
+  //    in every season and event. Never in boxes: only from 💎 the daily speedster deal or 🌟 signing. Ids at the end only. ──
+  // [spot (0–7, or null for all), rarity, name, team, team color, number color, number, position, sport]
+  const SPEEDSTERS = [
+    [0, 'common', 'E. De La Cruz', 'CIN', '#C6011F', '#fff', 44, 'Shortstop', 0], [1, 'common', 'A. Davies', 'Bayern', '#DC052D', '#fff', 19, 'Defender', 1],
+    [2, 'common', 'T. Maxey', 'PHI', '#006BB6', '#fff', 0, 'Guard', 2],          [3, 'rare', 'X. Worthy', 'KC', '#E31837', '#FFB81C', 1, 'Wide Receiver', 3],
+    [4, 'rare', 'D. Larkin', 'DET', '#CE1126', '#fff', 71, 'Center', 4],          [5, 'rare', 'J. Morant', 'MEM', '#12173F', '#5D76A9', 12, 'Guard', 2],
+    [6, 'epic', 'A. Hakimi', 'PSG', '#004170', '#DA291C', 2, 'Defender', 1],      [7, 'epic', "D. Achane", 'MIA', '#008E97', '#fff', 28, 'Running Back', 3],
+    [null, 'legendary', 'L. Brock', 'STL', '#C41E3A', '#fff', 20, 'Speed Legend', 0], [null, 'legendary', 'B. Hayes', 'DAL', '#041E42', '#fff', 22, 'Speed Legend', 3],
+  ];
+  SPEEDSTERS.forEach(([spot, rarity, name, team, color, ink, num, pos, sport], i) => {
+    CARDS.push({ id: 'sp' + i, name, team, color, ink, num, pos, sport, rarity, station: null, fast: true, spot, hof: false,
+      from: spot == null || spot < 3 ? 0 : 2 * (spot - 2) }); // from the season their spot opens
+  });
+  const SPEED = { common: 0.1, rare: 0.2, epic: 0.4, legendary: 0.15 }; // faster per athlete level
+  const SPEED_MAX = 3;                                                  // a run never gets more than 3 times as fast
+  const speedBoost = (card, lv) => (lv ? 1 + SPEED[card.rarity] * lv : 1);
   const FIRST_STARS_TO = 104; // up to this slot every event had its first legend
   function eventStar(slot) {
     const id = EVENTS[((slot % EVENTS.length) + EVENTS.length) % EVENTS.length].id;
@@ -264,6 +283,7 @@
     { id: 'hype',   emoji: '📣', name: 'Hype Squad',    max: 4,  base: 50, text: (lv) => `Hype lasts ${fmtTime(HYPE_LENGTH + lv * 15 * 60e3)}` },
     { id: 'away',   emoji: '🌙', name: 'Night Shift',   max: 6,  base: 40, text: (lv) => `Coaches work ${12 + 2 * lv} hours while you're away` },
     { id: 'scout',  emoji: '🔍', name: 'Scouting Team', max: 3,  base: 80, text: (lv) => `${4 + lv} athletes in a Locker Box, ${10 + lv} in a Trophy Box` },
+    { id: 'speed',  emoji: '⚡', name: 'Fast Lanes',    max: 10, base: 15, text: (lv) => `All money makers run ×${(1 + 0.1 * lv).toFixed(1)} as fast` },
   ];
   const PERK = Object.fromEntries(PERKS.map((p) => [p.id, p]));
   const perkLevel = (S, id) => (S.perks && S.perks[id]) || 0;
@@ -281,9 +301,12 @@
   const dealDay = (now) => Math.floor(now / 86400e3);
   function dealsFor(day, level = 0) {
     let x = (day * 2654435761) >>> 0; const rnd = () => ((x = (x * 1103515245 + 12345) >>> 0) / 4294967296);
-    const pick = (rarities) => { const pool = CARDS.filter((c) => rarities.includes(c.rarity) && !c.special && !c.hof && level >= openAt(c)); return pool[Math.floor(rnd() * pool.length)].id; };
+    const pick = (rarities) => { const pool = CARDS.filter((c) => rarities.includes(c.rarity) && !c.special && !c.hof && !c.fast && level >= openAt(c)); return pool[Math.floor(rnd() * pool.length)].id; };
     const out = [pick(['common', 'rare'])]; let b; do b = pick(['rare', 'epic']); while (out.includes(b)); out.push(b);
     let c; do c = pick(rnd() < 0.3 ? ['legendary'] : ['epic']); while (out.includes(c)); out.push(c);
+    // ⚡ a fourth deal: one speedster a day (its own random numbers, so the first three stay as they were)
+    const fast = CARDS.filter((x) => x.fast && level >= openAt(x)), y = ((day * 40503 + 7) >>> 0) % 997;
+    if (fast.length) out.push(fast[y % fast.length].id);
     return out.map((id) => ({ id, price: DEAL_PRICE[CARD[id].rarity] }));
   }
   function buyDeal(S, i, now = Date.now()) {
@@ -367,18 +390,28 @@
   // 📈 Marketing multiplied each money maker by when it started (B.size) gives a small head start (×HEAD_START at most),
   // and what you add during the event helps too, but toned down (or boxes saved up for it would win it in a day).
   const HEAD_START = 1.25, ADDED = 0.4;
+  // ⚡ Speed counts as part of the team too: a run twice as fast earns as much as twice the coins.
   const placeMults = (S, B) => { const m = boostMults(S, boardSport(B)); return itemsOf(B).slice(0, B.stations.length).map((id) => m[id]); };
-  const sizeFor = (S, B) => placeMults(S, B).map((x) => +x.toPrecision(6));
-  // What each money maker on this board is multiplied by now (by its place's id, whichever kind is there).
-  function boardMults(S, B) {
-    const out = {};
-    placeMults(S, B).forEach((m, k) => { const x = B.size && B.size[k];
-      out[STATIONS[k].id] = x ? Math.min(HEAD_START, Math.pow(x, 0.15)) * Math.pow(Math.max(1, m / x), ADDED) : m; });
-    return out;
+  const sizeFor = (S, B) => { const v = speedMults(S); return placeMults(S, B).map((x, k) => +(x * v[k]).toPrecision(6)); };
+  // What each money maker on this board is multiplied by now (mult: coins a run, by its place's id, whichever kind is
+  // there; speed: how many times as fast it runs, by place). In a sized event the toned-down total is shared between them.
+  function boardBoosts(S, B) {
+    const mult = {}, speed = [], v = speedMults(S);
+    placeMults(S, B).forEach((m, k) => {
+      const x = B.size && B.size[k];
+      if (!x) { mult[STATIONS[k].id] = m; speed.push(v[k]); return; }
+      const all = m * v[k], t = Math.min(HEAD_START, Math.pow(x, 0.15)) * Math.pow(Math.max(1, all / x), ADDED);
+      const share = all > 1 ? Math.log(v[k]) / Math.log(all) : 0;
+      mult[STATIONS[k].id] = Math.pow(t, 1 - share); speed.push(Math.pow(t, share));
+    });
+    return { mult, speed };
   }
+  const boardMults = (S, B) => boardBoosts(S, B).mult;
+  const boardSpeeds = (S, B) => boardBoosts(S, B).speed;
   function cardMults(cards, sport) {
     const m = Object.fromEntries(Object.keys(KIND).map((id) => [id, 1])); let all = 1;
     for (const c of CARDS) {
+      if (c.fast) continue; // ⚡ speedsters change speed, not coins
       const lv = cardLevel((cards && cards[c.id]) || 0); if (!lv) continue;
       if (c.station) m[c.station] *= cardBoost(c, lv, sport); else all *= cardBoost(c, lv, sport);
     }
@@ -390,6 +423,16 @@
     const m = cardMults(S.cards, sport), f = 1 + 0.2 * perkLevel(S, 'money');
     for (const k in m) m[k] *= f;
     return m;
+  }
+  // ⚡ How many times as fast each spot (0–7) runs, in every season and event: speedsters, then ⚡ Fast Lanes, at most SPEED_MAX.
+  function speedMults(S) {
+    const v = STATIONS.map(() => 1); let all = 1 + 0.1 * perkLevel(S, 'speed');
+    for (const c of CARDS) {
+      if (!c.fast) continue;
+      const lv = cardLevel((S.cards && S.cards[c.id]) || 0); if (!lv) continue;
+      if (c.spot == null) all *= speedBoost(c, lv); else v[c.spot] *= speedBoost(c, lv);
+    }
+    return v.map((x) => Math.min(SPEED_MAX, x * all));
   }
   // Money for one run of station k at level lv (without Hype).
   // (tm: the level's price tier for this money maker, see pricesFor)
@@ -452,7 +495,7 @@
   // Run the clock forward dt ms on one board. Coached stations loop; a tapped station finishes its one run.
   // Returns coins earned and which stations finished a run (for the little "+🪙" pops).
   function advanceBoard(S, B, dt, now) {
-    const mults = boardMults(S, B);
+    const { mult: mults, speed } = boardBoosts(S, B);
     let earned = 0, hyped = 0; const done = [];
     // Split at the moment Hype runs out so the double money stops on time.
     const hypeLeft = Math.max(0, Math.min(dt, S.hypeUntil - (now - dt)));
@@ -461,7 +504,7 @@
       const before = earned;
       B.stations.forEach((st, k) => {
         if (st.lv <= 0 || (!st.coach && !st.run)) return;
-        const t = runTime(B, k) * 1000, p = bProfit(B, k, st.lv, mults) * hype;
+        const t = runTime(B, k, S, speed) * 1000, p = bProfit(B, k, st.lv, mults) * hype;
         st.prog += ms / t;
         if (st.coach) {
           const runs = Math.floor(st.prog); st.prog -= runs; st.run = true;
@@ -488,8 +531,8 @@
   }
   // Coins per second from coached stations (what a board earns while you're away).
   function awayRate(S, B) {
-    const mults = boardMults(S, B);
-    return B.stations.reduce((sum, st, k) => sum + (st.coach && st.lv > 0 ? bProfit(B, k, st.lv, mults) / runTime(B, k) : 0), 0);
+    const { mult: mults, speed } = boardBoosts(S, B);
+    return B.stations.reduce((sum, st, k) => sum + (st.coach && st.lv > 0 ? bProfit(B, k, st.lv, mults) / runTime(B, k, S, speed) : 0), 0);
   }
 
   function tap(B, k) { const st = B.stations[k]; if (st.lv > 0 && !st.coach && !st.run) { st.run = true; st.prog = 0; return true; } return false; }
@@ -643,7 +686,7 @@
     for (let i = 0; i < box.cards + extra; i++) {
       let r = rnd() * 100, rarity = 'common';
       for (const [name, w] of Object.entries(box.odds)) { if (r < w) { rarity = name; break; } r -= w; }
-      const pool = CARDS.filter((c) => c.rarity === rarity && !c.special && !c.hof && level >= openAt(c));
+      const pool = CARDS.filter((c) => c.rarity === rarity && !c.special && !c.hof && !c.fast && level >= openAt(c));
       out.push(pool[Math.floor(rnd() * pool.length)].id);
     }
     return out;
@@ -699,6 +742,7 @@
     advance, advanceBoard, awayRate, tap, buyCount, buy, hire, taskProgress, taskDone, visibleTasks, taskReward, levelReward, claimTask,
     levelComplete, nextLevel, seasonsBySport, eventSlot, eventInfo, eventReward, eventScore, ensureEvent, eventTierProgress, grantEventTiers,
     KINDS, KIND, lineup, eventLineup, itemsOf, itemOf, runTime, joining, openAt, eventStar, CHALLENGES_FROM, CHALLENGES, eventPrizes, eventTasks, prizeFor, challengeReward, starsOf, sizeFor,
+    SPEED, SPEED_MAX, speedBoost, speedMults, boardBoosts, boardSpeeds,
     SCOUT, scoutPrice, canScout, scout, PERKS, PERK, perkLevel, perkPrice, buyPerk, freeBoxEvery, hypeLength, awayCap, boostMults, boardMults,
     DEAL_PRICE, dealDay, dealsFor, buyDeal, dealBought,
     rollCards, openBox, buyBox, claimFreeBox, startHype, timeWarp, athletesOwned, niceNum, fmt, fmtTime };
