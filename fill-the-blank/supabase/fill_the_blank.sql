@@ -161,5 +161,6 @@ revoke all on function public.fill_the_blank_leaderboard_all() from public, anon
 revoke all on function public.fill_the_blank_report_game(jsonb) from public, anon;
 grant execute on function public.fill_the_blank_report_game(jsonb) to authenticated;
 revoke all on function public.fill_the_blank_summary(uuid) from public, anon, authenticated;  -- only used by the stats functions
-grant execute on function public.fill_the_blank_stats(uuid) to anon, authenticated;
+revoke all on function public.fill_the_blank_stats(uuid) from public, anon;   -- signed in only: it shows nothing to anyone else
+grant execute on function public.fill_the_blank_stats(uuid) to authenticated;
 grant execute on function public.fill_the_blank_leaderboard() to anon, authenticated;

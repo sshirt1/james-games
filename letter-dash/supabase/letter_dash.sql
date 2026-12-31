@@ -200,5 +200,6 @@ revoke all on function public.letter_dash_report_solo(jsonb) from public, anon;
 grant execute on function public.letter_dash_report_game(jsonb) to authenticated;
 grant execute on function public.letter_dash_report_solo(jsonb) to authenticated;
 revoke all on function public.letter_dash_summary(uuid) from public, anon, authenticated;  -- only used by the stats functions
-grant execute on function public.letter_dash_stats(uuid) to anon, authenticated;
+revoke all on function public.letter_dash_stats(uuid) from public, anon;   -- signed in only: it shows nothing to anyone else
+grant execute on function public.letter_dash_stats(uuid) to authenticated;
 grant execute on function public.letter_dash_leaderboard() to anon, authenticated;

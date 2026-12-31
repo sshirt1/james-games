@@ -163,6 +163,7 @@ language sql stable security definer set search_path = public as $$
   where jg_can_see((x ->> 'id')::uuid);
 $$;
 revoke all on function public.doodle_telephone_leaderboard_all() from public, anon, authenticated;
+revoke all on function public.doodle_telephone_summary(uuid) from public, anon, authenticated;  -- only used by the stats functions
 
 revoke all on function public.doodle_telephone_report_game(jsonb) from public, anon;
 grant execute on function public.doodle_telephone_report_game(jsonb) to authenticated;

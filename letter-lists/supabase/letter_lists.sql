@@ -240,7 +240,8 @@ end $$;
 revoke all on function public.letter_lists_report_game(jsonb) from public, anon;
 grant execute on function public.letter_lists_report_game(jsonb) to authenticated;
 revoke all on function public.letter_lists_summary(uuid) from public, anon, authenticated;  -- only used by the stats functions
-grant execute on function public.letter_lists_stats(uuid) to anon, authenticated;
+revoke all on function public.letter_lists_stats(uuid) from public, anon;   -- signed in only: it shows nothing to anyone else
+grant execute on function public.letter_lists_stats(uuid) to authenticated;
 grant execute on function public.letter_lists_leaderboard() to anon, authenticated;
 revoke all on function public.letter_lists_my_categories() from public, anon;
 revoke all on function public.letter_lists_add_category(text) from public, anon;
