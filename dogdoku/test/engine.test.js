@@ -22,10 +22,10 @@ function checkPuzzle(p, n) {
 
 // Dog Path: the same puzzle every time, solvable without guessing, for the first 150 levels.
 const t0 = Date.now();
-for (const L of [...Array(150).keys()].map((i) => i + 1).concat([151, 152, 155, 175, 200, 250, 500])) {
+for (const L of [...Array(150).keys()].map((i) => i + 1).concat([151, 152, 155, 175, 200, 220, 221, 224, 250, 300, 301, 500, 900])) {
   const p = D.levelPuzzle(L), sp = D.levelSpec(L);
   checkPuzzle(p, sp.n);
-  assert.ok(D.solveLogic(p.n, p.reg, sp.tier).solved, `level ${L} solvable by logic`);
+  assert.ok(D.solveLogic(p.n, p.reg, p.tier).solved, `level ${L} solvable by logic`);
   if (sp.rules) { // no giveaway pens from level 20 on
     const size = Array(p.n).fill(0); p.reg.forEach((g) => size[g]++);
     assert.ok(Math.min(...size) >= sp.rules.minPen, `level ${L}: smallest pen ${Math.min(...size)}`);
@@ -36,11 +36,26 @@ for (const L of [...Array(150).keys()].map((i) => i + 1).concat([151, 152, 155, 
   assert.strictEqual(br.length, p.n); assert.strictEqual(new Set(br).size, p.n);
   assert.ok(br.every((b) => b < D.unlockedAt(L, 24)), 'only unlocked breeds');
 }
-console.log(`157 levels ok in ${Date.now() - t0} ms`);
+console.log(`163 levels ok in ${Date.now() - t0} ms`);
 // a new breed shows up in the level it joins
 for (let b = D.STARTER; b < 24; b++) assert.ok(D.breedsForLevel(D.debutLevel(b), 24).includes(b), `breed ${b} debuts`);
 // practice puzzles
 for (const diff of Object.keys(D.PRACTICE)) for (let s = 1; s <= 10; s++) checkPuzzle(D.practicePuzzle(diff, s * 1013), D.PRACTICE[diff].n);
+// ready-made puzzles (big.js, daily.js): every one, as made and turned or flipped (later passes through the list)
+for (const name of ['b11', 'b12', 'daily']) {
+  const len = D.readyCount(name);
+  for (let k = 0; k < len * 2; k++) {
+    if (k >= len && k % 7) continue;   // the second pass: a few of them
+    const p = D.readyPuzzle(name, k + (k >= len ? len * (k % 8) : 0));
+    checkPuzzle(p, name === 'b11' ? 11 : name === 'b12' ? 12 : 10);
+    assert.ok(D.solveLogic(p.n, p.reg, p.tier).solved, `${name} ${k} solvable by logic`);
+    if (name === 'daily') assert.strictEqual(p.tier, 2, 'the daily needs the hardest thinking');
+  }
+}
+for (const L of [221, 300, 301, 302, 999]) checkPuzzle(D.levelPuzzle(L), D.levelSpec(L).n);
+assert.strictEqual(D.dailyDay(new Date(2026, 11, 30, 23, 59)), 1); assert.strictEqual(D.dailyDay(new Date(2026, 11, 31, 0, 1)), 2);
+assert.strictEqual(D.dailyDay(new Date(2027, 2, 14, 12)), 75);   // clock changes don't skip a day
+console.log(`ready-made: ${D.readyCount('b11')} 11×11, ${D.readyCount('b12')} 12×12, ${D.readyCount('daily')} daily ok`);
 // hint gives a real dog spot, with any dogs already found
 { const p = D.levelPuzzle(40); for (let k = 0; k < p.n; k++) assert.ok(p.dogs.includes(D.hintCell(p, p.dogs.slice(0, k)))); }
 
