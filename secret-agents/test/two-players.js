@@ -7,7 +7,8 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 create table pinochle_players (id uuid primary key, name text, hidden boolean default false, avatar jsonb);
 insert into pinochle_players values ('${A}', 'Ann'), ('${B}', 'Ben');`);
 for (const f of ['../../stats/supabase/async_games.sql', '../../stats/supabase/time_limits.sql', '../../stats/supabase/rivals.sql', '../supabase/secret_agents_duel.sql']) await db.exec(await text(f));
-await db.exec(`create or replace function jg_async_offers_mine(p_game text default null) returns jsonb language sql as $$ select '[]'::jsonb $$;`);
+await db.exec(`create or replace function jg_async_offers_mine(p_game text default null) returns jsonb language sql as $$ select '[]'::jsonb $$;
+create or replace function jg_async_people() returns jsonb language sql as $$ select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name)), '[]'::jsonb) from pinochle_players where id <> auth.uid() $$;`);
 let lock = Promise.resolve();
 function rpc(uid, fn, args) {
   const run = async () => {
