@@ -58,7 +58,7 @@ S.cards = { [hank.id]: 3 }; // level 2
 assert.equal(FF.cardMults(S.cards, 0).snacks, 1 + 0.25 * 2 * 2);
 assert.equal(FF.cardMults(S.cards, 1).snacks, 1 + 0.25 * 2);
 assert.equal(FF.cardMults(S.cards, null).snacks, 1.5);
-assert.equal(FF.CARDS.filter((c) => !c.special).length, 225);
+assert.equal(FF.CARDS.filter((c) => !c.special && !c.fast).length, 225);
 assert.equal(new Set(FF.CARDS.map((c) => c.id)).size, FF.CARDS.length, 'athlete ids are unique');
 for (const st of FF.STATIONS) for (let sp = 0; sp < 5; sp++) assert.equal(FF.CARDS.filter((c) => c.sport === sp && c.station === st.id && !c.set).length, 2, 'two stars per money maker per sport');
 // a coach's price stays the same whatever athletes you have or money makers you upgrade
@@ -85,7 +85,8 @@ assert.equal(FF.awayCap({ perks: { away: 2 } }), 16 * 3600e3);
 assert(FF.levelReward(0).fame > 0 && FF.eventReward(3, 4).fame > 0 && !FF.eventReward(3, 5).fame);
 // 💎 today's deals: three different athletes, same for everyone, once each
 const day = FF.dealDay(5e12), deals = FF.dealsFor(day);
-assert.equal(new Set(deals.map((d) => d.id)).size, 3); assert.deepEqual(FF.dealsFor(day), deals);
+assert.equal(new Set(deals.map((d) => d.id)).size, 4); assert.deepEqual(FF.dealsFor(day), deals);
+assert(deals.slice(0, 3).every((d) => !FF.CARD[d.id].fast) && FF.CARD[deals[3].id].fast, 'three athletes and a ⚡ speedster');
 S.gems = 1000; assert(FF.buyDeal(S, 0, 5e12) && !FF.buyDeal(S, 0, 5e12) && FF.dealBought(S, 0, 5e12) && !FF.dealBought(S, 0, 5e12 + 86400e3));
 
 // Events: one always on, prizes for tiers, owed prizes paid when it ends
@@ -119,7 +120,8 @@ assert.equal(FF.eventInfo(FF.CHALLENGES_FROM).startsAt, Date.UTC(2026, 11, 31, 1
     for (const kind of ['level', 'stars', 'earn', 'haul']) { const by = {}; for (const q of list) if (q.t === kind) { const key = q.s ?? ''; assert(!(by[key] >= q.n), `${k} ${e.id} ${kind} goes up`); by[key] = q.n; } } }
   // a strong team gets a small head start only, and athletes added during the event help a little
   const strong = FF.newGame(0); strong.level = 6; for (const c of FF.CARDS) strong.cards[c.id] = 6; FF.ensureEvent(strong, from + 1000);
-  const m1 = FF.boardMults(strong, strong.event.board); for (const id in m1) if (FF.STATIONS.findIndex((x) => x.id === id) < strong.event.board.stations.length) assert(m1[id] <= 1.2501 && m1[id] > 1.2, id);
+  const bb = FF.boardBoosts(strong, strong.event.board), m1 = bb.mult; for (const id in m1) { const k = FF.STATIONS.findIndex((x) => x.id === id), all = m1[id] * bb.speed[k];
+    if (k < strong.event.board.stations.length) assert(all <= 1.2501 && all > 1.2 && bb.speed[k] > 1 && m1[id] > 1, id); }
   strong.cards['ev-winter'] += 9; assert(FF.boardMults(strong, strong.event.board).tickets > m1.tickets);
   // challenges come one after the other; Hype counts
   const B2 = S.event.board, list = FF.eventTasks(S.event); B2.stations[list[0].s].lv = 1; assert.equal(FF.grantEventTiers(S)[0].i, 0);
@@ -128,7 +130,7 @@ assert.equal(FF.eventInfo(FF.CHALLENGES_FROM).startsAt, Date.UTC(2026, 11, 31, 1
   B2.stations.forEach((x) => { x.lv = 5000; x.coach = true; }); B2.earned = B2.hyped = 1e300; B2.hypes = 99; FF.grantEventTiers(S); assert.equal(FF.eventScore(S), 12); assert.equal(S.cards['ev-winter'], 4);
 }
 // Kinds of money maker: the first seasons as always, then a new line-up every season, each new kind with its own athletes
-assert.equal(FF.CARDS.length, 245); assert.equal(new Set(FF.CARDS.map((c) => c.name)).size, 245); assert.equal(Object.keys(FF.KIND).length, 32);
+assert.equal(FF.CARDS.length, 255); assert.equal(new Set(FF.CARDS.map((c) => c.name)).size, 255); assert.equal(Object.keys(FF.KIND).length, 32);
 for (let L = 0; L < 9; L++) assert.deepEqual(FF.lineup(L), FF.STATIONS.map((x) => x.id));
 for (let L = 1; L < 150; L++) { const now = FF.lineup(L), was = FF.lineup(L - 1), n0 = FF.stationCount(L);
   assert.equal(new Set(now).size, 8); now.forEach((id, k) => { assert(FF.KIND[id].place === k && FF.KIND[id].from <= L);
@@ -143,9 +145,27 @@ for (let x = 103; x < 160; x++) for (const L of [2, 9, 30, 70]) FF.eventLineup(x
 // Athletes can only be found, bought and signed from their season on
 for (const L of [0, 9, 14, 40]) for (let i = 0; i < 200; i++) assert(FF.rollCards('big', rnd, 0, L).every((id) => FF.openAt(FF.CARD[id]) <= L));
 S = FF.newGame(0); S.fame = 9999; const lemon = FF.CARDS.find((c) => c.station === 'lemonade').id; S.level = 8; assert(!FF.scout(S, lemon)); S.level = 9; assert(FF.scout(S, lemon));
-for (let x = 1; x < 99; x++) assert(FF.dealsFor(x, 8).every((q) => !FF.openAt(FF.CARD[q.id])));
+for (let x = 1; x < 99; x++) assert(FF.dealsFor(x, 8).every((q) => FF.CARD[q.id].fast ? FF.openAt(FF.CARD[q.id]) <= 8 : !FF.openAt(FF.CARD[q.id])));
 assert.equal(FF.eventStar(102), 'ev-worldcup'); assert.equal(FF.eventStar(104), 'ev-rivalry'); assert.equal(FF.eventStar(105), 'ev-allstar-2'); assert.equal(FF.eventStar(125), 'ev-allstar-2');
 for (let x = 90; x < 160; x++) assert(FF.CARD[FF.eventStar(x)].special);
+
+// ⚡ Speed: speedsters and Fast Lanes make runs quicker (never more than SPEED_MAX), they pay as much a run, so they earn more often
+{ const Q = FF.newGame(0), B0 = Q.main, sp0 = FF.CARDS.find((c) => c.fast && c.spot === 0), all = FF.CARDS.find((c) => c.fast && c.spot == null);
+  assert.equal(FF.runTime(B0, 0, Q), 1); assert.equal(FF.awayRate(Q, B0), 0);
+  Q.cards[sp0.id] = 3; // level 2
+  assert(Math.abs(FF.runTime(B0, 0, Q) - 1 / 1.2) < 1e-12); assert.equal(FF.runTime(B0, 1, Q), FF.STATIONS[1].time, 'only its own spot');
+  assert.equal(FF.cardMults(Q.cards, 0).tickets, 1, 'speedsters add no coins');
+  Q.perks.speed = 2; assert(Math.abs(FF.runTime(B0, 1, Q) - FF.STATIONS[1].time / 1.2) < 1e-12, 'Fast Lanes: every money maker');
+  Q.cards[all.id] = 1; assert(Math.abs(FF.speedMults(Q)[0] - 1.2 * 1.2 * 1.15) < 1e-12);
+  Q.cards[sp0.id] = 999; Q.perks.speed = 10; assert.equal(FF.speedMults(Q)[0], FF.SPEED_MAX, 'capped');
+  // a coached money maker earns as many times more as it's faster
+  const P = FF.newGame(0), R = FF.newGame(0); for (const X of [P, R]) { X.main.stations[0].coach = true; X.main.stations[0].run = true; }
+  R.cards[sp0.id] = 3; FF.advance(P, 60000, 60000); FF.advance(R, 60000, 60000); assert.equal(P.main.earned, 60); assert.equal(R.main.earned, 72);
+  assert(Math.abs(FF.awayRate(R, R.main) / FF.awayRate(P, P.main) - 1.2) < 1e-9);
+  // never in boxes; signed with Fame once their spot is open
+  for (let i = 0; i < 300; i++) assert(FF.rollCards('big', rnd, 0, 80).every((id) => !FF.CARD[id].fast));
+  const late = FF.CARDS.find((c) => c.fast && c.spot === 7); Q.fame = 9999; Q.level = 9; assert(!FF.scout(Q, late.id)); Q.level = 10; assert(FF.scout(Q, late.id));
+  const F = FF.newGame(0); F.fame = 15; assert(FF.buyPerk(F, 'speed') && FF.perkPrice(F, 'speed') === 45 && FF.speedMults(F)[3] === 1.1); }
 
 // Which save is further along
 const a = FF.newGame(0), b = FF.newGame(0); b.level = 2;

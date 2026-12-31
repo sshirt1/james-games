@@ -141,7 +141,7 @@ function tileHTML(B, k) {
 }
 
 function renderTiles(force) {
-  const B = board(), mults = FF.boardMults(S, B), hype = Date.now() < S.hypeUntil ? 2 : 1;
+  const B = board(), boosts = FF.boardBoosts(S, B), mults = boosts.mult, hype = Date.now() < S.hypeUntil ? 2 : 1;
   const firstLocked = B.stations.findIndex((st) => st.lv <= 0);
   tiles.forEach((t, k) => {
     const st = B.stations[k], state = st.lv > 0 ? 'open' : 'locked';
@@ -155,11 +155,11 @@ function renderTiles(force) {
       t.el.querySelector('.lockbtn').disabled = B.coins < FF.bCost(B, k, 0, 1);
       return;
     }
-    const s = { time: FF.runTime(B, k) }, f = t.f, profit = FF.bProfit(B, k, st.lv, mults) * hype;
+    const s = { id: FF.STATIONS[k].id, time: FF.runTime(B, k, S, boosts.speed) }, f = t.f, profit = FF.bProfit(B, k, st.lv, mults) * hype;
     const nm = FF.nextMilestone(st.lv), prevM = Math.max(0, ...FF.MILESTONES.filter((m) => m <= st.lv), st.lv >= 1000 ? Math.floor(st.lv / 100) * 100 : 0);
     const stars = FF.milestonesHit(st.lv);
-    const ab = mults[s.id];
-    f.lv.textContent = `Level ${st.lv}` + (stars ? ` · ⭐×${stars > 30 ? '2^' + stars : 2 ** stars}` : '') + (ab > 1.001 ? ` · 🧑‍🤝‍🧑×${xs(ab)}` : '');
+    const ab = mults[s.id], sp = boosts.speed[k];
+    f.lv.textContent = `Level ${st.lv}` + (stars ? ` · ⭐×${stars > 30 ? '2^' + stars : 2 ** stars}` : '') + (ab > 1.001 ? ` · 🧑‍🤝‍🧑×${xs(ab)}` : '') + (sp > 1.001 ? ` · ⚡×${xs(sp)}` : '');
     f.coach.textContent = st.coach ? '🧢' : '';
     f.profit.textContent = '🪙 ' + fmt(profit);
     const fast = st.coach && s.time < 0.35, zone = f.fill.parentNode;
@@ -230,8 +230,8 @@ function tapRate(B) {
 // smoothly even when a big money maker pays only every few minutes), plus your taps, with double
 // money for the Hype time that's left.
 function etaSeconds(B, need) {
-  const mults = FF.boardMults(S, B), h = Math.max(0, (S.hypeUntil - Date.now()) / 1000), tr = tapRate(B);
-  const runs = B.stations.map((st, k) => (st.coach && st.lv > 0 ? { p: FF.bProfit(B, k, st.lv, mults), T: FF.runTime(B, k), prog: st.prog || 0 } : null)).filter(Boolean);
+  const { mult: mults, speed } = FF.boardBoosts(S, B), h = Math.max(0, (S.hypeUntil - Date.now()) / 1000), tr = tapRate(B);
+  const runs = B.stations.map((st, k) => (st.coach && st.lv > 0 ? { p: FF.bProfit(B, k, st.lv, mults), T: FF.runTime(B, k, S, speed), prog: st.prog || 0 } : null)).filter(Boolean);
   if (!runs.length && !(tr > 0)) return Infinity;
   const by = (x) => runs.reduce((a, r) => a + r.p * Math.floor(r.prog + x / r.T), 0) + tr * x; // coins by x seconds from now
   const earned = (t) => by(t) + by(Math.min(t, h));                                              // the Hype part counts twice
@@ -343,7 +343,7 @@ function winSeason() {
   if (unlockEvents) FF.ensureEvent(S);
   save(); cloudPush(true);
   const ni = FF.levelInfo(S.level);
-  const fresh = FF.joining(S.level), stars = FF.CARDS.filter((c) => FF.openAt(c) === S.level && S.level > 0);
+  const fresh = FF.joining(S.level), stars = FF.CARDS.filter((c) => FF.openAt(c) === S.level && S.level > 0 && !c.fast);
   sheet(`<div style="font-size:80px">🏆</div><h2>${esc(teamName())} ${li.sport.name} win the season!</h2>
     <p>You got <b>🏆 1 trophy</b>, <b>💎 ${r.gems}</b>, <b>🌟 ${r.fame} Fame</b> and a <b>🏆 Trophy Box</b>!</p>
     <p>Next up: <b>Level ${S.level + 1}</b><br>${ni.sport.emoji} ${esc(teamName())} ${ni.sport.name} · ${ni.league.emoji} ${esc(ni.league.name)}</p>
@@ -410,7 +410,16 @@ function openBoxUI(kind) {
 // (the snack stand changes with the sport, so it shows this season's snack)
 const kindName = (id) => { const x = FF.KIND[id]; return `${x.emoji} ${x.name}`; };
 // What an athlete does, in words: "🛋️ VIP Suites ×1.5 · ×2 in 🏀 seasons"
+// ⚡ The money makers that take turns in a spot of the line-up (the ones the player has seen so far).
+const runSecs = (t) => (t < 10 ? `${Math.round(t * 10) / 10}s` : fmtTime(t * 1000));
+const spotKinds = (k) => FF.KINDS[k].filter((x) => x.from <= Math.max(S.level, 0)).map((x) => x.emoji).join('');
+function speedText(c, lv) {
+  const x = `⚡ Speed ×${xs(FF.speedBoost(c, Math.max(1, lv)))}`;
+  return c.spot == null ? `${x}: all money makers <span class="home">· every season and event</span>`
+    : `${x}: money maker #${c.spot + 1} (${spotKinds(c.spot)}) <span class="home">· every season and event</span>`;
+}
 function boostText(c, lv) {
+  if (c.fast) return speedText(c, lv);
   lv = Math.max(1, lv);
   const away = FF.cardBoost(c, lv, null), home = FF.cardBoost(c, lv, c.sport);
   const what = c.station ? kindName(c.station) : '✨ All money makers';
@@ -426,28 +435,33 @@ function howAthletes() {
     <li>Money makers <b>take turns</b> from season to season and event to event, so a wide team beats one with a single star. 📋 shows who helps right now.</li>
     <li>New kinds of money maker join as you go, each with <b>its own athletes</b>, who are 🔒 until then. Each event brings a new legend every few weeks.</li>
     <li>In events, boosts are toned down so they stay a challenge.</li>
-    <li>A money maker with a bigger boost also has a pricier 🧢 coach.</li></ul></details>`;
+    <li>A money maker with a bigger boost also has a pricier 🧢 coach.</li>
+    <li>⚡ <b>Speedsters</b> don't add coins: they make money makers <b>run faster</b>, so the coins come more often. Each speeds up one spot in the line-up (#1 is the first money maker, whichever kind is there); speed legends speed up all of them. Get them from the ⚡ deal in the 🛒 Shop or sign them with 🌟 Fame. ⚡ Fast Lanes in the Shop speeds up everything too. A run can get up to ${FF.SPEED_MAX} times as fast.</li></ul></details>`;
 }
 let rosterTab = 'now';
 function rosterSheet() {
   const owned = FF.athletesOwned(S), B = board(), sport = sportOfBoard(B), mults = FF.boardMults(S, B);
-  const tabs = [['now', B.event ? '📋 This event' : '📋 This season'], ['all', '⭐ All'], ...FF.SPORTS.map((s, i) => [String(i), s.emoji]), ['event', '🎉']];
+  const tabs = [['now', B.event ? '📋 This event' : '📋 This season'], ['all', '⭐ All'], ...FF.SPORTS.map((s, i) => [String(i), s.emoji]), ['event', '🎉'], ['fast', '⚡']];
   const playing = FF.itemsOf(B).slice(0, B.stations.length);
-  const list = FF.CARDS.filter((c) => rosterTab === 'all' || (rosterTab === 'now' ? playing.includes(c.station) || (!c.station && S.cards[c.id]) : rosterTab === 'event' ? c.special : String(c.sport) === rosterTab));
+  const list = FF.CARDS.filter((c) => rosterTab === 'all' || (rosterTab === 'now' ? playing.includes(c.station) || (c.fast ? (c.spot == null || c.spot < B.stations.length) && S.cards[c.id] : !c.station && S.cards[c.id])
+    : rosterTab === 'event' ? c.special : rosterTab === 'fast' ? c.fast : String(c.sport) === rosterTab));
   const order = { legendary: 0, epic: 1, rare: 2, common: 3 };
   list.sort((a, b) => (FF.openAt(a) - FF.openAt(b)) || ((S.cards[b.id] ? 1 : 0) - (S.cards[a.id] ? 1 : 0)) || (order[a.rarity] - order[b.rarity]));
   // where each money maker's boost comes from, this season
-  const mine = FF.CARDS.filter((c) => FF.cardLevel(S.cards[c.id] || 0) > 0), mk = FF.perkLevel(S, 'money');
+  const mine = FF.CARDS.filter((c) => FF.cardLevel(S.cards[c.id] || 0) > 0), mk = FF.perkLevel(S, 'money'), fl = FF.perkLevel(S, 'speed'), speeds = FF.boardSpeeds(S, B);
   const rows = B.stations.map((_, k) => {
-    const s = FF.stationInfo(B, k), id = FF.STATIONS[k].id, kind = FF.itemsOf(B)[k], from = mine.filter((c) => c.station === kind || !c.station)
+    const s = FF.stationInfo(B, k), id = FF.STATIONS[k].id, kind = FF.itemsOf(B)[k], from = mine.filter((c) => !c.fast && (c.station === kind || !c.station))
       .map((c) => ({ c, x: FF.cardBoost(c, FF.cardLevel(S.cards[c.id]), sport) })).sort((a, b) => b.x - a.x);
+    const fast = mine.filter((c) => c.fast && (c.spot == null || c.spot === k)).map((c) => ({ c, x: FF.speedBoost(c, FF.cardLevel(S.cards[c.id])) })).sort((a, b) => b.x - a.x);
+    const sp = speeds[k], why = [...fast.map(({ c, x }) => `${esc(c.name)} ×${xs(x)}`), ...(fl ? [`⚡ Fast Lanes ×${xs(1 + 0.1 * fl)}`] : [])];
     return `<div class="brow"><span class="bn">${s.emoji} ${esc(s.name)}</span><b>×${xs(mults[id])}</b>
-      <small>${from.length || mk ? [...from.map(({ c, x }) => `${esc(c.name)} ×${xs(x)}`), ...(mk ? [`📈 Marketing ×${xs(1 + 0.2 * mk)}`] : [])].join(' · ') : 'No athletes yet'}</small></div>`;
+      <small>${from.length || mk ? [...from.map(({ c, x }) => `${esc(c.name)} ×${xs(x)}`), ...(mk ? [`📈 Marketing ×${xs(1 + 0.2 * mk)}`] : [])].join(' · ') : 'No athletes yet'}</small>
+      ${sp > 1.001 || why.length ? `<small class="bspeed">⚡ Runs <b>×${xs(sp)}</b> as fast (${runSecs(FF.runTime(B, k))} → ${runSecs(FF.runTime(B, k, S, speeds))})${why.length ? ': ' + why.join(' · ') : ''}${sp >= FF.SPEED_MAX - 1e-9 ? ' · ⚡ top speed!' : ''}</small>` : ''}</div>`;
   }).join('');
   sheet(`<h2>🧑‍🤝‍🧑 Team Roster</h2><p>You have <b>${owned} of ${FF.CARDS.length}</b> star athletes · 🌟 <b>${fmt(S.fame || 0)}</b> Fame to sign more.</p>
     ${howAthletes()}
     <details class="explain"><summary>🚀 Boosts this ${sport != null ? FF.SPORTS[sport].emoji + ' ' + FF.SPORTS[sport].name + ' season' : 'event'}: what each money maker earns extra</summary>
-      <p class="soft">Money makers multiply their coins by this. Each athlete's part is multiplied together.${B.size ? ' ⚖️ Events are sized to your team, so the total here is toned down.' : ''}</p><div class="brows">${rows}</div></details>
+      <p class="soft">Money makers multiply their coins by this, and ⚡ speed makes each run quicker. Each athlete's part is multiplied together.${B.size ? ' ⚖️ Events are sized to your team, so the totals here are toned down.' : ''}</p><div class="brows">${rows}</div></details>
     <div class="rtabs">${tabs.map(([id, label]) => `<button class="${rosterTab === id ? 'on' : ''}" data-rtab="${id}">${label}</button>`).join('')}</div>
     ${rosterTab === 'now' ? `<p class="soft">The athletes who boost the money makers playing now: ${B.stations.map((_, k) => FF.stationInfo(B, k).emoji).join(' ')}</p>` : ''}
     <div class="cards">${list.map((c) => {
@@ -455,13 +469,13 @@ function rosterSheet() {
       const price = FF.scoutPrice(c), shut = S.level < FF.openAt(c), sign = FF.canScout(c, S)
         ? `<button class="scoutbtn fame" data-scout="${c.id}" ${(S.fame || 0) >= price ? '' : 'disabled'}>✍️ Sign · 🌟${price}</button>` : '';
       if (!copies) {
-        const how = shut ? `🔒 Joins at level ${FF.openAt(c) + 1}${c.station ? ' with the ' + kindName(c.station) : ''}` : c.special ? `🎉 Win in ${FF.EVENTS.find((e) => e.id === c.event).name}` : c.hof ? '🌟 Hall of Fame: sign with Fame only' : '🎁 In boxes, or sign:';
+        const how = shut ? `🔒 Joins at level ${FF.openAt(c) + 1}${c.station ? ' with the ' + kindName(c.station) : ''}` : c.special ? `🎉 Win in ${FF.EVENTS.find((e) => e.id === c.event).name}` : c.hof ? '🌟 Hall of Fame: sign with Fame only' : c.fast ? '⚡ In the Shop\'s daily ⚡ deal, or sign:' : '🎁 In boxes, or sign:';
         return `<div class="cardx unowned" style="--rc:${c.hof ? '#e64980' : FF.RARITY[c.rarity].color}">${jersey(c)}<b>${esc(c.name)}</b><small>${esc(c.team)} · ${esc(c.pos)}</small>
           <small class="rar">${c.hof ? '🌟 Hall of Fame' : FF.RARITY[c.rarity].name}</small><small>${boostText(c, 1)}</small><small class="how">${how}</small>${sign}</div>`;
       }
       return athleteCard(c, `<span class="tag lv">Level ${lv}</span>`) + `<small>${boostText(c, lv)}</small>
         <div class="meter"><i style="width:${need ? (copies - prev) / (need - prev) * 100 : 100}%"></i></div>
-        <small>${need ? `${copies} of ${need} copies for level ${lv + 1} (×${xs(FF.cardBoost(c, lv + 1, null))})` : 'MAX level'}</small>${sign}</div>`;
+        <small>${need ? `${copies} of ${need} copies for level ${lv + 1} (${c.fast ? '⚡' : ''}×${xs(c.fast ? FF.speedBoost(c, lv + 1) : FF.cardBoost(c, lv + 1, null))})` : 'MAX level'}</small>${sign}</div>`;
     }).join('')}</div>`, 'roster');
 }
 
@@ -516,13 +530,14 @@ function shopSheet() {
         return `<div class="shoprow"><span class="se">${p.emoji}</span><div><b>${p.name} ${lv ? '· level ' + lv : ''}</b><small>${lv ? 'Now: ' + p.text(lv) + '. ' : ''}${price != null ? 'Next: ' + p.text(lv + 1) : 'All done!'}</small></div>
           ${price != null ? `<button class="btn famebtn" data-perk="${p.id}" ${fame >= price ? '' : 'disabled'}>🌟 ${fmt(price)}</button>` : '<span class="maxed">⭐ MAX</span>'}</div>`; }).join('')}
       <h3>✍️ Sign athletes</h3>
-      <div class="shoprow"><span class="se">🧑‍🤝‍🧑</span><div><b>Pick the star you want</b><small>One copy: common 🌟${FF.SCOUT.common}, rare 🌟${FF.SCOUT.rare}, epic 🌟${FF.SCOUT.epic}, legend 🌟${FF.SCOUT.legendary}. 🌟 Hall of Famers (🌟${FF.SCOUT.hof}) can only be signed, never found in boxes.</small></div>
+      <div class="shoprow"><span class="se">🧑‍🤝‍🧑</span><div><b>Pick the star you want</b><small>One copy: common 🌟${FF.SCOUT.common}, rare 🌟${FF.SCOUT.rare}, epic 🌟${FF.SCOUT.epic}, legend 🌟${FF.SCOUT.legendary}. 🌟 Hall of Famers (🌟${FF.SCOUT.hof}) can only be signed, never found in boxes. So can ⚡ speedsters, who make money makers run faster.</small></div>
         <button class="btn" data-roster>Roster</button></div>`, 'shop');
     return;
   }
   const deals = FF.dealsFor(FF.dealDay(now), S.level), nextDay = (FF.dealDay(now) + 1) * 86400e3;
   sheet(`<h2>🛒 Shop</h2>${tabs}<p>Earn 💎 gems from tasks, seasons and event prizes.</p>
     <h3>📅 Today's deals <small class="soft">new in ${fmtTime(nextDay - now)}</small></h3>
+    <p class="soft">The ⚡ one is a speedster: it makes money makers run faster.</p>
     <div class="cards">${deals.map((d, i) => { const c = FF.CARD[d.id], have = S.cards[c.id] || 0, got = FF.dealBought(S, i, now);
       return athleteCard(c, have ? `<span class="tag lv">Have level ${FF.cardLevel(have)}</span>` : '<span class="tag">NEW</span>') + `<small>${boostText(c, Math.max(1, FF.cardLevel(have)))}</small>
         <button class="scoutbtn" data-deal="${i}" ${got || S.gems < d.price ? 'disabled' : ''}>${got ? '✅ Bought' : '💎 ' + d.price}</button></div>`; }).join('')}</div>
@@ -583,6 +598,7 @@ function howSheet() {
     <div class="shoprow"><span class="se">🧢</span><div><b>Coaches</b><small>Hire a coach and it runs by itself, even when the game is closed (up to 12 hours).</small></div></div>
     <div class="shoprow"><span class="se">📋</span><div><b>Seasons</b><small>Finish every task to win the season. ⏱️ shows about how long a task or event prize will take at your speed right now. Your franchise moves to the next sport and, every 5 levels, a bigger league. It never ends!</small></div></div>
     <div class="shoprow"><span class="se">🧑‍🤝‍🧑</span><div><b>Star athletes</b><small>${FF.CARDS.length} real stars from 🎁 boxes, 💎 deals and 🌟 signing. They stay forever and boost a money maker in every level (×1.5 = 1.5 times the coins), more in their own sport. Copies level them up. New ones join all the way to level ${Math.max(...FF.CARDS.map(FF.openAt)) + 1}. The 🧑‍🤝‍🧑 Roster explains it all.</small></div></div>
+    <div class="shoprow"><span class="se">⚡</span><div><b>Speed</b><small>⚡ Speedster athletes and the ⚡ Fast Lanes upgrade make money makers run faster, so coins come more often. Find them in the 🛒 Shop.</small></div></div>
     <div class="shoprow"><span class="se">🌟</span><div><b>Fame</b><small>Win seasons and event prizes for Fame. Spend it in the 🛒 Shop on front-office upgrades that last forever, or to sign the exact athlete you want (🌟 Hall of Famers can only be signed).</small></div></div>
     <div class="shoprow"><span class="se">💎</span><div><b>Gems</b><small>Buy boxes, a Time Warp, or one of today's 3 athlete deals in the 🛒 Shop.</small></div></div>
     <div class="shoprow"><span class="se">🎉</span><div><b>Events</b><small>From level 3 there's always an event, 3½ days each on the same schedule for everyone, with its own stadium and line-up of money makers, 12 challenges, a legend to win, and its own leaderboard. Events are sized to your team, so they stay a challenge.</small></div></div>
@@ -837,8 +853,8 @@ function frame() {
   if (r && playing) {
     const B = board(), done = B.event ? r.event.done : r.done;
     if (done.length) {
-      const mults = FF.boardMults(S, B), hype = now < S.hypeUntil ? 2 : 1;
-      for (const k of done) if (FF.runTime(B, k) >= 1 || !B.stations[k].coach) pop(k, FF.bProfit(B, k, B.stations[k].lv, mults) * hype);
+      const { mult: mults, speed } = FF.boardBoosts(S, B), hype = now < S.hypeUntil ? 2 : 1;
+      for (const k of done) if (FF.runTime(B, k, S, speed) >= 1 || !B.stations[k].coach) pop(k, FF.bProfit(B, k, B.stations[k].lv, mults) * hype);
     }
   }
   if (now - lastUi > 250) {
