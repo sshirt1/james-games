@@ -406,6 +406,16 @@
     });
     return { mult, speed };
   }
+  // Seasons are sized too, but gently: when one starts (from level FIT_FROM + 1 on), B.fit[k] sets what money maker k pays so that
+  // a team stronger than usual for that level (par) gets through quicker and a weaker one slower, but never in minutes or
+  // months (one weak money maker could hold up everything after it, so FIT_LOW keeps those close): ten times the boost is about 1.6 times the coins. Athletes and upgrades added during the season count in full.
+  const FIT_FROM = 4, FIT = 0.2, FIT_LOW = 0.8, FIT_HIGH = 4;
+  const par = (L) => Math.pow(10, 1 + 0.145 * L);
+  function fitFor(S, B) {
+    if (B.event || B.L < FIT_FROM) return null;
+    const v = speedMults(S);
+    return placeMults(S, B).map((m, k) => { const all = m * v[k], t = Math.min(FIT_HIGH, Math.max(FIT_LOW, Math.pow(all / par(B.L), FIT))); return +(t / all).toPrecision(6); });
+  }
   const boardMults = (S, B) => boardBoosts(S, B).mult;
   const boardSpeeds = (S, B) => boardBoosts(S, B).speed;
   function cardMults(cards, sport) {
@@ -456,7 +466,7 @@
   // (Only the 🧢 Coaching Clinic front-office upgrade changes it, and only down.)
   const coachCost = (L, k, cm = 1) => STATIONS[k].coach * cm * levelScale(L);
   // The same, for a board (using its level's or event's prices).
-  const bProfit = (B, k, lv, mults) => profitAt(B.L, k, lv, mults, pricesFor(B).tier[k]) * itemOf(B, k).pace;
+  const bProfit = (B, k, lv, mults) => profitAt(B.L, k, lv, mults, pricesFor(B).tier[k]) * itemOf(B, k).pace * (B.fit ? B.fit[k] : 1);
   const bCost = (B, k, lv, n) => costOf(B.L, k, lv, n, pricesFor(B).tier[k]);
   const bCoach = (S, B, k) => coachCost(B.L, k, pricesFor(B).coach[k]) * Math.pow(0.85, perkLevel(S, 'coach'));
 
@@ -467,8 +477,45 @@
     if (event) B.event = true;
     return B;
   }
+  // The board for season L, sized to the team that starts it.
+  function newSeason(S, L) {
+    const B = newBoard(L); B.p = PRICES;
+    const fit = fitFor(S, B); if (fit) B.fit = fit;
+    return B;
+  }
+  // levels.js was made again on 31 Dec 2026 (PRICES 2: money makers open one by one, no long wait at the end). A season from
+  // FIT_FROM on that was being played at the old prices keeps its money makers' levels and coaches; its coins move to the new
+  // scale (by what the best open money maker costs), and its tasks are looked at afresh.
+  const PRICES = 2;
+  // (the old prices of the levels anybody could have been on)
+  const OLD_TIERS = {
+    4: [1, 1.84e6, 3.19e11, 6.6e10, 9.25e15, 1, 1, 1],
+    5: [1, 1.56e6, 1.9e11, 3.62e10, 5.07e15, 1, 1, 1],
+    6: [1, 1.53e7, 1.7e6, 1.92e11, 3.13e17, 5.31e16, 1, 1],
+    7: [1, 3.03e8, 2.81e14, 1e21, 1.22e26, 4.32e31, 1, 1],
+    8: [1e6, 6.76e12, 8.56e19, 1.43e19, 1.27e26, 8.17e25, 3.34e32, 1],
+    9: [1e7, 2.07e15, 4.86e14, 1.64e14, 7.86e21, 8.4e28, 8.19e35, 1],
+    10: [1e6, 3.56e14, 2.5e22, 1.46e29, 1.22e28, 1.01e27, 7.62e31, 6.07e35],
+    11: [1, 2.38e6, 4.03e5, 59400, 3.57e13, 9.49e20, 1.94e29, 3.32e36],
+    12: [10, 4.13e11, 1.95e20, 5.88e28, 3.64e28, 4.41e27, 2.28e36, 5.74e35],
+    13: [10000, 8.85e10, 6.71e10, 1.5e10, 1.21e20, 3.04e19, 1.37e28, 7.57e36],
+    14: [1e11, 7.4e21, 1.73e31, 5.79e30, 7.24e29, 9.59e28, 2.75e38, 8.07e37],
+    15: [1000, 5.71e10, 2.41e10, 4.43e9, 8.68e19, 2.67e19, 9.29e28, 8.59e36],
+    16: [1, 1.59e11, 2.48e21, 9.27e20, 1.29e20, 4.6e29, 6.02e36, 4.08e40],
+    17: [1, 1.62e8, 1.78e8, 2.66e7, 2.5e15, 9.73e19, 9.71e29, 1.58e40],
+    18: [1e6, 2.14e17, 1.22e28, 5.07e27, 7.62e26, 1.58e37, 2.65e36, 1.81e43],
+    19: [1, 1.28e9, 6.49e8, 8.98e7, 5.63e19, 4.71e18, 3.33e29, 2.05e40],
+  };
+  function repriced(S) {
+    const B = S.main; if (!B || B.p === PRICES) return S;
+    if (B.L < FIT_FROM) { B.p = PRICES; return S; }
+    const N = newSeason(S, B.L), top = Math.max(0, B.stations.reduce((a, st, k) => (st.lv > 0 ? k : a), 0));
+    const was = OLD_TIERS[B.L], x = was ? pricesFor(N).tier[top] / was[top] : 0;
+    N.stations = B.stations; N.coins = B.coins * x; N.earned = B.earned * x;
+    S.main = N; return S;
+  }
   function newGame(now = Date.now()) {
-    return { v: 2, level: 0, main: newBoard(0), event: null, gems: 10, trophies: 0, cards: {}, boxes: { locker: 1, big: 0 },
+    return { v: 2, level: 0, main: { ...newBoard(0), p: PRICES }, event: null, gems: 10, trophies: 0, cards: {}, boxes: { locker: 1, big: 0 },
       freeBoxAt: now + FREE_BOX_EVERY, hypeUntil: 0, hypeReadyAt: 0, last: now, lifetime: 0, opened: 0, buy: 1, created: now,
       franchise: { city: CITIES[Math.floor(Math.random() * CITIES.length)], mascot: MASCOTS[Math.floor(Math.random() * MASCOTS.length)], named: false },
       eventsPlayed: 0, eventTiers: 0, saved: 0, fame: 0, perks: {}, deals: null };
@@ -476,15 +523,15 @@
   // Older saves (version 1 had one board right in the save).
   function migrate(S) {
     if (!S || typeof S !== 'object') return null;
-    if (S.v === 2) { if (S.fame == null) S.fame = 0; if (!S.perks) S.perks = {}; return S; }
+    if (S.v === 2) { if (S.fame == null) S.fame = 0; if (!S.perks) S.perks = {}; return repriced(S); }
     if (S.v === 1 && Array.isArray(S.stations)) {
       const N = newGame(S.created || Date.now());
       const main = { L: S.level, coins: S.coins, earned: S.earned, claimed: S.claimed || [], stations: S.stations };
       const cards = {}; // the old staff cards become gems: 5 each
       const oldCopies = Object.values(S.cards || {}).reduce((a, b) => a + b, 0);
-      return { ...N, level: S.level, main, gems: (S.gems || 0) + oldCopies * 5, trophies: S.trophies || 0, cards, boxes: S.boxes || N.boxes,
+      return repriced({ ...N, level: S.level, main, gems: (S.gems || 0) + oldCopies * 5, trophies: S.trophies || 0, cards, boxes: S.boxes || N.boxes,
         freeBoxAt: S.freeBoxAt || N.freeBoxAt, hypeUntil: S.hypeUntil || 0, hypeReadyAt: S.hypeReadyAt || 0, last: S.last || Date.now(),
-        lifetime: S.lifetime || 0, opened: S.opened || 0, buy: S.buy || 1, champion: undefined };
+        lifetime: S.lifetime || 0, opened: S.opened || 0, buy: S.buy || 1, champion: undefined });
     }
     return null;
   }
@@ -593,7 +640,7 @@
     if (!levelComplete(S)) return null;
     const r = levelReward(S.level);
     S.gems += r.gems; S.boxes[r.box] = (S.boxes[r.box] || 0) + 1; S.trophies += r.trophies; S.fame = (S.fame || 0) + r.fame;
-    S.level++; S.main = newBoard(S.level);
+    S.level++; S.main = newSeason(S, S.level);
     return r;
   }
   // Seasons won in each sport so far (for the franchise screen).
@@ -738,7 +785,7 @@
   const FF = { SPORTS, LEAGUES, CITIES, MASCOTS, STATIONS, MILESTONES, RARITY, CARDS, CARD, CARD_LEVELS, BOXES, EVENTS, EVENT_LENGTH, EVENT_TIERS,
     FREE_BOX_EVERY, HYPE_LENGTH, HYPE_EVERY, AWAY_CAP, WARP, TUNED,
     leagueOf, milestonesHit, nextMilestone, cardLevel, cardCopiesForNext, cardBoost, cardMults, stationCount, levelScale, levelInfo, tasksFor, eventGoals,
-    teamName, stationInfo, boardSport, profitAt, costOf, maxAffordable, coachCost, pricesFor, bProfit, bCost, bCoach, newBoard, newGame, migrate, further, progressScore,
+    teamName, stationInfo, boardSport, profitAt, costOf, maxAffordable, coachCost, pricesFor, bProfit, bCost, bCoach, newBoard, newSeason, FIT_FROM, PRICES, newGame, migrate, further, progressScore,
     advance, advanceBoard, awayRate, tap, buyCount, buy, hire, taskProgress, taskDone, visibleTasks, taskReward, levelReward, claimTask,
     levelComplete, nextLevel, seasonsBySport, eventSlot, eventInfo, eventReward, eventScore, ensureEvent, eventTierProgress, grantEventTiers,
     KINDS, KIND, lineup, eventLineup, itemsOf, itemOf, runTime, joining, openAt, eventStar, CHALLENGES_FROM, CHALLENGES, eventPrizes, eventTasks, prizeFor, challengeReward, starsOf, sizeFor,
