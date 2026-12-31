@@ -279,6 +279,19 @@ section.ways{max-width:1140px;margin:0 auto 30px;padding:0;background:none}
 .jbgo:disabled,.jbwatch:disabled{opacity:.6}
 .jberr{margin:8px 0 0;text-align:center;font-weight:700;color:#ffd8a8}
 .pickbtn{display:block;margin:14px auto 0;min-height:52px;padding:0 20px;border:0;border-radius:18px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:18px;font-weight:800;cursor:pointer}
+/* 🔑 the room code box hangs under the 🎉 live door: codes are only for live games */
+.doors .livejoin{grid-column:3;position:relative;z-index:0;margin:-30px 0 0;padding:34px 14px 14px;border-radius:0 0 22px 22px;background:#4527a0}
+.doors .livejoin label{font-size:17px}
+.doors .livejoin .jbin{font-size:22px;letter-spacing:4px;min-height:54px}
+.doors .livejoin .jbgo,.doors .livejoin .jbwatch{min-height:54px}
+.doors .livejoin .jbgo{padding:0 12px;font-size:18px}
+.doors .livejoin .jbwatch{min-width:50px}
+.door{z-index:1}
+body.returning .doors .livejoin{margin-top:-30px}
+@media (max-width:640px){
+  .doors .livejoin{grid-column:auto;margin-top:-28px}
+  body.returning .doors .livejoin{grid-column:1/-1;margin-top:0;padding-top:12px;border-radius:22px}
+}
 .allhead{max-width:1140px;margin:16px auto 14px;text-align:center;font-size:clamp(26px,4vw,36px)}
 body.searching .ways,body.searching .allhead{display:none!important}
 body.returning section.ways{margin-bottom:26px}
@@ -377,8 +390,8 @@ body.signedin .signtop{display:none}
 <a class="door" href="#solo" data-door="solo" style="--d:#2f9e44"><span class="de" aria-hidden="true">🙂</span><span class="dw"><b>Play solo</b><span>Against the computer or on your own, any time.</span></span><span class="dn" data-count="solo"></span></a>
 <a class="door" href="#challenge" data-door="challenge" style="--d:#e8590c"><span class="de" aria-hidden="true">📬</span><span class="dw"><b>Challenge a friend</b><span>Take turns, whenever you each have a minute.</span></span><span class="dn" data-count="challenge"></span></a>
 <a class="door" href="#live" data-door="live" style="--d:#5f3dc4"><span class="de" aria-hidden="true">🎉</span><span class="dw"><b>Play live together</b><span>Everyone joins one room with a code.</span></span><span class="dn" data-count="live"></span></a>
+<form class="joinbox livejoin" data-joinbox autocomplete="off"><label for="jcHome">🔑 Got a room code?</label><div class="jbrow"><input id="jcHome" class="jbin" maxlength="6" placeholder="_____" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="Room code"><button class="jbgo" type="submit">▶️ Join</button><button class="jbwatch" type="submit" value="watch" aria-label="Just watch">👀</button></div><p class="jberr" aria-live="polite" hidden></p></form>
 </div>
-<form class="joinbox" data-joinbox autocomplete="off"><label for="jcHome">🔑 Got a room code?</label><div class="jbrow"><input id="jcHome" class="jbin" maxlength="6" placeholder="_____" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="Room code"><button class="jbgo" type="submit">▶️ Join</button><button class="jbwatch" type="submit" value="watch" aria-label="Just watch">👀</button></div><p class="jberr" aria-live="polite" hidden></p></form>
 <button class="pickbtn" type="button" data-q="pick">🎯 Not sure? Find a game that fits</button>
 </section>
 <div id="mine">
