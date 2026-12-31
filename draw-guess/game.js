@@ -1322,7 +1322,7 @@ function drawStage() {
 
 function toolsHTML() {
   const sz = SIZES.map((s, i) => `<button class="tool ${!tool.eraser && !tool.bucket && tool.size === s ? 'on' : ''}" data-a="size" data-v="${s}" aria-label="Brush size"><span class="dot" style="width:${[8, 16, 26][i]}px;height:${[8, 16, 26][i]}px"></span></button>`).join('');
-  return `${shapeRow(tool)}${swatches(COLORS, tool)}${sz}<button class="tool ${tool.shape && !tool.eraser && !tool.bucket ? 'on' : ''}" data-a="shapes" aria-label="Shapes">${shapesIcon}</button>${bucketBtn(tool)}<button class="tool ${tool.eraser ? 'on' : ''}" data-a="eraser" aria-label="Eraser">🧽</button><button class="tool" data-a="undo" aria-label="Undo">↩️</button><button class="tool" data-a="clear" aria-label="Clear">🗑️</button>`;
+  return `${shapeRow(tool)}${swatches(COLORS, tool)}<button class="tool ${!tool.shape && !tool.eraser && !tool.bucket ? 'on' : ''}" data-a="pen" aria-label="Pencil">✏️</button>${sz}<button class="tool ${tool.shape && !tool.eraser && !tool.bucket ? 'on' : ''}" data-a="shapes" aria-label="Shapes">${shapesIcon}</button>${bucketBtn(tool)}<button class="tool ${tool.eraser ? 'on' : ''}" data-a="eraser" aria-label="Eraser">🧽</button><button class="tool" data-a="undo" aria-label="Undo">↩️</button><button class="tool" data-a="clear" aria-label="Clear">🗑️</button>`;
 }
 
 function feedHTML() {
@@ -1470,7 +1470,7 @@ function kickHTML() {
 function helpHTML() {
   return `<div class="help"><h2 style="text-align:center">❓ How to play</h2>
   <h3>✏️ Draw</h3>
-  <p>When it’s your turn, you see the secret word. Draw it with your finger! Pick colors 🎨, brush sizes, the 🧽 eraser, ↩️ undo or 🗑️ start over. <b>No letters or numbers in your drawing!</b></p>
+  <p>When it’s your turn, you see the secret word. Draw it with your finger! Pick colors 🎨 (tap the rainbow <b>+</b> for more), brush sizes, the ✏️ pencil (back to drawing lines after shapes), the 🧽 eraser, ↩️ undo or 🗑️ start over. <b>No letters or numbers in your drawing!</b></p>
   <h3>⌨️ Guess</h3>
   <p>Type what you think it is and tap ➤. You have to <b>spell it right</b> (big or small letters don’t matter). One letter off? It says <b>🔥 So close!</b>, and only you see that.</p>
   <h3>💡 Hints</h3>
@@ -1648,6 +1648,7 @@ async function act(a, v) {
     case 'size': setTool({ size: n, eraser: false, bucket: false }); return;
     case 'shapes': setTool({ shape: tool.shape && !tool.eraser && !tool.bucket ? null : tool.shape || 'oval', eraser: false, bucket: false }); return;
     case 'shape': setTool({ shape: v, eraser: false, bucket: false }); return;
+    case 'pen': setTool({ shape: null, eraser: false, bucket: false }); return;   // ✏️ back to drawing lines
     case 'bucket': setTool({ bucket: !tool.bucket || tool.eraser, eraser: false }); return;
     case 'more': setTool({ more: !tool.more }); return;
     case 'eraser': setTool({ eraser: !tool.eraser }); return;
