@@ -59,3 +59,5 @@ export function line(a, move) {
 export const square = (a) => `<div class="pic sq" style="--n:${a}">${rep(a * a, () => '<i></i>')}</div>`;
 // an answer shown under the problem when it's done (stack with the answer filled in)
 export const worked = (p) => (p.op === 'add' || p.op === 'sub') && /stack/.test(p.pic || '') ? stack(p.a, p.b, p.op === 'add' ? '+' : '−', p.ans) : '';
+// big math lines for a lesson, one under the other: eq('3 × 4 = 12', '0.<u>3</u> × 0.<u>4</u> = 0.<u>12</u>')
+export const eq = (...lines) => `<div class="pic eq">${lines.map((l) => `<div>${l}</div>`).join('')}</div>`;

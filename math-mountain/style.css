@@ -74,3 +74,5 @@ dialog .pbar,.card .pbar{margin:8px auto;max-width:300px}
   #play.prob .key{min-height:clamp(52px,10dvh,76px)}.hund{width:min(260px,38dvh)}}
 @media (prefers-reduced-motion:reduce){.stop em{animation:none}}
 @media(max-width:900px){.prac #app header{visibility:hidden}}
+.eq{display:grid;gap:6px;background:#fff;border-radius:18px;padding:12px 20px;font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;text-align:center}.eq u{text-decoration:none;background:#ffe066;border-radius:6px;padding:0 3px}
+#play.lesson{justify-content:center}
