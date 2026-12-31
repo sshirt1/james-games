@@ -10,7 +10,8 @@ for (const f of ['../../stats/supabase/async_games.sql', '../../stats/supabase/t
 await db.exec(`create or replace function jg_async_offers_mine(p_game text default null) returns jsonb language sql as $$ select '[]'::jsonb $$;
 create or replace function jg_async_people() returns jsonb language sql as $$ select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name)), '[]'::jsonb) from pinochle_players where id <> auth.uid() $$;`);
 let lock = Promise.resolve();
-// live updates: every open channel hears about a change, as Supabase Realtime would tell them
+// live updates: every open channel hears about a change, as Supabase Realtime would tell them. The pages don't
+// check again on focus here (the test browser's clicks move focus between the two screens, and each check redraws the menu).
 const live = new Set();
 window.poke = () => setTimeout(() => live.forEach((f) => f()), 300);
 function rpc(uid, fn, args) {
@@ -39,7 +40,7 @@ function open(uid, name, w, h) {
   const f = document.createElement('iframe'); f.width = w; f.height = h; f.title = `${name}'s screen`; document.getElementById('frames').append(f);
   const win = f.contentWindow, d = f.contentDocument; d.open();
   win.__uid = uid; win.__name = name;
-  d.write(page.replace('<head><base href="../">', '<head><base href="../"><script>addEventListener("error", (e) => parent.log(window.__name + ": " + e.message + " " + (e.filename || "") + ":" + e.lineno)); addEventListener("unhandledrejection", (e) => parent.log(window.__name + ": " + (e.reason?.message || e.reason))); try { Object.defineProperty(window, "localStorage", { value: parent.stores.get(window.__uid), configurable: true }); } catch (x) { parent.log("storage: " + x.message); }</' + 'script>')); d.close();
+  d.write(page.replace('<head><base href="../">', '<head><base href="../"><script>addEventListener("error", (e) => parent.log(window.__name + ": " + e.message + " " + (e.filename || "") + ":" + e.lineno)); addEventListener("unhandledrejection", (e) => parent.log(window.__name + ": " + (e.reason?.message || e.reason))); const ael = EventTarget.prototype.addEventListener; EventTarget.prototype.addEventListener = function (t, ...a) { if (t === "focus" && this === window || t === "visibilitychange") return; return ael.call(this, t, ...a); }; try { Object.defineProperty(window, "localStorage", { value: parent.stores.get(window.__uid), configurable: true }); } catch (x) { parent.log("storage: " + x.message); }</' + 'script>')); d.close();
 }
 window.stores = new Map();
 window.log = (t) => { const p = document.createElement('div'); p.textContent = t; document.getElementById('maps').append(p); };
