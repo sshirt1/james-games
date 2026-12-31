@@ -115,7 +115,7 @@ export const TOPICS = [
   { id: 'longdiv', g: 4, name: 'Long division', e: '🚂', keys: 'R', make(tier, R) {
     const b = int(R, 2, tier === 3 ? 9 : 6), q = tier === 3 ? int(R, 21, 160) : int(R, 11, 30), r = tier === 1 ? 0 : int(R, 1, b - 1), a = b * q + r;
     const p = typed('longdiv', tier, tier === 1 ? 'div' : 'divr', a, b, [`How many ${b}s fit in ${a}? Try ${q}: ${q} × ${b} = ${q * b}.`, r ? `${a} − ${q * b} = ${r} left over. That's the remainder.` : 'Nothing is left over.', r ? `So it's ${q} R ${r}. Type ${q}, then R, then ${r}.` : `So ${a} ÷ ${b} = ${q}.`]);
-    return { ...p, q: r ? `${a} ÷ ${b} = ? (with what's left over)` : p.q }; } },
+    return { ...p, q: r ? `${a} ÷ ${b} = ? R ?` : p.q }; } },
   { id: 'tenths', g: 4, name: 'Tenths and hundredths', e: '💯', keys: '.', make(tier, R) {
     const a = int(R, tier === 1 ? 1 : 0, 9), b = tier === 1 ? 0 : int(R, a ? 0 : 1, 9), v = answer('pvd', a, b);
     return { t: 'tenths', tier, op: 'pvd', a: String(a), b: String(b), ans: v, q: tier === 1 ? 'How much is colored? Write it as a decimal.' : tier === 2 ? 'How much is colored? Write it as a decimal.' : `${a} tenths and ${b} hundredths = ?`, pic: tier === 3 ? null : P.hundred(a * 10 + b, tier === 1),
