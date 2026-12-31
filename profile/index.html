@@ -365,8 +365,8 @@ function rivalsHTML() {
   if (!rivals) return '';
   const name = P.user.name, all = rivals.find((r) => r.game === '*'), t = rivalText(all, name), id = encodeURIComponent(P.user.id);
   const top = all ? `<p class="rvtop">${esc(t.rec)}${t.streak ? `<br><small>${esc(t.streak)}</small>` : ''}</p>` : `<p class="rvtop">You haven’t finished a challenge with ${esc(name)} yet. Pick a game and send one!</p>`;
-  return `<h2>⚔️ Challenges together</h2><div class="card">${top}<div class="list">${CHALLENGE_GAMES.map(([folder, emoji, gname]) => {
-    const r = rivals.find((x) => x.game === folder), now = going.filter((x) => x.game === folder).length, line = rivalShort(r, name);
+  return `<h2>⚔️ Challenges together</h2><div class="card">${top}<div class="list">${CHALLENGE_GAMES.map(([folder, emoji, gname, team]) => {
+    const r = rivals.find((x) => x.game === folder), now = going.filter((x) => x.game === folder).length, line = team ? '🤝 A team game: take turns drawing for each other' : rivalShort(r, name);
     return `<div class="prow"><span class="rvico">${emoji}</span><div class="pt"><div class="pn">${esc(gname)}</div><div class="ps">${esc(line || 'No finished challenges yet')}${now ? ` · ${now} going now` : ''}</div></div>
       <div class="pb"><a class="sbtn go" href="../${folder}/?challenge=${id}" aria-label="Challenge ${esc(name)} in ${esc(gname)}">📬 Challenge</a></div></div>`;
   }).join('')}</div></div>`;

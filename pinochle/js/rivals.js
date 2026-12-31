@@ -3,6 +3,7 @@
 //   challengesHTML(items, …)  the challenges list inside a game's "📬 Challenges" box on its start screen (one box: rows, then New challenge)
 //   CHALLENGE_GAMES           the games that have challenges, for the 👤 profile's "⚔️ Challenges together" box and the ⚔️ Challenges page (challenges/);
 //                             <folder>/?challenge=<friend's id> opens a new one. A new game with challenges: add a line here, and CHALLENGE_ABOUT
+//                             A 4th item true marks a team game (Draw & Guess's take turns): both score together, so it has no win–loss record
 //   new Rivals(game, redraw)  each friend's all-time record and current streak in that game (stats/supabase/rivals.sql)
 //   rivalText(r, name)        "You lead Shai 5–3" and "🔥 You’ve won the last 3"; rivalHTML() for a picker row, rivalBox() for a results screen
 // Records count only finished challenges between the two of you, so they're yours to see (and the friend's).
@@ -25,7 +26,7 @@ const CSS = `.jgch-row{display:flex;align-items:center;gap:10px;width:100%;min-h
 .jgr{display:block;font-size:15px;font-weight:500;opacity:.9;margin-top:2px}.jgr-box{margin:10px 0;padding:10px 12px;border-radius:14px;background:rgba(127,127,127,.14);font-size:17px;line-height:1.35}`;
 function css() { if (typeof document === 'undefined' || document.getElementById('jgchCss')) return; const s = document.createElement('style'); s.id = 'jgchCss'; s.textContent = CSS; document.head.append(s); }
 
-export const CHALLENGE_GAMES = [['bonus-round', '🎁', 'Bonus Round'], ['cryptograms', '🔐', 'Cryptograms'], ['calc-quest', '🧮', 'Calc Quest'], ['daily-five', '🖐️', 'Daily Five'], ['word-shake', '🔠', 'Word Shake'], ['treat-tray', '🍪', 'Treat Tray'], ['word-garden', '🌻', 'Word Garden']];
+export const CHALLENGE_GAMES = [['bonus-round', '🎁', 'Bonus Round'], ['cryptograms', '🔐', 'Cryptograms'], ['calc-quest', '🧮', 'Calc Quest'], ['daily-five', '🖐️', 'Daily Five'], ['word-shake', '🔠', 'Word Shake'], ['treat-tray', '🍪', 'Treat Tray'], ['word-garden', '🌻', 'Word Garden'], ['draw-guess', '🎨', 'Draw & Guess', true]];
 // ⚔️ The Challenges page (challenges/) lists every game in CHALLENGE_GAMES, with this line under its name (a game that isn't here gets a plain one).
 // Its 📬 Challenge button opens <folder>/?challenge=<friend's id>, or ?challenge=link for a 🔗 link (only games in NO_LINK can't make links).
 export const CHALLENGE_ABOUT = {
