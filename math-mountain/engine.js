@@ -171,7 +171,7 @@ export function score(pts, tier, ok) { if (!ok) return Math.max(0, pts - LOSE); 
 // The tier for the next problem: up after 2 right in a row, down after 2 misses in a row
 export function nextTier(tier, streak) { if (streak >= 2 && tier < 3) return [tier + 1, 0]; if (streak <= -2 && tier > 1) return [tier - 1, 0]; return [tier, streak]; }
 // Where a topic starts: its saved tier, or tier 2 for a placed-into stop
-export const startTier = (st) => Math.min(3, Math.max(1, st?.tr || 1));
+export const startTier = (st, known = false) => Math.min(3, Math.max(1, st?.tr || (known ? 2 : 1)));
 
 // ---- 🧭 find my spot: a quick check that climbs up or down a grade at a time ----
 // Two problems a grade: both right and it goes up a grade, a miss and it goes down. It starts them at the highest grade they
@@ -196,25 +196,26 @@ export function warmTopics(d) {
   const going = TOPICS.filter((x) => d.tp[x.id]?.p > 0 || d.tp[x.id]?.m), next = nextStop(d);
   const list = [...going.map((x) => x.id), ...(next ? [next] : [])]; return list.length ? list : ['add10'];
 }
-export function warmup(d, R = Math.random) { const T = warmTopics(d); return Array.from({ length: WARM }, (_, i) => { const id = T[Math.floor(R() * T.length)], st = d.tp[id]; return make(id, st?.m ? 3 : startTier(st), R); }); }
+export function warmup(d, R = Math.random) { const T = warmTopics(d); return Array.from({ length: WARM }, (_, i) => { const id = T[Math.floor(R() * T.length)], st = d.tp[id]; return make(id, st?.m ? 3 : startTier(st, known(d, id)), R); }); }
 
-// ---- the save ----  tp: { topic: { p: points, tr: tier, m: when mastered, k: 1 known from the check, r: rounds, l: 1 lesson seen } }
-// grade: the grade they picked (-1 not yet), placed: the grade the check put them in (-1 not yet), days: { 'YYYY-MM-DD': warm-up right }
-export const empty = () => ({ tp: {}, grade: -1, placed: -1, days: {}, set: { mute: 0 }, st: 0 });
+// ---- the save ----  tp: { topic: { p: points, tr: tier, m: when mastered, r: rounds, l: 1 lesson seen } }
+// grade: the grade they picked (-1 not yet), placed: the grade the check put them in (-1 not yet), pt: when, days: { 'YYYY-MM-DD': warm-up right }
+export const empty = () => ({ tp: {}, grade: -1, placed: -1, pt: 0, days: {}, set: { mute: 0 }, st: 0 });
 export const day = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export function merge(a, b) {
   const o = empty(), n = (v, hi) => Math.min(hi, Math.max(0, Math.floor(+v) || 0));
   for (const x of [a, b]) { if (!x) continue;
     for (const [id, v] of Object.entries(x.tp || {})) { if (!topic(id) || !v) continue; const w = o.tp[id] || {};
-      o.tp[id] = { p: Math.max(w.p || 0, n(v.p, 100)), tr: Math.max(w.tr || 1, n(v.tr, 3) || 1), r: Math.max(w.r || 0, n(v.r, 1e6)), ...(v.m || w.m ? { m: Math.max(w.m || 0, n(v.m, 9e15)) || 1 } : {}), ...(v.k || w.k ? { k: 1 } : {}), ...(v.l || w.l ? { l: 1 } : {}) }; }
-    o.grade = Math.max(o.grade, Math.min(8, Math.floor(+x.grade) >= 0 ? Math.floor(+x.grade) : -1)); o.placed = Math.max(o.placed, Math.min(8, Math.floor(+x.placed) >= 0 ? Math.floor(+x.placed) : -1));
+      o.tp[id] = { p: Math.max(w.p || 0, n(v.p, 100)), tr: Math.max(w.tr || 1, n(v.tr, 3) || 1), r: Math.max(w.r || 0, n(v.r, 1e6)), ...(v.m || w.m ? { m: Math.max(w.m || 0, n(v.m, 9e15)) || 1 } : {}), ...(v.l || w.l ? { l: 1 } : {}) }; }
+    o.grade = Math.max(o.grade, Math.min(8, Math.floor(+x.grade) >= 0 ? Math.floor(+x.grade) : -1)); if ((+x.pt || 0) >= o.pt && Math.floor(+x.placed) >= 0) { o.placed = Math.min(8, Math.floor(+x.placed)); o.pt = n(x.pt, 9e15); }   // the newest check wins, so a spot that was too high can come down
     for (const [k, v] of Object.entries(x.days || {})) if (/^\d{4}-\d\d-\d\d$/.test(k)) o.days[k] = Math.max(o.days[k] || 0, n(v, WARM));
     if ((+x.st || 0) >= o.st) { o.st = n(x.st, 9e15); o.set = { mute: x.set?.mute ? 1 : 0 }; } }
   const keep = Object.keys(o.days).sort().slice(-120); o.days = Object.fromEntries(keep.map((k) => [k, o.days[k]]));
   return o;
 }
 export const mastered = (d, id) => !!d.tp[id]?.m;
-export const done = (d, id) => !!(d.tp[id]?.m || d.tp[id]?.k);
+export const known = (d, id) => topic(id).g < d.placed;   // below where 🧭 Find my spot put them: ✔️
+export const done = (d, id) => !!d.tp[id]?.m || known(d, id);
 // The next stop on the climb: the first one not mastered or known, from the grade the check put them in
 export function nextStop(d) { const from = Math.max(0, d.placed); return (TOPICS.find((x) => x.g >= from && !done(d, x.id)) || TOPICS.find((x) => !done(d, x.id)))?.id || null; }
 // 🔥 days in a row with the warm-up done (today, or up to yesterday if today's isn't done yet)

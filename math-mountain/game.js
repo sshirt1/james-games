@@ -11,7 +11,7 @@ let G = null, L = null, coach = null;   // G: a round of problems, L: a lesson
 const ping = (f, d, w) => { if (!D().set.mute) note(f, d, w); };
 const show = (x) => String(x).replace(/-/g, '−');
 const T = (id) => E.topic(id), starsOf = (id) => E.stars(D().tp[id]?.p || 0);
-const badge = (id) => (E.mastered(D(), id) ? '🏅' : D().tp[id]?.k ? '✔️' : '⭐'.repeat(starsOf(id)) + '☆'.repeat(3 - starsOf(id)));
+const badge = (id) => (E.mastered(D(), id) ? '🏅' : E.known(D(), id) && !D().tp[id]?.p ? '✔️' : '⭐'.repeat(starsOf(id)) + '☆'.repeat(3 - starsOf(id)));
 const masteredN = () => E.TOPICS.filter((x) => E.mastered(D(), x.id)).length;
 const today = () => E.day(), warmDone = () => D().days[today()] != null;
 
@@ -25,7 +25,7 @@ function menu(stay) {
     ${fresh ? '' : `<button class="wide warm ${warmDone() ? 'done' : ''}" data-do="warm">${warmDone() ? `☀️ Warm-up done today! ${'✅'}` : '☀️ Daily warm-up: 5 quick ones'}</button>`}
     <button class="wide" data-do="how" data-played="${m}">❓ How to play</button><button class="wide learn" data-do="learn">🎓 Learn to play</button>
     ${save.user() ? '<p>☁️ Your climb is saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your climb and earn 🧱 Bricks</button>'}<a class="wide" href="../">🏠 All games</a></div>
-    <div class="trail">${E.CAMPS.map((c, g) => ({ c, g })).reverse().map(({ c, g }) => `<section class="camp"><h3>${c}<small>${E.GRADES[g]}</small></h3><div class="stops">${E.TOPICS.filter((x) => x.g === g).map((x, k) => `<button class="stop ${E.mastered(d, x.id) ? 'm' : d.tp[x.id]?.k ? 'k' : ''} ${x.id === next ? 'nx' : ''}" style="--k:${k}" data-t="${x.id}"><i>${x.e}</i><b>${esc(x.name)}</b><span>${badge(x.id)}</span>${x.id === next ? '<em aria-label="You are here">🧗</em>' : ''}</button>`).join('')}</div></section>`).join('')}</div>
+    <div class="trail">${E.CAMPS.map((c, g) => ({ c, g })).reverse().map(({ c, g }) => `<section class="camp"><h3>${c}<small>${E.GRADES[g]}</small></h3><div class="stops">${E.TOPICS.filter((x) => x.g === g).map((x, k) => `<button class="stop ${E.mastered(d, x.id) ? 'm' : E.known(d, x.id) ? 'k' : ''} ${x.id === next ? 'nx' : ''}" style="--k:${k}" data-t="${x.id}"><i>${x.e}</i><b>${esc(x.name)}</b><span>${badge(x.id)}</span>${x.id === next ? '<em aria-label="You are here">🧗</em>' : ''}</button>`).join('')}</div></section>`).join('')}</div>
     <div class="card"><button class="sw" data-set="mute" role="switch" aria-checked="${!d.set.mute}">🔊 Sounds<b>${d.set.mute ? 'Off' : '✅ On'}</b></button>${fresh ? '' : '<button class="wide" data-do="check">🧭 Find my spot again</button>'}</div>`;
   $('start').scrollTop = y;
 }
@@ -47,7 +47,7 @@ const how = () => box(`<h2>❓ How to play</h2><ol><li>Each <b>stop</b> on the m
 function stop(id) {
   const t = T(id), st = D().tp[id] || {}, p = st.p || 0, lesson = LESSONS[id];
   box(`<div class="big">${t.e}</div><h2>${esc(t.name)}</h2><p>${E.GRADES[t.g]} · ${E.CAMPS[t.g]}</p><p class="badge">${badge(id)}</p>
-    <div class="pbar"><i style="width:${p}%"></i></div><p><small>${st.m ? '🏅 Mastered! Practice any time.' : st.k ? '✔️ Find my spot says you know this. Practice to master it!' : p ? `${p} of 100 on the way to 🏅` : 'New stop!'}</small></p>`,
+    <div class="pbar"><i style="width:${p}%"></i></div><p><small>${st.m ? '🏅 Mastered! Practice any time.' : E.known(D(), id) && !p ? '✔️ Find my spot says you know this. Practice to master it!' : p ? `${p} of 100 on the way to 🏅` : 'New stop!'}</small></p>`,
     [...(lesson ? [[st.l || p ? '📖 Learn it again' : '📖 Learn it', () => lessonStart(id), st.l || p ? '' : 'go']] : []), ['✏️ Practice', () => round(id), st.l || p || !lesson ? 'go' : ''], ['🏔️ Back to the mountain', null]]);
 }
 
@@ -72,7 +72,7 @@ function lessonTap(b) {
 // ---- ✏️ a round of problems (practice, ☀️ warm-up or 🧭 find my spot) ----
 // G: { kind: 'topic' | 'warm' | 'check', id, n: problems done, of, tier, run (+right / −wrong in a row), p: the problem, typed, tries, shown, right, items, list }
 function round(id) {
-  L = null; const st = D().tp[id]; G = { kind: 'topic', id, n: 0, of: E.ROUND, tier: E.startTier(st), run: 0, right: 0, items: [], t0: Date.now(), p0: st?.p || 0 };
+  L = null; const st = D().tp[id]; G = { kind: 'topic', id, n: 0, of: E.ROUND, tier: E.startTier(st, E.known(D(), id)), run: 0, right: 0, items: [], t0: Date.now(), p0: st?.p || 0 };
   window.jgUsage?.start(); $('start').hidden = true; next();
 }
 function warm() { L = null; G = { kind: 'warm', id: 'warmup', n: 0, of: E.WARM, list: E.warmup(D()), right: 0, items: [], t0: Date.now() }; window.jgUsage?.start(); $('start').hidden = true; next(); }
@@ -157,7 +157,7 @@ function check() {
   $('dlg').querySelector('.grades').onclick = (e) => { const g = e.target.closest('[data-g]')?.dataset.g; if (g == null) return; $('dlg').close(); D().grade = +g; put(); L = null; G = { kind: 'check', g: +g, n: 0, of: E.CHECK_MAX, ok: {}, c: {}, right: 0, items: [] }; window.jgUsage?.start(); $('start').hidden = true; next(); };
 }
 function checkDone() {
-  const g = G, at = E.checkResult(g); G = null; tada(); D().placed = at; for (const x of E.TOPICS) if (x.g < at && !D().tp[x.id]?.m && !D().tp[x.id]?.p) D().tp[x.id] = { ...(D().tp[x.id] || {}), k: 1, tr: 2 }; put(); place(at); report(g);
+  const g = G, at = E.checkResult(g); G = null; tada(); D().placed = at; D().pt = Date.now(); put(); place(at); report(g);
   const nx = E.nextStop(D());
   box(`<div class="big">🧗</div><h2>Your spot: ${E.GRADES[at]}</h2><p>${at ? `You know the stops below ${E.CAMPS[at]}, so they're marked ✔️. You can still practice any of them.` : 'Start right at the bottom of the mountain!'}</p>${nx ? `<p>Your first stop is <b>${T(nx).e} ${esc(T(nx).name)}</b>.</p>` : ''}`,
     [...(nx ? [['▶️ Let\'s go!', () => stop(nx), 'go']] : []), ['🏔️ See the mountain', () => menu()]]);
