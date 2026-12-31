@@ -93,6 +93,34 @@ function ask(title, text, yes = '✅ Yes', no = '✖️ No', yesClass = 'green')
 
 const me = () => G?.me ?? 0;
 const myTurn = () => G && !G.state.over && G.state.turn === me() && !G.state.players[me()].bot;
+// 📌 Planning: in an online game, while someone else is moving, I can lay tiles out on the board to save a word for my
+// turn. The plan is kept only on this device (localStorage, per account and game), never sent to the others.
+const canPlan = () => G && G.mode === 'online' && !G.lesson && !G.state.over && !myTurn() && !G.state.out?.[me()];
+const canPlace = () => (myTurn() || canPlan()) && !busy;
+const PLAN_KEY = 'wordGarden.v1.plan.';
+const planKey = () => (G?.mode === 'online' && account.user ? PLAN_KEY + account.user.id + '.' + G.row.id : null);
+function savePlan() {
+  const k = planKey();
+  if (!k || G.state.over) return;
+  if (!placed.length) { try { localStorage.removeItem(k); } catch (e) { /* private mode */ } return; }
+  store(k, { tiles: placed.map((p) => ({ base: p.base, ch: p.ch, i: p.i })), t: Date.now() });
+}
+function clearPlan() { const k = planKey(); if (k) try { localStorage.removeItem(k); } catch (e) { /* private mode */ } }
+// Put a saved plan back on the board (after syncRack(true)). Returns how many tiles couldn’t go back on their square.
+function restorePlan() {
+  const k = planKey(), saved = k && load(k, null);
+  if (!saved?.tiles?.length || G.state.over) return 0;
+  let bumped = 0;
+  for (const x of saved.tiles) {
+    const t = rack.find((r) => r.ch === x.base);
+    if (!t) continue;   // that tile isn’t in my rack any more
+    if (G.state.board[x.i] !== '.' || placed.some((p) => p.i === x.i)) { bumped++; continue; }
+    rack = rack.filter((r) => r !== t);
+    placed.push({ id: t.id, base: x.base, ch: x.ch, i: x.i });
+  }
+  if (bumped) savePlan();
+  return bumped;
+}
 const playerFace = (p, k) => (p.bot ? (BOTS.find((b) => b.name === p.name)?.face || '🤖')
   : (p.id && p.id.length > 20 ? avatarHTML(p.id, initial(p.name), '100%') : initial(p.name)));
 const initial = (name) => esc((name || '?').trim()[0]?.toUpperCase() || '?');
@@ -104,14 +132,17 @@ function syncRack(force) {
   const have = [...rack.map((t) => t.ch), ...placed.map((p) => p.base)].sort().join('');
   if (!force && have === [...want].sort().join('')) {
     // same tiles: keep them, but take back any I had on a square someone else just filled
-    for (const p of [...placed]) if (G.state.board[p.i] !== '.') { placed = placed.filter((x) => x !== p); rack.push({ id: p.id, ch: p.base }); }
-    return;
+    let bumped = 0;
+    for (const p of [...placed]) if (G.state.board[p.i] !== '.') { placed = placed.filter((x) => x !== p); rack.push({ id: p.id, ch: p.base }); bumped++; }
+    if (bumped) savePlan();
+    return bumped;
   }
   const keep = [];
   const left = [...want];
   for (const t of rack) { const k = left.indexOf(t.ch); if (k >= 0) { keep.push(t); left.splice(k, 1); } }
   rack = [...keep, ...left.map((ch) => ({ id: uid++, ch }))];
   placed = []; sel = null; hintTiles.clear();
+  return 0;
 }
 function recall() {
   for (const p of placed) rack.push({ id: p.id, ch: p.base });
@@ -238,7 +269,7 @@ function playHTML() {
       inner = `<div class="tile${blank ? ' blank' : ''}${lastTiles.has(i) ? ' last' : ''}${newTiles.has(i) ? ' newin' : ''}">${ch.toUpperCase()}${blank ? '' : `<span class="v">${W.VALUES[ch]}</span>`}</div>`;
     } else if (pend.has(i)) {
       const p = pend.get(i), blank = p.ch >= 'a';
-      inner = `<div class="tile pend${blank ? ' blank' : ''}${hintTiles.has(p.id) ? ' hint' : ''}" data-pid="${p.id}">${p.ch.toUpperCase()}${blank ? '' : `<span class="v">${W.VALUES[p.ch]}</span>`}</div>`;
+      inner = `<div class="tile pend${blank ? ' blank' : ''}${hintTiles.has(p.id) ? ' hint' : ''}${myTurn() ? '' : ' plan'}" data-pid="${p.id}">${p.ch.toUpperCase()}${blank ? '' : `<span class="v">${W.VALUES[p.ch]}</span>`}</div>`;
     } else if (BONUS_LABEL[bon[i]]) inner = BONUS_LABEL[bon[i]];
     cells += `<div class="sq b${bon[i]}" data-i="${i}">${inner}</div>`;
   }
@@ -259,7 +290,10 @@ function previewHTML() {
   if (s.over) return `<div class="preview good">🏁 ${overText()}</div>`;
   if (!myTurn()) {
     const who = s.players[s.turn];
-    return `<div class="wait">${who.bot ? `🤔 ${esc(who.name)} is thinking…` : `⏳ Waiting for ${esc(who.name)} to play.`}${G.mode === 'online' && !who.bot ? '<br><small>You can come back later. The game waits!</small>' : ''}</div>`;
+    const wait = `<div class="wait">${who.bot ? `🤔 ${esc(who.name)} is thinking…` : `⏳ Waiting for ${esc(who.name)} to play.`}`;
+    if (!canPlan()) return wait + '</div>';
+    if (!placed.length) return wait + '<br><small>The game waits. 📌 Spot a word? Lay it out now for your turn.</small></div>';
+    return wait + `</div><div class="preview plan">📌 ${planText()}</div>`;
   }
   if (!placed.length) return `<div class="preview">Your turn! ${sel === null ? 'Tap a tile, then a square.' : 'Now tap a square in the garden.'}</div>`;
   const d = dict();
@@ -268,6 +302,14 @@ function previewHTML() {
   if (!ev.words.length || (ev.error && !ev.bad.length)) return `<div class="preview bad">${esc(ev.error)}</div>`;
   if (!ev.ok) return `<div class="preview bad">❌ ${esc(ev.error)}</div>`;
   return `<div class="preview good">✅ ${ev.words.map((w) => `${w.w} ${w.pts}`).join(' · ')}${ev.bingo ? ` · 🌈 Full Bloom +${W.BINGO}` : ''}</div>`;
+}
+// What the saved plan makes on the board as it is now.
+function planText() {
+  const d = dict();
+  if (!d) return 'Saved for your turn.';
+  const ev = W.evaluate(G.state, placed.map((p) => ({ i: p.i, ch: p.ch })), d);
+  if (ev.ok) return `Saved for your turn: ${ev.words.map((w) => `${w.w} ${w.pts}`).join(' · ')}${ev.bingo ? ` · 🌈 +${W.BINGO}` : ''}`;
+  return `Saved for your turn. Not a word yet: ${esc(ev.error)}`;
 }
 function rackHTML() {
   if (G.state.players[me()].bot) return '';
@@ -282,11 +324,11 @@ function actionsHTML() {
   const ev = placed.length && dict() ? W.evaluate(s, placed.map((p) => ({ i: p.i, ch: p.ch })), dict()) : null;
   const hints = s.hints ? s.hints[me()] : null;
   return `<div class="actions">
-    ${placed.length ? `<button class="btn gray" data-a="recall" ${busy ? 'disabled' : ''}>↩️<span class="lbl">Back</span></button>`
+    ${placed.length ? `<button class="btn gray" data-a="recall" ${busy ? 'disabled' : ''}>↩️<span class="lbl">${myTurn() ? 'Back' : 'Clear'}</span></button>`
       : `<button class="btn gray" data-a="shuffle">🔀<span class="lbl">Mix</span></button>`}
     <button class="btn blue" data-a="hint" ${mine && hints !== 0 ? '' : 'disabled'}>💡<span class="lbl">${hints === null ? 'Hint' : hints}</span></button>
     <button class="btn gray" data-a="more" ${busy ? 'disabled' : ''}>⋯<span class="lbl">More</span></button>
-    <button class="btn green" data-a="play" ${mine && ev?.ok ? '' : 'disabled'}>${busy ? '⏳' : '▶️ Play'}${ev?.ok ? ` +${ev.score}` : ''}</button></div>`;
+    <button class="btn green" data-a="play" ${mine && ev?.ok ? '' : 'disabled'}>${busy ? '⏳' : '▶️ Play'}${ev?.ok && myTurn() ? ` +${ev.score}` : ''}</button></div>`;
 }
 function overText() {
   const s = G.state, w = s.over.winners;
@@ -340,13 +382,15 @@ async function openOnline(id) {
   wantAvatars(row.players.map((p) => p.id));
   rack = []; placed = []; sel = null; hintTiles.clear();
   syncRack(true);
+  const bumped = restorePlan();
   lastTiles = lastMoveTiles(G.state);
   screen = 'play'; zoom = false;
   history.replaceState(null, '', `${location.pathname}?g=${id}`);
   render();
   try { await wordList(G.state.words); } catch (e) { toast('😕 ' + e.message); }
   render();
-  if (G.state.over) showOver();
+  if (G.state.over) { clearPlan(); showOver(); }
+  else if (placed.length || bumped) planNote(bumped);
   stopWatch = watchGames(() => refreshOnline(), id);
 }
 async function refreshOnline() {
@@ -354,16 +398,30 @@ async function refreshOnline() {
   let row;
   try { row = await getGame(G.row.id); } catch (e) { return; }
   if (!row || row.version === G.row.version || !G || G.row.id !== row.id) return;
-  const before = G.state.moves.length;
+  const before = G.state.moves.length, wasMine = myTurn();
   G.row = row; G.state = row.state;
-  syncRack();
+  const bumped = syncRack();
   lastTiles = lastMoveTiles(G.state);
+  let said = '';
   for (const m of G.state.moves.slice(before)) {
     if (m.kind === 'play') m.tiles.forEach((t) => newTiles.add(t[0]));
-    toast(moveText(m), 3200);
+    said = moveText(m);
   }
+  if (said) toast(said, 3200);
   if (screen === 'play') render();
-  if (G.state.over) showOver();
+  if (G.state.over) { clearPlan(); showOver(); }
+  else if ((placed.length || bumped) && myTurn() && !wasMine) setTimeout(() => planNote(bumped, said), said ? 3300 : 0);
+  else if (bumped) toast(`📌 A square in your plan was just taken. ${bumped === 1 ? 'That tile went' : 'Those tiles went'} back to your rack.`, 4000);
+}
+// Say how the saved plan looks now that it’s back (or now that it’s my turn).
+function planNote(bumped, after) {
+  if (!G || G.mode !== 'online' || screen !== 'play') return;
+  const d = dict();
+  const ev = placed.length && d ? W.evaluate(G.state, placed.map((p) => ({ i: p.i, ch: p.ch })), d) : null;
+  const taken = bumped ? ` ${bumped} tile${bumped > 1 ? 's' : ''} went back to your rack: that square was taken.` : '';
+  if (!myTurn()) { if (bumped) toast('📌' + taken, 4000); return; }
+  if (ev?.ok && !bumped) toast(`📌 Your planned word still fits! Tap ▶️ Play for +${ev.score}.`, 4000);
+  else if (placed.length || bumped) toast(`📌 Your planned word doesn’t fit any more.${taken} Move the tiles or tap ↩️ Back.`, 4500);
 }
 function stopWatching() { if (stopWatch) { stopWatch(); stopWatch = null; } }
 function moveText(m) {
@@ -414,6 +472,7 @@ async function doPlay() {
   const m = next.moves.at(-1);
   const ok = await commit(next, `${s.players[p].name} played ${m.words[0]} for ${m.pts}${m.bingo ? ' (🌈 Full Bloom!)' : ''}`);
   if (!ok) { render(); return; }
+  clearPlan();
   placed = []; sel = null; hintTiles.clear();
   syncRack(true);
   lastTiles = lastMoveTiles(G.state);
@@ -427,21 +486,21 @@ async function doPass() {
   recall();
   const next = W.pass(G.state, me());
   if (!(await commit(next, `${G.state.players[me()].name} passed`))) { render(); return; }
-  syncRack(true); render(); afterMove();
+  clearPlan(); syncRack(true); render(); afterMove();
 }
 async function doSwap(letters) {
   recall();
   let next;
   try { next = W.swap(G.state, me(), letters); } catch (e) { toast(e.message); return; }
   if (!(await commit(next, `${G.state.players[me()].name} swapped ${letters.length} tile${letters.length > 1 ? 's' : ''}`))) { render(); return; }
-  syncRack(true); render(); toast('🔁 New tiles!'); afterMove();
+  clearPlan(); syncRack(true); render(); toast('🔁 New tiles!'); afterMove();
 }
 async function doResign() {
   if (!(await ask('🏳️ Give up this game?', G.mode === 'online' ? 'The game ends for you, and the others win if only one is left.' : 'This game will end.', '🏳️ Give up', '✖️ Keep playing', 'red'))) return;
   recall();
   const next = W.resign(G.state, me());
   if (!(await commit(next, `${G.state.players[me()].name} gave up`))) { render(); return; }
-  syncRack(true); render(); afterMove();
+  clearPlan(); syncRack(true); render(); afterMove();
 }
 function afterMove() {
   if (G.state.over) { showOver(); return; }
@@ -573,7 +632,7 @@ async function doHint() {
     hintTiles.add(t.id);
   }
   if (s.hints) s.hints[me()]--;
-  if (G.mode === 'solo') store(SOLO_KEY, s);
+  if (G.mode === 'solo') store(SOLO_KEY, s); else savePlan();
   render();
   toast(`💡 Try ${pick.words[0]} for ${pick.score}!`, 3000);
 }
@@ -585,7 +644,7 @@ function placeTile(id, i) {
   const put = (ch) => {
     rack = rack.filter((r) => r !== t);
     placed.push({ id: t.id, base: t.ch, ch, i });
-    sel = null; render();
+    sel = null; savePlan(); render();
   };
   if (t.ch === '?') pickBlank(put); else put(t.ch);
 }
@@ -593,7 +652,7 @@ function moveTile(id, i) {
   const p = placed.find((x) => x.id === id);
   if (G?.lesson && p && !lessonOK(p.base, i)) { toast('In practice, follow the 👆', 1500); render(); return; }
   if (!p || G.state.board[i] !== '.' || placed.some((x) => x.i === i)) return;
-  p.i = i; hintTiles.delete(id); render();
+  p.i = i; hintTiles.delete(id); savePlan(); render();
 }
 function unplace(id) {
   const p = placed.find((x) => x.id === id);
@@ -601,6 +660,7 @@ function unplace(id) {
   placed = placed.filter((x) => x !== p);
   rack.push({ id: p.id, ch: p.base });
   hintTiles.delete(id);
+  savePlan();
   render();
 }
 function pickBlank(done) {
@@ -662,6 +722,7 @@ function showHelp() {
     <p>⬜ The blank tile can be any letter, but it’s worth 0.</p>
     <p>👆 Tap a tile, then a square (or drag it). Tap a tile in the garden to take it back. The ▶️ button shows your points before you play.</p>
     <p>🔁 Stuck? Swap tiles or skip your turn in ⋯ More. 💡 shows a good word.</p>
+    <p>📌 <b>Online:</b> spot a good word while you wait? Lay your tiles out on the board and they stay there for your turn (on this device). If it still fits, just tap ▶️ Play. Nobody else sees it.</p>
     <p>🏁 When the bag is empty and someone uses their last tile, the game ends. Tiles still in your rack are taken off your score. Most points wins!</p>
     <p>👨‍👩‍👧 <b>Online:</b> make your move, and the others make theirs whenever they can. The home page shows games waiting on you.</p></div>
     <button class="btn big green" data-ov="">👍 Let’s play!</button>`);
@@ -748,6 +809,8 @@ async function refreshList() {
   if (!account.user) { online.games = null; return; }
   try {
     online.games = await listGames(GAME); online.error = '';
+    // 📌 a finished game's saved plan is no use any more
+    for (const g of online.games) if (g.status !== 'active') try { localStorage.removeItem(PLAN_KEY + account.user.id + '.' + g.id); } catch (e) { /* private mode */ }
     wantAvatars([...new Set(online.games.flatMap((g) => g.players.map((p) => p.id)))]);
     setBadge(online.games.filter((g) => g.status === 'active' && g.turn === account.user.id).length);
   } catch (e) { online.games = []; online.error = e.missing ? 'Online games aren’t switched on yet. A grown-up needs to set them up.' : e.message; }
@@ -797,7 +860,7 @@ async function act(a, v, el) {
       else if (online.pick.length < 3) online.pick.push(v); else toast('Up to 3 players (4 with you).');
       render(); return;
     }
-    case 'recall': recall(); render(); return;
+    case 'recall': recall(); savePlan(); render(); return;
     case 'shuffle': W.shuffle(rack); render(); return;
     case 'play': doPlay(); return;
     case 'hint': doHint(); return;
@@ -838,7 +901,7 @@ document.addEventListener('click', (e) => {
   const pt = e.target.closest('[data-pid]');
   if (pt) { if (!busy) unplace(+pt.dataset.pid); return; }
   const sq = e.target.closest('.sq[data-i]');
-  if (sq && myTurn() && !busy) {
+  if (sq && canPlace()) {
     const i = +sq.dataset.i;
     if (sel !== null) placeTile(sel, i);
     else if (G.state.board[i] === '.' && rack.length) { toast('Tap a tile first, then the square.', 1500); }
@@ -847,9 +910,9 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => { const f = e.target.dataset?.f; if (f) form[f] = e.target.value; });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.dataset?.f) act('signIn', '0');
-  if (screen === 'play' && myTurn() && !e.target.dataset?.f && !$('#ov').classList.contains('on')) {
+  if (screen === 'play' && canPlace() && !e.target.dataset?.f && !$('#ov').classList.contains('on')) {
     // on a computer: Enter plays the word, Backspace takes the last tile back
-    if (e.key === 'Enter') doPlay();
+    if (e.key === 'Enter' && myTurn()) doPlay();
     if (e.key === 'Backspace' && placed.length) unplace(placed.at(-1).id);
   }
 });
@@ -857,7 +920,7 @@ document.addEventListener('keydown', (e) => {
 // Dragging tiles: from the rack to a square, from one square to another, or back to the rack.
 let drag = null;
 document.addEventListener('pointerdown', (e) => {
-  if (screen !== 'play' || !myTurn() || busy) return;
+  if (screen !== 'play' || !canPlace()) return;
   const t = e.target.closest('.rack [data-rid], .sq [data-pid]');
   if (!t) return;
   drag = { id: +(t.dataset.rid || t.dataset.pid), from: t.dataset.rid ? 'rack' : 'board', x: e.clientX, y: e.clientY, el: null, over: null, text: t.firstChild?.textContent || '' };
