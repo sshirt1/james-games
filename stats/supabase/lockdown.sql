@@ -10,6 +10,8 @@
 --      doodle_telephone_summary. Given any account's id they gave that player's games, wins and win rate,
 --      ignoring 🙈 Hide me and friends-only standings. Every other game's *_summary is already locked like this.
 --   2. Functions the site never calls (left over from earlier versions, or helpers only other functions use).
+--      Checked against main on Dec 31 after #269: Brain Wager's brain_wager_peek, brain_wager_invite and
+--      brain_wager_invite_dismiss are used by group challenges, so they stay as they are.
 --   3. *_stats(p): they return nothing unless you're signed in and p is you or a friend, and the site only calls
 --      them when signed in, so signed-out visitors don't need them.
 --   4. Small helpers with no fixed search_path (the database's warning list).
@@ -32,7 +34,6 @@ begin
   -- 1 and 2: no browser at all (only other functions, timers and the service role)
   foreach f in array array[
     'public.bingo_summary(uuid)', 'public.draw_guess_summary(uuid)', 'public.doodle_telephone_summary(uuid)',
-    'public.brain_wager_peek(text)', 'public.brain_wager_invite(text, uuid, uuid[])', 'public.brain_wager_invite_dismiss(text)',
     'public.dream_house_load()', 'public.jg_messages_summary()',
     'public.jg_can_see(uuid)', 'public.jg_hidden_from_me(uuid)'
   ] loop
@@ -67,7 +68,8 @@ begin
   end loop;
 end $$;
 
--- 5: the old "everyone can read" rules on result tables (James Games tables only)
+-- 5: the old "everyone can read" rules on result tables (James Games tables only). Browsers read only
+-- pinochle_players directly (its own row) and watch jg_async_games live; neither rule is one of these.
 do $$
 declare r record;
 begin
@@ -84,4 +86,4 @@ end $$;
 -- Check (should list nothing from steps 1 and 3):
 --   select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 --   where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')
---     and (p.proname like '%\_summary' or p.proname like '%\_stats' or p.proname in ('jg_can_see', 'jg_hidden_from_me', 'brain_wager_peek'));
+--     and (p.proname like '%\_summary' or p.proname like '%\_stats' or p.proname in ('jg_can_see', 'jg_hidden_from_me'));
