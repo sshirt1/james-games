@@ -50,18 +50,18 @@
   ];
   // ── Kinds of money maker. The 8 above are places in the line-up (what things cost and earn); each place has its own kinds,
   //    which take turns from season to season and event to event. The first kind of each place is there from the start, the
-  //    others join on the way (`from`: the level, 0-based), each with its own athletes, who can't be found any sooner.
+  //    others join on the way, one every 2 levels from level 6 to 52 (`from`: the level, 0-based), each with its own athletes, who can't be found any sooner.
   //    pace: how long a run takes; it earns as much more, so every kind of a place is worth the same over time. ──
   const KINDS = STATIONS.map((s) => [{ id: s.id, emoji: s.emoji, name: s.name, from: 0, pace: 1 }]);
   const NEW_KINDS = [ // in the order they join: [place, id, emoji, name, pace, from]
-    [1, 'lemonade', '🍋', 'Lemonade Cart', 0.7, 9],   [3, 'funrun', '🏃', 'Fun Run', 1.5, 10],          [0, 'parking', '🅿️', 'Parking Lot', 2, 11],
-    [6, 'radio', '📻', 'Radio Show', 0.5, 12],        [4, 'scoreboard', '📊', 'Scoreboard Ads', 0.5, 13], [2, 'cards', '🃏', 'Trading Cards', 0.5, 14],
-    [7, 'movie', '🎬', 'Movie Deal', 1.5, 16],        [5, 'diner', '🍽️', 'Stadium Diner', 0.5, 18],      [1, 'icecream', '🍦', 'Ice Cream Truck', 1.5, 21],
-    [3, 'fanclub', '🙌', 'Fan Club', 0.7, 23],        [0, 'fingers', '☝️', 'Foam Fingers', 1.5, 25],     [6, 'podcast', '🎙️', 'Podcast Studio', 0.7, 28],
-    [4, 'bus', '🚌', 'Team Bus Tour', 1.5, 30],       [2, 'photo', '📸', 'Photo Booth', 0.7, 32],        [7, 'park', '🎢', 'Theme Park', 0.5, 35],
-    [5, 'hotel', '🏨', 'Team Hotel', 1.5, 37],        [1, 'candy', '🍭', 'Cotton Candy', 0.5, 40],       [3, 'halftime', '🎆', 'Halftime Show', 2, 43],
-    [0, 'paint', '🎨', 'Face Painting', 3, 45],       [6, 'game', '🎮', 'Video Game', 1.5, 48],          [4, 'sneakers', '👟', 'Sneaker Deal', 0.7, 51],
-    [2, 'plush', '🧸', 'Mascot Plush', 1.5, 54],      [7, 'moon', '🌙', 'Moon Stadium', 2, 58],          [5, 'tours', '🚁', 'Helicopter Tours', 0.7, 62],
+    [1, 'lemonade', '🍋', 'Lemonade Cart', 0.7, 5],   [3, 'funrun', '🏃', 'Fun Run', 1.5, 7],          [0, 'parking', '🅿️', 'Parking Lot', 2, 9],
+    [6, 'radio', '📻', 'Radio Show', 0.5, 11],        [4, 'scoreboard', '📊', 'Scoreboard Ads', 0.5, 13], [2, 'cards', '🃏', 'Trading Cards', 0.5, 15],
+    [7, 'movie', '🎬', 'Movie Deal', 1.5, 17],        [5, 'diner', '🍽️', 'Stadium Diner', 0.5, 19],      [1, 'icecream', '🍦', 'Ice Cream Truck', 1.5, 21],
+    [3, 'fanclub', '🙌', 'Fan Club', 0.7, 23],        [0, 'fingers', '☝️', 'Foam Fingers', 1.5, 25],     [6, 'podcast', '🎙️', 'Podcast Studio', 0.7, 27],
+    [4, 'bus', '🚌', 'Team Bus Tour', 1.5, 29],       [2, 'photo', '📸', 'Photo Booth', 0.7, 31],        [7, 'park', '🎢', 'Theme Park', 0.5, 33],
+    [5, 'hotel', '🏨', 'Team Hotel', 1.5, 35],        [1, 'candy', '🍭', 'Cotton Candy', 0.5, 37],       [3, 'halftime', '🎆', 'Halftime Show', 2, 39],
+    [0, 'paint', '🎨', 'Face Painting', 3, 41],       [6, 'game', '🎮', 'Video Game', 1.5, 43],          [4, 'sneakers', '👟', 'Sneaker Deal', 0.7, 45],
+    [2, 'plush', '🧸', 'Mascot Plush', 1.5, 47],      [7, 'moon', '🌙', 'Moon Stadium', 2, 49],          [5, 'tours', '🚁', 'Helicopter Tours', 0.7, 51],
   ];
   for (const [k, id, emoji, name, pace, from] of NEW_KINDS) KINDS[k].push({ id, emoji, name, pace, from });
   const KIND = Object.fromEntries(KINDS.flatMap((list, k) => list.map((x) => [x.id, { ...x, place: k }])));
@@ -96,108 +96,107 @@
     epic:      { name: 'Epic',      color: '#ff922b', boost: 1 },
     legendary: { name: 'Legendary', color: '#ffd43b', boost: 0.2 },
   };
-  const SLOT_RARITY = ['common', 'common', 'common', 'rare', 'rare', 'rare', 'epic', 'epic', 'legendary'];
-  // Real stars, shown by first initial and last name with their team (as of the 2025 seasons; trades happen!).
-  // [name, team, team color, number color, jersey number, position] for money makers 0–7 in order,
-  // then the sport's all-time legend (boosts everything), then a second star for money makers 0–7,
-  // then a 🌟 Hall of Famer (boosts everything; only from scouting with Fame, never in boxes).
+  // Real stars, shown by first initial and last name with their team (trades happen: check them about once a year).
+  // [name, team, team color, number color, jersey number, position, rarity, place]: the bigger the star, the rarer. Each money
+  // maker (place 0–7) has two athletes of every sport here and the same mix: 2 epic, 4 rare, 4 common (the test checks).
+  // The 9th of each sport is its all-time legend, the 18th a 🌟 Hall of Famer: both boost everything (Hall of Famers only from
+  // scouting with Fame, never in boxes). Teams are as of Dec 2026. An athlete's id is its place in the list: never reorder.
   const ROSTER = {
-    baseball: [['F. Lindor', 'NYM', '#002D72', '#FF5910', 12, 'Shortstop'], ['B. Harper', 'PHI', '#E81828', '#fff', 3, 'First Base'], ['P. Skenes', 'PIT', '#27251F', '#FDB827', 30, 'Pitcher'],
-      ['M. Betts', 'LAD', '#005A9C', '#fff', 50, 'Shortstop'], ['J. Soto', 'NYM', '#002D72', '#FF5910', 22, 'Right Field'], ['B. Witt Jr.', 'KC', '#004687', '#BD9B60', 7, 'Shortstop'],
-      ['A. Judge', 'NYY', '#0C2340', '#fff', 99, 'Right Field'], ['S. Ohtani', 'LAD', '#005A9C', '#fff', 17, 'Pitcher & Hitter'], ['B. Ruth', 'NYY', '#0C2340', '#fff', 3, 'Legend'],
-      ['J. Rodríguez', 'SEA', '#0C2C56', '#C4CED4', 44, 'Center Field'], ['C. Raleigh', 'SEA', '#0C2C56', '#C4CED4', 29, 'Catcher'], ['G. Henderson', 'BAL', '#DF4601', '#000', 2, 'Shortstop'],
-      ['R. Acuña Jr.', 'ATL', '#13274F', '#fff', 13, 'Right Field'], ['F. Freeman', 'LAD', '#005A9C', '#fff', 5, 'First Base'], ['Y. Álvarez', 'HOU', '#002D62', '#EB6E1F', 44, 'Designated Hitter'],
-      ['T. Skubal', 'DET', '#0C2340', '#FA4616', 29, 'Pitcher'], ['V. Guerrero Jr.', 'TOR', '#134A8E', '#fff', 27, 'First Base'], ['H. Aaron', 'ATL', '#13274F', '#fff', 44, 'Hall of Famer']],
-    soccer: [['J. Bellingham', 'Real Madrid', '#FFFFFF', '#00529F', 5, 'Midfielder'], ['M. Salah', 'Liverpool', '#C8102E', '#fff', 11, 'Winger'], ['C. Pulisic', 'AC Milan', '#FB090B', '#000', 11, 'Winger'],
-      ['E. Haaland', 'Man City', '#6CABDD', '#1C2C5B', 9, 'Striker'], ['L. Yamal', 'Barcelona', '#A50044', '#EDBB00', 10, 'Winger'], ['V. Júnior', 'Real Madrid', '#FFFFFF', '#00529F', 7, 'Winger'],
-      ['K. Mbappé', 'Real Madrid', '#FFFFFF', '#00529F', 10, 'Striker'], ['L. Messi', 'Inter Miami', '#F7B5CD', '#231F20', 10, 'Forward'], ['D. Maradona', 'Napoli', '#12A0D7', '#fff', 10, 'Legend'],
-      ['B. Saka', 'Arsenal', '#EF0107', '#fff', 7, 'Winger'], ['P. Foden', 'Man City', '#6CABDD', '#1C2C5B', 47, 'Midfielder'], ['S. Smith', 'Portland Thorns', '#971D1F', '#fff', 9, 'Forward'],
-      ['H. Kane', 'Bayern', '#DC052D', '#fff', 9, 'Striker'], ['Pedri', 'Barcelona', '#A50044', '#EDBB00', 8, 'Midfielder'], ['K. De Bruyne', 'Napoli', '#12A0D7', '#fff', 11, 'Midfielder'],
-      ['C. Ronaldo', 'Al Nassr', '#FCD116', '#002F87', 7, 'Forward'], ['A. Putellas', 'Barcelona', '#A50044', '#EDBB00', 11, 'Midfielder'], ['Pelé', 'Santos', '#FFFFFF', '#000', 10, 'Hall of Famer']],
-    basketball: [['J. Tatum', 'BOS', '#007A33', '#fff', 0, 'Forward'], ['A. Edwards', 'MIN', '#0C2340', '#78BE20', 5, 'Guard'], ['V. Wembanyama', 'SAS', '#C4CED4', '#000', 1, 'Center'],
-      ['N. Jokić', 'DEN', '#0E2240', '#FEC524', 15, 'Center'], ['G. Antetokounmpo', 'MIL', '#00471B', '#EEE1C6', 34, 'Forward'], ['L. Dončić', 'LAL', '#552583', '#FDB927', 77, 'Guard'],
-      ['L. James', 'LAL', '#552583', '#FDB927', 23, 'Forward'], ['S. Curry', 'GSW', '#1D428A', '#FFC72C', 30, 'Point Guard'], ['M. Jordan', 'CHI', '#CE1141', '#fff', 23, 'Legend'],
-      ['D. Booker', 'PHX', '#1D1160', '#E56020', 1, 'Guard'], ['J. Brunson', 'NYK', '#006BB6', '#F58426', 11, 'Guard'], ['A. Davis', 'DAL', '#00538C', '#fff', 3, 'Forward'],
-      ['J. Embiid', 'PHI', '#006BB6', '#fff', 21, 'Center'], ['C. Clark', 'IND Fever', '#002D62', '#E03A3E', 22, 'Guard'], ['A. Wilson', 'LV Aces', '#000000', '#C4CED4', 22, 'Forward'],
-      ['S. Gilgeous-Alexander', 'OKC', '#007AC1', '#fff', 2, 'Guard'], ['K. Durant', 'HOU', '#CE1141', '#fff', 7, 'Forward'], ['K. Abdul-Jabbar', 'LAL', '#552583', '#FDB927', 33, 'Hall of Famer']],
-    football: [['S. Barkley', 'PHI', '#004C54', '#fff', 26, 'Running Back'], ['J. Chase', 'CIN', '#FB4F14', '#000', 1, 'Wide Receiver'], ['M. Garrett', 'CLE', '#311D00', '#FF3C00', 95, 'Defensive End'],
-      ['L. Jackson', 'BAL', '#241773', '#fff', 8, 'Quarterback'], ['J. Jefferson', 'MIN', '#4F2683', '#FFC62F', 18, 'Wide Receiver'], ['T. Kelce', 'KC', '#E31837', '#FFB81C', 87, 'Tight End'],
-      ['J. Allen', 'BUF', '#00338D', '#fff', 17, 'Quarterback'], ['P. Mahomes', 'KC', '#E31837', '#FFB81C', 15, 'Quarterback'], ['T. Brady', 'NE', '#002244', '#fff', 12, 'Legend'],
-      ['C. McCaffrey', 'SF', '#AA0000', '#B3995D', 23, 'Running Back'], ['T. Hill', 'MIA', '#008E97', '#fff', 10, 'Wide Receiver'], ['D. Henry', 'BAL', '#241773', '#fff', 22, 'Running Back'],
-      ['J. Burrow', 'CIN', '#FB4F14', '#000', 9, 'Quarterback'], ['C. Lamb', 'DAL', '#041E42', '#fff', 88, 'Wide Receiver'], ['T. Watt', 'PIT', '#101820', '#FFB612', 90, 'Linebacker'],
-      ['J. Hurts', 'PHI', '#004C54', '#fff', 1, 'Quarterback'], ['J. Daniels', 'WAS', '#5A1414', '#FFB612', 5, 'Quarterback'], ['J. Rice', 'SF', '#AA0000', '#B3995D', 80, 'Hall of Famer']],
-    hockey: [['L. Draisaitl', 'EDM', '#041E42', '#FF4C00', 29, 'Center'], ['N. Kucherov', 'TBL', '#002868', '#fff', 86, 'Right Wing'], ['I. Shesterkin', 'NYR', '#0038A8', '#fff', 31, 'Goalie'],
-      ['N. MacKinnon', 'COL', '#6F263D', '#A2AAAD', 29, 'Center'], ['A. Matthews', 'TOR', '#00205B', '#fff', 34, 'Center'], ['C. Makar', 'COL', '#6F263D', '#A2AAAD', 8, 'Defense'],
-      ['A. Ovechkin', 'WSH', '#C8102E', '#fff', 8, 'Left Wing'], ['C. McDavid', 'EDM', '#041E42', '#FF4C00', 97, 'Center'], ['W. Gretzky', 'EDM', '#041E42', '#FF4C00', 99, 'Legend'],
-      ['D. Pastrňák', 'BOS', '#000000', '#FFB81C', 88, 'Right Wing'], ['J. Hughes', 'NJD', '#CE1126', '#fff', 86, 'Center'], ['K. Kaprizov', 'MIN', '#154734', '#fff', 97, 'Left Wing'],
-      ['Q. Hughes', 'VAN', '#00205B', '#fff', 43, 'Defense'], ['S. Crosby', 'PIT', '#000000', '#FCB514', 87, 'Center'], ['A. Vasilevskiy', 'TBL', '#002868', '#fff', 88, 'Goalie'],
-      ['M. Marner', 'VGK', '#B4975A', '#333F42', 93, 'Right Wing'], ['C. Bedard', 'CHI', '#CF0A2C', '#fff', 98, 'Center'], ['B. Orr', 'BOS', '#000000', '#FFB81C', 4, 'Hall of Famer']],
+    baseball: [['F. Lindor', 'NYM', '#002D72', '#FF5910', 12, 'Shortstop', 'common', 0], ['B. Harper', 'PHI', '#E81828', '#fff', 3, 'First Base', 'rare', 4], ['P. Skenes', 'PIT', '#27251F', '#FDB827', 30, 'Pitcher', 'rare', 2],
+      ['M. Betts', 'LAD', '#005A9C', '#fff', 50, 'Shortstop', 'rare', 3], ['J. Soto', 'NYM', '#002D72', '#FF5910', 22, 'Right Field', 'epic', 0], ['B. Witt Jr.', 'KC', '#004687', '#BD9B60', 7, 'Shortstop', 'rare', 5],
+      ['A. Judge', 'NYY', '#0C2340', '#fff', 99, 'Right Field', 'epic', 1], ['S. Ohtani', 'LAD', '#005A9C', '#fff', 17, 'Pitcher & Hitter', 'epic', 7], ['B. Ruth', 'NYY', '#0C2340', '#fff', 3, 'Legend'],
+      ['J. Rodríguez', 'SEA', '#0C2C56', '#C4CED4', 44, 'Center Field', 'common', 6], ['C. Raleigh', 'SEA', '#0C2C56', '#C4CED4', 29, 'Catcher', 'common', 1], ['G. Henderson', 'BAL', '#DF4601', '#000', 2, 'Shortstop', 'common', 2],
+      ['R. Acuña Jr.', 'ATL', '#13274F', '#fff', 13, 'Right Field', 'common', 3], ['F. Freeman', 'LAD', '#005A9C', '#fff', 5, 'First Base', 'common', 4], ['Y. Álvarez', 'HOU', '#002D62', '#EB6E1F', 44, 'Designated Hitter', 'common', 5],
+      ['T. Skubal', 'NYM', '#002D72', '#FF5910', 29, 'Pitcher', 'rare', 6], ['V. Guerrero Jr.', 'TOR', '#134A8E', '#fff', 27, 'First Base', 'rare', 7], ['H. Aaron', 'ATL', '#13274F', '#fff', 44, 'Hall of Famer']],
+    soccer: [['J. Bellingham', 'Real Madrid', '#FFFFFF', '#00529F', 5, 'Midfielder', 'rare', 6], ['M. Salah', 'Trabzonspor', '#7B1734', '#7FC4E8', 10, 'Winger', 'rare', 1], ['C. Pulisic', 'AC Milan', '#FB090B', '#000', 11, 'Winger', 'common', 7],
+      ['E. Haaland', 'Man City', '#6CABDD', '#1C2C5B', 9, 'Striker', 'rare', 4], ['L. Yamal', 'Barcelona', '#A50044', '#EDBB00', 10, 'Winger', 'epic', 4], ['V. Júnior', 'Real Madrid', '#FFFFFF', '#00529F', 7, 'Winger', 'rare', 5],
+      ['K. Mbappé', 'Real Madrid', '#FFFFFF', '#00529F', 10, 'Striker', 'epic', 0], ['L. Messi', 'Inter Miami', '#F7B5CD', '#231F20', 10, 'Forward', 'epic', 2], ['D. Maradona', 'Napoli', '#12A0D7', '#fff', 10, 'Legend'],
+      ['B. Saka', 'Arsenal', '#EF0107', '#fff', 7, 'Winger', 'common', 0], ['P. Foden', 'Man City', '#6CABDD', '#1C2C5B', 47, 'Midfielder', 'common', 1], ['S. Wilson', 'Portland Thorns', '#971D1F', '#fff', 9, 'Forward', 'common', 5],
+      ['H. Kane', 'Bayern', '#DC052D', '#fff', 9, 'Striker', 'rare', 3], ['Pedri', 'Barcelona', '#A50044', '#EDBB00', 8, 'Midfielder', 'common', 6], ['K. De Bruyne', 'Napoli', '#12A0D7', '#fff', 11, 'Midfielder', 'rare', 2],
+      ['C. Ronaldo', 'Al Nassr', '#FCD116', '#002F87', 7, 'Forward', 'epic', 3], ['A. Putellas', 'London City', '#0B1F3A', '#fff', 11, 'Midfielder', 'rare', 7], ['Pelé', 'Santos', '#FFFFFF', '#000', 10, 'Hall of Famer']],
+    basketball: [['J. Tatum', 'BOS', '#007A33', '#fff', 0, 'Forward', 'rare', 0], ['A. Edwards', 'MIN', '#0C2340', '#78BE20', 5, 'Guard', 'common', 1], ['V. Wembanyama', 'SAS', '#C4CED4', '#000', 1, 'Center', 'epic', 2],
+      ['N. Jokić', 'DEN', '#0E2240', '#FEC524', 15, 'Center', 'epic', 5], ['G. Antetokounmpo', 'MIA', '#98002E', '#fff', 7, 'Forward', 'rare', 1], ['L. Dončić', 'LAL', '#552583', '#FDB927', 77, 'Guard', 'rare', 3],
+      ['L. James', 'PHI', '#006BB6', '#fff', 23, 'Forward', 'epic', 6], ['S. Curry', 'GSW', '#1D428A', '#FFC72C', 30, 'Point Guard', 'epic', 7], ['M. Jordan', 'CHI', '#CE1141', '#fff', 23, 'Legend'],
+      ['D. Booker', 'PHX', '#1D1160', '#E56020', 1, 'Guard', 'common', 0], ['J. Brunson', 'NYK', '#006BB6', '#F58426', 11, 'Guard', 'common', 4], ['A. Davis', 'WAS', '#002B5C', '#fff', 23, 'Forward', 'common', 2],
+      ['J. Embiid', 'PHI', '#006BB6', '#fff', 21, 'Center', 'common', 4], ['C. Clark', 'IND Fever', '#002D62', '#E03A3E', 22, 'Guard', 'rare', 3], ['A. Wilson', 'LV Aces', '#000000', '#C4CED4', 22, 'Forward', 'rare', 5],
+      ['S. Gilgeous-Alexander', 'OKC', '#007AC1', '#fff', 2, 'Guard', 'rare', 6], ['K. Durant', 'HOU', '#CE1141', '#fff', 7, 'Forward', 'rare', 7], ['K. Abdul-Jabbar', 'LAL', '#552583', '#FDB927', 33, 'Hall of Famer']],
+    football: [['S. Barkley', 'PHI', '#004C54', '#fff', 26, 'Running Back', 'rare', 0], ['J. Chase', 'CIN', '#FB4F14', '#000', 1, 'Wide Receiver', 'rare', 1], ['M. Garrett', 'LAR', '#003594', '#FFD100', 95, 'Defensive End', 'rare', 2],
+      ['L. Jackson', 'BAL', '#241773', '#fff', 8, 'Quarterback', 'epic', 5], ['J. Jefferson', 'MIN', '#4F2683', '#FFC62F', 18, 'Wide Receiver', 'rare', 7], ['T. Kelce', 'KC', '#E31837', '#FFB81C', 87, 'Tight End', 'rare', 5],
+      ['J. Allen', 'BUF', '#00338D', '#fff', 17, 'Quarterback', 'epic', 6], ['P. Mahomes', 'KC', '#E31837', '#FFB81C', 15, 'Quarterback', 'epic', 4], ['T. Brady', 'NE', '#002244', '#fff', 12, 'Legend'],
+      ['C. McCaffrey', 'SF', '#AA0000', '#B3995D', 23, 'Running Back', 'common', 0], ['J. Smith-Njigba', 'SEA', '#002244', '#69BE28', 11, 'Wide Receiver', 'common', 1], ['D. Henry', 'BAL', '#241773', '#fff', 22, 'Running Back', 'common', 2],
+      ['J. Burrow', 'CIN', '#FB4F14', '#000', 9, 'Quarterback', 'rare', 6], ['C. Lamb', 'DAL', '#041E42', '#fff', 88, 'Wide Receiver', 'common', 4], ['T. Watt', 'PIT', '#101820', '#FFB612', 90, 'Linebacker', 'common', 3],
+      ['J. Hurts', 'PHI', '#004C54', '#fff', 1, 'Quarterback', 'common', 3], ['J. Daniels', 'WAS', '#5A1414', '#FFB612', 5, 'Quarterback', 'common', 7], ['J. Rice', 'SF', '#AA0000', '#B3995D', 80, 'Hall of Famer']],
+    hockey: [['L. Draisaitl', 'EDM', '#041E42', '#FF4C00', 29, 'Center', 'rare', 0], ['N. Kucherov', 'TBL', '#002868', '#fff', 86, 'Right Wing', 'rare', 1], ['I. Shesterkin', 'NYR', '#0038A8', '#fff', 31, 'Goalie', 'common', 6],
+      ['N. MacKinnon', 'COL', '#6F263D', '#A2AAAD', 29, 'Center', 'rare', 2], ['A. Matthews', 'TOR', '#00205B', '#fff', 34, 'Center', 'rare', 4], ['C. Makar', 'COL', '#6F263D', '#A2AAAD', 8, 'Defense', 'rare', 0],
+      ['A. Ovechkin', 'WSH', '#C8102E', '#fff', 8, 'Left Wing', 'epic', 3], ['C. McDavid', 'EDM', '#041E42', '#FF4C00', 97, 'Center', 'epic', 1], ['W. Gretzky', 'EDM', '#041E42', '#FF4C00', 99, 'Legend'],
+      ['D. Pastrňák', 'BOS', '#000000', '#FFB81C', 88, 'Right Wing', 'common', 7], ['J. Hughes', 'NJD', '#CE1126', '#fff', 86, 'Center', 'common', 5], ['K. Kaprizov', 'MIN', '#154734', '#fff', 97, 'Left Wing', 'common', 2],
+      ['Q. Hughes', 'MIN', '#154734', '#fff', 43, 'Defense', 'common', 3], ['S. Crosby', 'PIT', '#000000', '#FCB514', 87, 'Center', 'rare', 4], ['A. Vasilevskiy', 'TBL', '#002868', '#fff', 88, 'Goalie', 'common', 5],
+      ['M. Marner', 'VGK', '#B4975A', '#333F42', 93, 'Right Wing', 'common', 6], ['C. Bedard', 'CHI', '#CF0A2C', '#fff', 98, 'Center', 'common', 7], ['B. Orr', 'BOS', '#000000', '#FFB81C', 4, 'Hall of Famer']],
   };
-  // All-time greats: three sets, each with one athlete per sport for one new kind of money maker in every place (0–7 in order),
-  // then a legend (boosts everything). They can be found from the season their money maker joins. Saves hold the ids: only add at the end.
+  // All-time greats: three sets, each with one athlete per sport for one new kind of money maker in every place
+  // (1 epic, 2 rare, 2 common for each), then a legend (boosts everything). They can be found from the season their money maker joins. Saves hold the ids: only add at the end.
   const GREATS = {
     baseball: [
-      [['O. Smith', 'STL', '#C41E3A', '#fff', 1, 'Shortstop'], ['T. Gwynn', 'SD', '#2F241D', '#FFC425', 19, 'Right Field'], ['R. Johnson', 'ARI', '#A71930', '#E3D4AD', 51, 'Pitcher'],
-        ['C. Ripken Jr.', 'BAL', '#DF4601', '#000', 8, 'Shortstop'], ['G. Maddux', 'ATL', '#13274F', '#fff', 31, 'Pitcher'], ['I. Suzuki', 'SEA', '#0C2C56', '#C4CED4', 51, 'Right Field'],
-        ['K. Griffey Jr.', 'SEA', '#0C2C56', '#C4CED4', 24, 'Center Field'], ['R. Clemente', 'PIT', '#27251F', '#FDB827', 21, 'Right Field'], ['W. Mays', 'SF', '#FD5A1E', '#27251F', 24, 'Legend']],
-      [['W. Boggs', 'BOS', '#BD3039', '#fff', 26, 'Third Base'], ['R. Henderson', 'OAK', '#003831', '#EFB21E', 24, 'Left Field'], ['N. Ryan', 'TEX', '#003278', '#fff', 34, 'Pitcher'],
-        ['C. Jones', 'ATL', '#13274F', '#fff', 10, 'Third Base'], ['M. Piazza', 'NYM', '#002D72', '#FF5910', 31, 'Catcher'], ['P. Martínez', 'BOS', '#BD3039', '#fff', 45, 'Pitcher'],
-        ['S. Koufax', 'LAD', '#005A9C', '#fff', 32, 'Pitcher'], ['M. Mantle', 'NYY', '#0C2340', '#fff', 7, 'Center Field'], ['J. Robinson', 'LAD', '#005A9C', '#fff', 42, 'Legend']],
-      [['F. Valenzuela', 'LAD', '#005A9C', '#fff', 34, 'Pitcher'], ['I. Rodríguez', 'TEX', '#003278', '#fff', 7, 'Catcher'], ['C. Biggio', 'HOU', '#002D62', '#EB6E1F', 7, 'Second Base'],
-        ['T. Glavine', 'ATL', '#13274F', '#fff', 47, 'Pitcher'], ['F. Thomas', 'CHW', '#27251F', '#C4CED4', 35, 'First Base'], ['J. Bench', 'CIN', '#C6011F', '#fff', 5, 'Catcher'],
-        ['A. Pujols', 'STL', '#C41E3A', '#fff', 5, 'First Base'], ['T. Williams', 'BOS', '#BD3039', '#fff', 9, 'Left Field'], ['L. Gehrig', 'NYY', '#0C2340', '#fff', 4, 'Legend']],
+      [['O. Smith', 'STL', '#C41E3A', '#fff', 1, 'Shortstop', 'common', 0], ['T. Gwynn', 'SD', '#2F241D', '#FFC425', 19, 'Right Field', 'common', 7], ['R. Johnson', 'ARI', '#A71930', '#E3D4AD', 51, 'Pitcher', 'rare', 2],
+        ['C. Ripken Jr.', 'BAL', '#DF4601', '#000', 8, 'Shortstop', 'rare', 6], ['G. Maddux', 'ATL', '#13274F', '#fff', 31, 'Pitcher', 'common', 4], ['I. Suzuki', 'SEA', '#0C2C56', '#C4CED4', 51, 'Right Field', 'epic', 1],
+        ['K. Griffey Jr.', 'SEA', '#0C2C56', '#C4CED4', 24, 'Center Field', 'epic', 3], ['R. Clemente', 'PIT', '#27251F', '#FDB827', 21, 'Right Field', 'rare', 5], ['W. Mays', 'SF', '#FD5A1E', '#27251F', 24, 'Legend']],
+      [['W. Boggs', 'BOS', '#BD3039', '#fff', 26, 'Third Base', 'common', 0], ['R. Henderson', 'OAK', '#003831', '#EFB21E', 24, 'Left Field', 'rare', 1], ['N. Ryan', 'TEX', '#003278', '#fff', 34, 'Pitcher', 'epic', 4],
+        ['C. Jones', 'ATL', '#13274F', '#fff', 10, 'Third Base', 'common', 6], ['M. Piazza', 'NYM', '#002D72', '#FF5910', 31, 'Catcher', 'common', 2], ['P. Martínez', 'BOS', '#BD3039', '#fff', 45, 'Pitcher', 'rare', 5],
+        ['S. Koufax', 'LAD', '#005A9C', '#fff', 32, 'Pitcher', 'rare', 3], ['M. Mantle', 'NYY', '#0C2340', '#fff', 7, 'Center Field', 'epic', 7], ['J. Robinson', 'LAD', '#005A9C', '#fff', 42, 'Legend']],
+      [['F. Valenzuela', 'LAD', '#005A9C', '#fff', 34, 'Pitcher', 'common', 4], ['I. Rodríguez', 'TEX', '#003278', '#fff', 7, 'Catcher', 'rare', 0], ['C. Biggio', 'HOU', '#002D62', '#EB6E1F', 7, 'Second Base', 'common', 6],
+        ['T. Glavine', 'ATL', '#13274F', '#fff', 47, 'Pitcher', 'common', 3], ['F. Thomas', 'CHW', '#27251F', '#C4CED4', 35, 'First Base', 'rare', 2], ['J. Bench', 'CIN', '#C6011F', '#fff', 5, 'Catcher', 'rare', 5],
+        ['A. Pujols', 'STL', '#C41E3A', '#fff', 5, 'First Base', 'epic', 1], ['T. Williams', 'BOS', '#BD3039', '#fff', 9, 'Left Field', 'epic', 7], ['L. Gehrig', 'NYY', '#0C2340', '#fff', 4, 'Legend']],
     ],
     soccer: [
-      [['L. Donovan', 'LA Galaxy', '#00245D', '#FFD200', 10, 'Forward'], ['P. Čech', 'Chelsea', '#034694', '#fff', 1, 'Goalkeeper'], ['Xavi', 'Barcelona', '#A50044', '#EDBB00', 6, 'Midfielder'],
-        ['A. Iniesta', 'Barcelona', '#A50044', '#EDBB00', 8, 'Midfielder'], ['D. Beckham', 'Man United', '#DA291C', '#fff', 7, 'Midfielder'], ['R. Carlos', 'Real Madrid', '#FFFFFF', '#00529F', 3, 'Defender'],
-        ['T. Henry', 'Arsenal', '#EF0107', '#fff', 14, 'Striker'], ['Ronaldinho', 'Barcelona', '#A50044', '#EDBB00', 10, 'Forward'], ['J. Cruyff', 'Ajax', '#D2122E', '#fff', 14, 'Legend']],
-      [['T. Howard', 'Everton', '#003399', '#fff', 24, 'Goalkeeper'], ['C. Dempsey', 'Fulham', '#FFFFFF', '#000', 23, 'Forward'], ['F. Lampard', 'Chelsea', '#034694', '#fff', 8, 'Midfielder'],
-        ['S. Gerrard', 'Liverpool', '#C8102E', '#fff', 8, 'Midfielder'], ['D. Drogba', 'Chelsea', '#034694', '#fff', 11, 'Striker'], ['P. Maldini', 'AC Milan', '#FB090B', '#000', 3, 'Defender'],
-        ['G. Buffon', 'Juventus', '#000000', '#fff', 1, 'Goalkeeper'], ['A. Wambach', 'USA', '#0A3161', '#fff', 20, 'Forward'], ['F. Beckenbauer', 'Bayern', '#DC052D', '#fff', 5, 'Legend']],
-      [['A. Shearer', 'Newcastle', '#241F20', '#fff', 9, 'Striker'], ['A. Cole', 'Chelsea', '#034694', '#fff', 3, 'Defender'], ['X. Alonso', 'Real Madrid', '#FFFFFF', '#00529F', 14, 'Midfielder'],
-        ['I. Casillas', 'Real Madrid', '#FFFFFF', '#00529F', 1, 'Goalkeeper'], ['L. Figo', 'Real Madrid', '#FFFFFF', '#00529F', 10, 'Winger'], ['A. Pirlo', 'Juventus', '#000000', '#fff', 21, 'Midfielder'],
-        ['W. Rooney', 'Man United', '#DA291C', '#fff', 10, 'Forward'], ['C. Lloyd', 'USA', '#0A3161', '#fff', 10, 'Midfielder'], ['Eusébio', 'Portugal', '#DA291C', '#fff', 13, 'Legend']],
+      [['L. Donovan', 'LA Galaxy', '#00245D', '#FFD200', 10, 'Forward', 'common', 2], ['P. Čech', 'Chelsea', '#034694', '#fff', 1, 'Goalkeeper', 'common', 1], ['Xavi', 'Barcelona', '#A50044', '#EDBB00', 6, 'Midfielder', 'rare', 0],
+        ['A. Iniesta', 'Barcelona', '#A50044', '#EDBB00', 8, 'Midfielder', 'rare', 3], ['D. Beckham', 'Man United', '#DA291C', '#fff', 7, 'Midfielder', 'epic', 4], ['R. Carlos', 'Real Madrid', '#FFFFFF', '#00529F', 3, 'Defender', 'common', 5],
+        ['T. Henry', 'Arsenal', '#EF0107', '#fff', 14, 'Striker', 'rare', 6], ['Ronaldinho', 'Barcelona', '#A50044', '#EDBB00', 10, 'Forward', 'epic', 7], ['J. Cruyff', 'Ajax', '#D2122E', '#fff', 14, 'Legend']],
+      [['T. Howard', 'Everton', '#003399', '#fff', 24, 'Goalkeeper', 'common', 7], ['C. Dempsey', 'Fulham', '#FFFFFF', '#000', 23, 'Forward', 'common', 1], ['F. Lampard', 'Chelsea', '#034694', '#fff', 8, 'Midfielder', 'common', 6],
+        ['S. Gerrard', 'Liverpool', '#C8102E', '#fff', 8, 'Midfielder', 'epic', 3], ['D. Drogba', 'Chelsea', '#034694', '#fff', 11, 'Striker', 'rare', 4], ['P. Maldini', 'AC Milan', '#FB090B', '#000', 3, 'Defender', 'rare', 0],
+        ['G. Buffon', 'Juventus', '#000000', '#fff', 1, 'Goalkeeper', 'rare', 2], ['A. Wambach', 'USA', '#0A3161', '#fff', 20, 'Forward', 'epic', 5], ['F. Beckenbauer', 'Bayern', '#DC052D', '#fff', 5, 'Legend']],
+      [['A. Shearer', 'Newcastle', '#241F20', '#fff', 9, 'Striker', 'common', 0], ['A. Cole', 'Chelsea', '#034694', '#fff', 3, 'Defender', 'common', 3], ['X. Alonso', 'Real Madrid', '#FFFFFF', '#00529F', 14, 'Midfielder', 'common', 7],
+        ['I. Casillas', 'Real Madrid', '#FFFFFF', '#00529F', 1, 'Goalkeeper', 'epic', 2], ['L. Figo', 'Real Madrid', '#FFFFFF', '#00529F', 10, 'Winger', 'rare', 6], ['A. Pirlo', 'Juventus', '#000000', '#fff', 21, 'Midfielder', 'rare', 5],
+        ['W. Rooney', 'Man United', '#DA291C', '#fff', 10, 'Forward', 'epic', 4], ['C. Lloyd', 'USA', '#0A3161', '#fff', 10, 'Midfielder', 'rare', 1], ['Eusébio', 'Portugal', '#DA291C', '#fff', 13, 'Legend']],
     ],
     basketball: [
-      [['V. Carter', 'TOR', '#753BBD', '#fff', 15, 'Guard'], ['T. Parker', 'SAS', '#C4CED4', '#000', 9, 'Guard'], ['D. Rodman', 'CHI', '#CE1141', '#fff', 91, 'Forward'],
-        ['R. Miller', 'IND', '#002D62', '#FDBB30', 31, 'Guard'], ['S. Pippen', 'CHI', '#CE1141', '#fff', 33, 'Forward'], ['A. Iverson', 'PHI', '#006BB6', '#fff', 3, 'Guard'],
-        ['D. Nowitzki', 'DAL', '#00538C', '#fff', 41, 'Forward'], ['H. Olajuwon', 'HOU', '#CE1141', '#fff', 34, 'Center'], ['B. Russell', 'BOS', '#007A33', '#fff', 6, 'Legend']],
-      [['S. Nash', 'PHX', '#1D1160', '#E56020', 13, 'Guard'], ['P. Pierce', 'BOS', '#007A33', '#fff', 34, 'Forward'], ['K. Garnett', 'MIN', '#0C2340', '#78BE20', 21, 'Forward'],
-        ['P. Ewing', 'NYK', '#006BB6', '#F58426', 33, 'Center'], ['J. Stockton', 'UTA', '#002B5C', '#F9A01B', 12, 'Guard'], ['C. Barkley', 'PHX', '#1D1160', '#E56020', 34, 'Forward'],
-        ['D. Wade', 'MIA', '#98002E', '#fff', 3, 'Guard'], ['L. Leslie', 'LA Sparks', '#552583', '#FDB927', 9, 'Center'], ['W. Chamberlain', 'LAL', '#552583', '#FDB927', 13, 'Legend']],
-      [['M. Ginóbili', 'SAS', '#C4CED4', '#000', 20, 'Guard'], ['C. Webber', 'SAC', '#5A2D81', '#fff', 4, 'Forward'], ['D. Mutombo', 'DEN', '#0E2240', '#FEC524', 55, 'Center'],
-        ['T. McGrady', 'ORL', '#0077C0', '#fff', 1, 'Guard'], ['G. Payton', 'SEA', '#00653A', '#FFC200', 20, 'Guard'], ['D. Robinson', 'SAS', '#C4CED4', '#000', 50, 'Center'],
-        ['J. Erving', 'PHI', '#006BB6', '#fff', 6, 'Forward'], ['S. Bird', 'SEA Storm', '#2C5234', '#FEE11A', 10, 'Guard'], ['O. Robertson', 'MIL', '#00471B', '#EEE1C6', 1, 'Legend']],
+      [['V. Carter', 'TOR', '#753BBD', '#fff', 15, 'Guard', 'common', 6], ['T. Parker', 'SAS', '#C4CED4', '#000', 9, 'Guard', 'common', 1], ['D. Rodman', 'CHI', '#CE1141', '#fff', 91, 'Forward', 'rare', 5],
+        ['R. Miller', 'IND', '#002D62', '#FDBB30', 31, 'Guard', 'common', 4], ['S. Pippen', 'CHI', '#CE1141', '#fff', 33, 'Forward', 'rare', 3], ['A. Iverson', 'PHI', '#006BB6', '#fff', 3, 'Guard', 'epic', 0],
+        ['D. Nowitzki', 'DAL', '#00538C', '#fff', 41, 'Forward', 'epic', 2], ['H. Olajuwon', 'HOU', '#CE1141', '#fff', 34, 'Center', 'rare', 7], ['B. Russell', 'BOS', '#007A33', '#fff', 6, 'Legend']],
+      [['S. Nash', 'PHX', '#1D1160', '#E56020', 13, 'Guard', 'common', 0], ['P. Pierce', 'BOS', '#007A33', '#fff', 34, 'Forward', 'common', 5], ['K. Garnett', 'MIN', '#0C2340', '#78BE20', 21, 'Forward', 'rare', 6],
+        ['P. Ewing', 'NYK', '#006BB6', '#F58426', 33, 'Center', 'rare', 3], ['J. Stockton', 'UTA', '#002B5C', '#F9A01B', 12, 'Guard', 'common', 4], ['C. Barkley', 'PHX', '#1D1160', '#E56020', 34, 'Forward', 'epic', 2],
+        ['D. Wade', 'MIA', '#98002E', '#fff', 3, 'Guard', 'epic', 1], ['L. Leslie', 'LA Sparks', '#552583', '#FDB927', 9, 'Center', 'rare', 7], ['W. Chamberlain', 'LAL', '#552583', '#FDB927', 13, 'Legend']],
+      [['M. Ginóbili', 'SAS', '#C4CED4', '#000', 20, 'Guard', 'rare', 7], ['C. Webber', 'SAC', '#5A2D81', '#fff', 4, 'Forward', 'common', 1], ['D. Mutombo', 'DEN', '#0E2240', '#FEC524', 55, 'Center', 'common', 2],
+        ['T. McGrady', 'ORL', '#0077C0', '#fff', 1, 'Guard', 'rare', 3], ['G. Payton', 'SEA', '#00653A', '#FFC200', 20, 'Guard', 'common', 5], ['D. Robinson', 'SAS', '#C4CED4', '#000', 50, 'Center', 'rare', 4],
+        ['J. Erving', 'PHI', '#006BB6', '#fff', 6, 'Forward', 'epic', 6], ['S. Bird', 'SEA Storm', '#2C5234', '#FEE11A', 10, 'Guard', 'epic', 0], ['O. Robertson', 'MIL', '#00471B', '#EEE1C6', 1, 'Legend']],
     ],
     football: [
-      [['D. Hester', 'CHI', '#0B162A', '#C83803', 23, 'Returner'], ['M. Strahan', 'NYG', '#0B2265', '#fff', 92, 'Defensive End'], ['T. Polamalu', 'PIT', '#101820', '#FFB612', 43, 'Safety'],
-        ['M. Faulk', 'STL', '#003594', '#FFD100', 28, 'Running Back'], ['D. Sanders', 'DAL', '#041E42', '#fff', 21, 'Cornerback'], ['R. Moss', 'MIN', '#4F2683', '#FFC62F', 84, 'Wide Receiver'],
-        ['L. Taylor', 'NYG', '#0B2265', '#fff', 56, 'Linebacker'], ['B. Sanders', 'DET', '#0076B6', '#fff', 20, 'Running Back'], ['J. Montana', 'SF', '#AA0000', '#B3995D', 16, 'Legend']],
-      [['T. Gonzalez', 'KC', '#E31837', '#FFB81C', 88, 'Tight End'], ['B. Urlacher', 'CHI', '#0B162A', '#C83803', 54, 'Linebacker'], ['E. Reed', 'BAL', '#241773', '#fff', 20, 'Safety'],
-        ['R. Lewis', 'BAL', '#241773', '#fff', 52, 'Linebacker'], ['D. Brees', 'NO', '#D3BC8D', '#101820', 9, 'Quarterback'], ['B. Favre', 'GB', '#203731', '#FFB612', 4, 'Quarterback'],
-        ['D. Marino', 'MIA', '#008E97', '#fff', 13, 'Quarterback'], ['J. Elway', 'DEN', '#FB4F14', '#002244', 7, 'Quarterback'], ['J. Brown', 'CLE', '#311D00', '#FF3C00', 32, 'Legend']],
-      [['W. Welker', 'NE', '#002244', '#fff', 83, 'Wide Receiver'], ['J. Witten', 'DAL', '#041E42', '#fff', 82, 'Tight End'], ['D. Ware', 'DAL', '#041E42', '#fff', 94, 'Linebacker'],
-        ['C. Woodson', 'GB', '#203731', '#FFB612', 21, 'Cornerback'], ['L. Tomlinson', 'SD', '#002A5E', '#FFC20E', 21, 'Running Back'], ['T. Owens', 'SF', '#AA0000', '#B3995D', 81, 'Wide Receiver'],
-        ['A. Peterson', 'MIN', '#4F2683', '#FFC62F', 28, 'Running Back'], ['C. Johnson', 'DET', '#0076B6', '#fff', 81, 'Wide Receiver'], ['D. Butkus', 'CHI', '#0B162A', '#C83803', 51, 'Legend']],
+      [['D. Hester', 'CHI', '#0B162A', '#C83803', 23, 'Returner', 'common', 0], ['M. Strahan', 'NYG', '#0B2265', '#fff', 92, 'Defensive End', 'common', 6], ['T. Polamalu', 'PIT', '#101820', '#FFB612', 43, 'Safety', 'common', 7],
+        ['M. Faulk', 'STL', '#003594', '#FFD100', 28, 'Running Back', 'common', 3], ['D. Sanders', 'DAL', '#041E42', '#fff', 21, 'Cornerback', 'rare', 4], ['R. Moss', 'MIN', '#4F2683', '#FFC62F', 84, 'Wide Receiver', 'rare', 1],
+        ['L. Taylor', 'NYG', '#0B2265', '#fff', 56, 'Linebacker', 'rare', 2], ['B. Sanders', 'DET', '#0076B6', '#fff', 20, 'Running Back', 'epic', 5], ['J. Montana', 'SF', '#AA0000', '#B3995D', 16, 'Legend']],
+      [['T. Gonzalez', 'KC', '#E31837', '#FFB81C', 88, 'Tight End', 'common', 5], ['B. Urlacher', 'CHI', '#0B162A', '#C83803', 54, 'Linebacker', 'common', 1], ['E. Reed', 'BAL', '#241773', '#fff', 20, 'Safety', 'common', 2],
+        ['R. Lewis', 'BAL', '#241773', '#fff', 52, 'Linebacker', 'common', 3], ['D. Brees', 'NO', '#D3BC8D', '#101820', 9, 'Quarterback', 'rare', 4], ['B. Favre', 'GB', '#203731', '#FFB612', 4, 'Quarterback', 'rare', 6],
+        ['D. Marino', 'MIA', '#008E97', '#fff', 13, 'Quarterback', 'epic', 0], ['J. Elway', 'DEN', '#FB4F14', '#002244', 7, 'Quarterback', 'rare', 7], ['J. Brown', 'CLE', '#311D00', '#FF3C00', 32, 'Legend']],
+      [['W. Welker', 'NE', '#002244', '#fff', 83, 'Wide Receiver', 'common', 0], ['J. Witten', 'DAL', '#041E42', '#fff', 82, 'Tight End', 'common', 1], ['D. Ware', 'DAL', '#041E42', '#fff', 94, 'Linebacker', 'common', 7],
+        ['C. Woodson', 'GB', '#203731', '#FFB612', 21, 'Cornerback', 'rare', 2], ['L. Tomlinson', 'SD', '#002A5E', '#FFC20E', 21, 'Running Back', 'rare', 4], ['T. Owens', 'SF', '#AA0000', '#B3995D', 81, 'Wide Receiver', 'common', 5],
+        ['A. Peterson', 'MIN', '#4F2683', '#FFC62F', 28, 'Running Back', 'rare', 6], ['C. Johnson', 'DET', '#0076B6', '#fff', 81, 'Wide Receiver', 'epic', 3], ['D. Butkus', 'CHI', '#0B162A', '#C83803', 51, 'Legend']],
     ],
     hockey: [
-      [['C. Chelios', 'CHI', '#CF0A2C', '#fff', 7, 'Defense'], ['T. Selänne', 'ANA', '#532D6D', '#fff', 8, 'Right Wing'], ['M. Modano', 'DAL', '#006847', '#fff', 9, 'Center'],
-        ['J. Sakic', 'COL', '#6F263D', '#A2AAAD', 19, 'Center'], ['S. Yzerman', 'DET', '#CE1126', '#fff', 19, 'Center'], ['M. Messier', 'NYR', '#0038A8', '#fff', 11, 'Center'],
-        ['D. Hašek', 'BUF', '#003087', '#FFB81C', 39, 'Goalie'], ['M. Brodeur', 'NJD', '#CE1126', '#fff', 30, 'Goalie'], ['M. Richard', 'MTL', '#AF1E2D', '#fff', 9, 'Legend']],
-      [['H. Lundqvist', 'NYR', '#0038A8', '#fff', 30, 'Goalie'], ['M. St. Louis', 'TBL', '#002868', '#fff', 26, 'Right Wing'], ['B. Hull', 'STL', '#002F87', '#FCB514', 16, 'Right Wing'],
-        ['P. Forsberg', 'COL', '#6F263D', '#A2AAAD', 21, 'Center'], ['N. Lidström', 'DET', '#CE1126', '#fff', 5, 'Defense'], ['P. Coffey', 'EDM', '#041E42', '#FF4C00', 7, 'Defense'],
-        ['R. Bourque', 'BOS', '#000000', '#FFB81C', 77, 'Defense'], ['H. Wickenheiser', 'Canada', '#D80621', '#fff', 22, 'Center'], ['J. Béliveau', 'MTL', '#AF1E2D', '#fff', 4, 'Legend']],
-      [['J. Thornton', 'SJS', '#006D75', '#fff', 19, 'Center'], ['Z. Chára', 'BOS', '#000000', '#FFB81C', 33, 'Defense'], ['P. Kariya', 'ANA', '#532D6D', '#fff', 9, 'Left Wing'],
-        ['C. Joseph', 'TOR', '#00205B', '#fff', 31, 'Goalie'], ['J. Iginla', 'CGY', '#C8102E', '#F1BE48', 12, 'Right Wing'], ['B. Leetch', 'NYR', '#0038A8', '#fff', 2, 'Defense'],
-        ['P. Bure', 'VAN', '#000000', '#FFB81C', 10, 'Right Wing'], ['D. Gilmour', 'TOR', '#00205B', '#fff', 93, 'Center'], ['M. Bossy', 'NYI', '#00539B', '#F47D30', 22, 'Legend']],
+      [['C. Chelios', 'CHI', '#CF0A2C', '#fff', 7, 'Defense', 'common', 5], ['T. Selänne', 'ANA', '#532D6D', '#fff', 8, 'Right Wing', 'common', 3], ['M. Modano', 'DAL', '#006847', '#fff', 9, 'Center', 'common', 2],
+        ['J. Sakic', 'COL', '#6F263D', '#A2AAAD', 19, 'Center', 'rare', 1], ['S. Yzerman', 'DET', '#CE1126', '#fff', 19, 'Center', 'rare', 4], ['M. Messier', 'NYR', '#0038A8', '#fff', 11, 'Center', 'epic', 6],
+        ['D. Hašek', 'BUF', '#003087', '#FFB81C', 39, 'Goalie', 'rare', 0], ['M. Brodeur', 'NJD', '#CE1126', '#fff', 30, 'Goalie', 'rare', 7], ['M. Richard', 'MTL', '#AF1E2D', '#fff', 9, 'Legend']],
+      [['H. Lundqvist', 'NYR', '#0038A8', '#fff', 30, 'Goalie', 'rare', 0], ['M. St. Louis', 'TBL', '#002868', '#fff', 26, 'Right Wing', 'common', 4], ['B. Hull', 'STL', '#002F87', '#FCB514', 16, 'Right Wing', 'rare', 2],
+        ['P. Forsberg', 'COL', '#6F263D', '#A2AAAD', 21, 'Center', 'common', 3], ['N. Lidström', 'DET', '#CE1126', '#fff', 5, 'Defense', 'rare', 5], ['P. Coffey', 'EDM', '#041E42', '#FF4C00', 7, 'Defense', 'common', 7],
+        ['R. Bourque', 'BOS', '#000000', '#FFB81C', 77, 'Defense', 'epic', 6], ['H. Wickenheiser', 'Canada', '#D80621', '#fff', 22, 'Center', 'rare', 1], ['J. Béliveau', 'MTL', '#AF1E2D', '#fff', 4, 'Legend']],
+      [['J. Thornton', 'SJS', '#006D75', '#fff', 19, 'Center', 'rare', 0], ['Z. Chára', 'BOS', '#000000', '#FFB81C', 33, 'Defense', 'rare', 1], ['P. Kariya', 'ANA', '#532D6D', '#fff', 9, 'Left Wing', 'common', 2],
+        ['C. Joseph', 'TOR', '#00205B', '#fff', 31, 'Goalie', 'common', 6], ['J. Iginla', 'CGY', '#C8102E', '#F1BE48', 12, 'Right Wing', 'rare', 3], ['B. Leetch', 'NYR', '#0038A8', '#fff', 2, 'Defense', 'rare', 7],
+        ['P. Bure', 'VAN', '#000000', '#FFB81C', 10, 'Right Wing', 'epic', 5], ['D. Gilmour', 'TOR', '#00205B', '#fff', 93, 'Center', 'common', 4], ['M. Bossy', 'NYI', '#00539B', '#F47D30', 22, 'Legend']],
     ],
   };
-  const LEGENDS_FROM = [10, 30, 45]; // each set's legends join one season after another, in their own sport's season
+  const LEGENDS_FROM = [10, 25, 40]; // each set's legends join one season after another, in their own sport's season
   const CARDS = [];
-  SPORTS.forEach((sp, si) => ROSTER[sp.id].forEach(([name, team, color, ink, num, pos], i) => {
-    const slot = i < 9 ? i : i - 9, hof = i === 17; // 0–8 the first set, 9–16 the second, 17 the Hall of Famer
-    CARDS.push({ id: ['bb', 'sc', 'bk', 'fb', 'hk'][si] + i, name, team, color, ink, num, pos, sport: si, rarity: hof ? 'legendary' : SLOT_RARITY[slot],
-      station: slot < 8 && !hof ? STATIONS[slot].id : null, hof });
+  SPORTS.forEach((sp, si) => ROSTER[sp.id].forEach(([name, team, color, ink, num, pos, rarity, place], i) => {
+    CARDS.push({ id: ['bb', 'sc', 'bk', 'fb', 'hk'][si] + i, name, team, color, ink, num, pos, sport: si, rarity: rarity || 'legendary',
+      station: rarity ? STATIONS[place].id : null, hof: i === 17 });
   }));
 
   // ── Events: one is always on. Each lasts 3½ days and has its own board, prizes and a special athlete. ──
@@ -219,8 +218,8 @@
     winter:   [['G. Howe', 'DET', '#CE1126', '#fff', 9, 'Hockey Legend', 4], ['J. Jagr', 'PIT', '#000000', '#FCB514', 68, 'Hockey Legend', 4], ['P. Roy', 'COL', '#6F263D', '#A2AAAD', 33, 'Hockey Legend', 4]],
     rivalry:  [['W. Payton', 'CHI', '#0B162A', '#C83803', 34, 'Rivalry Legend', 3], ['P. Manning', 'IND', '#002C5F', '#fff', 18, 'Rivalry Legend', 3], ['E. Smith', 'DAL', '#041E42', '#fff', 22, 'Rivalry Legend', 3]],
   };
-  SPORTS.forEach((sp, si) => GREATS[sp.id].forEach((list, g) => list.forEach(([name, team, color, ink, num, pos], i) => {
-    CARDS.push({ id: ['bb', 'sc', 'bk', 'fb', 'hk'][si] + (18 + g * 9 + i), name, team, color, ink, num, pos, sport: si, rarity: SLOT_RARITY[i], station: i < 8 ? KINDS[i][g + 1].id : null, hof: false, set: g + 1, from: i < 8 ? KINDS[i][g + 1].from : LEGENDS_FROM[g] + si });
+  SPORTS.forEach((sp, si) => GREATS[sp.id].forEach((list, g) => list.forEach(([name, team, color, ink, num, pos, rarity, place], i) => {
+    CARDS.push({ id: ['bb', 'sc', 'bk', 'fb', 'hk'][si] + (18 + g * 9 + i), name, team, color, ink, num, pos, sport: si, rarity: rarity || 'legendary', station: rarity ? KINDS[place][g + 1].id : null, hof: false, set: g + 1, from: rarity ? KINDS[place][g + 1].from : LEGENDS_FROM[g] + si });
   })));
   for (const ev of EVENTS) MORE_STARS[ev.id].forEach(([name, team, color, ink, num, pos, look], i) => {
     CARDS.push({ id: `ev-${ev.id}-${i + 2}`, name, team, color, ink, num, pos, sport: null, look, event: ev.id, rarity: 'legendary', station: null, special: true }); });
@@ -231,7 +230,7 @@
   const SPEEDSTERS = [
     [0, 'common', 'E. De La Cruz', 'CIN', '#C6011F', '#fff', 44, 'Shortstop', 0], [1, 'common', 'A. Davies', 'Bayern', '#DC052D', '#fff', 19, 'Defender', 1],
     [2, 'common', 'T. Maxey', 'PHI', '#006BB6', '#fff', 0, 'Guard', 2],          [3, 'rare', 'X. Worthy', 'KC', '#E31837', '#FFB81C', 1, 'Wide Receiver', 3],
-    [4, 'rare', 'D. Larkin', 'DET', '#CE1126', '#fff', 71, 'Center', 4],          [5, 'rare', 'J. Morant', 'MEM', '#12173F', '#5D76A9', 12, 'Guard', 2],
+    [4, 'rare', 'D. Larkin', 'MTL', '#AF1E2D', '#fff', 71, 'Center', 4],          [5, 'rare', 'J. Morant', 'POR', '#E03A3E', '#fff', 1, 'Guard', 2],
     [6, 'epic', 'A. Hakimi', 'PSG', '#004170', '#DA291C', 2, 'Defender', 1],      [7, 'epic', "D. Achane", 'MIA', '#008E97', '#fff', 28, 'Running Back', 3],
     [null, 'legendary', 'L. Brock', 'STL', '#C41E3A', '#fff', 20, 'Speed Legend', 0], [null, 'legendary', 'B. Hayes', 'DAL', '#041E42', '#fff', 22, 'Speed Legend', 3],
   ];
@@ -239,7 +238,7 @@
     CARDS.push({ id: 'sp' + i, name, team, color, ink, num, pos, sport, rarity, station: null, fast: true, spot, hof: false,
       from: spot == null || spot < 3 ? 0 : 2 * (spot - 2) }); // from the season their spot opens
   });
-  const SPEED = { common: 0.1, rare: 0.2, epic: 0.4, legendary: 0.15 }; // faster per athlete level
+  const SPEED = { common: 0.05, rare: 0.06, epic: 0.08, legendary: 0.04 }; // faster per athlete level (they add up: top speed takes most of a year)
   const SPEED_MAX = 3;                                                  // a run never gets more than 3 times as fast
   const speedBoost = (card, lv) => (lv ? 1 + SPEED[card.rarity] * lv : 1);
   const FIRST_STARS_TO = 104; // up to this slot every event had its first legend
@@ -259,7 +258,8 @@
   const cardLevel = (copies) => { let lv = 0; for (const need of CARD_LEVELS) if (copies >= need) lv++; else break; return lv; };
   const cardCopiesForNext = (copies) => CARD_LEVELS.find((n) => n > copies) || null;
   const SPECIAL_BOOST = 0.3; // event athletes
-  // How much this athlete multiplies its money maker (or everything) in a season of `sport`.
+  // What this athlete alone makes its money maker (or everything) earn in a season of `sport`: 1.5 is +50%. Athletes add up
+  // (+50% and +25% are +75%), so a team's boost grows steadily, into the hundreds over a year, instead of exploding.
   function cardBoost(card, lv, sport) {
     if (!lv) return 1;
     const b = card.special ? SPECIAL_BOOST : RARITY[card.rarity].boost;
@@ -283,7 +283,7 @@
     { id: 'hype',   emoji: '📣', name: 'Hype Squad',    max: 4,  base: 50, text: (lv) => `Hype lasts ${fmtTime(HYPE_LENGTH + lv * 15 * 60e3)}` },
     { id: 'away',   emoji: '🌙', name: 'Night Shift',   max: 6,  base: 40, text: (lv) => `Coaches work ${12 + 2 * lv} hours while you're away` },
     { id: 'scout',  emoji: '🔍', name: 'Scouting Team', max: 3,  base: 80, text: (lv) => `${4 + lv} athletes in a Locker Box, ${10 + lv} in a Trophy Box` },
-    { id: 'speed',  emoji: '⚡', name: 'Fast Lanes',    max: 10, base: 15, text: (lv) => `All money makers run ×${(1 + 0.1 * lv).toFixed(1)} as fast` },
+    { id: 'speed',  emoji: '⚡', name: 'Fast Lanes',    max: 10, base: 15, text: (lv) => `All money makers run ${10 * lv}% faster` },
   ];
   const PERK = Object.fromEntries(PERKS.map((p) => [p.id, p]));
   const perkLevel = (S, id) => (S.perks && S.perks[id]) || 0;
@@ -407,10 +407,11 @@
     return { mult, speed };
   }
   // Seasons are sized too, but gently: when one starts (from level FIT_FROM + 1 on), B.fit[k] sets what money maker k pays so that
-  // a team stronger than usual for that level (par) gets through quicker and a weaker one slower, but never in minutes or
-  // months (one weak money maker could hold up everything after it, so FIT_LOW keeps those close): ten times the boost is about 1.6 times the coins. Athletes and upgrades added during the season count in full.
-  const FIT_FROM = 4, FIT = 0.2, FIT_LOW = 0.8, FIT_HIGH = 4;
-  const par = (L) => Math.pow(10, 1 + 0.145 * L);
+  // a team stronger than usual for that level (par) gets through quicker and a weaker one slower: twice the boost always starts
+  // the season with 1.3 times the coins (FIT). One weak money maker could hold up everything after it, so FIT_LOW keeps those
+  // close; FIT_HIGH is far above any real team. Athletes and upgrades added during the season count in full.
+  const FIT_FROM = 4, FIT = 0.4, FIT_LOW = 0.5, FIT_HIGH = 6;
+  const par = (L) => 1 + 0.04 * Math.pow(L, 2.2); // the usual team's boost, speed included (from playing a year with keen and casual players)
   function fitFor(S, B) {
     if (B.event || B.L < FIT_FROM) return null;
     const v = speedMults(S);
@@ -419,30 +420,30 @@
   const boardMults = (S, B) => boardBoosts(S, B).mult;
   const boardSpeeds = (S, B) => boardBoosts(S, B).speed;
   function cardMults(cards, sport) {
-    const m = Object.fromEntries(Object.keys(KIND).map((id) => [id, 1])); let all = 1;
+    const m = Object.fromEntries(Object.keys(KIND).map((id) => [id, 1])); let all = 0;
     for (const c of CARDS) {
       if (c.fast) continue; // ⚡ speedsters change speed, not coins
       const lv = cardLevel((cards && cards[c.id]) || 0); if (!lv) continue;
-      if (c.station) m[c.station] *= cardBoost(c, lv, sport); else all *= cardBoost(c, lv, sport);
+      const b = cardBoost(c, lv, sport) - 1; if (c.station) m[c.station] += b; else all += b;
     }
-    for (const k in m) m[k] *= all;
+    for (const k in m) m[k] += all;
     return m;
   }
-  // Everything that multiplies money in a season: athletes, then 📈 Marketing.
+  // Everything that multiplies money in a season: the athletes together, then 📈 Marketing.
   function boostMults(S, sport) {
     const m = cardMults(S.cards, sport), f = 1 + 0.2 * perkLevel(S, 'money');
     for (const k in m) m[k] *= f;
     return m;
   }
-  // ⚡ How many times as fast each spot (0–7) runs, in every season and event: speedsters, then ⚡ Fast Lanes, at most SPEED_MAX.
+  // ⚡ How many times as fast each spot (0–7) runs, in every season and event: speedsters and ⚡ Fast Lanes added up, at most SPEED_MAX.
   function speedMults(S) {
-    const v = STATIONS.map(() => 1); let all = 1 + 0.1 * perkLevel(S, 'speed');
+    const v = STATIONS.map(() => 1); let all = 0.1 * perkLevel(S, 'speed');
     for (const c of CARDS) {
       if (!c.fast) continue;
       const lv = cardLevel((S.cards && S.cards[c.id]) || 0); if (!lv) continue;
-      if (c.spot == null) all *= speedBoost(c, lv); else v[c.spot] *= speedBoost(c, lv);
+      const b = speedBoost(c, lv) - 1; if (c.spot == null) all += b; else v[c.spot] += b;
     }
-    return v.map((x) => Math.min(SPEED_MAX, x * all));
+    return v.map((x) => Math.min(SPEED_MAX, x + all));
   }
   // Money for one run of station k at level lv (without Hype).
   // (tm: the level's price tier for this money maker, see pricesFor)
@@ -486,7 +487,9 @@
   // levels.js was made again on 31 Dec 2026 (PRICES 2: money makers open one by one, no long wait at the end). A season from
   // FIT_FROM on that was being played at the old prices keeps its money makers' levels and coaches; its coins move to the new
   // scale (by what the best open money maker costs), and its tasks are looked at afresh.
-  const PRICES = 2;
+  // PRICES 3 (Jan 2027): athletes add up instead of multiplying, and the line-ups changed. The levels' prices are the same, so a
+  // season goes on where it was, sized again to the team; so is the event being played.
+  const PRICES = 3;
   // (the old prices of the levels anybody could have been on)
   const OLD_TIERS = {
     4: [1, 1.84e6, 3.19e11, 6.6e10, 9.25e15, 1, 1, 1],
@@ -508,6 +511,9 @@
   };
   function repriced(S) {
     const B = S.main; if (!B || B.p === PRICES) return S;
+    if (S.cards) giveStarters(S);
+    if (S.event && S.event.board && S.event.board.size) S.event.board.size = sizeFor(S, S.event.board);
+    if (B.p === 2) { B.p = PRICES; const fit = fitFor(S, B); if (fit) B.fit = fit; else delete B.fit; return S; }
     if (B.L < FIT_FROM) { B.p = PRICES; return S; }
     const N = newSeason(S, B.L), top = Math.max(0, B.stations.reduce((a, st, k) => (st.lv > 0 ? k : a), 0));
     const was = OLD_TIERS[B.L], x = was ? pricesFor(N).tier[top] / was[top] : 0;
@@ -625,8 +631,10 @@
     for (let i = 0; i < tasks.length && out.length < 3; i++) if (!S.main.claimed[i]) out.push(i);
     return out;
   }
-  const taskReward = (L, i) => ({ gems: 3 + Math.floor(Math.min(L, 80) / 2), box: i % 3 === 2 ? 'locker' : null });
-  const levelReward = (L) => ({ gems: 15 + 3 * Math.min(L, 80), box: 'big', trophies: 1, fame: 10 + 2 * Math.min(L, 80) });
+  // (The first 10 levels fly by, often in one sitting, so they pay less: otherwise a new player has half the athletes in a day.)
+  const QUICK = 10;
+  const taskReward = (L, i) => (L < QUICK ? { gems: 1, box: i === 2 ? 'locker' : null } : { gems: 3 + Math.floor(Math.min(L, 80) / 2), box: i % 3 === 2 ? 'locker' : null });
+  const levelReward = (L) => ({ gems: L < QUICK ? 6 + L : 15 + 3 * Math.min(L, 80), box: L < QUICK ? 'locker' : 'big', trophies: 1, fame: 10 + 2 * Math.min(L, 80) });
   function claimTask(S, i) {
     const task = tasksFor(S.level)[i];
     if (!task || S.main.claimed[i] || !taskDone(S.main, task) || !visibleTasks(S).includes(i)) return null;
@@ -636,11 +644,16 @@
     return r;
   }
   const levelComplete = (S) => { const t = tasksFor(S.level); return t.length > 0 && t.every((_, i) => S.main.claimed[i]); };
+  // A new kind of money maker brings one free athlete (its athletes can't be found before it joins). Returns their ids.
+  function giveStarters(S) {
+    return Object.values(KIND).filter((x) => x.from && x.from <= S.level).map((x) => CARDS.filter((c) => c.station === x.id))
+      .filter((who) => !who.some((c) => S.cards[c.id])).map((who) => { const c = who.find((q) => q.sport === who[0].from % 5); S.cards[c.id] = 1; return c.id; });
+  }
   function nextLevel(S) {
     if (!levelComplete(S)) return null;
     const r = levelReward(S.level);
     S.gems += r.gems; S.boxes[r.box] = (S.boxes[r.box] || 0) + 1; S.trophies += r.trophies; S.fame = (S.fame || 0) + r.fame;
-    S.level++; S.main = newSeason(S, S.level);
+    S.level++; r.starters = giveStarters(S); S.main = newSeason(S, S.level);
     return r;
   }
   // Seasons won in each sport so far (for the franchise screen).
@@ -728,12 +741,13 @@
   }
 
   // ── Boxes, Hype, Time Warp ──
-  function rollCards(kind, rnd = Math.random, extra = 0, level = 0) {
+  // (now: the kinds of money maker in this season's line-up. At least half of a box are athletes who help it.)
+  function rollCards(kind, rnd = Math.random, extra = 0, level = 0, now = null) {
     const box = BOXES[kind], out = [];
     for (let i = 0; i < box.cards + extra; i++) {
       let r = rnd() * 100, rarity = 'common';
       for (const [name, w] of Object.entries(box.odds)) { if (r < w) { rarity = name; break; } r -= w; }
-      const pool = CARDS.filter((c) => c.rarity === rarity && !c.special && !c.hof && !c.fast && level >= openAt(c));
+      const pool = CARDS.filter((c) => c.rarity === rarity && !c.special && !c.hof && !c.fast && level >= openAt(c) && (!now || i % 2 || !c.station || now.includes(c.station)));
       out.push(pool[Math.floor(rnd() * pool.length)].id);
     }
     return out;
@@ -741,7 +755,7 @@
   function openBox(S, kind, rnd) {
     if (!(S.boxes[kind] > 0)) return null;
     S.boxes[kind]--; S.opened++;
-    const ids = rollCards(kind, rnd, perkLevel(S, 'scout'), S.level);
+    const ids = rollCards(kind, rnd, perkLevel(S, 'scout'), S.level, itemsOf(S.main).slice(0, S.main.stations.length));
     return ids.map((id) => {
       const before = cardLevel(S.cards[id] || 0);
       S.cards[id] = (S.cards[id] || 0) + 1;
@@ -785,9 +799,9 @@
   const FF = { SPORTS, LEAGUES, CITIES, MASCOTS, STATIONS, MILESTONES, RARITY, CARDS, CARD, CARD_LEVELS, BOXES, EVENTS, EVENT_LENGTH, EVENT_TIERS,
     FREE_BOX_EVERY, HYPE_LENGTH, HYPE_EVERY, AWAY_CAP, WARP, TUNED,
     leagueOf, milestonesHit, nextMilestone, cardLevel, cardCopiesForNext, cardBoost, cardMults, stationCount, levelScale, levelInfo, tasksFor, eventGoals,
-    teamName, stationInfo, boardSport, profitAt, costOf, maxAffordable, coachCost, pricesFor, bProfit, bCost, bCoach, newBoard, newSeason, FIT_FROM, PRICES, newGame, migrate, further, progressScore,
+    teamName, stationInfo, boardSport, profitAt, costOf, maxAffordable, coachCost, pricesFor, bProfit, bCost, bCoach, newBoard, newSeason, FIT_FROM, par, PRICES, newGame, migrate, further, progressScore,
     advance, advanceBoard, awayRate, tap, buyCount, buy, hire, taskProgress, taskDone, visibleTasks, taskReward, levelReward, claimTask,
-    levelComplete, nextLevel, seasonsBySport, eventSlot, eventInfo, eventReward, eventScore, ensureEvent, eventTierProgress, grantEventTiers,
+    levelComplete, nextLevel, giveStarters, seasonsBySport, eventSlot, eventInfo, eventReward, eventScore, ensureEvent, eventTierProgress, grantEventTiers,
     KINDS, KIND, lineup, eventLineup, itemsOf, itemOf, runTime, joining, openAt, eventStar, CHALLENGES_FROM, CHALLENGES, eventPrizes, eventTasks, prizeFor, challengeReward, starsOf, sizeFor,
     SPEED, SPEED_MAX, speedBoost, speedMults, boardBoosts, boardSpeeds,
     SCOUT, scoutPrice, canScout, scout, PERKS, PERK, perkLevel, perkPrice, buyPerk, freeBoxEvery, hypeLength, awayCap, boostMults, boardMults,
