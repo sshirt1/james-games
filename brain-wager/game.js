@@ -921,13 +921,13 @@ async function openEvent(code, { quiet = false } = {}) {
   await verify().catch(() => {});
   if (!account.user) {
     EV = { needSignIn: true, code }; ui = 'event'; render();
-    try { const peek = await rpc('brain_wager_peek', { p_code: code }); if (EV?.needSignIn && EV.code === code) { EV.peek = peek; render(); } } catch (e) { /* the screen works without it */ }
+    try { const peek = await rpc('brain_wager_peek', { p_code: code }); if (EV?.needSignIn && EV.code === code) { EV = peek ? { ...EV, peek } : { missing: true, code }; render(); } } catch (e) { /* the screen works without it */ }
     return;
   }
   try {
     const ev = await rpc('brain_wager_event', { p_code: code });
     EV = ev ? { ...ev, code } : { missing: true, code };
-    for (const p of EV.players || []) if (p.avatar) rememberAvatar(p.id, p.avatar);
+    if (Array.isArray(EV.players)) for (const p of EV.players) if (p.avatar) rememberAvatar(p.id, p.avatar);   // not joined yet: players is a count
   } catch (e) { EV = { err: e.message, code }; }
   notif = await notifications.status().catch(() => 'off');
   if (ui === 'event' || !quiet) { ui = 'event'; render(); }
@@ -946,7 +946,7 @@ async function joinAsGuest() {
     await rpc('brain_wager_join', { p_code: EV.code });
     NET.busy = false; toast(`You’re in, ${account.user.name}! 🎉`);
     openEvent(EV.code);
-  } catch (e) { NET.busy = false; NET.msg = e.message; render(); }
+  } catch (e) { NET.busy = false; NET.msg = e.message; if (account.user) openEvent(EV.code); else render(); }
 }
 // 📨 Invite a whole 🏘️ group or picked friends (brain_wager_group.sql): the invite stays on their lists until it closes.
 async function inviteGroup() {
@@ -1721,7 +1721,7 @@ async function act(a, v) {
     case 'back': ui = uiBack || ((S || NET.lobby || AQ) ? null : 'menu'); uiBack = null; if (!ui && isLocal()) resumeClock(); render(); return;
     case 'menu': ui = 'menu'; render(); return;
     case 'toMenu':
-      ui = 'menu'; AQ = null;
+      ui = 'menu'; AQ = null; NET.msg = '';
       if (S?.phase === 'over' && isLocal()) { localStorage.removeItem(LOCAL_KEY); S = null; }
       if (EV) { EV = null; setURL({}); }
       loadMine(); render(); return;
