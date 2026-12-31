@@ -7,7 +7,7 @@ const [A, B, C] = 'abc'.split('').map((x) => `00000000-0000-0000-0000-0000000000
 const one = async (q, p) => Object.values((await db.query(q, p)).rows[0] || {})[0], as = (id) => db.exec(`set test.uid = '${id}'`);
 await db.exec(`create role anon; create role authenticated; create schema auth;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true),'')::uuid $$;
-create table jg_async_games (id uuid primary key default gen_random_uuid(), game text, players uuid[], status text, winners uuid[], updated_at timestamptz);`);
+create table jg_async_games (id uuid primary key default gen_random_uuid(), game text, players uuid[], status text, winners uuid[], updated_at timestamptz, state jsonb not null default '{}');`);
 await db.exec(fs.readFileSync(root + 'stats/supabase/rivals.sql', 'utf8')); await db.exec(fs.readFileSync(root + 'stats/supabase/rivals.sql', 'utf8'));   // safe to run again
 let t = 0; const end = (game, players, winners, status = 'done') => db.query('insert into jg_async_games (game, players, status, winners, updated_at) values ($1, $2, $3, $4, $5)', [game, players, status, winners, new Date(1.8e12 + ++t * 60000)]);
 // Ann and Ben in Bonus Round: Ann, Ann, a tie, then Ben 3 in a row (the newest last)
@@ -36,6 +36,8 @@ assert.deepEqual(R.rivalText({ w: 2, l: 3, t: 1, s: 'l', n: 3 }, 'Shai'), { rec:
 assert.deepEqual(R.rivalText({ w: 5, l: 3, t: 0, s: 'w', n: 1 }, 'Shai'), { rec: 'You lead Shai 5–3', streak: 'You won the last one' });
 assert.deepEqual(R.rivalText({ w: 2, l: 2, t: 2, s: 't', n: 2 }, 'Shai'), { rec: 'You and Shai are even at 2–2, 2 ties', streak: 'The last 2 were ties' });
 assert.equal(R.rivalShort(null, 'Shai'), ''); assert.equal(R.rivalShort({ w: 4, l: 1, t: 0, s: 'w', n: 4 }, 'Shai'), 'You lead 4–1 · 🔥 you’ve won 4 in a row');
+assert.deepEqual(R.rivalText({ game: 'secret-agents', w: 3, l: 1, t: 0, s: 'w', n: 2 }, 'Shai'), { rec: 'You and Shai won 3 of 4 together', streak: '🔥 2 wins in a row' });
+assert.equal(R.rivalShort({ game: 'secret-agents', w: 3, l: 1, t: 0, s: 'l', n: 1 }, 'Shai'), 'Won 3 of 4 together');
 assert.ok(R.rivalHTML(null, '<b>').includes('&#60;b&#62;'));   // names are escaped
 const now = Date.now(), g = (status, ago) => ({ status, updatedAt: new Date(now - ago).toISOString() });
 assert.equal(R.recent([g('done', 1000), g('active', 1000), g('done', 2 * R.DAY)]).length, 1);   // finished ones stay a day
