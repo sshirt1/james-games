@@ -122,7 +122,7 @@ export class Duels {
     this.stop ||= this.L.watchGames(() => (this.view === 'game' ? this.look() : !this.view && this.pull()), null, { live: false });   // checks now and then: no live connection needed
     if (this.asked) this.link(); else await this.pull();
     const who = new URLSearchParams(location.search).get('challenge');
-    if (who && this.o.me()) { history.replaceState(null, '', location.pathname); this.pick = who; this.tap('new'); }   // from a friend's 👤 profile
+    if (who && this.o.me()) { history.replaceState(null, '', location.pathname); if (who === 'link') this.tap('create', 'link'); else { this.pick = who; this.tap('new'); } }   // from a friend's 👤 profile or the ⚔️ Challenges page
   }
   signedOut() { this.stop?.(); this.stop = null; this.games = null; this.links = []; this.why = ''; this.shut(); }
   link() {

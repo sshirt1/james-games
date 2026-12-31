@@ -1,4 +1,4 @@
-{"version":"v241",
+{"version":"v242",
 "files":{"./":"216daf59051bc7ad",
 "./index.html":"216daf59051bc7ad",
 "./homeplay.js":"386caf11de164f42",
@@ -321,7 +321,7 @@
 "./mind-match/index.html":"a5152dad8ffd8984",
 "./mind-match/engine.js":"d82e23a02054ffe1",
 "./mind-match/game.js":"f96c31813fea14df",
-"./mind-match/duel.js":"5b7d91248504f25b",
+"./mind-match/duel.js":"f97729ab5e06be2f",
 "./mind-match/net.js":"52cbdea0737f6d04",
 "./mind-match/cards.js":"f14690c46d407723",
 "./mind-match/thumb.jpg":"2bffde43f703c732",
@@ -474,7 +474,7 @@
 "./pinochle/js/hosttools.js":"14e0c8df65126f68",
 "./pinochle/js/async.js":"a13c5eede8ea75d5",
 "./pinochle/js/duel.js":"e7904fcad8e3049e",
-"./pinochle/js/rivals.js":"b983e1d24dcb15e0",
+"./pinochle/js/rivals.js":"a046b88643beac05",
 "./pinochle/js/guest.js":"fa3775c052a4051f",
 "./pinochle/js/bricks.js":"032cd772a28aa8b5",
 "./pinochle/js/gifts.js":"e90f4e53a871420e",
@@ -506,5 +506,5 @@
 "./night/index.html":"2fadd966a5897f99",
 "./challenge/":"14e8d12cb07b4637",
 "./challenge/index.html":"14e8d12cb07b4637",
-"./challenges/":"aa970b8724081c6d",
-"./challenges/index.html":"aa970b8724081c6d"}}
+"./challenges/":"ce55aaba78cfc2a8",
+"./challenges/index.html":"ce55aaba78cfc2a8"}}

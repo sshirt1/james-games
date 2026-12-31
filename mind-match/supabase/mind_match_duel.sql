@@ -8,7 +8,7 @@
 -- friend chose (then you both see how you matched), and then choose the next word and pick your pictures for it.
 -- The pictures picked for a word nobody has answered yet stay here in mind_match_duels, which no page can read,
 -- so they're never in the game's state before the other player has picked too.
--- It never has a winner (winners stay empty), so it isn't in the ⚔️ records (rivals.sql). Finishing one pays 🧱 Bricks
+-- It never has a winner (winners stay empty), so it isn't in the ⚔️ records (jg_rivals() in rivals.sql leaves it out). Finishing one pays 🧱 Bricks
 -- for playing (jg_brick_duel() in bricks.sql), and links (jg_async_offer() in guests.sql) can carry one.
 --
 -- Needs async_games.sql, time_limits.sql, guests.sql and bricks.sql. Safe to run again.
@@ -109,10 +109,15 @@ revoke all on function public.mind_match_picks_ok(jsonb, jsonb), public.mind_mat
 grant execute on function public.mind_match_duel(uuid, jsonb, text, jsonb) to authenticated;
 
 -- 🧱 Bricks for a finished one, and 🔗 links: add 'mind-match' to the games in jg_brick_duel() and jg_async_offer(),
--- as they are now (bricks.sql and guests.sql list it too, for when those run again)
+-- and ⚔️ records: jg_rivals() leaves it out. Each changed as it is now (bricks.sql, guests.sql and rivals.sql have it too, for when those run again).
 do $$
 declare f text; d text;
 begin
+  select pg_get_functiondef(p.oid) into d from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'jg_rivals';
+  if d is not null and position('mind-match' in d) = 0 then
+    if position('cardinality(g.players) = 2' in d) = 0 then raise exception 'jg_rivals has changed: leave mind-match out of it by hand'; end if;
+    execute replace(d, 'cardinality(g.players) = 2', 'cardinality(g.players) = 2 and g.game <> ''mind-match''');
+  end if;
   foreach f in array array['jg_brick_duel', 'jg_async_offer'] loop
     select pg_get_functiondef(p.oid) into d from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = f;
     if d is not null and position('''mind-match''' in d) = 0 then

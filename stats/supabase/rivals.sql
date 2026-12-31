@@ -20,6 +20,7 @@ language sql stable security definer set search_path = public as $$
       g.updated_at as at
     from jg_async_games g
     where g.status = 'done' and auth.uid() = any (g.players) and cardinality(g.players) = 2
+      and g.game <> 'mind-match'   -- 🤝 a team game: you play together, so nobody wins
       and (p_game is null or g.game = p_game)
   ), a as (
     select game, other, o, at from f union all select '*', other, o, at from f where p_game is null

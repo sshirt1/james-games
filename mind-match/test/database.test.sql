@@ -1,5 +1,5 @@
 -- Tests supabase/mind_match_duel.sql (📬 take-turns challenges) on a scratch Postgres, never the live one:
---   load stats/supabase/async_games.sql and time_limits.sql (with small stand-ins for auth.uid(), pinochle_players, jg_friends,
+--   load stats/supabase/async_games.sql, time_limits.sql and rivals.sql (with small stand-ins for auth.uid(), pinochle_players, jg_friends,
 --   jg_brick_duel() and jg_async_offer()), then mind_match_duel.sql, then: psql -v ON_ERROR_STOP=1 -f mind-match/test/database.test.sql
 -- Ann (…a) and Ben (…b) play; Cat (…c) isn't in the game. Prints "ok: database".
 \set A '''00000000-0000-0000-0000-00000000000a'''
@@ -73,4 +73,6 @@ select pg_temp.ok((select status = 'done' and winners = '{}' from jg_async_games
 select pg_temp.ok(jg_async_offer('mind-match') = 'ok', 'offer');
 select pg_temp.ok((select (length(d) - length(replace(d, '''mind-match''', ''))) / 12 from (select pg_get_functiondef('jg_brick_duel'::regproc) d) x) = 1, 'bricks list');
 select pg_temp.ok(not has_function_privilege('anon', 'mind_match_duel(uuid,jsonb,text,jsonb)', 'execute'), 'anon');
+-- not in the ⚔️ records (Ann has finished ones)
+select set_config('test.uid', :A, false); select pg_temp.ok(jg_rivals() = '[]', 'not in records');
 select 'ok: database';
