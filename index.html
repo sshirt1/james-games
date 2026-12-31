@@ -1089,6 +1089,7 @@ async function startTurns() {
   if (!account.user) { daily.then((L) => L.forEach((d) => d?.dailyAsk())); return; }
   daily.then((L) => L.forEach((d) => d?.dailySignedIn(supabaseClient)));
   import('./pinochle/js/bricks.js').then((B) => { B.onBricks(() => window.houseCard()); return B.checkBricks({ visit: true }); }).catch(() => {});   // 🧱 today's visit
+  try { sessionStorage.removeItem('jg.turnRun'); } catch (x) { /* */ }   // back home: any ▶️ run of turns is over
   const box = document.getElementById('turns');
   const esc0 = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // these don't wait for the 🔔 Your move list (its notification check can take a while)
@@ -1143,6 +1144,9 @@ async function startTurns() {
     box.hidden = false;
   }
   box.addEventListener('click', async (e) => {
+    // ▶️ a game from 🔔 Your move starts a run: after the turn, pinochle/js/turnrun.js offers the next game waiting on you
+    const run = e.target.closest('a.titem:not(.wait)[href*="?g="]');
+    if (run) { try { sessionStorage.setItem('jg.turnRun', JSON.stringify({ id: new URL(run.href).searchParams.get('g') })); } catch (x) { /* */ } }
     if (e.target.closest('[data-push]')) {
       pushErr = '';
       try { push = await A.notifications.enable('turn'); } catch (err) { pushErr = err.message; push = await A.notifications.status(); }

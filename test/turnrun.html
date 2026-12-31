@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test: turns in a row</title><meta name="robots" content="noindex"></head>
+<body style="font:18px system-ui;background:#3b4a7a;color:#fff;padding:20px">
+<h1>▶️ Turns in a row (pinochle/js/turnrun.js)</h1>
+<p>A pretend database: open with <code>?case=next</code> (another game waits on you), <code>?case=done</code> (all caught up) or <code>?case=still</code> (still your move: no bar). Add <code>&amp;wait=60</code> for a slower countdown.</p>
+<button id="move" style="font-size:20px;padding:12px 18px">Make my move</button>
+<p id="out"></p>
+<script type="module">
+import { watchTurns, startRun, runOn, opts } from '../pinochle/js/turnrun.js';
+opts.wait = +new URLSearchParams(location.search).get('wait') || 6;
+const me = 'me', kase = new URLSearchParams(location.search).get('case') || 'next';
+const here = { id: 'g1', game: 'bonus-round', label: '🎁 Bonus Round', status: 'active', turn: kase === 'still' ? me : 'shai', players: [{ id: me, name: 'James' }, { id: 'shai', name: 'Shai' }] };
+const other = { id: 'g2', game: 'word-shake', label: '🔠 Word Shake', status: 'active', turn: me, players: [{ id: me, name: 'James' }, { id: 'mb', name: 'MommyB' }] };
+const third = { id: 'g3', game: 'daily-five', label: '🖐️ Daily Five', status: 'active', turn: me, players: [{ id: me, name: 'James' }, { id: 'mb', name: 'MommyB' }] };
+const calls = [];
+const client = { rpc(fn, a) { calls.push(fn); return Promise.resolve({ data: fn === 'jg_async_list' ? (kase === 'done' ? [here] : [here, other, third]) : { id: 'g1' }, error: null }); } };
+startRun('g1');
+watchTurns(client, { user: { id: me } });
+document.getElementById('move').onclick = async () => { await client.rpc('jg_async_move', { p_id: 'g1' }); setTimeout(() => { document.getElementById('out').textContent = `calls: ${calls.join(', ')} · run: ${JSON.stringify(runOn())} · bar: ${!!document.querySelector('.jgtr')}`; }, 2000); };
+</script>
+</body></html>
