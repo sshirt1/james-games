@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v274';   // also the site's version: pinochle/js/update.js compares it with the server's
+const CACHE = PREFIX + 'v276';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './fits.js', './ways.js', './popular.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/arrive.js', './pinochle/js/update.js', './pinochle/js/corner.js',
@@ -49,7 +49,7 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './ways.js', 
   './echo-cave/', './echo-cave/index.html', './echo-cave/engine.js', './echo-cave/game.js', './echo-cave/net.js', './echo-cave/words.js', './echo-cave/thumb.jpg',
   './mind-meter/', './mind-meter/index.html', './mind-meter/engine.js', './mind-meter/game.js', './mind-meter/net.js', './mind-meter/cards.js', './mind-meter/duel.js', './mind-meter/thumb.jpg',
   './family-game/', './family-game/index.html', './family-game/engine.js', './family-game/game.js', './family-game/net.js', './family-game/questions.js', './family-game/thumb.jpg',
-  './letter-lists/', './letter-lists/index.html', './letter-lists/engine.js', './letter-lists/game.js', './letter-lists/net.js', './letter-lists/words.js', './letter-lists/thumb.jpg',
+  './letter-lists/', './letter-lists/index.html', './letter-lists/engine.js', './letter-lists/game.js', './letter-lists/duel.js', './letter-lists/net.js', './letter-lists/words.js', './letter-lists/thumb.jpg',
   './gem-hunt/', './gem-hunt/index.html', './gem-hunt/engine.js', './gem-hunt/game.js', './gem-hunt/net.js', './gem-hunt/prompts.js', './gem-hunt/prompts-new.js', './gem-hunt/prompts-more.js', './gem-hunt/thumb.jpg',
   './dogdoku/', './dogdoku/index.html', './dogdoku/big.js', './dogdoku/daily.js', './dogdoku/home.js', './dogdoku/engine.js', './dogdoku/game.js', './dogdoku/dogs.js', './dogdoku/thumb.jpg',
   './dogdoku-race/', './dogdoku-race/index.html', './dogdoku-race/rules.js', './dogdoku-race/game.js', './dogdoku-race/net.js', './dogdoku-race/thumb.jpg',

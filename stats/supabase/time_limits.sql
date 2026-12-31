@@ -139,7 +139,7 @@ begin
       s := s || jsonb_build_object('late', true, 'turn', coalesce(live[1], late), 'stats', jg_async_wg_stats(s),
         'over', jsonb_build_object('reason', 'time', 'adj', (select jsonb_agg(0) from jsonb_array_elements(s -> 'players')), 'winners', to_jsonb(coalesce(live, '{}')), 'at', ms));
       won := (select array_agg(g.players[x + 1]) from unnest(live) x);
-    elsif g.game in ('daily-five', 'word-shake') and cardinality(g.players) = 2 then
+    elsif g.game in ('daily-five', 'word-shake', 'letter-lists') and cardinality(g.players) = 2 then
       -- both play at once: whoever finished fewer words or rounds ran out of time (a tie when they're even)
       c0 := coalesce((g.state #>> '{c,0}')::int, 0); c1 := coalesce((g.state #>> '{c,1}')::int, 0);
       late := case when c0 < c1 then 0 when c1 < c0 then 1 else -1 end;
