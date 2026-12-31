@@ -45,6 +45,7 @@
 .saved{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;background:#1d7f50;color:#fff;font-weight:800;font-size:18px;
   padding:12px 20px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.3);max-width:calc(100% - 32px);text-align:center}
 .saved:empty{display:none}
+.saved.bad{background:#c92a2a}
 h3.grp{display:flex;align-items:center;gap:8px}
 @media (max-width:430px){.sw{padding:10px;gap:10px}.sw .w b{font-size:18px}.hourrow{margin-left:0}}
 </style>
@@ -148,14 +149,14 @@ function draw() {
   }
   if (st.device == null) { out.innerHTML = '<div class="msg">⏳ Loading…</div>'; return; }
   const list = st.prefs ? KINDS.map(([title, rows]) => `<h3 class="grp">${esc(title)}</h3>${rows.map(switchHTML).join('')}`).join('') : '';
-  out.innerHTML = deviceHTML() + (st.err ? `<div class="msg bad" role="alert">${esc(st.err)}</div>` : '')
+  out.innerHTML = deviceHTML() + (st.err ? `<div class="card"><p class="bad" role="alert">😕 ${esc(st.err)}</p></div>` : '')
     + (st.prefs ? `<div class="card"><h2>🔔 What should buzz me?</h2>
       <p class="soft">These choices are saved on your account, so they work on all your devices.</p>${list}
-</div>` : '') + `<p class="saved" role="status">${esc(st.saved)}</p>`;
+</div>` : '') + `<p class="saved${st.savedBad ? ' bad' : ''}" role="status">${esc(st.saved)}</p>`;
 }
 
 let savedTimer = 0;
-function showSaved(t) { st.saved = t; clearTimeout(savedTimer); savedTimer = setTimeout(() => { st.saved = ''; const s = document.querySelector('.saved'); if (s) s.textContent = ''; }, 2500); }
+function showSaved(t, bad = false) { st.saved = t; st.savedBad = bad; clearTimeout(savedTimer); savedTimer = setTimeout(() => { st.saved = ''; const s = document.querySelector('.saved'); if (s) s.textContent = ''; }, bad ? 6000 : 2500); }
 
 async function save(change, hour) {
   const r = await notifyPrefs.save(change, hour);
@@ -166,15 +167,15 @@ document.addEventListener('change', async (e) => {
   const box = e.target.closest('input[data-k]');
   if (box) {
     const k = box.dataset.k, want = box.checked;
-    st.busy.add(k); st.prefs[k] = want; st.err = ''; draw();
+    st.busy.add(k); st.prefs[k] = want; draw();
     try { await save({ [k]: want }); showSaved(want ? '✅ Saved. You’ll get these.' : '✅ Saved. No more of these.'); }
-    catch (x) { st.prefs[k] = !want; st.err = 'That didn’t save. Check the internet and try again.'; }
+    catch (x) { st.prefs[k] = !want; showSaved('😕 That didn’t save. Check the internet and try again.', true); }
     st.busy.delete(k); draw();
     return;
   }
   if (e.target.id === 'hour') {
     const h = Number(e.target.value); st.hour = h;
-    try { await save({}, h); showSaved(`✅ Saved. The reminder comes at ${hourText(h)}.`); } catch (x) { st.err = 'That didn’t save. Check the internet and try again.'; }
+    try { await save({}, h); showSaved(`✅ Saved. The reminder comes at ${hourText(h)}.`); } catch (x) { showSaved('😕 That didn’t save. Check the internet and try again.', true); }
     draw();
   }
 });
@@ -186,7 +187,7 @@ document.addEventListener('click', async (e) => {
   if (a === 'sign') { if (await openSignIn('Sign in to choose your notifications.')) { await verify().catch(() => {}); draw(); if (me()) load(); } return; }
   if (a === 'on') {
     el.disabled = true; st.err = '';
-    try { st.device = await notifications.enable(); } catch (x) { st.err = x.message; st.device = await notifications.status().catch(() => 'off'); }
+    try { st.device = await notifications.enable(); } catch (x) { showSaved('😕 ' + x.message, true); st.device = await notifications.status().catch(() => 'off'); }
     draw(); return;
   }
   if (a === 'off') {
