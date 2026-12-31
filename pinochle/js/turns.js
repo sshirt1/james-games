@@ -81,7 +81,7 @@ export class TakeTurns {
   hearts(S) { const left = MISSES - misses(S); return `${'❤️'.repeat(Math.max(0, left))}${'🤍'.repeat(Math.min(MISSES, MISSES - left))}`; }
   // the score line for a 🤝 team game: "🎯 12 together · ❤️❤️🤍" or "🎯 12 of 40"
   teamLine(S) { return S.m === 'miss' ? `🎯 ${together(S)} together · ${this.hearts(S)}` : `🎯 ${together(S)} of ${4 * 2 * (+S.o.rounds || 5)}`; }
-  redraw() { this.c.changed?.(); for (const e of document.querySelectorAll('[data-tt-box]')) e.innerHTML = this.card(); if (!this.el.hidden && this.view !== 'play') this.draw(); }
+  redraw(same = false) { if (same) return; this.c.changed?.(); for (const e of document.querySelectorAll('[data-tt-box]')) e.innerHTML = this.card(); if (!this.el.hidden && this.view !== 'play') this.draw(); }
 
   // ---- the start screen's one 📬 box: how it works (until you've had a challenge), your challenges with each friend's record, and New challenge
   card() {
@@ -102,7 +102,9 @@ export class TakeTurns {
   }
   async start() {
     if (!this.me) { this.redraw(); return; }
-    const pull = async () => { try { [this.games, this.links] = await Promise.all([listGames(this.c.game), myLinks(this.c.game)]); this.err = ''; setBadge(this.games.filter((g) => g.status === 'active' && g.turn === this.me).length); } catch (e) { this.err = e.message; } this.redraw(); };
+    const pull = async () => { try { [this.games, this.links] = await Promise.all([listGames(this.c.game), myLinks(this.c.game)]); this.err = ''; setBadge(this.games.filter((g) => g.status === 'active' && g.turn === this.me).length); } catch (e) { this.err = e.message; }
+      // 🖐️ redraw an open screen only when something changed: every 20 seconds and on each return to the page it checks, and a screen rebuilt under a finger loses the tap
+      const key = JSON.stringify([this.games, this.links, this.err]); this.redraw(key === this.pulled); this.pulled = key; };
     this.pull = pull; this.rv.load();
     const q = new URLSearchParams(location.search), id = q.get('g'), who = q.get('challenge');
     if (id && !this.opened) { this.opened = true; this.open(id); }
@@ -113,7 +115,7 @@ export class TakeTurns {
 
   // ---- screens
   show(v) { this.view = v; this.el.hidden = false; this.draw(); this.el.scrollTop = 0; }
-  close() { this.stopWatch?.(); this.stopWatch = null; this.row = null; this.view = ''; this.el.hidden = true; this.el.innerHTML = ''; if (/[?&]g=/.test(location.search)) history.replaceState(null, '', location.pathname); this.c.changed?.(); this.pull?.(); }
+  close() { this.stopWatch?.(); this.stopWatch = null; this.row = null; this.view = ''; this.el.hidden = true; this.el.innerHTML = ''; if (/[?&]g=/.test(location.search)) history.replaceState(null, '', location.pathname); this.c.changed?.(); this.pulled = null; this.pull?.(); }
   draw() {
     if (this.view === 'play' || this.view === 'retry') return;
     const err = this.err ? `<p class="tt-err" role="alert">${esc(this.err)}</p>` : '';

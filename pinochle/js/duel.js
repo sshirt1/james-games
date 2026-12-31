@@ -72,7 +72,7 @@ export class Duel {
   get PEND() { return `duel.${this.c.game}.pending`; }
   seat(row = this.row) { return row.players.findIndex((p) => p.id === this.me); }
   time(ms) { return clock(ms, this.c.failed); }
-  redraw() { for (const e of document.querySelectorAll('[data-duel]')) e.innerHTML = this.card(); if (!this.el.hidden) this.draw(); }
+  redraw(same = false) { if (same) return; for (const e of document.querySelectorAll('[data-duel]')) e.innerHTML = this.card(); if (!this.el.hidden) this.draw(); }
 
   // ---- the box on the start screen
   // ---- the start screen's one 📬 box: how it works (until you've had a challenge), your challenges with each friend's record, and New challenge
@@ -94,7 +94,9 @@ export class Duel {
   async start() {
     if (!this.me) { this.redraw(); return; }
     this.retry();
-    const pull = async () => { try { [this.games, this.links] = await Promise.all([listGames(this.c.game), myLinks(this.c.game)]); this.err = ''; setBadge(this.games.filter((g) => g.status === 'active' && g.turn === this.me).length); } catch (e) { this.err = e.message; } this.redraw(); };
+    const pull = async () => { try { [this.games, this.links] = await Promise.all([listGames(this.c.game), myLinks(this.c.game)]); this.err = ''; setBadge(this.games.filter((g) => g.status === 'active' && g.turn === this.me).length); } catch (e) { this.err = e.message; }
+      // 🖐️ redraw an open screen only when something changed: every 20 seconds and on each return to the page it checks, and a screen rebuilt under a finger loses the tap
+      const key = JSON.stringify([this.games, this.links, this.err]); this.redraw(key === this.pulled); this.pulled = key; };
     this.pull = pull; this.rv.load(); await pull();
     const q = new URLSearchParams(location.search), who = q.get('challenge'); if (who) { history.replaceState(null, '', location.pathname); this.pick = who; this.tap('new'); }   // from a friend's 👤 profile
     this.stopList ||= watchGames(() => { if (document.querySelector('[data-duel]')) this.pull(); }, null, { live: false });
@@ -102,7 +104,7 @@ export class Duel {
 
   // ---- screens
   show(v) { this.view = v; this.el.hidden = false; this.draw(); this.el.scrollTop = 0; }
-  close() { this.stopWatch?.(); this.stopWatch = null; this.row = null; this.view = ''; this.el.hidden = true; if (/[?&]g=/.test(location.search)) history.replaceState(null, '', location.pathname); this.c.stop(); this.pull?.(); }
+  close() { this.stopWatch?.(); this.stopWatch = null; this.row = null; this.view = ''; this.el.hidden = true; if (/[?&]g=/.test(location.search)) history.replaceState(null, '', location.pathname); this.c.stop(); this.pulled = null; this.pull?.(); }
   draw() {
     const err = this.err ? `<p class="du-err" role="alert">${esc(this.err)}</p>` : '';
     const y = this.el.scrollTop; this.el.innerHTML = `<div class="card">${this.view === 'new' ? this.newHTML(err) : this.view === 'sent' ? `${linkSentHTML(this.url, this.said, 'du')}<button class="wide" data-du="close">☰ Back</button>` : this.view === 'game' ? this.gameHTML(err) : `<p>⏳ One moment…</p>${err}<button class="wide" data-du="close">☰ Back</button>`}</div>`; this.el.scrollTop = y;
