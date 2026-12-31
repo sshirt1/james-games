@@ -60,7 +60,7 @@ language sql stable security definer set search_path = public as $$
     'limitHours', g.limit_hours, 'deadline', g.deadline, 'accepted', g.players <@ g.moved,
     'players', (select jsonb_agg(jsonb_build_object('id', u.id, 'name', coalesce(p.name, '?')) order by u.k)
                 from unnest(g.players) with ordinality as u (id, k) left join pinochle_players p on p.id = u.id)
-  ) || case when with_state then jsonb_build_object('state', g.state) else '{}'::jsonb end;
+  ) || case when with_state then jsonb_build_object('state', g.state) when g.state ? 'match' then jsonb_build_object('match', (g.state -> 'match') || jsonb_build_object('end', g.state -> 'ended')) else '{}'::jsonb end;
 $$;
 revoke all on function public.jg_async_json(public.jg_async_games, boolean) from public, anon, authenticated;
 
@@ -117,7 +117,10 @@ begin
   for g in select * from jg_async_games where status = 'active' and deadline <= now() order by deadline limit 200 for update skip locked loop
     n := n + 1;
     -- never accepted: gone, and counts for nobody
-    if not (g.players <@ g.moved) then delete from jg_async_games where id = g.id; continue; end if;
+    if g.state ? 'match' and coalesce(g.state #>> '{match,n}', '0') <> '0' and exists (select 1 from jg_async_games p where p.id <> g.id and p.state #>> '{match,id}' = g.state #>> '{match,id}' and p.players @> g.players and g.players @> p.players) then
+      -- 🔁 the next round of a match (matches.sql): nobody has played it yet, so it just goes and the match goes quiet
+      if g.version <= 1 then delete from jg_async_games where id = g.id; continue; end if;
+    elsif not (g.players <@ g.moved) then delete from jg_async_games where id = g.id; continue; end if;
     late := coalesce(array_position(g.players, g.turn), 0) - 1;   -- 0-based seat, -1 when nobody's move
     ms := floor(extract(epoch from now()) * 1000);
     if g.game = 'word-garden' and jsonb_typeof(g.state -> 'out') = 'array' and late >= 0 then
@@ -136,7 +139,7 @@ begin
       s := s || jsonb_build_object('late', true, 'turn', coalesce(live[1], late), 'stats', jg_async_wg_stats(s),
         'over', jsonb_build_object('reason', 'time', 'adj', (select jsonb_agg(0) from jsonb_array_elements(s -> 'players')), 'winners', to_jsonb(coalesce(live, '{}')), 'at', ms));
       won := (select array_agg(g.players[x + 1]) from unnest(live) x);
-    elsif g.game in ('daily-five', 'word-shake') and cardinality(g.players) = 2 then
+    elsif g.game in ('daily-five', 'word-shake', 'letter-lists') and cardinality(g.players) = 2 then
       -- both play at once: whoever finished fewer words or rounds ran out of time (a tie when they're even)
       c0 := coalesce((g.state #>> '{c,0}')::int, 0); c1 := coalesce((g.state #>> '{c,1}')::int, 0);
       late := case when c0 < c1 then 0 when c1 < c0 then 1 else -1 end;

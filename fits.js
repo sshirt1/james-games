@@ -45,7 +45,7 @@ window.JG_FITS = {
   'tick-tock-shop': { solo: 1, min: 10, age: 5 },
   'jam-room': { solo: 1, min: 10, age: 4 },
   'letter-dash': { on: [2, 8], best: [3, 6], pass: [2, 8], min: 10, age: 7 },
-  'letter-lists': { solo: 1, on: [2, 8], best: [3, 6], min: 12, age: 7 },
+  'letter-lists': { solo: 1, on: [2, 8], best: [3, 6], ch: 'team', min: 12, age: 7 },
   'mind-match': { on: [2, 8], best: [3, 8], ch: 'team', min: 15, age: 6 },
   'mind-meter': { on: [2, 10], best: [4, 10], ch: 'team', min: 15, age: 8 },
   'color-corner': { solo: 1, min: 10, age: 4 },
