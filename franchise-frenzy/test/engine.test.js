@@ -167,6 +167,23 @@ for (let x = 90; x < 160; x++) assert(FF.CARD[FF.eventStar(x)].special);
   const late = FF.CARDS.find((c) => c.fast && c.spot === 7); Q.fame = 9999; Q.level = 9; assert(!FF.scout(Q, late.id)); Q.level = 10; assert(FF.scout(Q, late.id));
   const F = FF.newGame(0); F.fame = 15; assert(FF.buyPerk(F, 'speed') && FF.perkPrice(F, 'speed') === 45 && FF.speedMults(F)[3] === 1.1); }
 
+// Prices are in a sensible order: each money maker costs a lot more to open than the one before, its coach more than opening it
+// and less than the next one, and from level 5 on the last task isn't one long wait on its own (tune.js check plays them)
+for (let L = 2; L < FF.TUNED + 20; L++) { const Q = { L }, p = FF.pricesFor(Q), n = FF.stationCount(L), open = (k) => FF.bCost(Q, k, 0, 1), coach = (k) => FF.coachCost(L, k, p.coach[k]);
+  for (let k = 0; k < n; k++) { assert(coach(k) > 4 * open(k), `L${L + 1} coach ${k} costs more than opening it`);
+    if (k) { assert(open(k) > 20 * open(k - 1), `L${L + 1} ${k} costs much more than ${k - 1}`); assert(open(k) > 5 * coach(k - 1), `L${L + 1} coach ${k - 1} comes before ${k}`); } }
+  if (L >= FF.FIT_FROM) { const t = FF.tasksFor(L), last = t.map((x) => x.t).lastIndexOf('coach'); assert(t.length - 1 - last >= 2, `L${L + 1} several things to do after the last coach`);
+    const best = {}; for (const q of t) if (q.t === 'level') { assert(!(best[q.s] >= q.n)); best[q.s] = q.n; } } }
+// Seasons are sized a little to the team: a stronger one is still quicker, and athletes added on the way count in full
+{ const sum = (S) => FF.bProfit(S.main, 7, 1, FF.boardMults(S, S.main)) / FF.runTime(S.main, 7, S), make = (copies, L = 20) => { const Q = FF.newGame(0); for (const c of FF.CARDS) if (copies && !c.special) Q.cards[c.id] = copies; Q.level = L; Q.main = FF.newSeason(Q, L); return Q; };
+  const weak = make(1), strong = make(21), x = sum(strong) / sum(weak); assert(x > 1.5 && x <= 5.001, 'x' + x);
+  const was = sum(weak); weak.cards['ev-winter'] = 1; assert(Math.abs(sum(weak) / was - 1.3) < 1e-6); assert(!FF.newSeason(weak, 3).fit); }
+// A season being played at the old prices moves over: same money makers, coins worth as many upgrades as before
+{ const Q = FF.newGame(0); Q.level = 11; Q.main = FF.newBoard(11); Q.main.stations[0].lv = 101; Q.main.stations[1] = { lv: 20, prog: 0, run: false, coach: true }; Q.main.coins = 60 * 2380000 * 100 * 7; Q.main.claimed = [true];
+  const M = FF.migrate(JSON.parse(JSON.stringify(Q))), c = M.main.coins; assert.equal(M.main.stations[1].lv, 20); assert.equal(M.main.claimed.length, 0); assert.equal(M.main.p, FF.PRICES);
+  assert(Math.abs(c / FF.bCost(M.main, 1, 0, 1) - 7) < 1e-6); assert.equal(FF.migrate(M).main.coins, c, 'only once');
+  const E = FF.newGame(0); E.level = 2; E.main = FF.newBoard(2); E.main.coins = 5; E.main.claimed = [true]; assert.equal(FF.migrate(E).main.coins, 5); assert(E.main.claimed[0]); }
+
 // Which save is further along
 const a = FF.newGame(0), b = FF.newGame(0); b.level = 2;
 assert.equal(FF.further(a, b), b); a.level = 2; a.lifetime = 9; assert.equal(FF.further(a, b), a);
