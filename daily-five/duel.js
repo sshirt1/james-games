@@ -4,11 +4,11 @@
 // Each guess is saved as it's made, so leaving or changing devices never gives a word back.
 import * as E from './engine.js';
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const clock = (ms) => { const s = Math.floor(ms / 1000); return s < 3600 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 3600)} hr ${Math.floor(s / 60) % 60} min`; };
 // 📏 The rules picked for new challenges (E.RULES), on this device. A challenge keeps the sender's rules in state.o, and
 // daily_five_duel() plays by them too.
 const RULES = 'dailyFive.v1.duelRules', rulesNow = () => { try { return E.rules(JSON.parse(localStorage.getItem(RULES))); } catch (e) { return E.rules(); } };
 const ruled = (o) => { const t = Object.keys(E.RULES).filter((k) => o?.[k]).map((k) => E.RULES[k].join(' ')).join(' · '); return t ? `<p class="ruled">📏 ${t}</p>` : ''; };
+const clock = (ms) => { const s = Math.floor(ms / 1000); return s < 3600 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 3600)} hr ${Math.floor(s / 60) % 60} min`; };
 const HEAD = '<h3>📬 Challenge a friend</h3><p>You both get the same 5 words. Play whenever you can! You won’t see how the other did until you’ve both finished.</p>';
 
 export class Duels {
