@@ -60,7 +60,7 @@ const sum = (a, op, b) => `${show(a)} ${S[op]} ${b < 0 || String(b).startsWith('
 // a typed problem: "3.2 × 0.4 = ?"
 const typed = (t, tier, op, a, b, how, extra = {}) => ({ t, tier, op, a: String(a), b: String(b), ans: answer(op, String(a), String(b)), q: `${sum(a, op, b)} = ?`, how, ...extra });
 // four answers to tap, for the youngest: the right one and near misses
-export function choices(ans, R, lo = 0) { const n = +ans, set = new Set([n]), near = [1, -1, 2, -2, 3, -3].map((d) => [d, R()]).sort((a, b) => a[1] - b[1]).map((x) => x[0]); for (const d of [...near, 4, 5, 6]) { if (set.size >= 4) break; if (n + d >= lo) set.add(n + d); } return [...set].map((x) => [x, R()]).sort((a, b) => a[1] - b[1]).map((x) => String(x[0])); }   // where the right one sits gives nothing away
+export function choices(ans, R, lo = 0) { const n = +ans, from = Math.max(lo, n - Math.floor(R() * 4)); return [0, 1, 2, 3].map((d) => [from + d, R()]).sort((a, b) => a[1] - b[1]).map((x) => String(x[0])); }   // four in a row, the right one anywhere among them
 const carry = (a, b) => [...String(a)].reverse().some((d, i) => +d + +(String(b)[String(b).length - 1 - i] || 0) > 9);
 
 // ---- the topics, kindergarten to 8th grade ----
