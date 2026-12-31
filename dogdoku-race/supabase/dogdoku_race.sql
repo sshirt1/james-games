@@ -183,6 +183,7 @@ revoke all on function public.dogdoku_race_leaderboard_all() from public, anon, 
 revoke all on function public.dogdoku_race_summary(uuid) from public, anon, authenticated;  -- only used by the stats functions
 revoke all on function public.dogdoku_race_report_game(jsonb) from public, anon;
 grant execute on function public.dogdoku_race_report_game(jsonb) to authenticated;
-grant execute on function public.dogdoku_race_stats(uuid) to anon, authenticated;
+revoke all on function public.dogdoku_race_stats(uuid) from public, anon;   -- signed in only: it shows nothing to anyone else
+grant execute on function public.dogdoku_race_stats(uuid) to authenticated;
 grant execute on function public.dogdoku_race_leaderboard() to anon, authenticated;
 grant execute on function public.dogdoku_race_leaderboard_all(), public.dogdoku_race_summary(uuid) to service_role;

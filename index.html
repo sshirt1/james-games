@@ -1097,7 +1097,7 @@ async function startTurns() {
   startNights(account, esc0).catch(() => {});
   startQuizzes(account, esc0).catch(() => {});
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let showWaiting = false, push = 'off', pushErr = '';
+  let push = 'off', pushErr = '';
   const item = (g, mine) => {
     const label = g.label || g.game, emoji = label.split(' ')[0], name = label.split(' ').slice(1).join(' ') || label;
     const others = g.players.filter((p) => p.id !== account.user.id).map((p) => esc(p.name)).join(', ');
@@ -1126,24 +1126,23 @@ async function startTurns() {
     const mine = live.filter((g) => g.turn === account.user.id), theirs = live.filter((g) => g.turn !== account.user.id);
     const ready = paused.filter((g) => g.status === 'open' && g.host !== account.user.id);
     A.setBadge(mine.length + ready.length);
-    if (!live.length && !paused.length) { box.hidden = true; return; }
+    // only what's yours to do: games waiting on someone else are on the ⚔️ Challenges page (the owner wants none of them here)
+    if (!mine.length && !paused.length) { box.hidden = true; box.innerHTML = ''; return; }
     const pausedHTML = paused.length ? `<h3 style="margin:18px 0 10px;font-size:24px">⏸️ Paused games</h3><div class="tlist">${paused.map(pausedItem).join('')}</div>` : '';
     const pushBtn = push === 'off' ? '<button data-push>🔔 Tell me when it’s my move</button>'
       : push === 'install' ? '<span>🔔 Tip: add James Games to your Home Screen to get a buzz when it’s your move.</span>'
       : push === 'on' ? '<a href="notifications/">🔔 Notifications</a>' : '';
     const errTxt = pushErr ? `<span>😕 ${esc(pushErr)}</span>` : '';
-    const head = mine.length ? `🔔 Your move! (${mine.length})` : ready.length ? '🔔 Ready to finish!' : live.length ? '⏳ Waiting for others' : '⏸️ Finish later';
+    const head = mine.length ? `🔔 Your move! (${mine.length})` : ready.length ? '🔔 Ready to finish!' : '⏸️ Finish later';
     const sub = mine.length ? 'These games are waiting for you to play.' : ready.length ? 'Someone opened a paused game. Tap Join to finish it together.'
-      : live.length ? 'Nothing is waiting for you right now.' : 'Games you paused to finish another time. Tap Resume when everyone’s ready.';
+      : 'Games you paused to finish another time. Tap Resume when everyone’s ready.';
     box.innerHTML = `<div class="sechead"><div><h2 class="sec">${head}</h2><p class="secsub">${sub}</p></div></div>
       ${mine.length ? `<div class="tlist">${mine.map((g) => item(g, true)).join('')}</div>` : ''}
-      ${theirs.length && (showWaiting || !mine.length) ? `<div class="tlist" style="margin-top:14px">${theirs.map((g) => item(g, false)).join('')}</div>` : ''}
       ${pausedHTML}
-      <div class="tmore"><a href="challenges/">⚔️ All my challenges</a>${theirs.length && mine.length ? `<button data-waiting>${showWaiting ? '🙈 Hide' : '⏳ Show'} ${theirs.length} waiting for others</button>` : ''}${pushBtn}${errTxt}</div>`;
+      <div class="tmore"><a href="challenges/">⚔️ All my challenges</a>${pushBtn}${errTxt}</div>`;
     box.hidden = false;
   }
   box.addEventListener('click', async (e) => {
-    if (e.target.closest('[data-waiting]')) { showWaiting = !showWaiting; draw(); }
     if (e.target.closest('[data-push]')) {
       pushErr = '';
       try { push = await A.notifications.enable('turn'); } catch (err) { pushErr = err.message; push = await A.notifications.status(); }
@@ -1198,15 +1197,17 @@ async function startQuizzes(account, esc) {
   async function draw() {
     const { data, error } = await sb.rpc('brain_wager_mine');
     if (error) { box.hidden = true; return; }
-    const rows = (data || []).filter((x) => !x.settled && ((x.round && x.round.status === 'open' && x.round.answered < x.n) || x.checks > 0));
+    const rows = (data || []).filter((x) => !x.settled && (x.invited || (x.round && x.round.status === 'open' && x.round.answered < x.n) || x.checks > 0));
     if (!rows.length) { box.hidden = true; box.innerHTML = ''; return; }
     box.innerHTML = `<div class="sechead"><div><h2 class="sec">💡 Quiz time!</h2><p class="secsub">Brain Wager quizzes waiting for you.</p></div></div>
       <div class="tlist">${rows.map((x) => {
         const play = x.round && x.round.status === 'open' && x.round.answered < x.n;
-        const what = play ? `${x.rounds > 1 ? `Round ${x.round.no} is ready` : 'Ready to play'} · ${left(x.round.closesAt)} left` : `⚖️ ${x.checks} answer${x.checks === 1 ? '' : 's'} to check`;
+        // 📨 an invite to a 👥 group challenge (brain-wager/supabase/brain_wager_group.sql): it stays until it closes
+        const what = x.invited ? `📨 ${x.from} invited you${x.round?.status === 'open' ? ` · ${left(x.round.closesAt)} left` : ''}`
+          : play ? `${x.rounds > 1 ? `Round ${x.round.no} is ready` : 'Ready to play'} · ${left(x.round.closesAt)} left` : `⚖️ ${x.checks} answer${x.checks === 1 ? '' : 's'} to check`;
         return `<a class="titem" href="brain-wager/?t=${encodeURIComponent(x.code)}"><span class="e">${x.kind === 'tournament' ? '🏆' : '💡'}</span>
-          <span class="w"><b>${esc(x.name)}</b><span>${esc(what)}</span><span>${x.isHost ? 'You host it' : `by ${esc(x.host)}`}</span></span>
-          <span class="go">${play ? '▶️ Play' : '⚖️ Check'}</span></a>`;
+          <span class="w"><b>${esc(x.name)}</b><span>${esc(what)}</span><span>${x.isHost ? 'You host it' : `${x.kind === 'tournament' ? 'A tournament' : 'A quiz'} by ${esc(x.host)}`}</span></span>
+          <span class="go">${x.invited ? '👀 See' : play ? '▶️ Play' : '⚖️ Check'}</span></a>`;
       }).join('')}</div>`;
     box.hidden = false;
   }
@@ -1238,7 +1239,8 @@ async function startInvites(account, esc) {
     let inv = [], asks = [], art = null;   // art: 🖍️ new Color Corner pictures from friends (color-corner/supabase/color_corner.sql)
     const [a, b, c] = await Promise.allSettled([F.myInvites(), F.friendsList(), sb.rpc('color_corner_new')]);
     if (c.status === 'fulfilled' && c.value.data?.n > 0) art = c.value.data;
-    if (a.status === 'fulfilled') inv = a.value || [];
+    // 💡 Brain Wager's group challenges (6-letter codes) show in 💡 Quiz time instead, until they close
+    if (a.status === 'fulfilled') inv = (a.value || []).filter((i) => !(i.game === 'brain-wager' && String(i.code).length === 6));
     if (b.status === 'fulfilled') asks = b.value.incoming || [];
     const badge = document.getElementById('frBadge');
     if (badge) { badge.hidden = !asks.length; badge.textContent = asks.length; }
@@ -1270,7 +1272,7 @@ async function startInvites(account, esc) {
 }
 </script>
 <script>
-// 🔽 The list boxes at the top (📨 invites, 📅 game nights, ▶️ Keep playing, 🔔 Your move / ⏳ Waiting for others) fold up so
+// 🔽 The list boxes at the top (📨 invites, 📅 game nights, ▶️ Keep playing, 🔔 Your move) fold up so
 // they don't take over the page: tap a box's heading to fold or open it (remembered on this device, jamesGames.fold.<box>);
 // a folded box shows how many rows it has. A list with more than FOLD_SHOW rows shows the first few and a "Show all" button.
 // The boxes redraw themselves often, so this runs again after every redraw (a MutationObserver) instead of inside each one.

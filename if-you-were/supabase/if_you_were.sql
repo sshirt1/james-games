@@ -166,5 +166,6 @@ revoke all on function public.if_you_were_leaderboard_all() from public, anon, a
 revoke all on function public.if_you_were_report_game(jsonb) from public, anon;
 grant execute on function public.if_you_were_report_game(jsonb) to authenticated;
 revoke all on function public.if_you_were_summary(uuid) from public, anon, authenticated;  -- only used by the stats functions
-grant execute on function public.if_you_were_stats(uuid) to anon, authenticated;
+revoke all on function public.if_you_were_stats(uuid) from public, anon;   -- signed in only: it shows nothing to anyone else
+grant execute on function public.if_you_were_stats(uuid) to authenticated;
 grant execute on function public.if_you_were_leaderboard() to anon, authenticated;

@@ -150,7 +150,9 @@ function gameRow(g) {
 function listHTML() {
   const live = st.games.filter((g) => g.status === 'active'), mine = live.filter((g) => g.turn === me()), wait = live.filter((g) => g.turn !== me()), ended = recent(st.games, 5);
   const links = st.links.map((l) => { const i = gameInfo(l.game); return `<div class="row"><span class="e">🔗</span><span class="w"><b>${esc(i ? `${i.emoji} ${i.name}` : l.label || l.game)}</b><span>Link sent · waiting for someone to open it</span></span></div>`; }).join('');
-  const rows = [...mine, ...wait, ...ended].map(gameRow).join('') + links;
+  // the status of every game going: yours to play first, then the ones waiting on someone else (the home page shows only what's yours to do)
+  const part = (h, list) => list.length ? `<h3>${h}</h3>${list.map(gameRow).join('')}` : '';
+  const rows = part('▶️ Your turn', mine) + part('⏳ Waiting on them', wait) + part('🏁 Just finished', ended) + (links ? `<h3>🔗 Links sent</h3>${links}` : '');
   return `<div class="card"><h2>📬 My challenges</h2>${rows || '<p>No challenges going right now. Start one below!</p>'}</div>`;
 }
 
@@ -197,7 +199,8 @@ function newHTML() {
   return `<div class="card" id="new"><h2>📬 New challenge</h2>
     <h3><span class="step">1</span>Who?</h3>${P.length ? '' : '<p>You don’t have any friends here yet. <a href="../#friends">👥 Add one</a> by their username, or send a link.</p>'}${who}
     <h3 id="which"><span class="step">2</span>Which game?</h3>${st.pick ? '' : '<p class="soft">Pick who first, then a game.</p>'}${games}
-    <p class="soft">The game opens with ${pickName ? esc(pickName) : 'them'} picked, so you can choose the rounds and how long each turn can take.</p></div>`;
+    <p class="soft">The game opens with ${pickName ? esc(pickName) : 'them'} picked, so you can choose the rounds and how long each turn can take.</p>
+    <h3>👥 Lots of people?</h3><button class="row" data-a="group"><span class="e">💡</span><span class="w"><b class="wrap">Brain Wager group challenge</b><span>A quiz or a tournament for a class, a team at work or the family. One link anyone can join, or invite a whole group.</span></span><span class="go">📬 Go</span></button></div>`;
 }
 
 // ---------------------------------------------------------------- taps
@@ -207,6 +210,7 @@ document.addEventListener('click', async (e) => {
   if (a === 'sign') { if (await openSignIn('Sign in to see your challenges.')) { await verify().catch(() => {}); draw(); if (me()) load(); } return; }
   if (a === 'who') { st.pick = st.pick === v ? null : v; draw(); if (st.pick) $('which')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (a === 'allfriends') { st.allFriends = true; draw(); return; }
+  if (a === 'group') { try { sessionStorage.setItem('jg.goWay', 'duel:brain-wager'); } catch (x) { /* */ } location.href = '../brain-wager/'; return; }   // its 📬 Group challenge box
   if (a === 'pick') { st.pick = v; draw(); $('new')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (a === 'game') {
     if (!FOLDER_RE.test(v) || !CHALLENGE_GAMES.some(([f]) => f === v)) return;

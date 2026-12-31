@@ -202,5 +202,6 @@ revoke all on function public.island_builders_leaderboard_all() from public, ano
 revoke all on function public.island_builders_report_game(jsonb) from public, anon;
 grant execute on function public.island_builders_report_game(jsonb) to authenticated;
 revoke all on function public.island_builders_summary(uuid) from public, anon, authenticated;  -- only used by the stats functions
-grant execute on function public.island_builders_stats(uuid) to anon, authenticated;
+revoke all on function public.island_builders_stats(uuid) from public, anon;   -- signed in only: it shows nothing to anyone else
+grant execute on function public.island_builders_stats(uuid) to authenticated;
 grant execute on function public.island_builders_leaderboard() to anon, authenticated;
