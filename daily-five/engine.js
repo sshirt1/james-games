@@ -22,11 +22,40 @@ export function marks(guess, word) {
   for (let i = 0; i < LEN; i++) if (!out[i] && left[guess[i]]) { out[i] = 1; left[guess[i]]--; }
   return out;
 }
-export function look(tries, word) { const won = tries[tries.length - 1] === word; return { won, over: won || tries.length >= TRIES, n: won ? tries.length : MISS }; }
+// 📏 Rules for free play and challenges, o: { s, c } (the daily word has none).
+//   s 🔒 Possible words only: every guess has to be a word that could still be the answer, after the guesses before it.
+//   c 🎯 Close counts: a guess one letter off is solved, if it could still have been the answer when it was guessed.
+// The database checks both the same way for challenges (daily_five_fits() and daily_five_close() in supabase/daily_five.sql).
+export const RULES = { s: ['🔒', 'Possible words only'], c: ['🎯', 'Close counts'] };
+export const rules = (o) => ({ s: !!o?.s, c: !!o?.c });
+export const fits = (g, prev, word) => prev.every((t) => marks(t, g).join() === marks(t, word).join());
+export const close = (g, prev, word) => g !== word && [...g].filter((c, i) => c !== word[i]).length === 1 && fits(g, prev, word);
+const hit = (t, i, tries, word, o) => t === word || (!!o?.c && close(t, tries.slice(0, i), word));
+// Why a guess can't be the word, in kid words (null when it can)
+export function why(g, prev, word) {
+  if (fits(g, prev, word)) return null; const U = (c) => c.toUpperCase(), cnt = (w, c) => [...w].filter((x) => x === c).length;
+  for (const t of prev) {
+    const m = marks(t, word);
+    for (let i = 0; i < LEN; i++) if (m[i] === 2 && g[i] !== t[i]) return `${U(t[i])} has to stay in spot ${i + 1}.`;
+    for (const c of new Set(t)) {
+      const need = [...t].filter((x, i) => x === c && m[i]).length, all = [...t].some((x, i) => x === c && !m[i]);
+      if (all && !need && g.includes(c)) return `${U(c)} isn’t in the word.`;
+      if (cnt(g, c) < need) return need > 1 ? `The word has ${need} ${U(c)}s. Use them all!` : `Use the ${U(c)}. It’s in the word!`;
+      if (all && cnt(g, c) > need) return `The word has only ${need === 1 ? 'one' : need} ${U(c)}${need > 1 ? 's' : ''}.`;
+    }
+    for (let i = 0; i < LEN; i++) if (m[i] < 2 && g[i] === t[i]) return `${U(t[i])} can’t go in spot ${i + 1}.`;
+  }
+  return 'That can’t be the word, from what you know.';
+}
+// near: solved by 🎯 Close counts, one letter off
+export function look(tries, word, o) {
+  const k = tries.length - 1, won = k >= 0 && hit(tries[k], k, tries, word, o);
+  return { won, over: won || tries.length >= TRIES, n: won ? tries.length : MISS, near: won && tries[k] !== word };
+}
 // The best thing known about each letter, for the keyboard
 export function known(tries, word) { const k = {}; for (const t of tries) marks(t, word).forEach((m, i) => { k[t[i]] = Math.max(k[t[i]] ?? 0, m); }); return k; }
 // Are these guesses ones the game would have taken?
-export const goodTries = (t, word) => Array.isArray(t) && t.length <= TRIES && t.every((w, i) => typeof w === 'string' && isWord(w) && (w !== word || i === t.length - 1));
+export const goodTries = (t, word, o) => Array.isArray(t) && t.length <= TRIES && t.every((w, i) => typeof w === 'string' && isWord(w) && (!hit(w, i, t, word, o) || i === t.length - 1) && (!o?.s || fits(w, t.slice(0, i), word)));
 // days: { number: guesses 1 to 6, or 7 for a miss }, words finished on their own day. One not played yet today doesn't end the streak.
 export function stats(days, today) {
   const v = Object.values(days), won = (n) => days[n] < MISS; let now = 0, best = 0, run = 0;

@@ -34,6 +34,7 @@ export const account = {
 };
 account.load();
 if (sb) import('./bricks.js').then((m) => m.watchReports(sb, account)).catch(() => {});   // 🧱 shows the Bricks a finished game paid
+try { if (sb && sessionStorage.getItem('jg.turnRun')) import('./turnrun.js').then((m) => m.watchTurns(sb, account)).catch(() => {}); } catch (e) { /* */ }   // ▶️ your turns in a row (from 🔔 Your move)
 
 // jg_name_email() in stats/supabase/change_name.sql must give the same answer.
 export function emailFor(name) {

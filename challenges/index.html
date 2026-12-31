@@ -54,7 +54,8 @@ a.av{text-decoration:none}
 // ⚔️ Every take-your-turn challenge in one place: today's goal, my challenges in every game, my overall record, the friends I
 // challenge most and a New challenge picker (friend, then game). The games come from CHALLENGE_GAMES in pinochle/js/rivals.js,
 // so a game added there shows up here by itself. Picking a game opens that game's own New challenge screen
-// (<folder>/?challenge=<friend's id>, or ?challenge=link), where the rounds and the time for each move are chosen.
+// (<folder>/?challenge=<friend's id>, or ?challenge=link), where the time for each move is chosen. 🔁 Head-to-head challenges are matches
+// that keep going (pinochle/js/match.js): one row a match, its newest round.
 // Reads only what the games already have (jg_async_list, jg_rivals, jg_async_people, jg_async_offers_mine), once when the
 // page opens and again when it comes back into view, never on a timer.
 import { account, verify } from '../pinochle/js/account.js';
@@ -62,6 +63,7 @@ import { openSignIn } from '../pinochle/js/cloudlogin.js';
 import { avatarHTML, wantAvatars, onAvatars } from '../pinochle/js/avatar.js';
 import { listGames, friendPeople, myLinks, timeLeft, setBadge } from '../pinochle/js/async.js';
 import { CHALLENGE_GAMES, CHALLENGE_ABOUT, NO_LINK, TOGETHER, rivalText, rivalShort, profileHref, recent } from '../pinochle/js/rivals.js';
+import { matchOf, matchRows, inBox, matchNote, matchGo } from '../pinochle/js/match.js';
 import { supabaseClient as sb } from '../pinochle/js/account.js';
 
 const $ = (id) => document.getElementById(id);
@@ -142,14 +144,19 @@ function gameRow(g) {
   const info = gameInfo(g.game), label = g.label || g.game, emoji = info?.emoji || label.split(' ')[0], name = info?.name || label.split(' ').slice(1).join(' ') || label;
   const others = g.players.filter((p) => p.id !== me()), done = g.status === 'done', my = !done && g.turn === me(), won = g.winners?.includes(me()), tie = g.winners?.length > 1;
   const who = others.map((p) => esc(p.name)).join(', '), left = timeLeft(g);
-  const note = done && TOGETHER.has(g.game) ? (won ? '🎉 You won together' : esc(g.summary || '😬 The agents got away'))   // 🕵️ played together
+  let note = done && TOGETHER.has(g.game) ? (won ? '🎉 You won together' : esc(g.summary || '😬 The agents got away'))   // 🕵️ played together
     : done && info?.team ? ((g.game === 'mind-match' || g.game === 'mind-meter' || g.game === 'letter-lists') && g.summary ? esc(g.summary) : '🏁 Over · you played as a team') : done ? (tie ? '🤝 It ended in a tie' : won ? '🏆 You won' : `${esc(others.find((p) => g.winners?.includes(p.id))?.name || others[0]?.name)} won`) : esc(g.summary || '');
-  const go = done ? '👀 See' : my ? '▶️ Play' : '⏳ Their turn';
+  let go = done ? '👀 See' : my ? '▶️ Play' : '⏳ Their turn';
+  if (matchOf(g) && others.length === 1) { note = matchNote(g, g.players.findIndex((p) => p.id === me()), me()); go = matchGo(g, me()); }   // 🔁 a match: its newest round
   return `<a class="row ${my ? 'hot' : ''}" href="../${esc(FOLDER_RE.test(g.game) ? g.game : '')}/?g=${esc(g.id)}">${others.length === 1 ? face(others[0].id, false) : `<span class="e">${esc(emoji)}</span>`}
     <span class="w"><b class="wrap">${esc(emoji)} ${esc(name)} · ${who}</b><span>${note}</span>${left ? `<span class="tl">⏰ ${esc(left)}</span>` : ''}</span><span class="go">${go}</span></a>`;
 }
+// ▶️ a ▶️ Your turn row starts a run of turns (pinochle/js/turnrun.js); opening this page ends any run
+try { sessionStorage.removeItem('jg.turnRun'); } catch (x) { /* */ }
+document.addEventListener('click', (e) => { const a = e.target.closest('a.row.hot[href*="?g="]'); if (a) try { sessionStorage.setItem('jg.turnRun', JSON.stringify({ id: new URL(a.href).searchParams.get('g') })); } catch (x) { /* */ } });
 function listHTML() {
-  const live = st.games.filter((g) => g.status === 'active'), mine = live.filter((g) => g.turn === me()), wait = live.filter((g) => g.turn !== me()), ended = recent(st.games, 5);
+  const shown = matchRows(st.games).filter((g) => !matchOf(g) || inBox(g));   // 🔁 one row a match
+  const live = shown.filter((g) => g.status === 'active'), mine = live.filter((g) => g.turn === me()), wait = live.filter((g) => g.turn !== me()), ended = [...shown.filter((g) => g.status === 'done' && matchOf(g)), ...recent(shown.filter((g) => !matchOf(g)), 5)];
   const links = st.links.map((l) => { const i = gameInfo(l.game); return `<div class="row"><span class="e">🔗</span><span class="w"><b>${esc(i ? `${i.emoji} ${i.name}` : l.label || l.game)}</b><span>Link sent · waiting for someone to open it</span></span></div>`; }).join('');
   // the status of every game going: yours to play first, then the ones waiting on someone else (the home page shows only what's yours to do)
   const part = (h, list) => list.length ? `<h3>${h}</h3>${list.map(gameRow).join('')}` : '';
@@ -201,7 +208,7 @@ function newHTML() {
   return `<div class="card" id="new"><h2>📬 New challenge</h2>
     <h3><span class="step">1</span>Who?</h3>${P.length ? '' : '<p>You don’t have any friends here yet. <a href="../#friends">👥 Add one</a> by their username, or send a link.</p>'}${who}
     <h3 id="which"><span class="step">2</span>Which game?</h3>${st.pick ? '' : '<p class="soft">Pick who first, then a game.</p>'}${games}
-    <p class="soft">The game opens with ${pickName ? esc(pickName) : 'them'} picked, so you can choose the rounds and how long each turn can take.</p>
+    <p class="soft">The game opens with ${pickName ? esc(pickName) : 'them'} picked, so you can choose how long each turn can take.</p>
     <h3>👥 Lots of people?</h3><button class="row" data-a="group"><span class="e">💡</span><span class="w"><b class="wrap">Brain Wager group challenge</b><span>A quiz or a tournament for a class, a team at work or the family. One link anyone can join, or invite a whole group.</span></span><span class="go">📬 Go</span></button></div>`;
 }
 
