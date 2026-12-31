@@ -24,6 +24,8 @@ import { gameNameTag } from '../pinochle/js/gamename.js';
 import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTML } from '../pinochle/js/watch.js';
 import { Reactions } from '../pinochle/js/reactions.js';
 import { Rematch } from '../pinochle/js/rematch.js';
+// 🤖 Computers the host can add to empty online seats (shared: pinochle/js/botseats.js).
+import { BotSeats } from '../pinochle/js/botseats.js';
 const KEY = 'chinesePatience.v1', ONLINE_KEY = 'chinesePatience.online.v1', SETUP_KEY = 'chinesePatience.setup';
 const DONE_KEY = 'chinesePatience.reported', PENDING_KEY = 'chinesePatience.pendingReports';
 const NAME_KEY = 'chinesePatience.name', TOKEN_KEY = 'chinesePatience.token';
@@ -34,6 +36,8 @@ const PEOPLE_AV = ['🙂', '😎', '🤠', '🥳'];
 const LEVELS = ['easy', 'medium', 'hard'];
 const LEVEL_TXT = { easy: '🟢 Easy', medium: '🔵 Medium', hard: '🔴 Hard' };
 const MAX_PLAYERS = 4, BOT_FIRST = 1100, BOT_STEP = 700, SHOUT_MS = 1800;
+const bots = new BotSeats({ max: MAX_PLAYERS, names: BOTS.map((b) => b.name), avs: BOTS.map((b) => b.av) });
+const isBot = (p) => !!p.ai && !p.sub;
 
 let S = null;          // the game (on a joined device: the host's copy, with face-down cards hidden)
 let sel = null;        // the card I picked up: {z:'up'} | {z:'waste'} | {z:'tab', i}
@@ -83,7 +87,7 @@ const again = new Rematch({
   },
   takeOver: (code = NET.code) => {
     clearTimeout(retryTimer); retries = 99; NET.lost = false;
-    return hostGame(null, { code, opts: { ...(S?.opts || NET.opts) }, turnTime: S?.turnTime ?? NET.turnTime });
+    return hostGame(null, { code, opts: { ...(S?.opts || NET.opts) }, turnTime: S?.turnTime ?? NET.turnTime, bots: S ? S.players.filter(isBot).map((p) => p.level) : bots.list });
   },
   quit: (t) => { clearTimeout(retryTimer); leaveOnline(); if (t) toast(t); },
   hangUp: () => NET.net?.conn?.close(),
@@ -432,6 +436,7 @@ async function hostGame(resume, takeOver, handoff) {   // handoff = { tries, sur
     } else {
       S = null; NET.seat = 0; NET.opts = { ...(takeOver?.opts || setup.opts) };
       if (takeOver && okTurnTime(takeOver.turnTime)) NET.turnTime = takeOver.turnTime;
+      bots.set(takeOver?.bots);
       NET.lobby = [lobbySeat({ name: myName(), host: true, token: myToken, userId: account.user?.id || null, peerId: peer.id })];
     }
     ui = null; sel = null; setURL({ host: code });
@@ -456,6 +461,7 @@ function hostOnJoin(conn, msg) {
       L.push(lobbySeat()); i = L.length - 1;
     }
     L[i] = lobbySeat({ name, token, userId, peerId: conn.peer });
+    bots.joined(L.length);
     return { seat: i };
   }
   // the same device, or (after ⏸️ finish later) the same account on any device
@@ -494,9 +500,11 @@ function hostOnLeave(seat) {
 function startOnline() {
   const L = NET.lobby;
   if (L.length < 2) { toast('Wait for someone to join.'); return; }
-  S = CP.newGame(L.map((x) => ({ name: x.name, userId: x.userId })), NET.opts);
+  const cpu = bots.cfg();
+  S = CP.newGame([...L.map((x) => ({ name: x.name, userId: x.userId })), ...cpu.map((b) => ({ name: b.name, ai: true, level: b.level }))], NET.opts);
   S.players.forEach((p, k) => {
     const x = L[k];
+    if (!x) { Object.assign(p, { av: cpu[k - L.length].av, away: false, host: false }); return; }
     Object.assign(p, { token: x.token, peerId: x.peerId, host: x.host, away: false, cam: x.cam, mic: x.mic, av: PEOPLE_AV[k % PEOPLE_AV.length] });
   });
   S.online = { code: NET.code, hostSeat: L.findIndex((x) => x.host) };
@@ -507,7 +515,8 @@ function startOnline() {
 }
 // Back to the lobby with the same people, for another game.
 function backToLobby() {
-  NET.lobby = S.players.filter((p) => !p.away || p.host).map((p) => lobbySeat({ name: p.name, host: !!p.host, token: p.token, userId: p.userId, peerId: p.peerId, cam: !!p.cam, mic: !!p.mic }));
+  bots.set(S.players.filter(isBot).map((p) => p.level));
+  NET.lobby = S.players.filter((p) => !isBot(p) && (!p.away || p.host)).map((p) => lobbySeat({ name: p.name, host: !!p.host, token: p.token, userId: p.userId, peerId: p.peerId, cam: !!p.cam, mic: !!p.mic }));
   for (const [c] of NET.net.conns) {
     const i = NET.lobby.findIndex((x) => x.peerId === c.peer);
     if (i >= 0) NET.net.conns.set(c, i); else NET.net.conns.delete(c);
@@ -534,13 +543,13 @@ function lobbyView() { return NET.lobby.map(({ name, host, peerId, userId, cam, 
 // 👀 What a watcher gets: the same view every player gets (decks face down, only each pile's top card showing).
 function watchView() {
   if (S) return { t: 'state', seat: -1, S: viewFor(), code: NET.code };
-  if (NET.lobby) return { t: 'lobby', seat: -1, lobby: lobbyView(), opts: NET.opts, turnTime: NET.turnTime, code: NET.code };
+  if (NET.lobby) return { t: 'lobby', seat: -1, lobby: lobbyView(), bots: bots.list, opts: NET.opts, turnTime: NET.turnTime, code: NET.code };
   return null;
 }
 function broadcast() {
   if (NET.mode !== 'host' || !NET.net) return;
   if (S) { const v = viewFor(); NET.net.broadcast((seat) => ({ t: 'state', seat, S: v, code: NET.code })); }
-  else if (NET.lobby) { const l = lobbyView(); NET.net.broadcast((seat) => ({ t: 'lobby', seat, lobby: l, opts: NET.opts, turnTime: NET.turnTime, code: NET.code })); }
+  else if (NET.lobby) { const l = lobbyView(); NET.net.broadcast((seat) => ({ t: 'lobby', seat, lobby: l, bots: bots.list, opts: NET.opts, turnTime: NET.turnTime, code: NET.code })); }
   NET.watch?.send();
   backup.send();
 }
@@ -600,7 +609,7 @@ function clientOnMessage(msg) {
       maybeReport();
       break;
     }
-    case 'lobby': if (ui === 'menu' || ui === 'online') ui = null; NET.seat = msg.seat; NET.code = msg.code; NET.lobby = msg.lobby; NET.opts = msg.opts || { ...DEFAULTS }; NET.turnTime = msg.turnTime ?? 0; S = null; render(); break;
+    case 'lobby': if (ui === 'menu' || ui === 'online') ui = null; NET.seat = msg.seat; NET.code = msg.code; NET.lobby = msg.lobby; bots.set(msg.bots); NET.opts = msg.opts || { ...DEFAULTS }; NET.turnTime = msg.turnTime ?? 0; S = null; render(); break;
     case 'error': toast(msg.error);
       if (msg.fatal) { leaveOnline(); NET.msg = msg.error; ui = 'online'; render(); }
       break;
@@ -1192,7 +1201,7 @@ function offlineHTML() {
 }
 function onlineHTML() {
   return `<div class="setup"><h2>🌐 Play online</h2>
-    <p>2 to 4 people, each on their own device.</p>
+    <p>2 to 4 people, each on their own device. The host can add computers to empty seats.</p>
     ${account.user ? `<div class="acct">${avatarHTML(account.user.id, '🙂')} Playing as <b>${esc(account.user.name)}</b> · 📊 games count in your stats</div>`
       : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
     <div class="row"><button class="btn go" data-a="host" ${NET.busy ? 'disabled' : ''}>🏠 Start a room</button></div>
@@ -1231,11 +1240,11 @@ function lobbyHTML() {
   return `<div class="setup">${gameNameTag('🐉 Chinese Patience')}<h2>🌐 Room code</h2><div class="code">${esc(NET.code)}</div>${changeCodeButton()}
     <p>Others open <b>James Games</b>, tap <b>🔑 Join with a code</b> and type this code, or open the link.</p>
     <div class="row" style="margin-top:4px"><button class="btn gray small" data-a="share">📤 Share link</button></div>
-    <div style="margin:14px 0">${rows}</div>${media}
+    <div style="margin:14px 0">${rows}${bots.html({ host, people: L.length })}</div>${media}
     ${watchLobbyHTML()}
-    ${timeEstimate('chinese-patience', lengthGuess(NET.opts, Math.max(2, L.length), NET.turnTime || 0))}
+    ${timeEstimate('chinese-patience', lengthGuess(NET.opts, Math.max(2, L.length + bots.list.length), NET.turnTime || 0))}
     ${turnTimeHTML(host)}
-    ${L.length < MAX_PLAYERS ? `<p class="soft">Room for ${MAX_PLAYERS - L.length} more.</p>` : '<p class="soft">The room is full.</p>'}
+    ${L.length + bots.list.length < MAX_PLAYERS ? `<p class="soft">Room for ${MAX_PLAYERS - L.length - bots.list.length} more.</p>` : `<p class="soft">The room is full.${bots.list.length ? ' Someone who joins takes a computer’s seat.' : ''}</p>`}
     ${host ? `<div class="row"><button class="btn gray" data-a="askLeave">🚪 Leave</button><button class="btn go" data-a="startOnline" ${L.length < 2 ? 'disabled' : ''}>▶️ Start!</button></div>${L.length < 2 ? '<p class="soft">You need at least 2 people.</p>' : ''}`
       : '<p class="soft">⏳ Waiting for the host to start…</p><div class="row"><button class="btn gray small" data-a="askLeave">🚪 Leave</button></div>'}
     ${lobbyHelpButton()}${inviteButton(NET.code)}
@@ -1421,6 +1430,7 @@ async function act(a, v) {
       return;
     }
     case 'startOnline': startOnline(); return;
+    case 'botSeat': if (NET.mode === 'host' && NET.lobby && !S && bots.act(v, NET.lobby.length)) pump(); return;
     case 'lobbyAgain': backToLobby(); return;
     case 'showSignIn': form.showSignIn = true; form.signName = form.signName || form.name; render(); return;
     case 'hideSignIn': form.showSignIn = false; NET.msg = ''; render(); return;
