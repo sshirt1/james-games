@@ -508,7 +508,7 @@ let chatSeen = 0;
 function renderChat() {
   const box = $('msgs');
   const list = online() && !local ? NET.chat : [];
-  const key = list.length ? list.length + ':' + list[list.length - 1].at : '0';
+  const key = list.length ? list.length + ':' + list[list.length - 1].at : local ? 'local' : '0';
   if (box.dataset.key !== key) {
     const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
     box.dataset.key = key;
@@ -1128,7 +1128,7 @@ function renderBar() {
   const driver = P.role === 'driver';
   const pawnPick = driver ? `<span class="pawnpick">🚌 Move: ${S.players.map((p, k) => `<button class="chip ${(pawnSel ?? me) === k ? 'on' : ''}" data-a="pawn" data-v="${k}">${ROLES[p.role].ico} ${esc(short(p.name))}</button>`).join('')}</span>` : '';
   const ab = (a, ico, label, on, cls = '') => `<button class="btn ab ${cls}" data-a="${a}" ${on ? '' : 'disabled'}><b>${ico}</b><span>${label}</span></button>`;
-  bar.innerHTML = `<div class="say">👉 Your turn! ${actsHTML()}<br><span class="soft" style="font-size:15px">Tap a glowing place to move${driver && (pawnSel ?? me) !== me ? ' ' + esc(S.players[pawnSel].name) : ''}.</span></div>
+  bar.innerHTML = `<div class="say">👉 ${local ? `${esc(S.players[me].name)}’s turn!` : 'Your turn!'} ${actsHTML()}<br><span class="soft" style="font-size:15px">Tap a glowing place to move${driver && (pawnSel ?? me) !== me ? ' ' + esc(S.players[pawnSel].name) : ''}.</span></div>
     ${pawnPick}
     ${ab('clean', '🧽', 'Clean', clean.length)}
     ${ab('build', '🏥', 'Build lab', build)}
@@ -1318,10 +1318,10 @@ function popHTML() {
 }
 function discardHTML() {
   const P = S.players[mySeat()], extra = P.hand.length - GP.HAND_LIMIT;
-  return `<h2>🗑️ Too many cards!</h2><p>You can keep 7. Pick <b>${extra}</b> to throw away (${chosen.length} picked)${P.hand.some(GP.isEvent) ? ', or play a ✨ special card' : ''}.</p>
+  return `<h2>🗑️ ${local ? `${esc(P.name)} has too many cards!` : 'Too many cards!'}</h2><p>${local ? 'Each player' : 'You'} can keep 7. Pick <b>${extra}</b> to throw away (${chosen.length} picked)${P.hand.some(GP.isEvent) ? ', or play a ✨ special card' : ''}.</p>
     <div class="hand" style="justify-content:center">${P.hand.map((c) => cardHTML(c, { cls: `big ${chosen.includes(c) ? 'sel' : ''}`, attrs: `data-a="choose" data-v="${c}" data-max="${extra}"` })).join('')}</div>
     ${P.hand.some(GP.isEvent) ? `<div class="row">${P.hand.filter(GP.isEvent).map((c) => `<button class="btn warn small" data-a="useEvent" data-v="${c}">✨ Play ${esc(GP.eventOf(c).name)}</button>`).join('')}</div>` : ''}
-    <p class="soft" style="font-size:15px">Your team can help you choose in 💬.</p>
+    <p class="soft" style="font-size:15px">${local ? 'Talk it over with your team.' : 'Your team can help you choose in 💬.'}</p>
     <div class="row"><button class="btn red" data-a="discardNow" ${chosen.length === extra ? '' : 'disabled'}>🗑️ Throw away</button></div>`;
 }
 function endHTML() {
