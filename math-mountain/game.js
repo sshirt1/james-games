@@ -79,7 +79,7 @@ function warm() { L = null; G = { kind: 'warm', id: 'warmup', n: 0, of: E.WARM, 
 function next() {
   if (!G) return; if (G.n >= G.of) return finish();
   G.p = G.kind === 'topic' ? E.make(G.id, G.tier) : G.kind === 'warm' ? G.list[G.n] : { ...E.make(E.CHECK[G.g], 2), pic: null };
-  G.typed = ''; G.tries = 0; G.shown = false; G.done = false; draw();
+  G.typed = ''; G.tries = 0; G.shown = false; G.done = false; G.no = []; draw();
 }
 const KEYS = (p) => { const k = E.keysFor(p.t); return ['7', '8', '9', '4', '5', '6', '1', '2', '3', k.includes('.') ? '.' : k.includes('-') ? '-' : k.includes('R') ? 'R' : '', '0', '⌫']; };
 function draw() {
@@ -91,7 +91,7 @@ function draw() {
   $('play').innerHTML = `<div class="qcard ${G.done ? 'ok' : ''}" id="qcard"><p class="q" id="q">${show(p.q)}${canSay() && t.g < 2 ? ' <button class="hear" data-a="hear" aria-label="Read it to me">🔊</button>' : ''}</p>${p.pic || ''}
       ${tap ? '' : `<div class="ans ${G.typed ? '' : 'empty'}" id="ans" aria-live="polite">${G.typed ? show(G.typed).replace('R', ' R ') : '?'}</div>`}
       <div class="how" id="how" ${G.shown ? '' : 'hidden'}>${(G.shown === 'ans' || p.how.length < 2 ? p.how : p.how.slice(0, -1)).map((h) => `<p>${show(h)}</p>`).join('')}${G.shown === 'ans' ? `<p class="answer">The answer is <b>${show(p.ans).replace('R', ' R ')}</b></p>` : ''}</div></div>
-    ${tap ? `<div class="ops big">${p.ch.map((c) => `<button data-c="${c}">${show(c)}</button>`).join('')}</div>` : `<div class="pad" id="pad">${KEYS(p).map((k) => (k ? `<button class="key ${k === '⌫' ? 'del' : ''}" data-k="${k}" aria-label="${k === '⌫' ? 'Delete' : k === '-' ? 'Minus sign' : k === 'R' ? 'Remainder' : k === '.' ? 'Point' : k}">${k === '-' ? '−' : k === 'R' ? 'R' : k}</button>` : '<span></span>')).join('')}</div>`}
+    ${tap ? `<div class="ops big">${p.ch.map((c) => `<button data-c="${c}" ${G.no?.includes(c) ? 'class="no" disabled' : ''}>${show(c)}</button>`).join('')}</div>` : `<div class="pad" id="pad">${KEYS(p).map((k) => (k ? `<button class="key ${k === '⌫' ? 'del' : ''}" data-k="${k}" aria-label="${k === '⌫' ? 'Delete' : k === '-' ? 'Minus sign' : k === 'R' ? 'Remainder' : k === '.' ? 'Point' : k}">${k === '-' ? '−' : k === 'R' ? 'R' : k}</button>` : '<span></span>')).join('')}</div>`}
     <div class="acts">${G.kind === 'check' ? '<button class="btn" data-a="skip">🤷 I don\'t know</button>' : `<button class="btn" data-a="hint" ${G.shown ? 'disabled' : ''}>💡 Show me</button>`}${G.shown === 'ans' ? '<button class="btn go" data-a="go">▶️ Next</button>' : tap ? '' : '<button class="btn go" id="ok" data-a="ok">✅ Check</button>'}</div>`;
 }
 function type(k) {
@@ -127,7 +127,7 @@ function nextCheck() {
 function tapAct(b) {
   const x = b.dataset;
   if (x.a === 'hear') return say(G.p.q.replace(/<[^>]+>/g, '').replace(/−/g, ' minus ').replace(/×/g, ' times ').replace(/÷/g, ' divided by ').replace('= ?', 'equals what?'));
-  if (x.k) return type(x.k); if (x.c != null) { if (b.disabled) return; const ok = E.right(G.p, x.c); b.classList.add(ok ? 'yes' : 'no'); if (!ok) b.disabled = true; return answer(x.c); }
+  if (x.k) return type(x.k); if (x.c != null) { if (b.disabled) return; const ok = E.right(G.p, x.c); b.classList.add(ok ? 'yes' : 'no'); if (!ok) (G.no ||= []).push(x.c); return answer(x.c); }
   if (x.a === 'ok') return answer(G.typed); if (x.a === 'go') { G.n++; return next(); }
   if (x.a === 'hint' && !G.shown) { G.shown = true; draw(); ping(880, .15); }   // a hint first means it doesn't count as right the first time
   if (x.a === 'skip') { E.checkAnswer(G, false); nextCheck(); }
