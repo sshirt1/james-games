@@ -292,12 +292,13 @@ async function loadOthers() {
 }
 
 // ⚔️ On a friend's profile: your challenges together (stats/supabase/rivals.sql), each game's record and the ones going now
-let rivals = null, going = [];
+let rivals = null, going = [], together = [];
 async function loadRivals() {
   const id = P.user.id;
   const [r, g] = await Promise.all([sb.rpc('jg_rivals').then((x) => (x.error ? null : x.data)).catch(() => null), listGames().catch(() => [])]);
   rivals = r && r.filter((x) => x.id === id);
   going = (g || []).filter((x) => x.status === 'active' && CHALLENGE_GAMES.some(([f]) => f === x.game) && x.players?.length === 2 && x.players.some((p) => p.id === id));
+  together = (g || []).filter((x) => x.status === 'done' && x.players?.length === 2 && x.players.some((p) => p.id === id));   // 🤝 team games have no record: how many you finished
 }
 
 async function load({ quiet = false } = {}) {
@@ -366,7 +367,8 @@ function rivalsHTML() {
   const name = P.user.name, all = rivals.find((r) => r.game === '*'), t = rivalText(all, name), id = encodeURIComponent(P.user.id);
   const top = all ? `<p class="rvtop">${esc(t.rec)}${t.streak ? `<br><small>${esc(t.streak)}</small>` : ''}</p>` : `<p class="rvtop">You haven’t finished a challenge with ${esc(name)} yet. Pick a game and send one!</p>`;
   return `<h2>⚔️ Challenges together</h2><div class="card">${top}<div class="list">${CHALLENGE_GAMES.map(([folder, emoji, gname, team]) => {
-    const r = rivals.find((x) => x.game === folder), now = going.filter((x) => x.game === folder).length, line = team ? '🤝 A team game: take turns drawing for each other' : rivalShort(r, name);
+    const r = rivals.find((x) => x.game === folder), now = going.filter((x) => x.game === folder).length, done = together.filter((x) => x.game === folder).length;
+    const line = team ? (folder === 'draw-guess' ? '🤝 A team game: take turns drawing for each other' : `🤝 A team game${done ? ` · ${done} played together` : ''}`) : rivalShort(r, name);
     return `<div class="prow"><span class="rvico">${emoji}</span><div class="pt"><div class="pn">${esc(gname)}</div><div class="ps">${esc(line || 'No finished challenges yet')}${now ? ` · ${now} going now` : ''}</div></div>
       <div class="pb"><a class="sbtn go" href="../${folder}/?challenge=${id}" aria-label="Challenge ${esc(name)} in ${esc(gname)}">📬 Challenge</a></div></div>`;
   }).join('')}</div></div>`;

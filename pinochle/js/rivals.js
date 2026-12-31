@@ -3,7 +3,7 @@
 //   challengesHTML(items, …)  the challenges list inside a game's "📬 Challenges" box on its start screen (one box: rows, then New challenge)
 //   CHALLENGE_GAMES           the games that have challenges, for the 👤 profile's "⚔️ Challenges together" box and the ⚔️ Challenges page (challenges/);
 //                             <folder>/?challenge=<friend's id> opens a new one. A new game with challenges: add a line here, and CHALLENGE_ABOUT
-//                             A 4th item true marks a team game (Draw & Guess's take turns): both score together, so it has no win–loss record
+//                             A 4th item true marks a team game (Draw & Guess's take turns, Mind Match): both score together, so it has no win–loss record
 //   new Rivals(game, redraw)  each friend's all-time record and current streak in that game (stats/supabase/rivals.sql)
 //   rivalText(r, name)        "You lead Shai 5–3" and "🔥 You’ve won the last 3"; rivalHTML() for a picker row, rivalBox() for a results screen
 // Records count only finished challenges between the two of you, so they're yours to see (and the friend's).
@@ -26,7 +26,7 @@ const CSS = `.jgch-row{display:flex;align-items:center;gap:10px;width:100%;min-h
 .jgr{display:block;font-size:15px;font-weight:500;opacity:.9;margin-top:2px}.jgr-box{margin:10px 0;padding:10px 12px;border-radius:14px;background:rgba(127,127,127,.14);font-size:17px;line-height:1.35}`;
 function css() { if (typeof document === 'undefined' || document.getElementById('jgchCss')) return; const s = document.createElement('style'); s.id = 'jgchCss'; s.textContent = CSS; document.head.append(s); }
 
-export const CHALLENGE_GAMES = [['bonus-round', '🎁', 'Bonus Round'], ['cryptograms', '🔐', 'Cryptograms'], ['calc-quest', '🧮', 'Calc Quest'], ['daily-five', '🖐️', 'Daily Five'], ['word-shake', '🔠', 'Word Shake'], ['treat-tray', '🍪', 'Treat Tray'], ['word-garden', '🌻', 'Word Garden'], ['draw-guess', '🎨', 'Draw & Guess', true], ['dogdoku', '🐶', 'Sudogku'], ['secret-agents', '🕵️', 'Secret Agents'], ['mind-meter', '🎯', 'Mind Meter'], ['two-truths', '🤥', 'Two Truths & a Lie'], ['comet-keys', '☄️', 'Comet Keys']];
+export const CHALLENGE_GAMES = [['bonus-round', '🎁', 'Bonus Round'], ['cryptograms', '🔐', 'Cryptograms'], ['calc-quest', '🧮', 'Calc Quest'], ['daily-five', '🖐️', 'Daily Five'], ['word-shake', '🔠', 'Word Shake'], ['treat-tray', '🍪', 'Treat Tray'], ['word-garden', '🌻', 'Word Garden'], ['draw-guess', '🎨', 'Draw & Guess', true], ['dogdoku', '🐶', 'Sudogku'], ['secret-agents', '🕵️', 'Secret Agents'], ['mind-meter', '🎯', 'Mind Meter'], ['two-truths', '🤥', 'Two Truths & a Lie'], ['comet-keys', '☄️', 'Comet Keys'], ['mind-match', '🧠', 'Mind Match', true]];
 // Games played together, not against each other (🕵️ Secret Agents for two): w and l are missions won and lost together.
 export const TOGETHER = new Set(['secret-agents']);
 // ⚔️ The Challenges page (challenges/) lists every game in CHALLENGE_GAMES, with this line under its name (a game that isn't here gets a plain one).
@@ -41,7 +41,7 @@ export const CHALLENGE_ABOUT = {
   'word-garden': 'Take turns making words on one board. Highest score wins.',
   dogdoku: 'Find the same hidden dogs. Quicker wins.',
   'draw-guess': 'Draw a picture for your friend, then guess theirs.',
-  'mind-match': 'Answer the same questions and see how well you match.',
+  'mind-match': 'Pick the same pictures for each other’s words. A team game: beat your best together.',
   'secret-agents': 'One gives a clue, the other finds the agents.',
   'mind-meter': 'Give a clue for a secret spot on the meter, then guess theirs.',
   'two-truths': 'Write 2 truths and a fib, then find the fib in theirs.',

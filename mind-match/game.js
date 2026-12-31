@@ -24,6 +24,7 @@ import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTM
 import { Reactions } from '../pinochle/js/reactions.js';
 import { foldPlayers } from '../pinochle/js/playersfold.js';
 import { Rematch } from '../pinochle/js/rematch.js';
+import { Duels } from './duel.js';
 const NAME_TAG = gameNameTag('🧠 Mind Match');   // shown at the top of what ☰ opens and of the waiting room
 const E = window.MindMatchEngine;
 const CARDS = window.MM_CARDS;
@@ -68,6 +69,12 @@ function save() { if (practice) return;
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const myName = () => (account.user?.name || form.name || '').trim().slice(0, 16);
 const isHost = () => NET.mode === 'host';
+// 📬 take-turns challenges with a friend (duel.js): their box on the start screen, and their own screens over the game
+const duels = new Duels({
+  me: () => account.user?.id || null, myName, render, toast, held: () => held,
+  signIn: () => { ui = 'menu'; form.showSignIn = true; form.signName = form.signName || form.name; render(); document.querySelector('#modal [data-f=signName]')?.scrollIntoView({ block: 'center' }); },
+  inMenu: () => !!document.getElementById('duels'),
+});
 
 /* ───────── 😀 quick reactions and 🔁 play again (shared: pinochle/js/reactions.js, rematch.js) ───────── */
 const reacts = new Reactions({
@@ -1207,6 +1214,7 @@ function menuHTML() {
     ${pickCodeButton()}
     ${joinBox(form.code, NET.busy)}
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
+    <div class="duelbox" id="duels">${duels.card()}</div>
     <div class="menugrid">
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
       <button class="big" data-a="help">❓ How to play<small>With pictures</small></button>
@@ -1334,6 +1342,8 @@ function helpHTML() {
   <h3>🏁 The end</h3>
   <p>The host chooses: the first to a score wins, or the best score after some rounds.</p>
   <p>👀 Press and hold a picture to see it big. The host can ✏️ type their own word or 🎲 roll a new one.</p>
+  <h3>📬 Challenge a friend</h3>
+  <p>Play with a friend without being on at the same time. Take turns: choose a word and pick 3 pictures for it. Your friend picks for your word without seeing yours, and then you both see how you matched. Then they choose the next word for you. After 5 words, your points together are the score to beat next time!</p>
   <div class="row"><button class="btn go" data-a="close">👍 Got it</button></div></div>`;
 }
 
@@ -1427,10 +1437,10 @@ async function act(a, v) {
     case 'hideSignIn': form.showSignIn = false; NET.msg = ''; render(); return;
     case 'signIn':
       NET.msg = n ? 'Making your account…' : 'Signing in…'; render();
-      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); }
+      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); duels.start(); }
       catch (e) { NET.msg = e.message || String(e); }
       render(); return;
-    case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; render(); return;
+    case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; duels.signedOut(); render(); return;
   }
 }
 function rememberName() { if (form.name.trim()) localStorage.setItem(NAME_KEY, form.name.trim()); }
@@ -1495,5 +1505,5 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   form.code = q.get('watch').toUpperCase();
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
-verify().then(() => { render(); flushPending(); }).catch(() => {});
+verify().then(() => { render(); flushPending(); duels.start(); }).catch(() => {});
 window.__mm = { get S() { return S; }, NET, E, act, get mine() { return mine; }, get practice() { return practice; } };
