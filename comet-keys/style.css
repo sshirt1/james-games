@@ -15,3 +15,4 @@
 @media (max-width:600px){#hud{font-size:14px;gap:6px}h1{display:none}#hud{flex:1;justify-content:flex-end}.lv{font-size:0;min-height:62px}.lv b{font-size:25px}.lv i{font-size:11px}.k{font-size:21px}.kr{gap:3px}}
 .lv i{font-style:normal;font-size:13px;letter-spacing:-1px}
 .test #prompt{text-align:left;font-size:clamp(22px,3vw,34px);line-height:1.45}.tv{height:calc(4 * 1.45em);overflow:hidden}.tt{position:relative;transition:transform .15s}.tt span{white-space:nowrap}.tt i{font-style:normal}.tt>i{white-space:pre-wrap}.tt i.ok{opacity:.45}.tt i.bad{color:#e03131;background:#ffc9c9;border-radius:4px}.tt i.cur{box-shadow:-3px 0 0 #d6336c}
+.duelEnd{text-align:center;font-size:clamp(22px,3vw,32px);line-height:1.5}

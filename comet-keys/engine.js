@@ -69,3 +69,13 @@ export function merge(a, b) {
   o.tests = o.tests.sort((p, q) => p[0] - q[0]).slice(-100);   // [when, words a minute, % right]
   return o;
 }
+// ── 📬 challenges (game.js, pinochle/js/duel.js): both type the same passage, the clock runs from Start (and keeps going if you
+// leave), and each mistake still red at the end adds PENALTY ms, so the quicker, more careful typist wins the round ──
+export const PENALTY = 2000;
+export const LENGTHS = { short: '🐣 Short', long: '🚀 Long' };
+export function racePassage(len, r = Math.random) {
+  const pool = len === 'long' ? LINES : STORIES, a = Math.floor(r() * pool.length); let b = Math.floor(r() * (pool.length - 1)); if (b >= a) b++;
+  return `${pool[a]} ${pool[b]}`;
+}
+// typed: the keys in each place (a wrong one stays until ⌫ fixes it). Gives { wrong, ms } for a finished passage.
+export function raceTime(text, typed, ms) { let wrong = 0; for (let i = 0; i < text.length; i++) if (typed[i] !== text[i]) wrong++; return { wrong, ms: Math.max(1, Math.round(ms)) + wrong * PENALTY }; }
