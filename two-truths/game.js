@@ -13,6 +13,7 @@ import { Media } from '../pinochle/js/media.js';
 import { usageGame } from '../pinochle/js/usage.js';
 // 🎓 Practice round with pretend players and a coach (shared box: pinochle/js/coach.js).
 import '../pinochle/js/coach.js';
+import { twoTruthsChallenges, TTC_CSS } from './duel.js';   // 📬 take-turns challenges with a friend
 import { timeEstimate, logGameLength } from '../pinochle/js/gametime.js';
 // ⏸️ Finish later: pause an online game, saved in Supabase, and resume it from the home page.
 import { pauseVote, pauseHTML, waitHTML, canPause, savePaused, resumePaused, releasePaused, donePaused } from '../pinochle/js/pause.js';
@@ -26,6 +27,7 @@ import { foldPlayers } from '../pinochle/js/playersfold.js';
 import { Rematch } from '../pinochle/js/rematch.js';
 const NAME_TAG = gameNameTag('🤥 Two Truths & a Lie');   // shown at the top of what ☰ opens and of the waiting room
 const E = window.TwoTruthsEngine;
+let challenges = null;   // 📬 set up at the bottom
 const ONLINE_KEY = 'twoTruths.online.v1', CFG_KEY = 'twoTruths.setup', DRAFT_KEY = 'twoTruths.draft';
 const DONE_KEY = 'twoTruths.reported', PENDING_KEY = 'twoTruths.pendingReports', NAME_KEY = 'twoTruths.name', TOKEN_KEY = 'twoTruths.token';
 const $ = (id) => document.getElementById(id);
@@ -1161,6 +1163,7 @@ function menuHTML() {
     ${pickCodeButton()}
     ${joinBox(form.code, NET.busy)}
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
+    <div class="ttslot">${challenges?.card() || ''}</div>
     <div class="menugrid">
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
       <button class="big" data-a="help">❓ How to play<small>With examples</small></button>
@@ -1321,10 +1324,10 @@ async function act(a, v) {
     case 'hideSignIn': form.showSignIn = false; NET.msg = ''; render(); return;
     case 'signIn':
       NET.msg = n ? 'Making your account…' : 'Signing in…'; render();
-      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); }
+      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); challenges?.start(); }
       catch (e) { NET.msg = e.message || String(e); }
       render(); return;
-    case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; render(); return;
+    case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; if (challenges) challenges.games = null; render(); return;
   }
 }
 function rememberName() { if (form.name.trim()) localStorage.setItem(NAME_KEY, form.name.trim()); }
@@ -1361,6 +1364,10 @@ $('menuBtn').onclick = () => {
 onAvatars(() => render());
 addEventListener('pagehide', () => { try { NET.net?.close(); } catch (e) { /* */ } });
 
+// 📬 take-turns challenges (duel.js, pinochle/js/turns.js): opens ?g=<id> and ?challenge=<friend> links by itself once signed in
+{ const st = document.createElement('style'); st.textContent = TTC_CSS + '.ttslot{margin:12px 0}.ttslot .tt-box{background:rgba(0,0,0,.18);border-radius:16px;padding:12px}'; document.head.append(st); }
+challenges = twoTruthsChallenges({ E, changed: () => { if (!V && !NET.lobby && !practice) render(); } });
+
 // Start: re-open a room after the host reloads, join a room from a link, or show the menu.
 const q = new URLSearchParams(location.search);
 const savedOnline = loadJSON(ONLINE_KEY);
@@ -1379,5 +1386,5 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
   form.code = q.get('watch').toUpperCase();
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
 } else render();
-verify().then(() => { render(); flushPending(); }).catch(() => {});
+verify().then(() => { render(); flushPending(); challenges.start(); }).catch(() => {});
 window.__tt = { get S() { return S; }, get V() { return V; }, NET, E, act, get practice() { return practice; } };
