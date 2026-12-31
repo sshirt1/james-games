@@ -53,7 +53,7 @@ export class BotSeats {
   html({ host, people }) {
     addCSS();
     if (!host && !this.list.length) return '';
-    const rows = this.list.map((lv, i) => `<div class="bs-row"><span class="bs-av">${this.avs[i]}</span><span class="bs-nm">${this.names[i]} <span class="bs-lv">🤖</span></span>
+    const rows = this.list.map((lv, i) => `<div class="bs-row"><span class="bs-av">${this.avs[i]}</span><span class="bs-nm">${this.names[i]}</span>
       ${host ? `<button class="bs-b lv ${lv}" data-a="botSeat" data-v="lvl:${i}" aria-label="${this.names[i]}: ${LEVEL_TXT[lv].split(' ')[1]}. Tap to change.">${LEVEL_TXT[lv]}</button>
         <button class="bs-b x" data-a="botSeat" data-v="drop:${i}" aria-label="Take out ${this.names[i]}">✖</button>` : `<span class="bs-lv">${LEVEL_TXT[lv]}</span>`}</div>`).join('');
     const add = host && this.room(people) > 0 ? `<div class="bs-row"><button class="bs-b add" data-a="botSeat" data-v="add">➕ 🤖 Add a computer</button></div>` : '';
