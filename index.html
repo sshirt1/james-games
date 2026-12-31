@@ -247,6 +247,13 @@ section h2.sec{font-size:clamp(24px,3.6vw,34px)}
 .kinds button span{display:block;font-size:24px}
 .kinds button:active{transform:scale(.96)}
 body.searching .kinds,body.searching .jump{display:none!important}
+body.hot .kinds{display:none}
+.orderbar{display:flex;justify-content:center;margin:0 auto 18px}
+.ordersw{display:inline-flex;gap:4px;padding:4px;border-radius:18px;background:rgba(255,255,255,.12)}
+.ordersw button{min-height:48px;padding:0 16px;border:0;border-radius:14px;background:none;color:#fff;font:inherit;font-size:17px;font-weight:800;cursor:pointer}
+.ordersw button[aria-pressed="true"]{background:#fff;color:#1b2a4a}
+.ordersw button:active{transform:scale(.96)}
+body.searching .orderbar{display:none}
 #games section{scroll-margin-top:calc(92px + env(safe-area-inset-top))}
 /* 🕹️ Jump back in: the games opened last on this device */
 .jrow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
@@ -277,6 +284,10 @@ section.ways{max-width:1140px;margin:0 auto 30px;padding:0;background:none}
 .jbgo{min-height:58px;padding:0 18px;border:0;border-radius:18px;background:#ffd43b;color:#1b2a4a;font:inherit;font-size:20px;font-weight:800;cursor:pointer;white-space:nowrap}
 .jbwatch{min-width:58px;min-height:58px;border:0;border-radius:18px;background:rgba(255,255,255,.18);color:#fff;font-size:24px;cursor:pointer}
 .jbgo:disabled,.jbwatch:disabled{opacity:.6}
+.jbgo{transition:background .2s,color .2s}
+.jbgo[data-state="short"]{background:rgba(255,255,255,.26);color:#fff}
+.jbgo[data-state="ok"]{background:#40c057;color:#fff}
+.jberr.good{color:#b2f2bb}
 .jberr{margin:8px 0 0;text-align:center;font-weight:700;color:#ffd8a8}
 .pickbtn{display:block;margin:14px auto 0;min-height:52px;padding:0 20px;border:0;border-radius:18px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:18px;font-weight:800;cursor:pointer}
 /* 🔑 the room code box hangs under the 🎉 live door: codes are only for live games */
@@ -335,6 +346,8 @@ body.moding>:not(#mode):not(dialog):not(script):not(style){display:none!importan
 .mtools a,.mtools button{display:inline-flex;align-items:center;min-height:52px;padding:0 16px;border:0;border-radius:16px;background:#fff;color:#1b2a4a;font:inherit;font-size:17px;font-weight:800;text-decoration:none;cursor:pointer}
 .mtools .kidsw{background:rgba(255,255,255,.14);color:#fff;gap:10px}
 .mtools .kidsw[aria-pressed="true"]{background:#ffd43b;color:#1b2a4a}
+.mtools .ordersw button{min-height:44px;padding:0 12px;background:none;color:#fff;font-size:16px}
+.mtools .ordersw button[aria-pressed="true"]{background:#fff;color:#1b2a4a}
 .kidsw i{font-style:normal;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:rgba(255,255,255,.25)}
 #mode .joinbox{margin:0 0 18px;max-width:none}
 #mode section{margin-bottom:22px}
@@ -390,7 +403,7 @@ body.signedin .signtop{display:none}
 <a class="door" href="#solo" data-door="solo" style="--d:#2f9e44"><span class="de" aria-hidden="true">🙂</span><span class="dw"><b>Play solo</b><span>Against the computer or on your own, any time.</span></span><span class="dn" data-count="solo"></span></a>
 <a class="door" href="#challenge" data-door="challenge" style="--d:#e8590c"><span class="de" aria-hidden="true">📬</span><span class="dw"><b>Challenge a friend</b><span>Take turns, whenever you each have a minute.</span></span><span class="dn" data-count="challenge"></span></a>
 <a class="door" href="#live" data-door="live" style="--d:#5f3dc4"><span class="de" aria-hidden="true">🎉</span><span class="dw"><b>Play live together</b><span>Everyone joins one room with a code.</span></span><span class="dn" data-count="live"></span></a>
-<form class="joinbox livejoin" data-joinbox autocomplete="off"><label for="jcHome">🔑 Got a room code?</label><div class="jbrow"><input id="jcHome" class="jbin" maxlength="6" placeholder="_____" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="Room code"><button class="jbgo" type="submit">▶️ Join</button><button class="jbwatch" type="submit" value="watch" aria-label="Just watch">👀</button></div><p class="jberr" aria-live="polite" hidden></p></form>
+<form class="joinbox livejoin" data-joinbox autocomplete="off"><label for="jcHome">🔑 Got a room code?</label><div class="jbrow"><input id="jcHome" class="jbin" maxlength="5" placeholder="_____" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="Room code"><button class="jbgo" type="submit">▶️ Join</button><button class="jbwatch" type="submit" value="watch" aria-label="Just watch">👀</button></div><p class="jberr" aria-live="polite" hidden></p></form>
 </div>
 <button class="pickbtn" type="button" data-q="pick">🎯 Not sure? Find a game that fits</button>
 </section>
@@ -422,7 +435,9 @@ body.signedin .signtop{display:none}
   if (n >= 5) { document.body.classList.add('returning'); document.getElementById('mine').after(document.getElementById('ways')); }
 })();
 </script>
+<section class="jump newg" id="newgames" hidden></section>
 <h2 class="allhead" id="allgames">🎮 All games</h2>
+<div class="orderbar" id="orderbar"></div>
 <nav class="kinds" id="kinds" aria-label="Jump to a kind of game"></nav>
 <main id="games"><noscript><ul><li><a href="bingo/">Bingo</a>: Listen for the calls, mark your card and shout BINGO!</li><li><a href="bonus-round/">Bonus Round</a>: Pick your letters, then solve the hidden phrase before time runs out!</li><li><a href="brain-wager/">Brain Wager</a>: Trivia where you bet on how sure you are! Live, take your time, or a tournament.</li><li><a href="calc-quest/">Calc Quest</a>: Reach the goal number on a wacky calculator, or beat a friend to it!</li><li><a href="capture-the-flag/">Capture the Flag</a>: Hide your army, sneak up and grab the other flag!</li><li><a href="casino/">Casino</a>: Take cards that add up to yours and build big piles!</li><li><a href="charge-rush/">Charge Rush</a>: Charge the gadgets before their batteries die!</li><li><a href="chinese-patience/">Chinese Patience</a>: Race to get rid of all your cards. Give some to the others!</li><li><a href="color-corner/">Color Corner</a>: Color pictures, draw your own, or color by number. Share with friends!</li><li><a href="comet-keys/">Comet Keys</a>: Type to catch comets, unlock ships and rescue space friends!</li><li><a href="cryptograms/">Cryptograms</a>: Crack the code to read a famous quote, or race your friends to it!</li><li><a href="cube-coach/">Cube Coach</a>: Solve your real twisty color cube, one easy turn at a time!</li><li><a href="daily-five/">Daily Five</a>: Find the secret 5-letter word! One a day, or play all you like.</li><li><a href="daily-fours/">Daily Fours</a>: A new puzzle every day! Sort 16 words into 4 secret groups.</li><li><a href="dominoes/">Domino Rally</a>: Build giant domino runs and knock them down!</li><li><a href="doodle-telephone/">Doodle Telephone</a>: Draw it, guess it, pass it on. Watch your word change!</li><li><a href="dragon-speller/">Dragon Speller</a>: Spell words to hatch dragons! Use your own school list.</li><li><a href="draw-guess/">Draw &amp; Guess</a>: Draw a secret word. Can everyone guess it? Play in teams too!</li><li><a href="echo-cave/">Echo Cave</a>: Shout a one-word clue! If two match, they echo away.</li><li><a href="fill-the-blank/">Fill the Blank</a>: SNOW ____? Write one word and try to match just one other player!</li><li><a href="firework-night/">Firework Night</a>: Tap the sky to launch fireworks, then share your own big show!</li><li><a href="franchise-frenzy/">Franchise Frenzy</a>: Tap, upgrade and hire coaches to build a sports team empire!</li><li><a href="gem-hunt/">Gem Hunt</a>: Think of the answer nobody else would say. Rare ones win!</li><li><a href="germ-patrol/">Germ Patrol</a>: Team up online to stop the germs and find 4 cures!</li><li><a href="hearts/">Hearts</a>: Dodge the hearts and that sneaky queen!</li><li><a href="if-you-were/">If You Were…</a>: If Grandma were a dessert, which would she be? Pick what everyone picks!</li><li><a href="island-builders/">Island Builders</a>: Build roads, houses and castles. There’s an easier game for little kids too!</li><li><a href="jam-room/">Jam Room</a>: Tap a piano, guitar and drums, then record your own song!</li><li><a href="letter-dash/">Letter Dash</a>: Say a word for the topic, tap its letter, and pass it on! Play online or on one device.</li><li><a href="letter-lists/">Letter Lists</a>: Roll a letter, then think of a word for every list. Fast!</li><li><a href="mind-match/">Mind Match</a>: Pick the pictures that fit the word. Do you think alike?</li><li><a href="mind-meter/">Mind Meter</a>: Give a clue, then everyone guesses the secret spot on the meter!</li><li><a href="mystery-colors/">Mystery Colors</a>: Color by number and find out what’s hiding in the picture!</li><li><a href="tick-tock-shop/">Order Up Bakery</a>: Bake, top and serve every order, then upgrade your bakery!</li><li><a href="pinball/">Pinball</a>: Launch the ball and flip it! Space, sports, animals and more.</li><li><a href="pinochle/">Pinochle</a>: Play Clabyosh with friends or the computer!</li><li><a href="plate-spotter/">Plate Spotter</a>: Spot license plates on a car trip and fill in the whole map!</li><li><a href="pocket-pet/">Pocket Pet</a>: Hatch your own pet! Feed it, play with it and watch it grow.</li><li><a href="secret-agents/">Secret Agents</a>: One word, one number: help your team find the hidden agents!</li><li><a href="spades/">Spades</a>: Team up, guess your tricks, then win just that many!</li><li><a href="dogdoku/">Sudogku</a>: Find the hidden dogs! Climb the Dog Path or race friends online.</li><li><a href="surprise-slides/">Surprise Slides</a>: Give a talk with slides you’ve never seen! Make it up as you go.</li><li><a href="family-game/">The Family Game</a>: Answer funny questions, then vote for the best answer!</li><li><a href="tile-tycoon/">Tile Tycoon</a>: Build companies, buy shares, and get rich in mergers!</li><li><a href="treat-tray/">Treat Tray</a>: Read the clues and find where every treat goes in the tray!</li><li><a href="two-truths/">Two Truths &amp; a Lie</a>: Write 2 true things and 1 fib. Can everyone find your lie?</li><li><a href="word-garden/">Word Garden</a>: Make words with your letter tiles! Play the computer or friends.</li><li><a href="word-shake/">Word Shake</a>: Swipe letters to find words. Only words nobody else finds score!</li><li><a href="yaniv/">Yaniv</a>: Get your cards super low, then shout YANIV!</li></ul></noscript></main>
 <footer><button class="fbbtn acctfoot" id="acctFoot" hidden data-acct="create">🔑 Make a free account</button><span id="homeTip">Tip: keep James Games on your Home Screen. iPhone or iPad: tap Share ⬆️ then “Add to Home Screen”. Android: tap the ⋮ menu then “Add to Home screen”.</span>
@@ -455,6 +470,7 @@ body.signedin .signtop{display:none}
   </div>
   <div class="fbbody" id="fbBody"></div>
 </dialog>
+<script src="popular.js"></script>
 <script>
 // ── The list of games. To add a game: put it in its own folder (with index.html
 //    and a 16:10 thumb.jpg) and add one entry here. Each section shows its games A–Z by name.
@@ -468,120 +484,120 @@ const SECTIONS = [
   { id: 'kids',  tab: '🧸 Kids', title: '🧸 Kids Games',  sub: 'Quick, fun games to tap and play.' },
 ];
 const GAMES = [
-  { folder: 'surprise-slides', section: 'guess', name: 'Surprise Slides', emoji: '📽️', color: '#4c3fb8',
+  { folder: 'surprise-slides', added: '2026-12-31', section: 'guess', name: 'Surprise Slides', emoji: '📽️', color: '#4c3fb8',
     blurb: 'Give a talk with slides you’ve never seen! Make it up as you go.' },
-  { folder: 'pinball', section: 'kids', name: 'Pinball', emoji: '🕹️', color: '#3b2a8f',
+  { folder: 'pinball', added: '2026-12-31', section: 'kids', name: 'Pinball', emoji: '🕹️', color: '#3b2a8f',
     blurb: 'Launch the ball and flip it! Space, sports, animals and more.' },
-  { folder: 'color-corner', section: 'kids', name: 'Color Corner', emoji: '🖍️', color: '#d6336c',
+  { folder: 'color-corner', added: '2026-12-28', section: 'kids', name: 'Color Corner', emoji: '🖍️', color: '#d6336c',
     blurb: 'Color pictures, draw your own, or color by number. Share with friends!' },
-  { folder: 'daily-five', section: 'word', name: 'Daily Five', emoji: '🖐️', color: '#6741d9',
+  { folder: 'daily-five', added: '2026-12-28', section: 'word', name: 'Daily Five', emoji: '🖐️', color: '#6741d9',
     blurb: 'Find the secret 5-letter word! One a day, or play all you like.' },
-  { folder: 'bonus-round', section: 'word', name: 'Bonus Round', emoji: '🎁', color: '#123a5a',
+  { folder: 'bonus-round', added: '2026-12-28', section: 'word', name: 'Bonus Round', emoji: '🎁', color: '#123a5a',
     blurb: 'Pick your letters, then solve the hidden phrase before time runs out!' },
-  { folder: 'plate-spotter', section: 'kids', name: 'Plate Spotter', emoji: '🚗', color: '#1b4965',
+  { folder: 'plate-spotter', added: '2026-12-27', section: 'kids', name: 'Plate Spotter', emoji: '🚗', color: '#1b4965',
     blurb: 'Spot license plates on a car trip and fill in the whole map!' },
-  { folder: 'firework-night', section: 'kids', name: 'Firework Night', emoji: '🎆', color: '#2b3a8f',
+  { folder: 'firework-night', added: '2026-12-27', section: 'kids', name: 'Firework Night', emoji: '🎆', color: '#2b3a8f',
     blurb: 'Tap the sky to launch fireworks, then share your own big show!' },
-  { folder: 'calc-quest', section: 'kids', name: 'Calc Quest', emoji: '🧮', color: '#e8590c',
+  { folder: 'calc-quest', added: '2026-12-27', section: 'kids', name: 'Calc Quest', emoji: '🧮', color: '#e8590c',
     blurb: 'Reach the goal number on a wacky calculator, or beat a friend to it!' },
-  { folder: 'cryptograms', section: 'word', name: 'Cryptograms', emoji: '🔐', color: '#1f4a3a',
+  { folder: 'cryptograms', added: '2026-12-27', section: 'word', name: 'Cryptograms', emoji: '🔐', color: '#1f4a3a',
     blurb: 'Crack the code to read a famous quote, or race your friends to it!' },
-  { folder: 'comet-keys', section: 'kids', name: 'Comet Keys', emoji: '☄️', color: '#364fc7',
+  { folder: 'comet-keys', added: '2026-12-27', section: 'kids', name: 'Comet Keys', emoji: '☄️', color: '#364fc7',
     blurb: 'Type to catch comets, unlock ships and rescue space friends!' },
-  { folder: 'dragon-speller', section: 'kids', name: 'Dragon Speller', emoji: '🐉', color: '#1f7a6c',
+  { folder: 'dragon-speller', added: '2026-12-27', section: 'kids', name: 'Dragon Speller', emoji: '🐉', color: '#1f7a6c',
     blurb: 'Spell words to hatch dragons! Use your own school list.' },
-  { folder: 'tick-tock-shop', section: 'kids', name: 'Order Up Bakery', emoji: '🧁', color: '#d6336c',
+  { folder: 'tick-tock-shop', added: '2026-12-30', section: 'kids', name: 'Order Up Bakery', emoji: '🧁', color: '#d6336c',
     blurb: 'Bake, top and serve every order, then upgrade your bakery!' },
-  { folder: 'jam-room', section: 'kids', name: 'Jam Room', emoji: '🎹', color: '#7048e8',
+  { folder: 'jam-room', added: '2026-12-27', section: 'kids', name: 'Jam Room', emoji: '🎹', color: '#7048e8',
     blurb: 'Tap a piano, guitar and drums, then record your own song!' },
-  { folder: 'mystery-colors', section: 'kids', name: 'Mystery Colors', emoji: '🎨', color: '#1098ad', hidden: true,
+  { folder: 'mystery-colors', added: '2026-12-27', section: 'kids', name: 'Mystery Colors', emoji: '🎨', color: '#1098ad', hidden: true,
     blurb: 'Color by number and find out what’s hiding in the picture!' },
-  { folder: 'daily-fours', section: 'word', name: 'Daily Fours', emoji: '🧩', color: '#17586b',
+  { folder: 'daily-fours', added: '2026-12-27', section: 'word', name: 'Daily Fours', emoji: '🧩', color: '#17586b',
     blurb: 'A new puzzle every day! Sort 16 words into 4 secret groups.' },
-  { folder: 'treat-tray', section: 'kids', name: 'Treat Tray', emoji: '🍪', color: '#c2255c',
+  { folder: 'treat-tray', added: '2026-12-26', section: 'kids', name: 'Treat Tray', emoji: '🍪', color: '#c2255c',
     blurb: 'Read the clues and find where every treat goes in the tray!' },
-  { folder: 'cube-coach', section: 'kids', name: 'Cube Coach', emoji: '🧩', color: '#e0349b',
+  { folder: 'cube-coach', added: '2026-12-26', section: 'kids', name: 'Cube Coach', emoji: '🧩', color: '#e0349b',
     blurb: 'Solve your real twisty color cube, one easy turn at a time!' },
-  { folder: 'echo-cave', section: 'guess', name: 'Echo Cave', emoji: '🦇', color: '#5b3fa0',
+  { folder: 'echo-cave', added: '2026-12-22', section: 'guess', name: 'Echo Cave', emoji: '🦇', color: '#5b3fa0',
     blurb: 'Shout a one-word clue! If two match, they echo away.' },
-  { folder: 'secret-agents', section: 'guess', name: 'Secret Agents', emoji: '🕵️', color: '#3b4a86',
+  { folder: 'secret-agents', added: '2026-12-22', section: 'guess', name: 'Secret Agents', emoji: '🕵️', color: '#3b4a86',
     blurb: 'One word, one number: help your team find the hidden agents!' },
-  { folder: 'fill-the-blank', section: 'guess', name: 'Fill the Blank', emoji: '🖍️', color: '#087f5b',
+  { folder: 'fill-the-blank', added: '2026-12-22', section: 'guess', name: 'Fill the Blank', emoji: '🖍️', color: '#087f5b',
     blurb: 'SNOW ____? Write one word and try to match just one other player!' },
-  { folder: 'spades',      section: 'card',  name: 'Spades',       emoji: '♠️', color: '#2a3f85',
+  { folder: 'spades', added: '2026-12-21',      section: 'card',  name: 'Spades',       emoji: '♠️', color: '#2a3f85',
     blurb: 'Team up, guess your tricks, then win just that many!' },
-  { folder: 'hearts',      section: 'card',  name: 'Hearts',       emoji: '♥️', color: '#8a2344',
+  { folder: 'hearts', added: '2026-12-21',      section: 'card',  name: 'Hearts',       emoji: '♥️', color: '#8a2344',
     blurb: 'Dodge the hearts and that sneaky queen!' },
-  { folder: 'if-you-were', section: 'guess', name: 'If You Were…', emoji: '💭', color: '#c2347a',
+  { folder: 'if-you-were', added: '2026-12-21', section: 'guess', name: 'If You Were…', emoji: '💭', color: '#c2347a',
     blurb: 'If Grandma were a dessert, which would she be? Pick what everyone picks!' },
-  { folder: 'brain-wager', section: 'guess', name: 'Brain Wager', emoji: '💡', color: '#1c7ed6',
+  { folder: 'brain-wager', added: '2026-12-20', section: 'guess', name: 'Brain Wager', emoji: '💡', color: '#1c7ed6',
     blurb: 'Trivia where you bet on how sure you are! Live, take your time, or a tournament.' },
   // 🏡 My House isn't a game any more: it's where the Bricks from every game go, with its own card at the top of this page
   // (houseCard). It stays listed for feedback and usage. Its folder keeps its old name.
-  { folder: 'dream-house', section: 'kids', name: 'My House', emoji: '🏡', color: '#8c2f0b', hidden: true, card: true,
+  { folder: 'dream-house', added: '2026-12-26', section: 'kids', name: 'My House', emoji: '🏡', color: '#8c2f0b', hidden: true, card: true,
     blurb: 'Earn Bricks in every game and build your own 3D house!' },
   // 🏁 Cryptogram Race is played from inside Cryptograms (its 🏁 Race friends card), like Sudogku Race below.
-  { folder: 'cryptograms-race', section: 'word', name: 'Cryptogram Race', emoji: '🏁', color: '#d9480f', hidden: true,
+  { folder: 'cryptograms-race', added: '2026-12-27', section: 'word', name: 'Cryptogram Race', emoji: '🏁', color: '#d9480f', hidden: true,
     blurb: 'Race friends online to crack the same secret quote first!' },
   // 🏁 Bonus Round Race is played from inside Bonus Round (its 🏁 Play live with friends card).
-  { folder: 'bonus-round-race', section: 'word', name: 'Bonus Round Race', emoji: '🏁', color: '#0a2338', hidden: true,
+  { folder: 'bonus-round-race', added: '2026-12-28', section: 'word', name: 'Bonus Round Race', emoji: '🏁', color: '#0a2338', hidden: true,
     blurb: 'Solve the same hidden phrase live with friends, each with your own letters!' },
   // 🏁 Calc Quest Race is played from inside Calc Quest (its 🏁 Race friends card).
-  { folder: 'calc-quest-race', section: 'kids', name: 'Calc Quest Race', emoji: '🏁', color: '#24305e', hidden: true,
+  { folder: 'calc-quest-race', added: '2026-12-27', section: 'kids', name: 'Calc Quest Race', emoji: '🏁', color: '#24305e', hidden: true,
     blurb: 'Race friends online to reach every goal number first!' },
   // 🏁 Sudogku Race is played from inside Sudogku (its 🏁 Race friends card), so it has no tile of its own (hidden),
   // but it stays listed for room codes, invites, feedback and the Inbox.
-  { folder: 'dogdoku-race', section: 'board', name: 'Sudogku Race', emoji: '🏁', color: '#3f8cff', hidden: true,
+  { folder: 'dogdoku-race', added: '2026-12-20', section: 'board', name: 'Sudogku Race', emoji: '🏁', color: '#3f8cff', hidden: true,
     blurb: 'Race friends online to find the hidden dogs first!' },
-  { folder: 'word-shake', section: 'word', name: 'Word Shake', emoji: '🔠', color: '#7048e8',
+  { folder: 'word-shake', added: '2026-12-20', section: 'word', name: 'Word Shake', emoji: '🔠', color: '#7048e8',
     blurb: 'Swipe letters to find words. Only words nobody else finds score!' },
-  { folder: 'word-garden', section: 'word', name: 'Word Garden', emoji: '🌻', color: '#2f9e44',
+  { folder: 'word-garden', added: '2026-12-20', section: 'word', name: 'Word Garden', emoji: '🌻', color: '#2f9e44',
     blurb: 'Make words with your letter tiles! Play the computer or friends.' },
-  { folder: 'doodle-telephone', section: 'guess', name: 'Doodle Telephone', emoji: '📞', color: '#16697a',
+  { folder: 'doodle-telephone', added: '2026-12-20', section: 'guess', name: 'Doodle Telephone', emoji: '📞', color: '#16697a',
     blurb: 'Draw it, guess it, pass it on. Watch your word change!' },
-  { folder: 'letter-dash', section: 'word', name: 'Letter Dash', emoji: '🔤', color: '#ff5c8a',
+  { folder: 'letter-dash', added: '2026-12-20', section: 'word', name: 'Letter Dash', emoji: '🔤', color: '#ff5c8a',
     blurb: 'Say a word for the topic, tap its letter, and pass it on! Play online or on one device.' },
-  { folder: 'germ-patrol', section: 'board', name: 'Germ Patrol', emoji: '🦠', color: '#0ca678',
+  { folder: 'germ-patrol', added: '2026-12-20', section: 'board', name: 'Germ Patrol', emoji: '🦠', color: '#0ca678',
     blurb: 'Team up online to stop the germs and find 4 cures!' },
-  { folder: 'mind-meter', section: 'guess', name: 'Mind Meter', emoji: '🎯', color: '#0c8599',
+  { folder: 'mind-meter', added: '2026-12-20', section: 'guess', name: 'Mind Meter', emoji: '🎯', color: '#0c8599',
     blurb: 'Give a clue, then everyone guesses the secret spot on the meter!' },
-  { folder: 'gem-hunt', section: 'word', name: 'Gem Hunt', emoji: '💎', color: '#7048e8',
+  { folder: 'gem-hunt', added: '2026-12-17', section: 'word', name: 'Gem Hunt', emoji: '💎', color: '#7048e8',
     blurb: 'Think of the answer nobody else would say. Rare ones win!' },
-  { folder: 'franchise-frenzy', section: 'kids', name: 'Franchise Frenzy', emoji: '🏟️', color: '#f08c00',
+  { folder: 'franchise-frenzy', added: '2026-12-17', section: 'kids', name: 'Franchise Frenzy', emoji: '🏟️', color: '#f08c00',
     blurb: 'Tap, upgrade and hire coaches to build a sports team empire!' },
-  { folder: 'bingo', section: 'board', name: 'Bingo', emoji: '🎱', color: '#6741d9',
+  { folder: 'bingo', added: '2026-12-16', section: 'board', name: 'Bingo', emoji: '🎱', color: '#6741d9',
     blurb: 'Listen for the calls, mark your card and shout BINGO!' },
-  { folder: 'island-builders', section: 'board', name: 'Island Builders', emoji: '🏝️', color: '#1c7ed6',
+  { folder: 'island-builders', added: '2026-12-15', section: 'board', name: 'Island Builders', emoji: '🏝️', color: '#1c7ed6',
     blurb: 'Build roads, houses and castles. There’s an easier game for little kids too!' },
-  { folder: 'pocket-pet', section: 'kids', name: 'Pocket Pet', emoji: '🐣', color: '#ff8fab',
+  { folder: 'pocket-pet', added: '2026-12-15', section: 'kids', name: 'Pocket Pet', emoji: '🐣', color: '#ff8fab',
     blurb: 'Hatch your own pet! Feed it, play with it and watch it grow.' },
-  { folder: 'draw-guess', section: 'guess', name: 'Draw & Guess', emoji: '🎨', color: '#e64980',
+  { folder: 'draw-guess', added: '2026-12-15', section: 'guess', name: 'Draw & Guess', emoji: '🎨', color: '#e64980',
     blurb: 'Draw a secret word. Can everyone guess it? Play in teams too!' },
-  { folder: 'dogdoku', section: 'kids', name: 'Sudogku', emoji: '🐶', color: '#ff8a3d',
+  { folder: 'dogdoku', added: '2026-12-15', section: 'kids', name: 'Sudogku', emoji: '🐶', color: '#ff8a3d',
     blurb: 'Find the hidden dogs! Climb the Dog Path or race friends online.' },
-  { folder: 'two-truths', section: 'guess', name: 'Two Truths & a Lie', emoji: '🤥', color: '#e8590c',
+  { folder: 'two-truths', added: '2026-12-14', section: 'guess', name: 'Two Truths & a Lie', emoji: '🤥', color: '#e8590c',
     blurb: 'Write 2 true things and 1 fib. Can everyone find your lie?' },
-  { folder: 'family-game', section: 'guess', name: 'The Family Game', emoji: '👨‍👩‍👧‍👦', color: '#7b2cbf',
+  { folder: 'family-game', added: '2026-12-14', section: 'guess', name: 'The Family Game', emoji: '👨‍👩‍👧‍👦', color: '#7b2cbf',
     blurb: 'Answer funny questions, then vote for the best answer!' },
-  { folder: 'letter-lists', section: 'word', name: 'Letter Lists', emoji: '📝', color: '#1098ad',
+  { folder: 'letter-lists', added: '2026-12-14', section: 'word', name: 'Letter Lists', emoji: '📝', color: '#1098ad',
     blurb: 'Roll a letter, then think of a word for every list. Fast!' },
-  { folder: 'capture-the-flag', section: 'board', name: 'Capture the Flag', emoji: '🚩', color: '#2f9e44',
+  { folder: 'capture-the-flag', added: '2026-12-14', section: 'board', name: 'Capture the Flag', emoji: '🚩', color: '#2f9e44',
     blurb: 'Hide your army, sneak up and grab the other flag!' },
-  { folder: 'mind-match',  section: 'guess', name: 'Mind Match',   emoji: '🧠', color: '#7048e8',
+  { folder: 'mind-match', added: '2026-12-14',  section: 'guess', name: 'Mind Match',   emoji: '🧠', color: '#7048e8',
     blurb: 'Pick the pictures that fit the word. Do you think alike?' },
-  { folder: 'chinese-patience', section: 'card',  name: 'Chinese Patience', emoji: '🐉', color: '#c92a2a',
+  { folder: 'chinese-patience', added: '2026-12-14', section: 'card',  name: 'Chinese Patience', emoji: '🐉', color: '#c92a2a',
     blurb: 'Race to get rid of all your cards. Give some to the others!' },
-  { folder: 'casino',      section: 'card',  name: 'Casino',       emoji: '♦️', color: '#14774a',
+  { folder: 'casino', added: '2026-12-14',      section: 'card',  name: 'Casino',       emoji: '♦️', color: '#14774a',
     blurb: 'Take cards that add up to yours and build big piles!' },
-  { folder: 'yaniv',       section: 'card',  name: 'Yaniv',        emoji: '🃏', color: '#e8590c',
+  { folder: 'yaniv', added: '2026-12-14',       section: 'card',  name: 'Yaniv',        emoji: '🃏', color: '#e8590c',
     blurb: 'Get your cards super low, then shout YANIV!' },
-  { folder: 'pinochle',    section: 'card',  name: 'Pinochle',     icon: 'pinochle/img/logo-180.png', color: '#1f7a4d',
+  { folder: 'pinochle', added: '2026-12-14',    section: 'card',  name: 'Pinochle',     icon: 'pinochle/img/logo-180.png', color: '#1f7a4d',
     blurb: 'Play Clabyosh with friends or the computer!' },
-  { folder: 'tile-tycoon', section: 'board', name: 'Tile Tycoon',  emoji: '🏢', color: '#4c6ef5',
+  { folder: 'tile-tycoon', added: '2026-12-14', section: 'board', name: 'Tile Tycoon',  emoji: '🏢', color: '#4c6ef5',
     blurb: 'Build companies, buy shares, and get rich in mergers!' },
-  { folder: 'dominoes',    section: 'kids',  name: 'Domino Rally', icon: 'dominoes/icon-512.png', color: '#ff7a59',
+  { folder: 'dominoes', added: '2026-12-13',    section: 'kids',  name: 'Domino Rally', icon: 'dominoes/icon-512.png', color: '#ff7a59',
     blurb: 'Build giant domino runs and knock them down!' },
-  { folder: 'charge-rush', section: 'kids',  name: 'Charge Rush',  emoji: '🔋', color: '#2bb673',
+  { folder: 'charge-rush', added: '2026-12-14', section: 'kids',  name: 'Charge Rush',  emoji: '🔋', color: '#2bb673',
     blurb: 'Charge the gadgets before their batteries die!' },
 ];
 
@@ -619,6 +635,15 @@ function section(cls, title, sub, link, games, empty, id = '') {
     + (games.length ? `<div class="grid">${games.map(tile).join('')}</div>` : `<p class="allfav">${empty}</p>`) + '</section>';
 }
 
+// ✨ New this week: games added in the last 7 days (each GAMES entry's `added`), newest first, 6 at most (4 on a phone).
+function renderNew() {
+  const box = document.getElementById('newgames'), cut = Date.now() - 7 * 864e5;
+  const games = GAMES.filter((g) => !g.hidden && g.added && Date.parse(`${g.added}T12:00:00`) >= cut)
+    .sort((a, b) => b.added.localeCompare(a.added) || byName(a, b)).slice(0, 6);
+  box.hidden = !games.length;
+  box.innerHTML = games.length ? `<h2 class="sec">✨ New this week</h2><div class="jrow">${games.map((g) => `<a href="${g.folder}/"><img src="${g.folder}/thumb.jpg" alt="" loading="lazy">${g.name.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</a>`).join('')}</div>` : '';
+}
+addEventListener('jgorder', () => render());
 const main = document.getElementById('games');
 function render() {
   const favGames = GAMES.filter((g) => favs.has(g.folder)).sort(byName);
@@ -627,13 +652,21 @@ function render() {
   const board = '<div class="lbbar"><a class="seclink" href="stats/">🏆 Leaderboard</a><span>See who’s winning the board and card games.</span></div>';
   let h = favGames.length ? section('fav', '⭐ My Favorites', 'Your games, right at the top. Tap ⭐ to take one off.', null, favGames)
     : '<p class="hint">Tip: tap ☆ on a game to pin it to the top.</p>';
-  for (const sec of SECTIONS) {
+  // 🔥 Most played first (popular.js), the default: one list of every kind. 🔤 A to Z: each kind in its own section.
+  const hot = !!window.jgOrder?.hot();
+  document.body.classList.toggle('hot', hot);
+  document.getElementById('orderbar').innerHTML = window.jgOrder ? window.jgOrder.switchHTML() : '';
+  if (hot) {
+    const games = window.jgOrder.sort(GAMES.filter((g) => !favs.has(g.folder) && !g.hidden));
+    h += section('', '🔥 Most played', window.jgOrder.known() ? 'What people played most in the last 7 days.' : 'Every game, A to Z.', null, games, '', 'kind-hot');
+  } else for (const sec of SECTIONS) {
     // A–Z inside each section, so a game is easy to find.
     const games = GAMES.filter((g) => (g.section || 'kids') === sec.id && !favs.has(g.folder) && !g.hidden).sort(byName);
     if (!games.length) continue;
     h += section('', sec.title, sec.sub, null, games, '', `kind-${sec.id}`);
   }
   main.innerHTML = h + board;
+  renderNew();
   document.getElementById('kinds').innerHTML = SECTIONS.filter((sec) => document.getElementById(`kind-${sec.id}`))
     .map((sec) => { const [e, t] = sec.tab.split(' '); return `<button type="button" data-kind-go="${sec.id}" aria-label="Go to ${sec.title.replace(/^\S+ /, '')}"><span aria-hidden="true">${e}</span>${t}</button>`; }).join('');
 }

@@ -57,17 +57,20 @@
   function groups(k) {
     const list = gamesFor(k);
     if (!list.length) return '<p class="none">No games here are for little kids yet. Tap 🧸 Little kids to see them all.</p>';
+    // 🔥 most played first (popular.js), or 🔤 A to Z by kind
+    const hot = !!window.jgOrder?.hot(), order = (l) => (hot ? window.jgOrder.sort(l) : l);
     if (k === 'challenge') {
-      return block('⚔️ Head to head', 'You both get the same puzzle or take turns. The better score wins.', list.filter((g) => FITS[g.folder].ch !== 'team'), k)
-        + block('🤝 Team up', 'Play together, not against each other. Beat your best as a team.', list.filter((g) => FITS[g.folder].ch === 'team'), k);
+      return block('⚔️ Head to head', 'You both get the same puzzle or take turns. The better score wins.', order(list.filter((g) => FITS[g.folder].ch !== 'team')), k)
+        + block('🤝 Team up', 'Play together, not against each other. Beat your best as a team.', order(list.filter((g) => FITS[g.folder].ch === 'team')), k);
     }
+    if (hot) return block('🔥 Most played', window.jgOrder.known() ? 'What people played most in the last 7 days.' : '', order(list), k);
     return SECTIONS.map((sec) => block(sec.title, '', list.filter((g) => (g.section || 'kids') === sec.id), k)).join('');
   }
   function tools(k) {
     const kids = kidsOnly();
-    const sw = `<button type="button" class="kidsw" data-kids aria-pressed="${kids}"><i aria-hidden="true">${kids ? '✓' : ''}</i>🧸 Little kids</button>`;
+    const sw = `<button type="button" class="kidsw" data-kids aria-pressed="${kids}"><i aria-hidden="true">${kids ? '✓' : ''}</i>🧸 Little kids</button>${window.jgOrder ? window.jgOrder.switchHTML() : ''}`;
     if (k === 'live') {
-      return `<form class="joinbox" data-joinbox autocomplete="off"><label for="jcMode">🔑 Got a room code?</label><div class="jbrow"><input id="jcMode" class="jbin" maxlength="6" placeholder="_____" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="Room code"><button class="jbgo" type="submit">▶️ Join</button><button class="jbwatch" type="submit" value="watch" aria-label="Just watch">👀</button></div><p class="jberr" aria-live="polite" hidden></p></form>
+      return `<form class="joinbox" data-joinbox autocomplete="off"><label for="jcMode">🔑 Got a room code?</label><div class="jbrow"><input id="jcMode" class="jbin" maxlength="5" placeholder="_____" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="Room code"><button class="jbgo" type="submit">▶️ Join</button><button class="jbwatch" type="submit" value="watch" aria-label="Just watch">👀</button></div><p class="jberr" aria-live="polite" hidden></p></form>
         <div class="mtools">${sw}<button type="button" data-q="pick">🎯 What should we play?</button><a href="vote/">🗳️ Vote together</a>${signedIn() ? '<a href="night/?new=1">📅 Plan a game night</a>' : ''}</div>`;
     }
     if (k === 'challenge') return `<div class="mtools">${sw}${signedIn() ? '<a href="challenges/">⚔️ My challenges</a>' : ''}</div>`;
@@ -123,6 +126,7 @@
       try { if (k === 'challenge') sessionStorage.setItem('jg.goWay', `duel:${f}`); else sessionStorage.removeItem('jg.goWay'); } catch (x) { /* */ }
     }
   });
+  addEventListener('jgorder', () => { if (shown) { const y = scrollY; draw(shown); scrollTo(0, y); } });
   counts();
   route();
   window.jgWays = { WAYS, gamesFor };   // for tests
