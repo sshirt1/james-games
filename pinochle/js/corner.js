@@ -50,6 +50,9 @@ function covers(box, link) {
   const l = link.getBoundingClientRect(), y = l.top + l.height / 2;
   for (let p = box; p && !p.contains(link); p = p.parentElement) {   // the box, or the dimmed backdrop around it
     const b = p.getBoundingClientRect(); if (y > b.top - 24 && y < b.bottom) return true;
+    // the page behind a start screen that covers the window was scrolled (a long end screen): its 🏠 is out of sight, and
+    // could only come back into sight under the start screen, so it can't be the way back
+    if ((y < 0 || y > innerHeight) && getComputedStyle(p).position === 'fixed') return true;
   }
   return false;
 }
