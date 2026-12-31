@@ -20,6 +20,7 @@ const PAGES = {
   'calc-quest': ['free calculator number puzzles', 'Reach the goal number on a calculator with only a few odd keys and a few presses. 360 free number puzzles from easy to very tricky, with hints. Play solo, race friends online or challenge a friend to beat your time.'],
   'capture-the-flag': ['free online strategy board game', 'Hide your flag and your army of animals, then sneak across the board to grab the other side’s flag. A free strategy board game to play online.'],
   casino: ['free online card game', 'Play the classic card game Casino free: take table cards that match or add up to yours and build big piles. Against the computer or online with friends.'],
+  pinball: ['free pinball game', 'Launch the ball, flip it back up and light up the table. A free pinball game with space, sports, animal, ocean and candy themes.'],
   'charge-rush': ['free quick game for kids', 'Plug in the gadgets before their batteries run out! A free, quick tapping game for kids that plays right in the browser.'],
   'chinese-patience': ['free online card game', 'A free race to get rid of all your cards. Build up the shared piles and load cards onto the other players. Against the computer or online with friends.'],
   'cube-coach': ['learn to solve a color cube, step by step', 'Solve your real twisty color cube one easy turn at a time. A free guide for kids: match your cube to the picture, then follow the turns.'],

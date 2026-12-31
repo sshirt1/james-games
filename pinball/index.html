@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Pinball: free pinball game</title>
+<!-- seo: written by tools/seo.mjs -->
+<meta name="description" content="Launch the ball, flip it back up and light up the table. A free pinball game with space, sports, animal, ocean and candy themes.">
+<meta name="apple-mobile-web-app-title" content="Pinball">
+<link rel="canonical" href="https://jamesgames.online/pinball/">
+<meta property="og:site_name" content="James Games">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pinball: free pinball game">
+<meta property="og:description" content="Launch the ball, flip it back up and light up the table. A free pinball game with space, sports, animal, ocean and candy themes.">
+<meta property="og:url" content="https://jamesgames.online/pinball/">
+<meta property="og:image" content="https://jamesgames.online/pinball/thumb.jpg">
+<meta property="og:image:width" content="960">
+<meta property="og:image:height" content="600">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /seo -->
+<meta name="claude:search" content="Pinball on James Games: a free pinball game for kids and grown-ups that plays in the browser on iPhone, iPad and computers. Hold the right side of the screen and let go to launch the ball, then tap the left or right side (or the arrow keys) to flip. The table has three pop bumpers, two slingshots, three top lanes that multiply points up to ×5, six letter targets that spell a word, a hole that catches and shoots out the ball, and a loop up the left side. Missions in the middle of the table rank you up; every third starts multiball and the fourth gives an extra ball. Three balls, with a ball save for 8 seconds after each launch. Five themes change the colors, pictures, words and sounds: Star Voyage (space, the default), Big Game (sports), Jungle Jam (animals), Deep Dive (ocean) and Sweet Shop (candy). Best scores are saved per theme on the account, with a leaderboard and medals.">
+<meta name="theme-color" content="#060a24">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../pinochle/js/kidkit.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <header><a class="ic" href="../" aria-label="All games">🏠</a><button class="ic" id="menu" aria-label="Menu">☰</button><h1 id="title">🕹️ Pinball</h1><div id="hud"></div><button class="ic" id="snd" aria-label="Sound on or off">🔊</button></header>
+  <main id="stage"><canvas id="cv" aria-label="The pinball table"></canvas><div id="spot"></div></main>
+</div>
+<div id="start"></div>
+<dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script src="../pinochle/js/coach.js"></script>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module" src="./game.js"></script>
+<!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

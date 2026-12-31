@@ -208,6 +208,9 @@ const GAMES = [
     extras: [['level', '🧮 Levels solved'], ['perfects', '🧠 Solved with no help'], ['duelWins', '📬 Challenges won']] },
   { key: 'calcquestrace', fn: 'calc_quest_race_leaderboard', name: 'Calc Quest Race', emoji: '🏁', color: '#5f3dc4',
     extras: [['firsts', '🥇 Rounds finished first'], ['solved', '🏁 Rounds finished'], ['stars', '⭐ Stars']] },
+  // Pinball: a win is a game with 3 missions or more; the best score is in any theme.
+  { key: 'pinball', fn: 'pinball_leaderboard', name: 'Pinball', emoji: '🕹️', color: '#3b2a8f',
+    extras: [['best', '🌟 Best score', (v) => v.toLocaleString()], ['missions', '🎯 Missions finished']] },
   // Franchise Frenzy: wins are seasons won (levels finished); ranked by level.
   { key: 'franchisefrenzy', fn: 'franchise_frenzy_leaderboard', name: 'Franchise Frenzy', emoji: '🏟️', color: '#f08c00',
     extras: [['level', '🏟️ Level'], ['athletes', '🧑‍🤝‍🧑 Star athletes'], ['events', '🎉 Events played']] },
@@ -403,6 +406,7 @@ function awardList() {
     { ico: '🔤', what: 'Most letters tapped (Letter Dash)', c: '#ff5c8a', t: T(G('letterdash'), 'letters', (p) => num(p.letterdash?.letters)), fmt: (v) => `${v} letters` },
     { ico: '🙋', what: 'Best Letter Dash solo score', c: '#ff5c8a', t: T(G('letterdash'), 'bestSolo', (p) => num(p.letterdash?.bestSolo)), fmt: (v) => `${v} letters in one go` },
     { ico: '🏟️', what: 'Highest Franchise Frenzy level', c: '#f08c00', t: T(G('franchisefrenzy'), 'level', (p) => num(p.franchisefrenzy?.level)), fmt: (v) => `level ${v}` },
+    { ico: '🕹️', what: 'Highest Pinball score', c: '#3b2a8f', t: T(G('pinball'), 'best', (p) => num(p.pinball?.best)), fmt: (v) => `${v.toLocaleString()} points` },
     { kind: 'top', ico: '🏅', what: 'Most medals', c: '#ffd43b', t: T('all', 'medals', (p) => num(medals.counts[p.id])), fmt: (v) => `${v} medals` },
     { ico: '🧱', what: 'Most Casino builds', c: '#14774a', t: T(G('casino'), 'builds', (p) => num(p.casino?.builds)), fmt: (v) => `${v} builds` },
   ];

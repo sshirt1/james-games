@@ -24,12 +24,12 @@ export function plays(game = folder) {
 const HELP = /^(❓\s*How (to|it)|🎓\s*Learn )/u, HOME = 'a[href="../"]', PAGES = ['groups', 'night', 'profile', 'stats', 'vote', 'charge-rush'];   // pages with no start screen: their 🏠 gets the arrow, but no words (no room)
 const isHome = (a) => /^🏠\s*All games/u.test(a.textContent.trim());
 const CSS = `.jgc-hide{display:none!important}
-.jgc{position:sticky;top:0;z-index:30;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;height:46px;margin:0 auto 8px;pointer-events:none;box-sizing:border-box;width:100%;max-width:760px;grid-column:1/-1;flex:none}
+.jgcb{position:sticky;top:0;z-index:30;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;height:46px;margin:0 auto 8px;pointer-events:none;box-sizing:border-box;width:100%;max-width:760px;grid-column:1/-1;flex:none}
 #app .jgc-back,.jgc-back.jgc-back,.jgc-help.jgc-help{pointer-events:auto;box-sizing:border-box;display:inline-flex!important;align-items:center;justify-content:center;gap:6px;flex:none;width:auto;min-width:46px;height:46px;min-height:46px;margin:0;padding:0 15px 0 11px;border:2px solid rgba(20,30,60,.16);border-radius:23px;background:#fff;color:#1b2a4a;font-family:inherit;font-size:17px;font-weight:700;line-height:1;text-decoration:none;white-space:nowrap;box-shadow:0 2px 7px rgba(10,15,40,.22);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .jgc-back svg{width:13px;height:20px;flex:none}.jgc-back:active,.jgc-help:active{transform:scale(.96)}
 .jgc-back:focus-visible,.jgc-help:focus-visible{outline:3px solid #ffd43b;outline-offset:2px}
 
-.jgc-help.jgc-help{width:46px;padding:0;font-size:21px}.jgc>:only-child.jgc-help{margin-left:auto}
+.jgc-help.jgc-help{width:46px;padding:0;font-size:21px}.jgcb>:only-child.jgc-help{margin-left:auto}
 .jgc-menu{position:fixed;z-index:2147483000;display:grid;gap:8px;padding:10px;border-radius:22px;background:#fff;color:#1b2a4a;box-shadow:0 10px 34px rgba(10,15,40,.4);border:2px solid rgba(20,30,60,.14)}
 .jgc-menu button{min-width:210px;min-height:56px;border:0;border-radius:16px;background:#e6ecf6;color:inherit;font:inherit;font-family:inherit;font-size:19px;font-weight:700;cursor:pointer;padding:6px 16px}
 .jgc-menu button.l{background:#7048e8;color:#fff}`;
@@ -125,7 +125,7 @@ function start(a) {
     if (isHome(a)) pill(link);
     if (knows) { const h = helpButton(help); link.parentElement.append(h); made.push(h); for (const b of link.parentElement.querySelectorAll('[aria-label="How to play"]')) if (b !== h) { b.classList.add('jgc-hide'); live.push({ from: a, made: [], shown: b }); } }
   } else {
-    const at = box || screen, bar = el('div', 'jgc', ''), y = at.scrollTop;
+    const at = box || screen, bar = el('div', 'jgcb', ''), y = at.scrollTop;
     band(bar, at, box);
     if (isHome(a)) { const l = el('a', 'jgc-back', `${ARROW}<span>All games</span>`); l.href = '../'; bar.append(l); }
     if (knows) bar.append(helpButton(help));
@@ -145,7 +145,7 @@ function look() {
     if (x.link && !x.from.isConnected) { x.link.innerHTML = x.link.dataset.jgcWas; x.link.classList.remove('jgc-back'); }
     return false;
   });
-  for (const a of document.querySelectorAll(HOME)) if (!a.dataset.jgc && !a.closest('.jgc,dialog') && isHome(a) && !a.classList.contains('jgc-back')) start(a);
+  for (const a of document.querySelectorAll(HOME)) if (!a.dataset.jgc && !a.closest('.jgcb,dialog') && isHome(a) && !a.classList.contains('jgc-back')) start(a);
   if (menu && !document.querySelector('.jgc-help')) close();
 }
 

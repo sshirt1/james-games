@@ -59,6 +59,7 @@
     'color-corner': 'color by number, colour by number, paint by number, coloring, colouring, coloring book, color, colour, paint, painting, pixel art, pixel, picture, art, draw, drawing, numbers, mystery colors, mystery, crayons, crayon, crayola, colering, colorring, coloring pages, colouring in, doodle, doodling, sketch, sketching, blank page, markers, art studio, glitter, mandala, fill, paint bucket, kids drawing, gallery, learn to draw, how to draw, drawing lessons, draw step by step, step by step drawing, tracing, trace, dot to dot, connect the dots, drawing for kids, art lessons, learn drawing',
     'treat-tray': 'chocolate fix, chocolate, challenge, challenge a friend, versus, chocolates, candy, cookie, cookies, treats, sweets, bakery, logic, logic puzzle, thinkfun, clues, sudoku, deduction, puzzle, puzzles, brain, shapes, colors, colours',
     'cube-coach': 'rubik, rubiks, rubix, rubics, rubicks, rubiks cube, rubix cube, magic cube, speed cube, 3x3, cube, cubes, twisty, puzzle, puzzles, solve, solver, how to solve, colors, colours, learn',
+    pinball: 'pin ball, pinbal, pinbol, flipper, flippers, bumper, bumpers, arcade, ball, space, rocket, sports, animals, jungle, ocean, candy, plunger, high score, retro, quick, kids',
     'charge-rush': 'battery, batteries, charge, charger, charging, phone, phones, gadgets, plug, time management, arcade, drag, quick, kids',
   };
   // Plain words for each section of the home page, so "cards" or "board game" finds them all.
