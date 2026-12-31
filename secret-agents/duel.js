@@ -91,7 +91,13 @@ export class Pairs {
     return `<div class="acct">${old ? '<h3>📬 Take turns with a friend</h3>' : HEAD}${this.err && !this.view ? `<p class="note">${esc(this.err)}</p>` : ''}${this.L ? this.L.challengesHTML(items, { attr: 'sa', face: (id) => this.L.avatarHTML(id, '🙂') }) + this.L.linkRowsHTML(this.links, 'sa') : ''}<button class="btn small ${mine.length ? 'gray' : 'go'}" data-sa="new">📬 New game for two</button></div>`;
   }
   waiting() { return !!this.me && (this.games || []).some((g) => g.status === 'active' && g.turn === this.me && g.state?.words); }
-  async pull() { if (!this.me) return; try { const L = await this.lib(); [this.games, this.links] = await Promise.all([L.listGames(GAME), L.myLinks(GAME)]); this.err = ''; } catch (e) { this.err = e.message; } if (!this.view && this.o.inMenu()) this.o.changed(); }
+  // Only redraws the start screen when something changed, so a tap isn't lost to a redraw for nothing
+  async pull() {
+    if (!this.me) return;
+    try { const L = await this.lib(); [this.games, this.links] = await Promise.all([L.listGames(GAME), L.myLinks(GAME)]); this.err = ''; } catch (e) { this.err = e.message; }
+    const key = JSON.stringify([this.games, this.links, this.err]); if (key === this.seen) return; this.seen = key;
+    if (!this.view && this.o.inMenu()) this.o.changed();
+  }
   async start() {
     if (this.asked && this.me) { const id = this.asked; this.asked = null; this.open(id); }
     if (!this.me) return;
@@ -124,7 +130,7 @@ export class Pairs {
   }
   newHTML(err) {
     const P = this.people; if (P) this.L.wantAvatars(P.map((p) => p.id));
-    const rows = !P ? '<p>⏳ Finding your friends…</p>' : P.length ? P.map((p) => `<button class="sa-row ${this.who === p.id ? 'on' : ''}" data-sa="who" data-v="${esc(p.id)}" aria-pressed="${this.who === p.id}">${this.face(p.id)}<span>${esc(p.name)}${this.rv?.ready ? this.L.rivalHTML(this.rv.get(p.id), p.name) : ''}</span><b>${this.who === p.id ? '✅' : ''}</b></button>`).join('')
+    const rows = !P ? '<p>⏳ Finding your friends…</p>' : P.length ? P.map((p) => `<button class="sa-row ${this.who === p.id ? 'on' : ''}" data-sa="who" data-v="${esc(p.id)}" aria-pressed="${this.who === p.id}">${this.face(p.id)}<span>${esc(p.name)}${this.rv?.ready ? (this.rv.get(p.id) ? this.L.rivalHTML(this.rv.get(p.id), p.name) : '<small class="jgr">🤝 Your first game together</small>') : ''}</span><b>${this.who === p.id ? '✅' : ''}</b></button>`).join('')
       : '<p>You don’t have any friends here yet. <a href="../#friends" style="color:#a5d8ff">👥 Add one</a> by their username, or send a link.</p>';
     const seg = (list, cur, a) => `<div class="seg">${list.map(([v, l, s]) => `<button class="${String(v) === String(cur) ? 'on' : ''}" data-sa="${a}" data-v="${v}" aria-pressed="${String(v) === String(cur)}">${l}${s ? ` <small>${s}</small>` : ''}</button>`).join('')}</div>`;
     return `<h2>📬 New game for two</h2>${err}<h3>Who do you want to play with?</h3>${rows}
@@ -219,7 +225,7 @@ export class Pairs {
     const was = this.row;
     this.row = d.game; this.map = d.map || ''; this.maps = d.maps || null;
     if (!was || was.id !== d.game.id || was.version !== d.game.version) this.pick = -1;
-    if (was?.id === d.game.id && d.game.status === 'active' && d.game.turn === this.me && d.game.state.ph === 'clue' && was.state.ph !== 'clue') { this.word = ''; this.num = 1; }
+    if (was?.id === d.game.id && d.game.status === 'active' && d.game.turn === this.me && d.game.state.ph === 'clue' && was.state?.ph !== 'clue') { this.word = ''; this.num = 1; }
   }
   async tap(a, v) {
     if (a === 'open') return this.open(v);
