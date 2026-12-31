@@ -143,6 +143,10 @@ begin
       won := case when late < 0 then g.players else array[g.players[2 - late]] end;
       s := g.state || jsonb_build_object('quit', late, 'late', true);
       nm := case when late >= 0 then (select name from pinochle_players where id = g.players[late + 1]) end;
+    elsif g.game = 'secret-agents' then
+      -- 🕵️ played together: nobody wins, and it doesn't count in the records (rivals.sql skips it, since it has 'quit')
+      won := '{}'; s := g.state || jsonb_build_object('quit', late, 'late', true);
+      select name into nm from pinochle_players where id = g.turn;
     else
       won := (select array_agg(x) from unnest(g.players) x where x is distinct from g.turn);
       if late < 0 then won := g.players; end if;

@@ -22,6 +22,8 @@ import { WatchHost, watchClient, watching, watchPeers, watchMedia, watchLobbyHTM
 import { Reactions } from '../pinochle/js/reactions.js';
 import { foldPlayers } from '../pinochle/js/playersfold.js';
 import { Rematch } from '../pinochle/js/rematch.js';
+// 📬 Secret Agents for two, taking turns (duel.js, supabase/secret_agents_duel.sql)
+import { Pairs } from './duel.js';
 const GAME_TAG = gameNameTag('🕵️ Secret Agents'); // shown at the top of what ☰ opens and of the waiting room
 
 const E = window.SecretAgentsEngine;
@@ -855,6 +857,11 @@ function sounds() {
 
 /* ───────── drawing ───────── */
 let toastTimer = 0;
+const pairs = new Pairs({
+  me: () => account.user?.id || null, name: () => account.user?.name || 'Your friend', sb,
+  inMenu: () => !online() && !S && !practice && (ui === 'menu' || !ui), changed: () => { if (!online() && !S && !practice && (ui === 'menu' || !ui)) render(); },
+  used: (id) => usageGame(id, 'start', 'duel'), toast: (t) => toast(t),
+});
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3500); }
 
 function render() {
@@ -1150,6 +1157,7 @@ function menuHTML() {
     ${pickCodeButton()}
     ${joinBox(form.code, NET.busy)}
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
+    ${pairs.card()}
     <div class="row"><button class="btn gray" data-a="stats">📊 Stats</button><button class="btn gray" data-a="help">❓ How to play</button><a class="btn gray" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div>
     <button class="big learn" data-a="practice" style="margin-top:12px">🎓 Learn to play<small>A practice round with pretend players</small></button>`;
 }
@@ -1252,6 +1260,7 @@ function helpHTML() {
   <p>🎭 <b>The double agent:</b> you lose right away!</p>
   ${coop ? '' : '<h3>✋ Is the clue fair?</h3><p>Before the first card is locked in, the <b>other</b> clue giver can say a clue isn’t fair. The clue giver changes it, or keeps it and everyone who isn’t a clue giver votes. It takes more than half to throw a clue out.</p>'}
   ${both ? '<h3>🤝 Together</h3><p>With 2 or more players, you can all be one team: find 9 agents before you run out of clues.</p>' : ''}
+  ${both ? '<h3>📬 Take turns with a friend</h3><p>Two friends play one board together, each whenever they can. You both have your own secret map with 8 agents and a double agent. On your turn, guess the cards your friend’s clue is about, then give a clue for your own agents. Find all 16 agents together before the clues run out!</p><p>Cards on your own map have a colored edge: they can’t be your friend’s agents, so you can’t pick them.</p>' : ''}
   <h3>🧑‍✈️ For the host</h3>
   <p>During the game you can ⏭️ end a turn, ➕ add time, and use 👥 to pick a new clue giver, move a guesser to the other team, or take someone out.</p>
   <div class="row"><button class="btn go" data-a="close">👍 Got it</button></div></div>`;
@@ -1331,10 +1340,10 @@ async function act(a, v) {
     case 'hideSignIn': form.showSignIn = false; NET.msg = ''; render(); return;
     case 'signIn':
       NET.msg = n ? 'Making your account…' : 'Signing in…'; render();
-      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); }
+      try { await signIn(form.signName, form.pin, !!n); form.pin = ''; form.showSignIn = false; NET.msg = ''; toast(`Hi ${account.user?.name}! 👋`); flushPending(); pairs.start(); }
       catch (e) { NET.msg = e.message || String(e); }
       render(); return;
-    case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; render(); return;
+    case 'signOut': try { await signOut(); } catch (e) { /* */ } NET.msg = ''; pairs.games = null; render(); return;
   }
 }
 function rememberName() { if (form.name.trim()) localStorage.setItem(NAME_KEY, form.name.trim()); }
@@ -1389,6 +1398,8 @@ if (q.get('host') && savedOnline && savedOnline.online?.code === q.get('host') &
 } else if (q.get('watch')) { // 👀 a watch link
   form.code = q.get('watch').toUpperCase();
   if (myName()) joinGame(form.code, true); else { NET.msg = 'Type your name, then tap 👀 Watch.'; render(); }
+} else if (q.get('g') && !account.user) {   // 📬 a game for two, before signing in
+  NET.msg = 'Sign in to play your game for two.'; form.showSignIn = true; render();
 } else render();
-verify().then(() => { render(); flushPending(); }).catch(() => {});
+verify().then(() => { render(); flushPending(); }).catch(() => {}).then(() => pairs.start()).catch(() => {});
 window.__sa = { get S() { return S; }, set S(x) { S = x; }, NET, E, act, render, viewFor: (k) => viewFor(k), get practice() { return practice; } };
