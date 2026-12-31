@@ -71,7 +71,7 @@ dialog .pbar,.card .pbar{margin:8px auto;max-width:300px}
 /* tablets and computers sideways: the problem on the left, the keys on the right */
 @media (min-width:820px) and (min-aspect-ratio:5/4){#play.prob{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr);grid-template-rows:1fr auto auto;column-gap:16px;row-gap:12px}
   #play.prob .qcard{grid-row:1/4;align-content:center}#play.prob .pad,#play.prob .ops{grid-column:2;grid-row:2;align-self:end}#play.prob .acts{grid-column:2;grid-row:3}
-  #play.prob .key{min-height:clamp(52px,10dvh,76px)}.hund{width:min(260px,38dvh)}}
+  #play.prob .key{min-height:clamp(52px,10dvh,76px)}#play.prob .q{font-size:clamp(34px,6dvh,56px)}#play.prob .ans{font-size:clamp(40px,7dvh,60px);min-width:200px}.hund{width:min(260px,38dvh)}}
 @media (prefers-reduced-motion:reduce){.stop em{animation:none}}
 @media(max-width:900px){.prac #app header{visibility:hidden}}
 .eq{display:grid;gap:6px;background:#fff;border-radius:18px;padding:12px 20px;font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;text-align:center}.eq u{text-decoration:none;background:#ffe066;border-radius:6px;padding:0 3px}

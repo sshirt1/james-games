@@ -138,7 +138,7 @@ export const TOPICS = [
   { id: 'divdec', g: 6, name: 'Dividing by a decimal', e: '🔭', keys: '.', make(tier, R) {
     let a, b; if (tier === 1) { b = one(R, ['0.1', '0.2', '0.5', '0.25']); a = String(b === '0.25' ? int(R, 1, 6) : int(R, 1, 9)); } else if (tier === 2) { b = fmt(int(R, 2, 9), 1); a = mul(b, String(int(R, 2, 12))); } else { b = fmt(R() < .5 ? int(R, 2, 9) : dec(R, 11, 25), 2); a = mul(b, String(int(R, 2, 30))); }
     const k = places(b), m = String(p10(k)), a2 = mul(a, m), b2 = mul(b, m);
-    return typed('divdec', tier, 'div', a, b, [`Make the divisor a whole number: move both points ${k} place${k > 1 ? 's' : ''} right (times ${m}).`, `${a} ÷ ${b} is the same as ${a2} ÷ ${b2}.`, `${a2} ÷ ${b2} = ${div(a, b)}.`]); } },
+    return typed('divdec', tier, 'div', a, b, [`Make the number you divide by a whole number: move both points ${k} place${k > 1 ? 's' : ''} right (times ${m}).`, `${a} ÷ ${b} is the same as ${a2} ÷ ${b2}.`, `${a2} ÷ ${b2} = ${div(a, b)}.`]); } },
   { id: 'decmix', g: 6, name: 'Decimal mix', e: '🎲', keys: '.', make(tier, R) {
     const pickT = one(R, ['decadd', 'decmul', 'decdiv', 'divdec']), p = topic(pickT).make(tier, R); return { ...p, t: 'decmix' }; } },
   { id: 'negadd', g: 7, name: 'Adding and subtracting negatives', e: '🌡️', keys: '-', make(tier, R) {
