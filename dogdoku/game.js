@@ -636,6 +636,7 @@ function showHelp() {
       <div class="rule"><span class="ico">🔥</span><span>On the Dog Path, win levels <b>in a row</b> for streak badges. Win with no ❤️ lost and no 👃 sniffs for ⭐ perfect badges!</span></div>
       <div class="rule"><span class="ico">📅</span><span><b>Daily Sudogku:</b> everyone gets the same 10×10 yard each day. Your <b>first try</b> counts, and the fastest time wins. Each ❤️ lost or 👃 sniff adds ${PENALTY} seconds.</span></div>
       <div class="rule"><span class="ico">📬</span><span><b>Challenge a friend:</b> you both get the same puzzle, one after the other. The quicker time wins the round (❤️ and 👃 add ${PENALTY} seconds here too). The clock keeps going if you leave!</span></div>
+      <div class="rule"><span class="ico">⚖️</span><span><b>Playing a kid?</b> When you start a challenge, you can give them a head start of 15, 30 or 60 seconds a round.</span></div>
     </div>
     <div class="row"><button class="btn huge" data-a="closePanel">🐾 Let's play!</button></div>`);
 }
