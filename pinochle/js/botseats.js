@@ -18,14 +18,14 @@ const LEVEL_TXT = { easy: '🟢 Easy', medium: '🔵 Medium', hard: '🔴 Hard' 
 const HELP = 'The host can add computer players to fill empty seats. People play people unless the host adds one. If someone joins when the table is full, they take a computer’s seat.';
 
 const CSS = `.bs-box{margin:10px 0}
-.bs-row{display:flex;align-items:center;gap:8px;justify-content:center;flex-wrap:wrap;margin:6px 0}
-.bs-av{font-size:26px;width:36px;text-align:center}
-.bs-nm{font-weight:800;min-width:70px;text-align:left}
+.bs-row{display:flex;align-items:center;gap:8px;justify-content:center;margin:6px 0}
+.bs-av{font-size:26px;width:36px;text-align:center;flex:none}
+.bs-nm{font-weight:800;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bs-b{font:inherit;font-weight:800;font-size:16px;color:#fff;border:0;border-radius:14px;min-height:44px;padding:0 14px;cursor:pointer;background:rgba(255,255,255,.16)}
-.bs-b.lv{min-width:110px}
+.bs-b.lv{min-width:104px;flex:none;padding:0 10px}
 .bs-b.easy{background:#2f9e44}.bs-b.medium{background:#1c7ed6}.bs-b.hard{background:#e03131}
 .bs-b.add{background:#5f3dc4;min-height:52px;padding:0 18px}
-.bs-b.x{min-width:44px;padding:0}
+.bs-b.x{min-width:44px;padding:0;flex:none}
 .bs-lv{font-size:14px;opacity:.85}`;
 function addCSS() {
   if (typeof document === 'undefined' || document.getElementById('bs-css')) return;

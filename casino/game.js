@@ -546,7 +546,9 @@ function viewFor(seat) {
   const v = JSON.parse(JSON.stringify(S));
   v.turnLeft = S.turnEnds ? Math.max(0, S.turnEnds - Date.now()) : 0;
   v.deck = v.deck.map(() => null);
-  v.hands = v.hands.map((h, k) => (k === seat ? h : h.map(() => null)));
+  // the card a computer is about to play (S.preview) is shown to everyone, so they can see what it does
+  const pv = S.preview;
+  v.hands = v.hands.map((h, k) => (k === seat ? h : h.map((c) => (pv && pv.seat === k && c && c.id === pv.move.card ? c : null))));
   v.players.forEach((p) => { delete p.token; });
   return v;
 }
