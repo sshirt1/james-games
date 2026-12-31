@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v242';   // also the site's version: pinochle/js/update.js compares it with the server's
+const CACHE = PREFIX + 'v243';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/arrive.js', './pinochle/js/update.js', './pinochle/js/corner.js',
@@ -49,7 +49,7 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   './family-game/', './family-game/index.html', './family-game/engine.js', './family-game/game.js', './family-game/net.js', './family-game/questions.js', './family-game/thumb.jpg',
   './letter-lists/', './letter-lists/index.html', './letter-lists/engine.js', './letter-lists/game.js', './letter-lists/net.js', './letter-lists/words.js', './letter-lists/thumb.jpg',
   './gem-hunt/', './gem-hunt/index.html', './gem-hunt/engine.js', './gem-hunt/game.js', './gem-hunt/net.js', './gem-hunt/prompts.js', './gem-hunt/prompts-new.js', './gem-hunt/prompts-more.js', './gem-hunt/thumb.jpg',
-  './dogdoku/', './dogdoku/index.html', './dogdoku/engine.js', './dogdoku/game.js', './dogdoku/dogs.js', './dogdoku/thumb.jpg',
+  './dogdoku/', './dogdoku/index.html', './dogdoku/big.js', './dogdoku/daily.js', './dogdoku/home.js', './dogdoku/engine.js', './dogdoku/game.js', './dogdoku/dogs.js', './dogdoku/thumb.jpg',
   './dogdoku-race/', './dogdoku-race/index.html', './dogdoku-race/rules.js', './dogdoku-race/game.js', './dogdoku-race/net.js', './dogdoku-race/thumb.jpg',
   './draw-guess/', './draw-guess/index.html', './draw-guess/engine.js', './draw-guess/game.js', './draw-guess/net.js', './draw-guess/pad.js', './draw-guess/words.js', './draw-guess/turns.js', './draw-guess/duel.js', './draw-guess/thumb.jpg',
   './doodle-telephone/', './doodle-telephone/index.html', './doodle-telephone/engine.js', './doodle-telephone/game.js', './doodle-telephone/net.js', './doodle-telephone/pad.js', './doodle-telephone/pdf.js', './doodle-telephone/albums.js', './pinochle/js/shapes.js', './doodle-telephone/words.js', './doodle-telephone/thumb.jpg',

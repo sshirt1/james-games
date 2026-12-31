@@ -14,10 +14,14 @@ const D = window.Sudogku;
 const KEY = 'dogdoku.v1';
 const HINTS = 2;  // sniffs per level
 const LIVES = 3;
-// Pen colors, one per pen (up to 10).
-const PEN = ['#9be08f', '#8fcfff', '#ffc27a', '#cfa8ff', '#fff07a', '#ffa8c5', '#7fe8d6', '#e0c49a', '#ff9f8f', '#dcdde3'];
-const DIFF_COLORS = { easy: '#2f9e44', medium: '#f08c00', hard: '#e03131', ultra: '#7048e8' };
-const DIFF_EMOJI = { easy: '🐶', medium: '🐕', hard: '🦮', ultra: '🐺' };
+// Pen colors, one per pen (up to 12: the last two are for 11×11 and 12×12 yards).
+const PEN = ['#9be08f', '#8fcfff', '#ffc27a', '#cfa8ff', '#fff07a', '#ffa8c5', '#7fe8d6', '#e0c49a', '#ff9f8f', '#dcdde3', '#c3f25c', '#a5b4ff'];
+const DIFF_COLORS = { easy: '#2f9e44', medium: '#f08c00', hard: '#e03131', ultra: '#7048e8', giant: '#0c8599' };
+const DIFF_EMOJI = { easy: '🐶', medium: '🐕', hard: '🦮', ultra: '🐺', giant: '🦴' };
+// 📅 Daily Sudogku and 📬 challenges: a ❤️ lost or a 👃 sniff adds this many seconds to the time
+const PENALTY = D.DAILY_PENALTY;
+const timed = (g) => g && (g.mode === 'daily' || g.mode === 'duel');
+const penalty = (g) => (timed(g) ? PENALTY * ((LIVES - g.lives) + (HINTS - g.hints)) : 0);
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,7 +39,9 @@ const saveSettings = () => store(KEY + '.settings', settings);
 const who = () => account.user?.id || 'guest';
 const progKey = () => `${KEY}.progress.${who()}`;
 const pendKey = () => `${KEY}.pending.${who()}`;
-const playKey = (mode) => `${KEY}.play.${who()}.${mode === 'practice' ? 'practice' : 'path'}`;
+const playKey = (mode) => `${KEY}.play.${who()}.${mode === 'practice' || mode === 'daily' ? mode : 'path'}`;
+const dailyKey = () => `${KEY}.daily.${who()}`;   // { day, res: { solved, secs, lost, sniffs, score } } once today's is finished
+const DKEY = `${KEY}.duel`;                       // a 📬 challenge board in the middle, in case the page closes
 const seenKey = () => `${KEY}.seen.${who()}`; // dogs met in quick-play puzzles (not sent anywhere)
 let progress = D.newProgress();
 let t0 = Date.now();   // when the clock of the game being played last started counting
@@ -56,7 +62,9 @@ function noteBest(k, secs) {
   return old;
 }
 const fmtTime = (s) => { s = Math.max(0, Math.round(s)); const h = (s / 3600) | 0, m = ((s % 3600) / 60) | 0, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
-const playSecs = () => (G ? G.secs + (document.hidden ? 0 : (Date.now() - t0) / 1000) : 0);
+// 📬 challenges use the real clock from when they started (it keeps going if the page closes), like every challenge
+const playSecs = () => (!G ? 0 : G.mode === 'duel' ? ((G.endAt || Date.now()) - G.duel.t0) / 1000 : G.secs + (document.hidden || G.over ? 0 : (Date.now() - t0) / 1000));
+const shownSecs = () => playSecs() + penalty(G);
 const saveProgress = () => store(progKey(), progress);
 loadProgress();
 
@@ -168,12 +176,19 @@ function stillFits(g) {
     return g.breeds?.length === p.n && g.found.every((i) => p.dogs.includes(i)) && g.bad.every((i) => i < p.n * p.n && !p.dogs.includes(i));
   } catch { return false; }
 }
-function puzzleFor(g) { return g.mode === 'practice' || g.mode === 'lesson' ? D.practicePuzzle(g.diff, g.seed) : D.levelPuzzle(g.level); }
+function puzzleFor(g) {
+  if (g.mode === 'daily') return D.dailyPuzzle(g.day);
+  if (g.mode === 'duel') return duelPuzzle(g.z);
+  return g.mode === 'practice' || g.mode === 'lesson' ? D.practicePuzzle(g.diff, g.seed) : D.levelPuzzle(g.level);
+}
 function newGame(mode, opt = {}) {
   usageStart(); // a new puzzle, for the 📈 Usage page
   const g = { mode, level: opt.level || 0, diff: opt.diff || '', seed: opt.seed || 0, found: [], marks: [], bad: [], lives: LIVES, hints: HINTS, hintCell: -1, secs: 0 };
   if (mode === 'practice') g.seed = (Math.random() * 2 ** 32) >>> 0;
+  if (mode === 'daily') g.day = opt.day;
+  if (mode === 'duel') { g.z = opt.z; g.duel = opt.duel; }
   const p = puzzleFor(g);
+  if (mode === 'daily' || mode === 'duel') { g.breeds = D.levelBreeds(p.seed, p.n, Math.min(BREEDS.length, Math.max(p.n, 10))).map((i) => BREEDS[i].id); return g; }   // the same dogs for everyone
   g.breeds = mode === 'practice'
     ? D.levelBreeds(g.seed, p.n, Math.min(BREEDS.length, Math.max(p.n, unlockedCount()))).map((i) => BREEDS[i].id)   // 🐺 Ultra needs 10 breeds
     : D.breedsForLevel(g.level, BREEDS.length).map((i) => BREEDS[i].id);
@@ -183,16 +198,17 @@ function saveGame() {
   if (!G || G.mode === 'lesson') return;   // 🎓 the lesson is never saved
   if (!G.over) G.secs += (Date.now() - t0) / 1000;   // the clock stops when the last dog is found
   t0 = Date.now();
+  if (G.mode === 'duel') { if (!G.over) store(DKEY, { at: G.duel.t0, found: G.found, marks: G.marks, bad: G.bad, lives: G.lives, hints: G.hints, hintCell: G.hintCell }); return; }
   if (G.mode !== 'replay' && !G.over) store(playKey(G.mode), G);
 }
 function startGame(g) {
-  if (g.mode !== 'lesson') noteWay(g.mode === 'practice' ? 'practice' : 'solo');
+  if (g.mode !== 'lesson') noteWay(g.mode === 'practice' ? 'practice' : g.mode === 'duel' ? 'duel' : 'solo');
   G = g; P = puzzleFor(g); t0 = Date.now(); tool = 'mark'; lastTap = null;
   screen = 'play'; saveGame(); render(); showLevelInfo();
   // closed the page right as the level ended: finish it now
   if (G.found.length === P.n) { G.over = true; winLevel(); return; }
   if (G.lives <= 0) { G.over = true; loseLevel(); return; }
-  if (!settings.seenHelp) { settings.seenHelp = true; saveSettings(); showHelp(); return; }
+  if (!settings.seenHelp && !timed(g)) { settings.seenHelp = true; saveSettings(); showHelp(); return; }   // not over a 📅 / 📬 clock
   introBanner();
 }
 function introBanner() {
@@ -233,7 +249,9 @@ function topBar() {
   const home = '<a class="icon" href="../" aria-label="All games">🏠</a>';
   const snd = `<button class="icon" data-a="sound" aria-label="Sound">${settings.sound ? '🔊' : '🔇'}</button>`;
   if (screen === 'play' && G) {
-    const title = G.mode === 'lesson' ? '🎓 Practice' : G.mode === 'practice' ? `${D.PRACTICE[G.diff].label} <small>${P.n}×${P.n}</small>` : `Level ${G.level} <small>${P.n}×${P.n}${G.mode === 'replay' ? ' · replay' : ''}</small>`;
+    const title = G.mode === 'lesson' ? '🎓 Practice' : G.mode === 'practice' ? `${D.PRACTICE[G.diff].label} <small>${P.n}×${P.n}</small>`
+      : G.mode === 'daily' ? `📅 Daily <small>${P.n}×${P.n}</small>` : G.mode === 'duel' ? `📬 vs ${esc(G.duel.name)} <small>${P.n}×${P.n}</small>`
+      : `Level ${G.level} <small>${P.n}×${P.n}${G.mode === 'replay' ? ' · replay' : ''}</small>`;
     return `${home}<button class="icon" data-a="menu" aria-label="Menu">☰</button><h1>${title}</h1>${snd}<button class="icon" data-a="settings" aria-label="Settings">⚙️</button>`;
   }
   return `${home}<h1>🐶 Sudogku</h1>${snd}<button class="icon" data-a="settings" aria-label="Settings">⚙️</button>`;
@@ -244,6 +262,7 @@ function render() {
   const v = $('view');
   if (screen === 'play' && G) { v.innerHTML = playHTML(); drawBoard(); if (G.mode === 'lesson') coach.show(lessonTip()); return; }
   coach.close();
+  if (screen === 'menu') fetchDaily();   // 📅 today's numbers (at most once a minute)
   v.innerHTML = `<div class="wrap">${screen === 'book' ? bookHTML() : screen === 'badges' ? badgesHTML() : menuHTML()}</div>`;
 }
 
@@ -255,9 +274,10 @@ function playHTML() {
   return `<div class="play">
     <div class="boardbox"><div id="board"></div></div>
     <div class="side">
-      <div class="status"><div class="sgrp"><div class="hearts" id="hearts">${heartsHTML()}</div>${streak}</div>${G.mode === 'lesson' ? '' : `<div class="sgrp"><span class="pill" title="Time">⏱️ <span class="t" id="clock">${fmtTime(playSecs())}</span></span>${best[bestId(G)] != null ? `<span class="pill" title="Your best time">🏆 ${fmtTime(best[bestId(G)])}</span>` : ''}</div>`}</div>
+      <div class="status"><div class="sgrp"><div class="hearts" id="hearts">${heartsHTML()}</div>${streak}</div>${G.mode === 'lesson' ? '' : `<div class="sgrp"><span class="pill" title="Time">⏱️ <span class="t" id="clock">${fmtTime(shownSecs())}</span></span>${!timed(G) && best[bestId(G)] != null ? `<span class="pill" title="Your best time">🏆 ${fmtTime(best[bestId(G)])}</span>` : ''}</div>`}</div>
+      ${timed(G) ? `<div class="tip">⏱️ Each ❤️ lost or 👃 sniff adds ${PENALTY} seconds.${G.mode === 'duel' ? ' The clock keeps going if you leave.' : ''}</div>` : ''}
       ${tip}
-      ${G.mode !== 'practice' && account.user ? '<div class="tip" id="lvlInfo" hidden></div>' : ''}
+      ${(G.mode === 'path' || G.mode === 'replay') && account.user ? '<div class="tip" id="lvlInfo" hidden></div>' : ''}
       <div class="lineup" id="lineup"></div>
       <div class="tools" id="toolRow">${toolRowHTML()}</div>
       <div class="tools">
@@ -362,7 +382,7 @@ function foundDog(i) {
   slot?.classList.add('got'); slot?.querySelector('.dog')?.classList.add('happy');
   saveGame();
   if (G.mode === 'lesson') { coach.show(lessonTip()); if (G.found.length === P.n) G.over = true; }
-  else if (G.found.length === P.n) { saveGame(); G.over = true; setTimeout(winLevel, 1100); }
+  else if (G.found.length === P.n) { saveGame(); G.over = true; G.endAt = Date.now(); setTimeout(winLevel, 1100); }
   else if ((G.mode === 'path' && G.level <= 3) || G.diff === 'easy') { const t = document.querySelector('.tip'); if (t) t.textContent = '🐾 Paw prints show where dogs can’t be. Keep going!'; }
 }
 function wrongSpot(i) {
@@ -533,6 +553,8 @@ function nextGoal(kind) {
 }
 function winLevel() {
   saveGame();
+  if (G.mode === 'daily') { dailyDone(true); return; }
+  if (G.mode === 'duel') { duelDone(true); return; }
   const lost = LIVES - G.lives, stars = 3 - lost, mode = G.mode;
   let extra = '', fresh = [];
   const secs = Math.max(1, Math.round(G.secs)), was = noteBest(bestId(G), secs);
@@ -575,6 +597,8 @@ function winLevel() {
 }
 function loseLevel() {
   saveGame();
+  if (G.mode === 'daily') { dailyDone(false); return; }
+  if (G.mode === 'duel') { duelDone(false); return; }
   const mode = G.mode;
   let extra = '';
   if (mode === 'path') {
@@ -610,6 +634,8 @@ function showHelp() {
         : '<div class="rule"><span class="ico">✖️</span><span><b>Mark</b> crosses out spots with no dog. (Or hold your finger on a spot.)</span></div>'}
       <div class="rule"><span class="ico">👃</span><span><b>Sniff</b> shows you where a dog is. You get 2 each level (but then the level can’t be ⭐ perfect).</span></div>
       <div class="rule"><span class="ico">🔥</span><span>On the Dog Path, win levels <b>in a row</b> for streak badges. Win with no ❤️ lost and no 👃 sniffs for ⭐ perfect badges!</span></div>
+      <div class="rule"><span class="ico">📅</span><span><b>Daily Sudogku:</b> everyone gets the same 10×10 yard each day. Your <b>first try</b> counts, and the fastest time wins. Each ❤️ lost or 👃 sniff adds ${PENALTY} seconds.</span></div>
+      <div class="rule"><span class="ico">📬</span><span><b>Challenge a friend:</b> you both get the same puzzle, one after the other. The quicker time wins the round (❤️ and 👃 add ${PENALTY} seconds here too). The clock keeps going if you leave!</span></div>
     </div>
     <div class="row"><button class="btn huge" data-a="closePanel">🐾 Let's play!</button></div>`);
 }
@@ -647,7 +673,8 @@ function menuHTML() {
     <p style="margin:0 0 10px;font-weight:700">2 to 8 players, each on their own device. Everyone gets the same puzzle: find all the dogs first to win!</p>
     <a class="btn huge green" href="../dogdoku-race/">🏁 Start a race</a>
     <p style="margin:10px 0 0;text-align:center"><a href="../#join" style="color:inherit;font-weight:700">🔑 Got a room code?</a></p></div>`;
-  return `${hero}${account.user ? pathCard() : ''}${race}${practice}
+  const duelBox = `<div class="card" data-duel id="duelBox">${duel ? duel.card() : '<h3>📬 Challenge a friend</h3><p>⏳ One moment…</p>'}</div>`;
+  return `${hero}${dailyCard()}${account.user ? pathCard() : ''}${duelBox}${race}${practice}
     <div class="card">${accountHTML()}</div>
     <div class="menugrid">
       <button class="btn blue" data-a="book">🐕 Dog Book</button>
@@ -734,7 +761,15 @@ async function act(a, v) {
     case 'set': settings[v] = !settings[v]; saveSettings(); showSettings(); if (screen === 'play') { refreshMarks(false); const tr = $('toolRow'); if (tr) tr.innerHTML = toolRowHTML(); lastTap = null; } $('top').innerHTML = topBar(); return;
     case 'help': showHelp(); return;
     case 'learn': startLesson(); return;
-    case 'menu': if (G?.mode === 'lesson') { coach.exit(); return; } // falls through
+    case 'menu':
+      if (G?.mode === 'lesson') { coach.exit(); return; }
+      if (G?.mode === 'duel' && !G.over && screen === 'play') {
+        showPanel(`<h2>⏱️ The clock keeps going!</h2><p style="font-size:19px">You can come back to this challenge, but the time doesn’t stop.</p>
+          <div class="row"><button class="btn huge green" data-a="closePanel">▶ Keep playing</button></div>
+          <div class="row"><button class="btn gray" data-a="duelLeave">☰ Leave it for now</button><button class="btn" data-a="duelQuit">🏳️ Give up this round</button></div>`);
+        return;
+      }
+      // falls through
     case 'home': saveGame(); closePanel(); $('fx').innerHTML = ''; screen = 'menu'; G = null; render(); $('view').scrollTop = 0; return;
     case 'book': screen = 'book'; render(); $('view').scrollTop = 0; return;
     case 'badges': screen = 'badges'; render(); $('view').scrollTop = 0; return;
@@ -745,6 +780,11 @@ async function act(a, v) {
       // on the Dog Path, the first sniff of a level still going perfectly spoils the ⭐ perfect: ask first
       if (G?.mode === 'path' && account.user && G.hints === HINTS && G.lives === LIVES && !G.over) {
         showPanel(`<h2>👃 Use a sniff?</h2><p style="font-size:19px">Then this level won’t count as ⭐ perfect${progress.perfectStreak ? `, and your ⭐ perfect streak of ${progress.perfectStreak} will end` : ''}.</p>
+          <div class="row"><button class="btn gray" data-a="closePanel">🐾 No, I’ll keep looking</button><button class="btn" data-a="hintYes">👃 Yes, sniff</button></div>`);
+        return;
+      }
+      if (timed(G) && G.hints === HINTS && !G.over) {   // 📅 / 📬: say once what a sniff costs
+        showPanel(`<h2>👃 Use a sniff?</h2><p style="font-size:19px">It adds ${PENALTY} seconds to your time.</p>
           <div class="row"><button class="btn gray" data-a="closePanel">🐾 No, I’ll keep looking</button><button class="btn" data-a="hintYes">👃 Yes, sniff</button></div>`);
         return;
       }
@@ -768,6 +808,15 @@ async function act(a, v) {
       return;
     }
     case 'replayPick': replayPicker(); return;
+    case 'daily': {
+      closePanel();
+      if (dailyMine()) { toast('✅ You did today’s puzzle! A new one comes tomorrow.'); render(); return; }
+      const saved = load(playKey('daily'));
+      startGame(saved?.day === today() && stillFits(saved) ? saved : newGame('daily', { day: today() }));
+      return;
+    }
+    case 'duelLeave': saveGame(); closePanel(); $('fx').innerHTML = ''; G = null; P = null; screen = 'menu'; render(); duel?.close(); return;
+    case 'duelQuit': closePanel(); if (G?.mode === 'duel') { G.over = true; store(DKEY, null); G = null; P = null; screen = 'menu'; $('fx').innerHTML = ''; render(); duel?.finish(-1); } return;
     case 'replay': closePanel(); startGame(newGame('replay', { level: +v })); return;
     case 'practice': closePanel(); startGame(newGame('practice', { diff: v })); return;
     case 'resumePractice': { const pp = load(playKey('practice')); startGame(stillFits(pp) ? pp : newGame('practice', { diff: pp?.diff in D.PRACTICE ? pp.diff : 'easy' })); return; }
@@ -798,7 +847,7 @@ document.addEventListener('input', (e) => { const f = e.target.dataset?.f; if (f
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset?.f) act('signIn', '0'); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); else t0 = Date.now(); });   // time away doesn't count
 // the ⏱️ clock while playing
-setInterval(() => { const c = $('clock'); if (c && G && !G.over && screen === 'play') c.textContent = fmtTime(playSecs()); }, 1000);
+setInterval(() => { const c = $('clock'); if (c && G && !G.over && screen === 'play') c.textContent = fmtTime(shownSecs()); }, 1000);
 addEventListener('pagehide', saveGame);
 
 /* ───────── how many family players have beaten a level (dogdoku_level_info in dogdoku.sql) ───────── */
@@ -830,11 +879,148 @@ async function showLevelInfo() {
 const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const rankLine = () => (account.user ? placeHTML('dogdoku', progress.level - 1).replace('<p ', '<p class="note" style="background:#e7f5ff" ') : '');
 
+/* ───────── 📅 Daily Sudogku ─────────
+   Everyone gets the same 10×10 yard each day (dailyPuzzle() in engine.js, ready-made in daily.js). The first try counts:
+   its time, plus 30 seconds for each ❤️ lost or 👃 sniff, goes on today's board (dogdoku/supabase/dogdoku_daily.sql,
+   which keeps an account's first result for the day). Guests can play it too, but only accounts are on the board. */
+let dailyInfo = null;   // { day, played, solved, best, mine, people: [me and my friends] } from dogdoku_daily_day()
+const today = () => D.dailyDay();
+function dailyMine() {   // my result today: kept on this device, or the account's from another device
+  const d = load(dailyKey());
+  if (d?.day === today()) return d.res;
+  const m = dailyInfo?.day === today() && account.user ? dailyInfo.mine : null;
+  return m ? { solved: m.solved, score: m.score } : null;
+}
+const placeWord = (n) => (n === 1 ? '🥇 1st' : n === 2 ? '🥈 2nd' : n === 3 ? '🥉 3rd' : ordinal(n));
+function dailyCountsHTML(info) {
+  if (!info) return '';
+  if (!info.solved) return `<p class="soft" style="margin:6px 0">🌟 Nobody has solved today’s puzzle yet. Be the first!</p>`;
+  return `<p class="soft" style="margin:6px 0">🏆 Fastest today: <b>${fmtTime(info.best)}</b> · ${info.solved} solved${info.played > info.solved ? ` of ${info.played}` : ''}</p>`;
+}
+function dailyBoardHTML() {
+  const info = dailyInfo?.day === today() ? dailyInfo : null, mine = dailyMine();
+  if (!info) return navigator.onLine === false ? '<p class="soft">📶 Today’s times show up when you’re online.</p>' : '<p class="soft">⏳ Getting today’s times…</p>';
+  const me = account.user?.id, people = info.people || [];
+  wantAvatars(people.map((p) => p.id));
+  const rows = people.map((p) => `<div class="drow${p.id === me ? ' me' : ''}"><span class="rk">${p.solved ? (p.place <= 3 ? ['🥇', '🥈', '🥉'][p.place - 1] : p.place) : '·'}</span><span class="av">${avatarHTML(p.id, '🐶', '100%')}</span><span class="nm">${esc(p.id === me ? 'You' : p.name)}</span><b>${p.solved ? fmtTime(p.score) : '🙀'}</b></div>`).join('');
+  const place = mine?.solved && info.mine?.place ? `<div class="big1">${placeWord(info.mine.place)} of ${info.solved} today!</div>` : '';
+  return `${place}${rows ? `<div class="dboard">${rows}</div>` : ''}${dailyCountsHTML(info)}
+    ${account.user ? (people.length <= 1 ? '<p class="soft" style="margin:4px 0">👥 Your friends’ times show here too.</p>' : '') : '<p class="note">🔑 Sign in to be on the leaderboard tomorrow.</p>'}`;
+}
+function dailyCard() {
+  const day = today(), mine = dailyMine(), info = dailyInfo?.day === day ? dailyInfo : null;
+  const date = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const head = `<h2>📅 Daily Sudogku <small class="soft">${esc(date)}</small></h2>`;
+  if (mine) {
+    return `<div class="card daily done" id="dailyCard">${head}
+      <div class="big1">${mine.solved ? `✅ Your time: ${fmtTime(mine.score)}` : '🙀 The cats won today.'}</div>
+      ${dailyBoardHTML()}<p class="soft" style="margin:4px 0 0">🐾 A new puzzle comes tomorrow!</p></div>`;
+  }
+  const saved = load(playKey('daily')), going = saved?.day === day && (saved.found?.length || saved.bad?.length);
+  return `<div class="card daily" id="dailyCard">${head}
+    <p style="margin:0 0 6px;font-weight:700">The same 10×10 yard for everyone today. Your first try counts: fastest time wins!</p>
+    ${dailyCountsHTML(info)}
+    <button class="btn huge" data-a="daily">${going ? '▶ Keep going' : '▶ Play today’s puzzle'}</button>
+    ${account.user ? '' : '<p class="note">🔑 Sign in to be on today’s leaderboard.</p>'}</div>`;
+}
+let dailyAt = 0;
+async function fetchDaily(force = false) {
+  if (!sb || (!force && Date.now() - dailyAt < 60000 && dailyInfo?.day === today())) return;
+  dailyAt = Date.now();
+  try {
+    const day = today(), { data, error } = await sb.rpc('dogdoku_daily_day', { p_day: day });
+    if (error || !data) return;
+    dailyInfo = { ...data, day, who: account.user?.id || null };
+    if (screen === 'menu') render();
+    const b = $('dailyBoard'); if (b) b.innerHTML = dailyBoardHTML();
+  } catch { /* offline: the card works without it */ }
+}
+// Send a finished daily to the account (again later if it didn't go).
+async function sendDaily() {
+  const d = load(dailyKey());
+  if (!d || d.sent || !account.user || !sb) return fetchDaily();
+  if (d.who && d.who !== account.user.id) return;
+  try {
+    const { data, error } = await sb.rpc('dogdoku_daily_save', { p: { day: d.day, solved: d.res.solved, secs: d.res.secs, lost: d.res.lost, sniffs: d.res.sniffs } });
+    if (error) { if (/too late|bad/i.test(error.message || '')) store(dailyKey(), { ...d, sent: true }); return; }
+    store(dailyKey(), { ...d, sent: true });
+    if (data) { dailyInfo = { ...data, day: d.day, who: account.user.id }; dailyAt = Date.now(); }
+    const b = $('dailyBoard'); if (b) b.innerHTML = dailyBoardHTML();
+    if (screen === 'menu') render();
+  } catch { /* offline: tried again when the page opens or comes back online */ }
+}
+function dailyDone(won) {
+  const lost = LIVES - G.lives, sniffs = HINTS - G.hints, secs = Math.max(1, Math.round(G.secs)), score = secs + PENALTY * (lost + sniffs);
+  const res = { solved: won, secs, lost, sniffs, score };
+  store(dailyKey(), { day: G.day, res, sent: false, who: account.user?.id || null });
+  store(playKey('daily'), null);
+  if (won) {
+    document.querySelectorAll('#board .dog').forEach((d, k) => { d.style.setProperty('--dd', `${k * 0.1}s`); d.classList.add('dance', 'happy'); });
+    confetti(); fanfare();
+  } else sadTrombone();
+  const extra = lost + sniffs ? `<p class="soft" style="margin:2px 0">${fmtTime(secs)} + ${PENALTY * (lost + sniffs)} sec for ${[lost ? `${lost} ❤️` : '', sniffs ? `${sniffs} 👃` : ''].filter(Boolean).join(' and ')}</p>` : '';
+  setTimeout(() => {
+    showPanel(`<h2>${won ? '🎉 Today’s puzzle: done!' : '🙀 Oh no!'}</h2>
+      ${won ? `<div class="big1">⏱️ ${fmtTime(score)}</div>${extra}` : '<div class="big1">The sneaky cats scared the dogs away!</div><p class="soft">Only the first try counts. A new puzzle comes tomorrow!</p>'}
+      <div id="dailyBoard">${dailyBoardHTML()}</div>
+      <div class="row"><button class="btn gray" data-a="menu">☰ Menu</button></div>`);
+    if (won) say('Daily puzzle done!');
+  }, won ? 900 : 0);
+  sendDaily();
+}
+
+/* ───────── 📬 challenges ─────────
+   Take-your-time duels with a friend (the shared ../pinochle/js/duel.js): you both get the same new puzzle, one after the
+   other, and the quicker one wins the round. The clock is real time from Start (it keeps going if the page closes), plus 30
+   seconds for each ❤️ lost or 👃 sniff; losing all 3 ❤️ loses the round. The puzzle itself is saved in the challenge
+   ({ d: size, s: seed, n, p: pens then dogs }), so a newer puzzle maker never changes one being played. */
+let duel = null;
+const B36 = '0123456789abcdefghijklmnopqrstuvwxyz';
+const DUEL_SIZES = { easy: '🐶 5×5', medium: '🐕 7×7', hard: '🦮 8×8', ultra: '🐺 10×10', giant: '🦴 12×12' };
+function makeDuelPuzzle(diff) {
+  const d = diff in DUEL_SIZES ? diff : 'medium', seed = (Math.random() * 2 ** 32) >>> 0, p = D.practicePuzzle(d, seed);
+  return { d, s: seed, n: p.n, p: p.reg.map((g) => B36[g]).join('') + p.sol.map((c) => B36[c]).join('') };
+}
+const okDuelZ = (z) => !!z && Number.isInteger(z.n) && z.n >= 5 && z.n <= 12 && typeof z.p === 'string' && z.p.length === z.n * z.n + z.n && /^[0-9a-b]+$/.test(z.p);
+function duelPuzzle(z) {
+  const n = z.n, reg = Array.from(z.p.slice(0, n * n), (c) => B36.indexOf(c)), sol = Array.from(z.p.slice(n * n), (c) => B36.indexOf(c));
+  return { n, reg, sol, dogs: sol.map((c, r) => r * n + c), tier: 0, seed: (z.s >>> 0) || 1, diff: z.d };
+}
+function duelDone(won) {
+  const ms = won ? Math.round((playSecs() + penalty(G)) * 1000) : -1, g = G;
+  store(DKEY, null);
+  if (won) { document.querySelectorAll('#board .dog').forEach((d, k) => { d.style.setProperty('--dd', `${k * 0.1}s`); d.classList.add('dance', 'happy'); }); confetti(); fanfare(); }
+  else sadTrombone();
+  setTimeout(() => { if (G !== g) return; G = null; P = null; screen = 'menu'; closePanel(); $('fx').innerHTML = ''; render(); duel?.finish(ms); }, won ? 1400 : 900);
+}
+const duelSignIn = (why) => import('../pinochle/js/cloudlogin.js').then((m) => m.openSignIn(why)).then((ok) => { if (ok) switchedUser(); return ok; });
+async function startDuels() {
+  const link = new URLSearchParams(location.search).get('g');
+  const box = () => $('duelBox');
+  if (!sb) { duel = null; if (box()) box().innerHTML = '<h3>📬 Challenge a friend</h3><p>This needs the internet. Try again when you’re online.</p>'; return; }
+  const M = await import('../pinochle/js/duel.js');
+  duel = new M.Duel({ game: 'dogdoku', label: '🐶 Sudogku', signIn: duelSignIn, failed: '🙀 ran out of ❤️',
+    stop: () => { if (G?.mode === 'duel') return; G = null; P = null; screen = 'menu'; render(); },
+    options: [['diff', 'How big a yard?', DUEL_SIZES, 'medium']],
+    puzzle: (o) => makeDuelPuzzle(o.diff),
+    play: (z, d) => {
+      if (!okDuelZ(z)) { duel.finish(-1); return; }
+      const was = load(DKEY), g = newGame('duel', { z, duel: d });
+      if (was?.at === d.t0) for (const k of ['found', 'marks', 'bad', 'lives', 'hints', 'hintCell']) if (was[k] != null) g[k] = was[k];
+      closePanel(); startGame(g);
+      toast(`📬 vs ${d.name}: each ❤️ or 👃 adds ${PENALTY} sec`, 3000);
+    } });
+  if (box()) box().innerHTML = duel.card();
+  if (link) duel.open(link); else duel.start();
+  if (!link && lastWay() === 'duel') scrollToLast(() => (screen === 'menu' ? box() : null));   // a challenge was the last thing played
+}
+
 /* ───────── the account: send results, fetch progress ───────── */
 const missingFn = (e) => /PGRST202|could not find the function|does not exist|schema cache/i.test(`${e?.code} ${e?.message}`);
 let flushing = false;
 async function flushPending() {
-  if (!account.user || !sb || flushing) return;
+  if (!account.user || !sb) { fetchDaily(); return; }
+  if (flushing) return;
   flushing = true;
   const me = account.user.id;
   try {
@@ -862,11 +1048,14 @@ async function flushPending() {
     }
   } catch { serverState = 'offline'; } finally {
     flushing = false;
+    sendDaily();   // 📅 a finished daily that hasn't reached the account yet (or just today's numbers)
     if (screen === 'menu' || screen === 'badges' || screen === 'book') render();
   }
 }
 function switchedUser() {
   loadProgress(); serverState = 'unknown';
+  if (dailyInfo?.who !== (account.user?.id || null)) { dailyInfo = null; dailyAt = 0; }   // 📅 "mine" and friends are someone else's
+  duel?.start();
   if (screen !== 'play') { screen = 'menu'; render(); }
   flushPending();
 }
@@ -876,6 +1065,7 @@ addEventListener('online', flushPending);
 render();
 if (lastWay() === 'practice') scrollToLast(() => $('quick'));   // 🎯 Quick play was the last thing played
 if (account.user) wantAvatars([account.user.id]);
-verify().then(() => { if (account.user) wantAvatars([account.user.id]); switchedUser(); }).catch(() => flushPending());
+verify().then(() => { if (account.user) wantAvatars([account.user.id]); switchedUser(); }).catch(() => flushPending()).finally(() => startDuels().catch((e) => console.warn('duel', e)));
 // for automated tests and the browser console
-window.dogdoku = { get game() { return G; }, get puzzle() { return P; }, get progress() { return progress; } };
+window.dogdoku = { get game() { return G; }, get puzzle() { return P; }, get progress() { return progress; }, get duel() { return duel; } };
+if (location.hash === '#daily') { history.replaceState(null, '', location.pathname + location.search); setTimeout(() => $('dailyCard')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80); }   // from the home page's 📅 Today's puzzles

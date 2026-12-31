@@ -313,13 +313,63 @@
     // past 100 the yard keeps growing (smaller squares): 9×9, then 10×10 from 151 on
     // (10×10 stays at tier 1: tier 2 takes too long to make on an iPad)
     if (L <= 150) return { n: 9, tier: L % 5 === 0 ? 2 : 1, rules: RULES.none };
-    return { n: 10, tier: 1, rules: RULES.none };
+    if (L <= 220) return { n: 10, tier: 1, rules: RULES.none };
+    // 11×11 and 12×12 take too long to make on a phone, so those levels are ready-made (big.js, made by
+    // tools/make-puzzles.js): 11×11 from 221 (every 4th with the hardest thinking), 12×12 from 301 on
+    if (L <= 300) return { n: 11, ready: 'b11', first: 221 };
+    return { n: 12, ready: 'b12', first: 301 };
   }
   const levelSeed = (L) => (Math.imul(L, 2654435761) ^ 0x5eed0d06) >>> 0;
   function levelPuzzle(L) {
     const sp = levelSpec(L);
-    const p = generate(sp.n, sp.tier, levelSeed(L), L > 30, sp.rules);
+    const p = sp.ready ? readyPuzzle(sp.ready, L - sp.first) : generate(sp.n, sp.tier, levelSeed(L), L > 30, sp.rules);
+    p.seed = levelSeed(L);
     p.level = L;
+    return p;
+  }
+
+  // ── ready-made puzzles (big.js: 'b11', 'b12'; daily.js: 'daily'), one string each: a character per square for its pen,
+  // then the dog's column in each row. Number k past the end of the list starts it over, turned or flipped
+  // (8 ways) and with the pens' colors swapped, so it looks new; the answer is still the only one.
+  const B36 = '0123456789abcdefghijklmnopqrstuvwxyz';
+  function readyList(name) {
+    const src = name === 'daily' ? root.SudogkuDaily : root.SudogkuBig;
+    if (src && src[name]) return src[name];
+    if (typeof require === 'function') { try { return require(name === 'daily' ? './daily.js' : './big.js')[name]; } catch (e) { /* */ } }
+    throw new Error('Sudogku: ready-made puzzles missing (' + name + ')');
+  }
+  function readyPuzzle(name, k) {
+    const list = readyList(name), len = list.length;
+    k = Math.max(0, Math.floor(k));
+    const row = list[k % len], s = row.p, n = row.n, pass = Math.floor(k / len);
+    let reg = Array.from(s.slice(0, n * n), (ch) => B36.indexOf(ch));
+    let sol = Array.from(s.slice(n * n), (ch) => B36.indexOf(ch));
+    if (pass > 0) {
+      const R = rng((pass * 7919 + (k % len) * 104729) >>> 0);
+      const sym = pass % 8, perm = shuffle(range(n), R);
+      const at = (r, c) => { // where (r, c) goes
+        let [a, b] = sym & 4 ? [c, r] : [r, c];
+        if (sym & 1) a = n - 1 - a;
+        if (sym & 2) b = n - 1 - b;
+        return [a, b];
+      };
+      const reg2 = new Array(n * n), sol2 = new Array(n);
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { const [a, b] = at(r, c); reg2[a * n + b] = perm[reg[r * n + c]]; }
+      for (let r = 0; r < n; r++) { const [a, b] = at(r, sol[r]); sol2[a] = b; }
+      reg = reg2; sol = sol2;
+    }
+    return { n, reg, sol, dogs: sol.map((c, r) => r * n + c), tier: row.t, seed: k, ready: name };
+  }
+  const readyCount = (name) => readyList(name).length;
+
+  // ── 📅 Daily Sudogku: everyone gets the same puzzle each day (daily.js), 10×10 with the hardest thinking.
+  // Day 1 is Dec 30, 2026 (the server's dogdoku_daily_today() agrees). Never change DAILY_START: results use the numbers.
+  const DAILY_START = [2026, 11, 30];
+  const dailyDay = (d = new Date()) => Math.max(1, Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(...DAILY_START)) / 864e5) + 1);
+  const DAILY_PENALTY = 30;   // seconds added for each ❤️ lost and each 👃 sniff
+  function dailyPuzzle(day) {
+    const p = readyPuzzle('daily', day - 1);
+    p.day = day; p.seed = (Math.imul(day, 2654435761) ^ 0xda11d06) >>> 0;
     return p;
   }
 
@@ -328,11 +378,14 @@
     easy: { n: 5, tier: 0, label: 'Easy' },
     medium: { n: 7, tier: 1, label: 'Medium', rules: RULES.few },
     hard: { n: 8, tier: 2, label: 'Hard', rules: RULES.none },
-    ultra: { n: 10, tier: 1, label: 'Ultra', rules: RULES.none },   // as big as the Dog Path gets (level 151 on)
+    ultra: { n: 10, tier: 1, label: 'Ultra', rules: RULES.none },   // as the Dog Path is from level 151 to 220
+    giant: { n: 12, tier: 1, label: 'Giant', ready: 'b12' },        // as the Dog Path is from level 301 on (ready-made)
   };
   function practicePuzzle(diff, seed) {
     const sp = PRACTICE[diff] || PRACTICE.easy;
-    const p = generate(sp.n, sp.tier, seed >>> 0, true, sp.rules);
+    // a ready-made one: the seed picks which (and how it's turned), so a race's players all get the same one
+    const p = sp.ready ? readyPuzzle(sp.ready, (seed >>> 0) % (readyCount(sp.ready) * 8)) : generate(sp.n, sp.tier, seed >>> 0, true, sp.rules);
+    p.seed = seed >>> 0;
     p.diff = diff;
     return p;
   }
@@ -391,6 +444,7 @@
 
   const api = {
     rng, generate, countSolutions, solveLogic, hintCell, levelSpec, levelPuzzle, levelSeed, practicePuzzle, PRACTICE,
+    readyPuzzle, readyCount, dailyPuzzle, dailyDay, DAILY_START, DAILY_PENALTY,
     STARTER, UNLOCK_EVERY, unlockedAt, debutLevel, levelBreeds, breedsForLevel, newProgress, applyResult, BADGES, earnedBadges,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
