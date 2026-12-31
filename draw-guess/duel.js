@@ -163,7 +163,7 @@ export class TakeTurns {
 
   // ---------------------------------------------------------------- drawing
   drawTools() { const t = this.o.tool, sz = SIZES.map((s, i) => `<button class="tool ${!t.eraser && !t.bucket && t.size === s ? 'on' : ''}" data-a="size" data-v="${s}" aria-label="Brush size"><span class="dot" style="width:${[8, 16, 26][i]}px;height:${[8, 16, 26][i]}px"></span></button>`).join('');
-    return `${shapeRow(t)}${swatches(COLORS, t)}${sz}<button class="tool ${t.shape && !t.eraser && !t.bucket ? 'on' : ''}" data-a="shapes" aria-label="Shapes">${shapesIcon}</button>${bucketBtn(t)}<button class="tool ${t.eraser ? 'on' : ''}" data-a="eraser" aria-label="Eraser">🧽</button><button class="tool" data-a="undo" aria-label="Undo">↩️</button><button class="tool" data-a="clear" aria-label="Clear">🗑️</button>`; }
+    return `${shapeRow(t)}${swatches(COLORS, t)}<button class="tool ${!t.shape && !t.eraser && !t.bucket ? 'on' : ''}" data-a="pen" aria-label="Pencil">✏️</button>${sz}<button class="tool ${t.shape && !t.eraser && !t.bucket ? 'on' : ''}" data-a="shapes" aria-label="Shapes">${shapesIcon}</button>${bucketBtn(t)}<button class="tool ${t.eraser ? 'on' : ''}" data-a="eraser" aria-label="Eraser">🧽</button><button class="tool" data-a="undo" aria-label="Undo">↩️</button><button class="tool" data-a="clear" aria-label="Clear">🗑️</button>`; }
   setTool(change) {
     const t = Object.assign(this.o.tool, change); this.o.saveTool();
     if (this.drawPad) Object.assign(this.drawPad, { color: t.color, size: t.size, eraser: t.eraser, shape: t.shape, bucket: !!t.bucket });
@@ -175,6 +175,7 @@ export class TakeTurns {
     else if (a === 'size') this.setTool({ size: +v, eraser: false, bucket: false });
     else if (a === 'shapes') this.setTool({ shape: t.shape && !t.eraser && !t.bucket ? null : t.shape || 'oval', eraser: false, bucket: false });
     else if (a === 'shape') this.setTool({ shape: v, eraser: false, bucket: false });
+    else if (a === 'pen') this.setTool({ shape: null, eraser: false, bucket: false });
     else if (a === 'bucket') this.setTool({ bucket: !t.bucket || t.eraser, eraser: false });
     else if (a === 'more') this.setTool({ more: !t.more });
     else if (a === 'eraser') this.setTool({ eraser: !t.eraser });

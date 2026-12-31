@@ -147,6 +147,6 @@ export const bucketBtn = (tool) => `<button class="tool ${tool.bucket && !tool.e
 // The colors: ten, and ten more behind ➕ (tool.more: open). On phones the two sets take turns in one row.
 export function swatches(colors, tool) {
   const sw = (c, i) => `<button class="sw ${!tool.eraser && tool.color === c ? 'on' : ''}" style="--c:${c}" data-a="color" data-v="${c}" aria-label="${NAMES[i] || 'Color'}"></button>`;
-  const plus = `<button class="sw plus" data-a="more" aria-expanded="${!!tool.more}" aria-label="${tool.more ? 'First colors' : 'More colors'}">${tool.more ? '➖' : '➕'}</button>`;
+  const plus = `<button class="sw plus" data-a="more" aria-expanded="${!!tool.more}" aria-label="${tool.more ? 'First colors' : 'More colors'}"><b aria-hidden="true">${tool.more ? '−' : '+'}</b></button>`;
   return `<div class="swatches ${tool.more ? 'open' : ''}">${colors.slice(0, 10).map(sw).join('')}</div>${tool.more ? `<div class="swatches extra">${colors.slice(10).map((c, i) => sw(c, i + 10)).join('')}</div>` : ''}${plus}`;
 }
