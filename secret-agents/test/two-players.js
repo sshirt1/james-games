@@ -35,9 +35,10 @@ function open(uid, name, w, h) {
   const f = document.createElement('iframe'); f.width = w; f.height = h; f.title = `${name}'s screen`; document.getElementById('frames').append(f);
   const win = f.contentWindow, d = f.contentDocument; d.open();
   win.__uid = uid; win.__name = name;
-  d.write(page.replace('<head><base href="../">', '<head><base href="../"><script>Object.defineProperty(window, "localStorage", { value: parent.stores.get(window.__uid), configurable: true });</' + 'script>')); d.close();
+  d.write(page.replace('<head><base href="../">', '<head><base href="../"><script>addEventListener("error", (e) => parent.log(window.__name + ": " + e.message + " " + (e.filename || "") + ":" + e.lineno)); addEventListener("unhandledrejection", (e) => parent.log(window.__name + ": " + (e.reason?.message || e.reason))); try { Object.defineProperty(window, "localStorage", { value: parent.stores.get(window.__uid), configurable: true }); } catch (x) { parent.log("storage: " + x.message); }</' + 'script>')); d.close();
 }
 window.stores = new Map();
+window.log = (t) => { const p = document.createElement('div'); p.textContent = t; document.getElementById('maps').append(p); };
 for (const [uid, name] of [[A, 'Ann'], [B, 'Ben']]) { const mem = new Map(); window.stores.set(uid, { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear(), key: (i) => [...mem.keys()][i] ?? null, get length() { return mem.size; } }); window.stores.get(uid).setItem('pinochle.account', JSON.stringify({ id: uid, name })); }
 open(A, 'Ann', 390, 664); open(B, 'Ben', 1180, 820);
 document.getElementById('st').textContent = 'Ready: Ann on a phone (left), Ben on an iPad (right).';
