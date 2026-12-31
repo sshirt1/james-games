@@ -11,7 +11,7 @@ create table if not exists public.jg_brick_rules (key text primary key, n int no
 insert into public.jg_brick_rules (key, n, note) values
   ('gift', 300, 'a new account''s first Bricks'), ('cap', 100, 'the most in a day, not counting medals'),
   ('visit', 5, 'first visit of the day'), ('daily', 15, 'solving the daily puzzle'), ('daily_try', 5, 'finishing it without solving it'),
-  ('game', 5, 'finishing a game'), ('win', 5, 'more for winning it'), ('min_seconds', 45, 'a shorter game doesn''t count'),
+  ('game', 5, 'finishing a game'), ('win', 5, 'more for winning it'), ('round', 2, 'a round of a challenge match'), ('round_win', 2, 'more for winning the round'), ('min_seconds', 45, 'a shorter game doesn''t count'),
   ('medal1', 5, 'bronze medal'), ('medal2', 10, 'silver medal'), ('medal3', 20, 'gold medal'), ('medal4', 40, 'diamond medal'),
   ('friend', 5, 'a friend''s gift'), ('friend_cap', 50, 'the most gift Bricks collected in a day, on top of the rest'), ('friend_hours', 24, 'how long a gift waits')
 on conflict (key) do nothing;
@@ -127,16 +127,16 @@ begin
     execute format('create constraint trigger jg_bricks after insert on public.%I deferrable initially deferred for each row execute function public.jg_brick_game(%L, %L)', t.tbl, t.game, '');
   end loop;
 end $$;
--- 📬 Turn-based challenges (pinochle/js/duel.js). Word Garden has its own results table, so it isn't here.
+-- 📬 Turn-based challenges (pinochle/js/duel.js). Word Garden has its own results table, so it isn't here. Each round of a 🔁 match (state.match, matches.sql) pays the smaller round amounts.
 create or replace function public.jg_brick_duel() returns trigger language plpgsql security definer set search_path = '' as $$
 declare p uuid;
 begin
   begin
-    if new.game not in ('cryptograms', 'calc-quest', 'bonus-round', 'daily-five', 'treat-tray', 'dogdoku', 'mind-meter', 'two-truths', 'comet-keys', 'mind-match') or new.status <> 'done' or old.status = 'done' or new.state ? 'quit' or jsonb_array_length(new.state -> 'r') < 2 then return null; end if;
+    if new.game not in ('cryptograms', 'calc-quest', 'bonus-round', 'daily-five', 'treat-tray', 'dogdoku', 'mind-meter', 'two-truths', 'comet-keys', 'mind-match') or new.status <> 'done' or old.status = 'done' or new.state ? 'quit' or (jsonb_array_length(new.state -> 'r') < 2 and not new.state ? 'match') then return null; end if;
     foreach p in array new.players loop
       perform public.jg_brick_play(p);
-      perform public.jg_give_bricks(p, 'game', public.jg_brick_rule('game'), 'a:' || new.id);
-      if cardinality(new.winners) = 1 and new.winners[1] = p then perform public.jg_give_bricks(p, 'win', public.jg_brick_rule('win'), 'wa:' || new.id); end if;
+      perform public.jg_give_bricks(p, 'game', public.jg_brick_rule(case when new.state ? 'match' and new.game <> 'daily-five' then 'round' else 'game' end), 'a:' || new.id);
+      if cardinality(new.winners) = 1 and new.winners[1] = p then perform public.jg_give_bricks(p, 'win', public.jg_brick_rule(case when new.state ? 'match' and new.game <> 'daily-five' then 'round_win' else 'win' end), 'wa:' || new.id); end if;
     end loop;
   exception when others then null;
   end;
