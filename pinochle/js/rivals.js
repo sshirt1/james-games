@@ -24,7 +24,9 @@ const CSS = `.jgch-row{display:flex;align-items:center;gap:10px;width:100%;min-h
 .jgr{display:block;font-size:15px;font-weight:500;opacity:.9;margin-top:2px}.jgr-box{margin:10px 0;padding:10px 12px;border-radius:14px;background:rgba(127,127,127,.14);font-size:17px;line-height:1.35}`;
 function css() { if (typeof document === 'undefined' || document.getElementById('jgchCss')) return; const s = document.createElement('style'); s.id = 'jgchCss'; s.textContent = CSS; document.head.append(s); }
 
-export const CHALLENGE_GAMES = [['bonus-round', '🎁', 'Bonus Round'], ['cryptograms', '🔐', 'Cryptograms'], ['calc-quest', '🧮', 'Calc Quest'], ['daily-five', '🖐️', 'Daily Five'], ['word-shake', '🔠', 'Word Shake'], ['treat-tray', '🍪', 'Treat Tray']];
+export const CHALLENGE_GAMES = [['bonus-round', '🎁', 'Bonus Round'], ['cryptograms', '🔐', 'Cryptograms'], ['calc-quest', '🧮', 'Calc Quest'], ['daily-five', '🖐️', 'Daily Five'], ['word-shake', '🔠', 'Word Shake'], ['treat-tray', '🍪', 'Treat Tray'], ['secret-agents', '🕵️', 'Secret Agents']];
+// Games played together, not against each other (🕵️ Secret Agents for two): w and l are missions won and lost together.
+export const TOGETHER = new Set(['secret-agents']);
 
 // 👤 a player's profile page (only you and their friends can open it; everyone you can challenge is a friend)
 export const profileHref = (id) => new URL(`../../profile/?u=${encodeURIComponent(id)}`, import.meta.url).href;
@@ -66,6 +68,10 @@ export const recent = (games, n = 3) => games.filter((g) => g.status === 'done' 
 // r: one line of jg_rivals() (or nothing: no finished challenges yet). name: the friend's name, as typed (escaped here).
 export function rivalText(r, name) {
   const n = name; if (!r || !(r.w + r.l + r.t)) return { rec: `Your first challenge with ${n}`, streak: '' };
+  if (TOGETHER.has(r.game)) {
+    const k = +r.n || 1, all = r.w + r.l;
+    return { rec: `You and ${n} won ${r.w} of ${all} together`, streak: r.s === 'w' ? (k > 1 ? `🔥 ${k} wins in a row` : 'You won the last one') : k > 1 ? `The last ${k} got away` : 'The last one got away' };
+  }
   const ties = r.t ? `, ${r.t} tie${r.t > 1 ? 's' : ''}` : '';
   const rec = r.w > r.l ? `You lead ${n} ${r.w}–${r.l}${ties}` : r.l > r.w ? `${n} leads ${r.l}–${r.w}${ties}` : `You and ${n} are even at ${r.w}–${r.l}${ties}`;
   const k = +r.n || 1, streak = r.s === 'w' ? (k > 1 ? `🔥 You’ve won the last ${k}` : 'You won the last one')
@@ -80,6 +86,7 @@ export function rivalBox(r, name, title = 'All-time record') { const t = rivalTe
 // Short, for a row: the 👥 Friends list (all games together, with "📬 Challenges: " in front) and a challenge's row. Nothing before your first finished challenge.
 export function rivalShort(r, name) {
   if (!r || !(r.w + r.l + r.t)) return '';
+  if (TOGETHER.has(r.game)) { const k = +r.n || 1; return `Won ${r.w} of ${r.w + r.l} together${r.s === 'w' && k > 1 ? ` · 🔥 ${k} in a row` : ''}`; }
   const rec = r.w > r.l ? `You lead ${r.w}–${r.l}` : r.l > r.w ? `${name} leads ${r.l}–${r.w}` : `Even at ${r.w}–${r.l}`, k = +r.n || 1;
   const streak = k < 2 ? '' : r.s === 'w' ? ` · 🔥 you’ve won ${k} in a row` : r.s === 'l' ? ` · 🔥 ${name} has won ${k} in a row` : '';
   return `${rec}${streak}`;

@@ -8,6 +8,8 @@
 --      n: how many in a row went that way, at: when the last one ended }]
 -- jg_rivals() with no game gives the same for each game, plus a line with game '*' for all of them together.
 -- A challenge someone ended early counts as a win for the other player, as it does everywhere else.
+-- 🕵️ Secret Agents is played together, not against each other: w is missions won together and l missions lost together
+-- (one that was ended early or ran out of time doesn't count), and it isn't in the '*' line.
 -- Needs stats/supabase/async_games.sql. Safe to run again.
 
 create or replace function public.jg_rivals(p_game text default null)
@@ -15,14 +17,16 @@ returns jsonb
 language sql stable security definer set search_path = public as $$
   with f as (
     select g.game, (select u from unnest(g.players) u where u <> auth.uid() limit 1) as other,
-      case when coalesce(cardinality(g.winners), 0) <> 1 then 't' when auth.uid() = any (g.winners) then 'w' else 'l' end as o,
+      case when g.game = 'secret-agents' then case when coalesce(cardinality(g.winners), 0) = 2 then 'w' else 'l' end
+           when coalesce(cardinality(g.winners), 0) <> 1 then 't' when auth.uid() = any (g.winners) then 'w' else 'l' end as o,
       g.updated_at as at
     from jg_async_games g
     where g.status = 'done' and auth.uid() = any (g.players) and cardinality(g.players) = 2
-      and g.game in ('bonus-round', 'cryptograms', 'calc-quest', 'daily-five', 'word-shake', 'treat-tray')
+      and g.game in ('bonus-round', 'cryptograms', 'calc-quest', 'daily-five', 'word-shake', 'treat-tray', 'secret-agents')
+      and not (g.game = 'secret-agents' and g.state ? 'quit')
       and (p_game is null or g.game = p_game)
   ), a as (
-    select game, other, o, at from f union all select '*', other, o, at from f where p_game is null
+    select game, other, o, at from f union all select '*', other, o, at from f where p_game is null and game <> 'secret-agents'
   ), r as (
     select a.*, row_number() over w as rn, first_value(o) over w as lo from a
     window w as (partition by game, other order by at desc)
