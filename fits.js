@@ -29,6 +29,7 @@ window.JG_FITS = {
   'germ-patrol': { on: [2, 4], min: 40, age: 8 },
   'hearts': { solo: 1, on: [2, 4], min: 30, age: 9 },
   'if-you-were': { on: [2, 10], min: 12, age: 6 },
+  'surprise-slides': { on: [2, 10], pass: [2, 10], min: 15, age: 7 },   // 📺 pass: everyone on one screen
   'island-builders': { solo: 1, on: [2, 4], pass: [2, 4], min: 45, age: 6 },   // 6 with 🌈 Little Builders, its easier mode
   'plate-spotter': { solo: 1, local: [1, 8], min: 30, age: 5 },
   'comet-keys': { solo: 1, min: 8, age: 7 },
