@@ -20,7 +20,7 @@ export function watchTurns(client, acct) {
   const rpc = client.rpc.bind(client);
   client.rpc = (fn, ...a) => {
     const q = rpc(fn, ...a);
-    if (!MOVES.test(fn) || !runOn()) return q;
+    if (!MOVES.test(fn) || !runOn() || (fn === 'word_shake_duel' && !a[0]?.p_done)) return q;   // Word Shake sends words as you find them: only a finished grid counts
     const seen = (r) => { if (!r?.error) { clearTimeout(timer); timer = setTimeout(() => check(rpc, acct), 1200); } return r; };
     if (q instanceof Promise) { q.then(seen, () => {}); return q; }
     const then = q.then.bind(q); q.then = (ok, no) => then((r) => (ok ? ok(seen(r)) : seen(r)), no); return q;   // Supabase only sends the request once something waits for it
