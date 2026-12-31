@@ -1,7 +1,8 @@
 -- James Games: 📬 head-to-head records in challenges between two friends (pinochle/js/rivals.js).
--- Every challenge (Bonus Round, Cryptograms, Calc Quest, Daily Five, Word Shake, Treat Tray) is a row in jg_async_games
--- (stats/supabase/async_games.sql), and a finished one has its winners. This counts them, only for the games
--- you played yourself, so it shows nothing about anyone else's games.
+-- Every challenge (Bonus Round, Cryptograms, Calc Quest, Daily Five, Word Shake, Treat Tray, a two-player Word Garden game
+-- and any new game with challenges) is a row in jg_async_games (stats/supabase/async_games.sql), and a finished one has its
+-- winners. This counts them, only for the games you played yourself, so it shows nothing about anyone else's games.
+-- Every two-player game there counts, so a new game with challenges needs no change here (Dec 31, 2026: there used to be a list).
 --
 -- jg_rivals(game) gives one line for each friend you've finished a challenge with in that game:
 --   [{ game, id: the other player, w: your wins, l: their wins, t: ties, s: 'w' | 'l' | 't' (how the last one went),
@@ -19,7 +20,6 @@ language sql stable security definer set search_path = public as $$
       g.updated_at as at
     from jg_async_games g
     where g.status = 'done' and auth.uid() = any (g.players) and cardinality(g.players) = 2
-      and g.game in ('bonus-round', 'cryptograms', 'calc-quest', 'daily-five', 'word-shake', 'treat-tray')
       and (p_game is null or g.game = p_game)
   ), a as (
     select game, other, o, at from f union all select '*', other, o, at from f where p_game is null
