@@ -73,7 +73,7 @@ if (q.get('with') && ID_RE.test(q.get('with'))) st.pick = q.get('with');
 
 const me = () => account.user?.id || null;
 const today = (iso) => iso && new Date(iso).toDateString() === new Date().toDateString();
-const gameInfo = (folder) => { const g = CHALLENGE_GAMES.find(([f]) => f === folder); return g ? { folder, emoji: g[1], name: g[2] } : null; };
+const gameInfo = (folder) => { const g = CHALLENGE_GAMES.find(([f]) => f === folder); return g ? { folder, emoji: g[1], name: g[2], team: !!g[3] } : null; };
 // 📅 The game of the day: a different one each day, the same for everyone
 function gameOfDay() { const d = new Date(), n = Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); return CHALLENGE_GAMES[n % CHALLENGE_GAMES.length][0]; }
 const challengeHref = (folder, who) => `../${folder}/?challenge=${encodeURIComponent(who)}`;
@@ -138,7 +138,7 @@ function gameRow(g) {
   const info = gameInfo(g.game), label = g.label || g.game, emoji = info?.emoji || label.split(' ')[0], name = info?.name || label.split(' ').slice(1).join(' ') || label;
   const others = g.players.filter((p) => p.id !== me()), done = g.status === 'done', my = !done && g.turn === me(), won = g.winners?.includes(me()), tie = g.winners?.length > 1;
   const who = others.map((p) => esc(p.name)).join(', '), left = timeLeft(g);
-  const note = done ? (tie ? '🤝 It ended in a tie' : won ? '🏆 You won' : `${esc(others.find((p) => g.winners?.includes(p.id))?.name || others[0]?.name)} won`) : esc(g.summary || '');
+  const note = done && info?.team ? '🏁 Over · you played as a team' : done ? (tie ? '🤝 It ended in a tie' : won ? '🏆 You won' : `${esc(others.find((p) => g.winners?.includes(p.id))?.name || others[0]?.name)} won`) : esc(g.summary || '');
   const go = done ? '👀 See' : my ? '▶️ Play' : '⏳ Their turn';
   return `<a class="row ${my ? 'hot' : ''}" href="../${esc(FOLDER_RE.test(g.game) ? g.game : '')}/?g=${esc(g.id)}">${others.length === 1 ? face(others[0].id, false) : `<span class="e">${esc(emoji)}</span>`}
     <span class="w"><b class="wrap">${esc(emoji)} ${esc(name)} · ${who}</b><span>${note}</span>${left ? `<span class="tl">⏰ ${esc(left)}</span>` : ''}</span><span class="go">${go}</span></a>`;

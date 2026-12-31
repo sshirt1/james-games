@@ -11,7 +11,7 @@ create function jg_brick_rule(k text) returns int language sql as $$ select case
 create function jg_give_bricks(p uuid, k text, n int, why text) returns void language sql as $$ insert into public.bricks values (p, k, n, why) $$;
 -- the three challenge lists, as they are live
 create function jg_rivals(p_game text default null) returns jsonb language sql as $$ select to_jsonb(p_game in ('daily-five', 'word-shake', 'treat-tray')) $$;
-create function jg_async_offer(p_game text) returns text language plpgsql as $$ begin if p_game not in ('word-shake', 'treat-tray') then raise exception 'no'; end if; return 'ok'; end $$;
+create function jg_async_offer(p_game text) returns text language plpgsql as $$ begin if p_game not in ('word-shake', 'treat-tray', 'draw-guess') then raise exception 'no'; end if; return 'ok'; end $$;
 create function jg_brick_duel(g text) returns boolean language plpgsql as $$ begin if g not in ('daily-five', 'treat-tray') or false then return false; end if; return true; end $$;
 insert into pinochle_players values ('00000000-0000-0000-0000-00000000000a', 'Ann'), ('00000000-0000-0000-0000-00000000000b', 'Ben'), ('00000000-0000-0000-0000-00000000000c', 'Cy');
 insert into friends values ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b');
@@ -21,7 +21,7 @@ do $$
 declare t int := dogdoku_daily_today(); r jsonb;
 begin
   assert t = ((now() at time zone 'utc')::date - date '2026-12-30') + 1;
-  assert jg_rivals('dogdoku')::boolean and jg_rivals('treat-tray')::boolean and jg_async_offer('dogdoku') = 'ok' and jg_brick_duel('dogdoku') and not jg_brick_duel('word-garden'), 'challenge lists';
+  assert jg_rivals('dogdoku')::boolean and jg_rivals('treat-tray')::boolean and jg_async_offer('dogdoku') = 'ok' and jg_async_offer('draw-guess') = 'ok' and jg_brick_duel('dogdoku') and not jg_brick_duel('word-garden'), 'challenge lists';
   perform set_config('test.uid', '00000000-0000-0000-0000-00000000000a', false);
   r := dogdoku_daily_save(jsonb_build_object('day', t, 'solved', true, 'secs', 100, 'lost', 1, 'sniffs', 0));
   assert (r -> 'mine' ->> 'score')::int = 130 and (r -> 'mine' ->> 'place')::int = 1, r::text;

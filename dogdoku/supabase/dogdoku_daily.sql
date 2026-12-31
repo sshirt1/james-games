@@ -86,7 +86,7 @@ begin
   foreach f in array array['jg_rivals', 'jg_async_offer', 'jg_brick_duel'] loop
     select pg_get_functiondef(p.oid) into def from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = f limit 1;
     if def is null or position('''dogdoku''' in def) > 0 then continue; end if;
-    if position('''treat-tray'')' in def) = 0 then continue; end if;   -- no list of games (jg_rivals counts every game since Dec 31, 2026)
-    execute replace(def, '''treat-tray'')', '''treat-tray'', ''dogdoku'')');
+    if position('''treat-tray''' in def) = 0 then continue; end if;   -- no list of games (jg_rivals counts every game since Dec 31, 2026)
+    execute regexp_replace(def, '''treat-tray''', '''treat-tray'', ''dogdoku''');   -- the first one only
   end loop;
 end $$;
