@@ -211,20 +211,20 @@ function gameHTML(v) {
 }
 function inviteHTML(v) {
   const I = v.invite;
-  let h = `<h2>📨 Invite friends</h2><p>Ask friends or a group to join this ${esc(I.label || 'game')} room (code <b>${esc(I.code)}</b>).</p>`;
+  let h = `<h2>📨 Invite friends</h2><p>${I.what ? esc(I.what) : `Ask friends or a group to join this ${esc(I.label || 'game')} room (code <b>${esc(I.code)}</b>).`}</p>`;
   if (!account.user) return h + signInHTML('invite friends');
   if (v.msg) h += `<p class="fr-msg${v.bad ? ' bad' : ''}">${esc(v.msg)}</p>`;
   if (v.loading) return h + '<p>⏳ Loading…</p>';
   const F = v.lists?.friends || [], G = v.groups || [];
   if (G.length) {
-    h += '<h3>🏘️ Invite a group</h3><p class="fr-soft">Everyone in the group gets a 🔔 notification (if they turned them on) and your invite on the home page.</p>';
+    h += `<h3>🏘️ Invite a group</h3><p class="fr-soft">${esc(I.groupNote || 'Everyone in the group gets a 🔔 notification (if they turned them on) and your invite on the home page.')}</p>`;
     h += G.map((g) => {
       const sent = v.sentGroups?.has(g.id);
       return `<div class="fr-row"><span style="font-size:30px;width:44px;text-align:center">${esc(g.emoji || '👥')}</span><span class="fr-nm">${esc(g.name)}<br><small class="fr-soft">${g.count - 1} other${g.count === 2 ? '' : 's'}</small></span>
         <button class="fr-b go" data-fr="group" data-id="${esc(g.id)}" ${sent || v.busy ? 'disabled' : ''}>${sent ? '✅ Invited' : '📨 Invite all'}</button></div>`;
     }).join('');
     if (F.length) h += '<h3>👥 Or pick friends</h3>';
-  }
+  } else if (I.through) h += `<p class="fr-soft">🏘️ To invite a whole group (a class, a team at work, the family), <a href="${esc(groupsUrl)}">make a group</a> first.</p>`;
   if (!F.length) return h + (G.length ? '<p class="fr-soft">Want to pick people one by one? Add them as friends.</p>' : '<p>You don’t have any friends on James Games yet. Add some, then invite them!</p>') + '<button class="fr-b go fr-big" data-fr="toFriends">👥 Add friends</button>';
   h += '<p class="fr-soft">Tap the friends to invite. They get a 🔔 notification (if they turned them on) and see your invite on the home page.</p>';
   h += F.map((p) => {
@@ -273,20 +273,21 @@ function onTap(a, id) {
     case 'group': {
       const g = (v.groups || []).find((x) => x.id === id);
       act(async () => {
-        const r = await sendGroupInvite(id, v.invite);
+        const r = v.invite.through ? await v.invite.through.group(id) : await sendGroupInvite(id, v.invite);
         v.sentGroups = new Set([...(v.sentGroups || []), id]);
         const n = r.ids?.length || 0;
-        return n ? `📨 Invited ${n} ${n === 1 ? 'person' : 'people'} from ${g?.emoji || ''} ${g?.name || 'the group'}!${r.skipped ? ' (Some were already invited a moment ago.)' : ''}` : 'They were already invited a moment ago.';
+        const more = `${r.skipped ? ' (Some were already invited a moment ago.)' : ''}${r.already ? ` (${r.already} ${r.already === 1 ? 'is' : 'are'} already in.)` : ''}`;
+        return n ? `📨 Invited ${n} ${n === 1 ? 'person' : 'people'} from ${g?.emoji || ''} ${g?.name || 'the group'}!${more}` : r.already && !r.skipped ? 'Everyone in that group is already in.' : `They were already invited a moment ago.${r.already ? more : ''}`;
       });
       return;
     }
     case 'send': {
       const to = [...v.pick];
       act(async () => {
-        const r = await sendInvites(to, v.invite);
+        const r = v.invite.through ? await v.invite.through.friends(to) : await sendInvites(to, v.invite);
         v.sent = new Set([...(v.sent || []), ...to]); v.pick = new Set();
         const names = to.map(nameOf).filter(Boolean);
-        return r.ids?.length ? `📨 Invited ${nameList(names)}!${r.skipped ? ' (Some were already invited a moment ago.)' : ''}` : 'They were already invited a moment ago.';
+        return r.ids?.length ? `📨 Invited ${nameList(names)}!${r.skipped ? ' (Some were already invited a moment ago.)' : ''}` : r.already ? 'They’re already in.' : 'They were already invited a moment ago.';
       });
     }
   }
@@ -302,11 +303,15 @@ export async function openFriends(whenClosed = null) {
   if (account.user) load();
 }
 // 📨 Invite friends to this room. code: the room code; game and label default to this page's game.
-export async function openInvite({ code, game = thisGame(), label = '' } = {}) {
+// A game whose invites aren't to a room can send them itself (💡 Brain Wager's group challenges): through: { group(id),
+// friends(ids) }, each → { ids, skipped, already }, with what (the line at the top) and groupNote (the line under 🏘️).
+export const pushInvites = (ids) => { for (let i = 0; i < (ids?.length || 0); i += 20) sb.functions.invoke('jg-push', { body: { action: 'invite', ids: ids.slice(i, i + 20) } }).catch(() => {}); };
+const groupsUrl = new URL('../../groups/', import.meta.url).href;
+export async function openInvite({ code, game = thisGame(), label = '', through = null, what = '', groupNote = '' } = {}) {
   setup();
   onClosed = null;
   await verify().catch(() => {});
-  view = { kind: 'invite', loading: !!account.user, pick: new Set(), invite: { code: String(code || '').toUpperCase(), game, label: label || GAME_LABELS[game] || '' } };
+  view = { kind: 'invite', loading: !!account.user, pick: new Set(), invite: { code: String(code || '').toUpperCase(), game, label: label || GAME_LABELS[game] || '', through, what, groupNote } };
   ov.hidden = false; draw();
   if (account.user) load();
 }
