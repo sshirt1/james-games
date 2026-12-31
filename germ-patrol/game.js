@@ -776,7 +776,7 @@ function localHTML() {
     <div class="opt"><span class="ol">👥 How many roles?</span>${LOCAL_N.map((k) => `<button class="chip ${n === k ? 'on' : ''}" data-a="localN" data-v="${k}">${k}</button>`).join('')}</div>
     ${Array.from({ length: n }, (_, k) => `<div class="prow"><span class="lab2">${PEOPLE_AV[k]} Name</span><input data-f="ln${k}" value="${esc(form[`ln${k}`] || '')}" maxlength="16" placeholder="${esc(k === 0 && myName() ? myName() : `Player ${k + 1}`)}"></div>`).join('')}
     <div class="opt"><span class="ol">🦠 How hard?</span>${Object.keys(GP.LEVELS).map((l) => `<button class="chip ${NET.level === l ? 'on' : ''}" data-a="localLevel" data-v="${l}">${LEVEL_TXT[l]}</button>`).join('')}</div>
-    <div class="row"><button class="btn go" data-a="localStart">${saved ? '🆕 New game' : '▶️ Start'}</button></div>
+    <div class="row"><button class="btn ${saved ? 'gray' : 'go'}" data-a="localStart">${saved ? '🆕 New game' : '▶️ Start'}</button></div>
     ${saved ? '<p class="soft" style="font-size:14px">A new game takes the place of the saved one.</p>' : ''}
     <div class="row"><button class="btn gray" data-a="go" data-v="menu">↩️ Back</button></div>`;
 }
