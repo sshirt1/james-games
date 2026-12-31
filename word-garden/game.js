@@ -421,7 +421,8 @@ function planNote(bumped, after) {
   const taken = bumped ? ` ${bumped} tile${bumped > 1 ? 's' : ''} went back to your rack: that square was taken.` : '';
   if (!myTurn()) { if (bumped) toast('📌' + taken, 4000); return; }
   if (ev?.ok && !bumped) toast(`📌 Your planned word still fits! Tap ▶️ Play for +${ev.score}.`, 4000);
-  else if (placed.length || bumped) toast(`📌 Your planned word doesn’t fit any more.${taken} Move the tiles or tap ↩️ Back.`, 4500);
+  else if (placed.length) toast(`📌 Your planned word doesn’t fit any more.${taken} Move the tiles or tap ↩️ Back.`, 4500);
+  else toast(`📌 Your planned word doesn’t fit any more.${taken}`, 4500);
 }
 function stopWatching() { if (stopWatch) { stopWatch(); stopWatch = null; } }
 function moveText(m) {
