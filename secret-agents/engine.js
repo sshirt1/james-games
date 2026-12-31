@@ -4,7 +4,9 @@
 // Two ways to play (the host chooses):
 //  'teams': 🔴 Red (team 0) against 🔵 Blue (team 1). The team that starts has 9 agents to find, the other 8. There are
 //           7 bystanders and 1 🎭 double agent. Find all your agents first to win.
-//  'coop':  everyone is on one team (team 0, 🟢 Green): 9 agents, 15 bystanders, 1 double agent, and only cfg.turns clues.
+//  'coop':  everyone is on one team (team 0, 🟢 Green), set up like the two-player board game (since Dec 31, 2026): 15
+//           agents, 7 bystanders and 3 double agents, and only cfg.turns clues (11, 9 or 7). ⚡ When they run out, the
+//           guessers get one last chance with no clue (S.sudden): any card that isn't an agent loses, and they can't stop.
 // Your own agent: keep guessing. A bystander or the other team's agent: your turn is over. The double agent: you lose.
 // Who has seen the map: players[k].giver. A team can have more than one (the host can add one when the clue giver has
 // gone), and nobody who has seen the map ever guesses again in that game.
@@ -17,8 +19,8 @@
   'use strict';
   const WORDS = root.SA_WORDS || (typeof require !== 'undefined' ? require('./words.js') : { EASY: [], REGULAR: [] });
   const SIZE = 25, MAX_PLAYERS = 12, MAX_CLUE = 24, VOTE_SECS = 30;
-  const TIMES = [60, 120, 180, 300, 0], TURNS = [4, 5, 6, 8];
-  const DEFAULTS = { mode: 'teams', pack: 'mix', clueTime: 120, guessTime: 120, turns: 6 };
+  const TIMES = [60, 120, 180, 300, 0], TURNS = [11, 9, 7], COOP = { agents: 15, doubles: 3 };
+  const DEFAULTS = { mode: 'teams', pack: 'mix', clueTime: 120, guessTime: 120, turns: 9 };
   const minPlayers = (mode) => (mode === 'coop' ? 2 : 4);
 
   const newId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
@@ -29,7 +31,7 @@
     c = { ...DEFAULTS, ...(c || {}) };
     return {
       mode: pick(c.mode, ['teams', 'coop'], 'teams'), pack: pick(c.pack, ['easy', 'regular', 'mix'], 'mix'),
-      clueTime: pick(+c.clueTime, TIMES, 120), guessTime: pick(+c.guessTime, TIMES, 120), turns: pick(+c.turns, TURNS, 6),
+      clueTime: pick(+c.clueTime, TIMES, 120), guessTime: pick(+c.guessTime, TIMES, 120), turns: pick(+c.turns, TURNS, 9),
     };
   }
   const bank = (pack) => [...new Set(pack === 'easy' ? WORDS.EASY : pack === 'regular' ? WORDS.REGULAR : [...WORDS.EASY, ...WORDS.REGULAR])];
@@ -118,7 +120,7 @@
     const bad = teamsProblem(ps, c.mode);
     if (bad) throw new Error(bad);
     const start = c.mode === 'coop' ? 0 : first ?? Math.floor(Math.random() * 2);
-    const key = c.mode === 'coop' ? [...Array(9).fill(0), ...Array(15).fill('n'), 'x']
+    const key = c.mode === 'coop' ? [...Array(COOP.agents).fill(0), ...Array(SIZE - COOP.agents - COOP.doubles).fill('n'), ...Array(COOP.doubles).fill('x')]
       : [...Array(9).fill(start), ...Array(8).fill(1 - start), ...Array(7).fill('n'), 'x'];
     return {
       id: newId(), startedAt: Date.now(), cfg: c, players: ps,
@@ -156,8 +158,18 @@
     if (cur(S) && cur(S).turn === S.turn) cur(S).end = how;
     else S.history.push({ turn: S.turn, team: S.team, w: null, n: 0, by: null, picks: [], end: how });
     S.turn++;
-    if (S.cfg.mode === 'coop') { if (S.turn >= S.cfg.turns) { win(S, null, 'turns'); return; } } else S.team = 1 - S.team;
+    if (S.cfg.mode === 'coop') {
+      if (S.sudden) { win(S, null, 'turns'); return; }
+      if (S.turn >= S.cfg.turns) { lastChance(S, now); return; }
+    } else S.team = 1 - S.team;
     startTurn(S, now);
+  }
+  // ⚡ Together, out of clues: one last round of guessing with no clue. No stopping, and no mistakes.
+  function lastChance(S, now = Date.now()) {
+    S.sudden = true; S.phase = 'guess'; S.clue = { w: '', n: 0, by: null, final: true, sudden: true };
+    S.left = 99; S.right = 0; S.ask = false; S.marks = {}; S.object = null;
+    S.history.push({ turn: S.turn, team: S.team, w: null, n: 0, by: null, picks: [], end: '', sudden: true });
+    S.endsAt = until(now, S.cfg.guessTime);
   }
 
   // Why this clue isn't allowed, or null.
@@ -206,7 +218,9 @@
     if (kind === 'x') { cur(S).end = 'double'; S.last.end = 'double'; win(S, S.cfg.mode === 'coop' ? null : 1 - team, 'double'); return null; }
     const done = teamsIn(S).find((t) => remaining(S, t) === 0);
     if (done != null) { cur(S).end = 'all'; win(S, done, 'all'); return null; }
+    if (kind !== team && S.sudden) { cur(S).end = 'wrong'; S.last.end = 'sudden'; win(S, null, 'sudden'); return null; }
     if (kind !== team) { S.last.end = 'wrong'; endTurn(S, 'wrong', now); return null; }
+    if (S.sudden) { S.right++; return null; }   // ⚡ keep going: no "guess again?"
     S.left--; S.right++;
     if (S.left <= 0) { S.last.end = 'used'; endTurn(S, 'used', now); } else S.ask = true;
     return null;
@@ -221,6 +235,7 @@
   }
   function stop(S, seat, now = Date.now()) {
     if (!canGuess(S, seat)) return 'It’s the other players’ turn to guess.';
+    if (S.sudden) return 'No stopping on the last chance: find the last agents!';
     if (!cur(S).picks.length) return 'Lock in at least one card first.';
     S.last = { i: null, by: seat, team: S.team, end: 'stop' };
     endTurn(S, 'stop', now);
@@ -345,8 +360,8 @@
   }
 
   const api = {
-    WORDS, SIZE, MAX_PLAYERS, MAX_CLUE, VOTE_SECS, TIMES, TURNS, DEFAULTS, minPlayers, fixCfg, bank, clean, keyOf, tooClose, deal,
-    fixGivers, smallerTeam, balance, mix, passJob, teamsProblem, newGame, teamsIn, remaining, giversOf, guessersOf, startTurn, endTurn,
+    WORDS, SIZE, MAX_PLAYERS, MAX_CLUE, VOTE_SECS, TIMES, TURNS, COOP, DEFAULTS, minPlayers, fixCfg, bank, clean, keyOf, tooClose, deal,
+    fixGivers, smallerTeam, balance, mix, passJob, teamsProblem, newGame, teamsIn, remaining, giversOf, guessersOf, startTurn, endTurn, lastChance,
     clueProblem, giveClue, canGuess, mark, lockIn, answerAgain, stop, skip, canObject, objectTo, answerObject, toVote, voters, castVote, allVoted, endVote,
     addGiver, patch, moveTeam, missing, addTime, hide, clueLog, totals,
   };

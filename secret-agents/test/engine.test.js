@@ -28,7 +28,7 @@ t('a board: 25 different words that are not too alike, and the right agents', ()
   }
   const c = (S, k) => S.key.filter((x) => x === k).length;
   const S = game(); assert.deepStrictEqual([0, 1, 'n', 'x'].map((k) => c(S, k)), [9, 8, 7, 1]);
-  const T = game({ mode: 'coop' }, 2); assert.deepStrictEqual([0, 1, 'n', 'x'].map((k) => c(T, k)), [9, 0, 15, 1]);
+  const T = game({ mode: 'coop' }, 2); assert.deepStrictEqual([0, 1, 'n', 'x'].map((k) => c(T, k)), [15, 0, 7, 3]); eq(T.cfg.turns, 9);
   const first = E.deal('easy'), next = E.deal('easy', first);
   assert(!next.some((x) => first.includes(x)));
 });
@@ -81,12 +81,21 @@ t('winning: all your agents (even when the other team finds the last one), or th
   clue(S); E.lockIn(S, 2, at(S, 1)); eq(S.winTeam, 1); eq(S.why, 'all');
   S = game(); clue(S); E.lockIn(S, 2, at(S, 'x')); eq(S.winTeam, 1); eq(S.why, 'double'); assert.deepStrictEqual(S.winners, [1, 3, 5]);
 });
-t('together: win by finding all 9, lose by running out of clues or the double agent', () => {
-  let S = game({ mode: 'coop', turns: 4 }, 3); assert.deepStrictEqual(S.players.map((p) => p.giver), [true, false, false]);
-  for (let i = 0; i < 4; i++) { eq(S.phase, 'clue'); clue(S, 1, 0); E.lockIn(S, 1, at(S, i % 2 ? 'n' : 0)); if (S.phase === 'guess') E.stop(S, 1); }
-  eq(S.phase, 'over'); eq(S.why, 'turns'); assert.deepStrictEqual(S.winners, []);
-  S = game({ mode: 'coop' }, 2); clue(S, 9, 0); for (let i = 0; i < 9; i++) { E.lockIn(S, 1, at(S, 0)); E.answerAgain(S, 1, true, i + 1); } assert.deepStrictEqual(S.winners, [0, 1]);
-  S = game({ mode: 'coop' }, 2); clue(S, 1, 0); E.lockIn(S, 1, at(S, 'x')); eq(S.winTeam, null);
+t('together: like the board game: 15 agents, 3 double agents, 11, 9 or 7 clues, then a last chance', () => {
+  eq(E.fixCfg({ mode: 'coop', turns: 6 }).turns, 9); eq(E.fixCfg({ mode: 'coop', turns: 7 }).turns, 7);
+  let S = game({ mode: 'coop', turns: 7 }, 3); assert.deepStrictEqual(S.players.map((p) => p.giver), [true, false, false]);
+  for (let i = 0; i < 7; i++) { eq(S.phase, 'clue'); clue(S, 1, 0); E.lockIn(S, 1, at(S, i % 2 ? 'n' : 0)); if (S.phase === 'guess' && !S.sudden) E.stop(S, 1); }
+  // ⚡ out of clues: guessing with no clue, no stopping, and an agent keeps it going
+  eq(S.phase, 'guess'); eq(S.sudden, true); eq(S.clue.sudden, true); eq(S.ask, false); assert(E.stop(S, 1)); assert(E.giveClue(S, 0, 'NOPE', 1));
+  E.lockIn(S, 1, at(S, 0)); eq(S.phase, 'guess'); eq(S.ask, false);
+  E.lockIn(S, 2, at(S, 'n')); eq(S.phase, 'over'); eq(S.why, 'sudden'); assert.deepStrictEqual(S.winners, []);
+  // the clock (or the host) ends a last chance: lost
+  S = game({ mode: 'coop', turns: 7 }, 2); for (let i = 0; i < 7; i++) { clue(S, 1, 0); E.lockIn(S, 1, at(S, 'n')); } eq(S.sudden, true); E.skip(S, 'time'); eq(S.why, 'turns');
+  // finding them all on the last chance wins
+  S = game({ mode: 'coop', turns: 7 }, 2); for (let i = 0; i < 7; i++) { clue(S, 1, 0); E.lockIn(S, 1, at(S, 'n')); }
+  while (S.phase !== 'over') E.lockIn(S, 1, at(S, 0)); eq(S.why, 'all'); assert.deepStrictEqual(S.winners, [0, 1]);
+  S = game({ mode: 'coop' }, 2); clue(S, 9, 0); for (let i = 0; i < 10; i++) { E.lockIn(S, 1, at(S, 0)); E.answerAgain(S, 1, true, i + 1); } eq(S.phase, 'clue'); eq(E.remaining(S, 0), 5);
+  S = game({ mode: 'coop' }, 2); clue(S, 1, 0); E.lockIn(S, 1, at(S, 'x')); eq(S.winTeam, null); eq(S.why, 'double');
   S = game({ mode: 'coop' }, 2); clue(S, 1, 0); assert(!E.canObject(S, 1));
 });
 t('objecting: only the other clue giver, before the first card; change it or vote; a tie keeps it', () => {
