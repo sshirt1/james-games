@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🔁 Matches for two: test page</title>
+<style>body{margin:0;font:15px system-ui;background:#ddd}#bar{padding:6px 10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}#frames{display:flex;gap:14px;padding:0 10px;align-items:flex-start}iframe{border:3px solid #333;background:#fff}#log{white-space:pre-wrap;padding:4px 10px;font:12px ui-monospace,monospace;max-height:220px;overflow:auto}</style>
+</head>
+<body>
+<!-- A test page, not part of the site. Two players on one screen, Ann on a phone and Ben on an iPad, each in the real game page
+     (?game=bonus-round, two-truths, daily-five, word-shake, cryptograms…), with Supabase replaced by PGlite (in this browser)
+     running the real SQL files, stats/supabase/matches.sql included. Nothing here reaches the real database.
+     Open it from a preview of the branch (raw.githack.com), then play both sides. -->
+<div id="bar"><b>🔁 Matches test</b><span id="st">Loading the database…</span><button id="rows">Show the rows</button><button id="late">⏰ Run out the clock</button><button id="rec">⚔️ Records</button></div>
+<div id="log"></div>
+<div id="frames"></div>
+<script type="module" src="./match-two-players.js"></script>
+</body>
+</html>

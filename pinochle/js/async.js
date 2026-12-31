@@ -69,6 +69,8 @@ export const yourMoveCount = () => rpc('jg_async_count');
 export const friendPeople = () => rpc('jg_async_people');
 export const familyPeople = friendPeople;   // the old name
 export const hideGame = (id) => rpc('jg_async_hide', { p_id: id });
+// 🏁 End a 🔁 match (match.js, stats/supabase/matches.sql): gives back the row as it is now
+export const endMatch = (id) => rpc('jg_async_end', { p_id: id });
 
 // Start a game. players: account ids in turn order (you included); turn: who moves first.
 // limit: ⏰ hours each move may take (24, 72 or 168; stats/supabase/time_limits.sql). When it runs out, a game nobody

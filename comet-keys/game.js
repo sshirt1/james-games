@@ -27,7 +27,7 @@ $('start').onclick = async (e) => {
   if (x.do === 'shower') begin({ id: -2, kind: 'shower', w: Math.floor(Math.max(0, ...Object.keys(save.data.lv).map(Number)) / 5), items: [], hearts: 3, cps: 1 });
   if (x.do === 'test') test(); if (x.do === 'learn') learn();
   if (x.do === 'sign' && await save.signIn('Your stars will be there on any device.')) { menu(); duel?.start(); }
-  if (x.do === 'how') box('<h2>❓ How to play</h2><p>⌨️ Type a comet’s letters before it lands.</p><p>🔥 Don’t miss, and your points double, triple and more!</p><p>⚡ When the space bar glows, press it to catch everything.</p><p>🖐️ Key colors show which finger to use. A real keyboard works best.</p><p>⏱️ In the typing test, keep going after a mistake: it turns red, and ⌫ goes back to fix it.</p><p>📬 Challenge a friend: you both type the same lines. The quicker time wins the round, and every mistake still red at the end adds 2 seconds.</p><p>⚖️ Playing a kid? When you start a challenge, you can give them a head start of 15, 30 or 60 seconds a round.</p><p>The game speeds up or slows down to fit you. The typing test shows how fast you are and how much you’ve improved.</p>', [['👍 Got it', null, 'go']]);
+  if (x.do === 'how') box('<h2>❓ How to play</h2><p>⌨️ Type a comet’s letters before it lands.</p><p>🔥 Don’t miss, and your points double, triple and more!</p><p>⚡ When the space bar glows, press it to catch everything.</p><p>🖐️ Key colors show which finger to use. A real keyboard works best.</p><p>⏱️ In the typing test, keep going after a mistake: it turns red, and ⌫ goes back to fix it.</p><p>📬 Challenge a friend: you both type the same lines. The quicker time wins the round, and every mistake still red at the end adds 2 seconds. The match keeps going until one of you ends it.</p><p>⚖️ Playing a kid? When you start a challenge, you can give them a head start of 15, 30 or 60 seconds a round.</p><p>The game speeds up or slows down to fit you. The typing test shows how fast you are and how much you’ve improved.</p>', [['👍 Got it', null, 'go']]);
 };
 
 // ---- flying ----
@@ -155,7 +155,7 @@ function duelDone(ms) { try { localStorage.removeItem(DKEY); } catch (e) { /* */
       let was = null; try { was = JSON.parse(localStorage.getItem(DKEY)); } catch (e) { /* */ } if (was?.at !== d.t0) was = null;
       if (was?.ms) { duelDone(was.ms); return; }   // finished, but the page closed before it was sent
       begin({ id: -4, kind: 'duel', w: 5, items: [], hearts: 1, cps: 1, text, t0: d.t0, name: d.name, typed: Array.isArray(was?.typed) ? was.typed.slice(0, text.length).map(String) : [] });
-      G.wall = d.t0; keepDuel(); prompt(); hud(); toast(d.round > 1 ? `Round ${d.round} of ${d.rounds}. Go!` : 'The clock is running. Go!', 2200);
+      G.wall = d.t0; keepDuel(); prompt(); hud(); toast(d.round > 1 ? `Round ${d.round}${d.rounds ? ` of ${d.rounds}` : ''}. Go!` : 'The clock is running. Go!', 2200);
     } });
   if (slot()) slot().innerHTML = duel.card();
   if (link) duel.open(link); else duel.start();
