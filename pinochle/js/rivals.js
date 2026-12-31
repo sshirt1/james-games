@@ -26,7 +26,7 @@ const CSS = `.jgch-row{display:flex;align-items:center;gap:10px;width:100%;min-h
 .jgr{display:block;font-size:15px;font-weight:500;opacity:.9;margin-top:2px}.jgr-box{margin:10px 0;padding:10px 12px;border-radius:14px;background:rgba(127,127,127,.14);font-size:17px;line-height:1.35}`;
 function css() { if (typeof document === 'undefined' || document.getElementById('jgchCss')) return; const s = document.createElement('style'); s.id = 'jgchCss'; s.textContent = CSS; document.head.append(s); }
 
-export const CHALLENGE_GAMES = [['bonus-round', '🎁', 'Bonus Round'], ['cryptograms', '🔐', 'Cryptograms'], ['calc-quest', '🧮', 'Calc Quest'], ['daily-five', '🖐️', 'Daily Five'], ['word-shake', '🔠', 'Word Shake'], ['treat-tray', '🍪', 'Treat Tray'], ['word-garden', '🌻', 'Word Garden'], ['draw-guess', '🎨', 'Draw & Guess', true], ['dogdoku', '🐶', 'Sudogku'], ['secret-agents', '🕵️', 'Secret Agents'], ['mind-meter', '🎯', 'Mind Meter', true], ['two-truths', '🤥', 'Two Truths & a Lie'], ['comet-keys', '☄️', 'Comet Keys'], ['mind-match', '🧠', 'Mind Match', true]];
+export const CHALLENGE_GAMES = [['bonus-round', '🎁', 'Bonus Round'], ['cryptograms', '🔐', 'Cryptograms'], ['calc-quest', '🧮', 'Calc Quest'], ['daily-five', '🖐️', 'Daily Five'], ['word-shake', '🔠', 'Word Shake'], ['treat-tray', '🍪', 'Treat Tray'], ['word-garden', '🌻', 'Word Garden'], ['draw-guess', '🎨', 'Draw & Guess', true], ['dogdoku', '🐶', 'Sudogku'], ['secret-agents', '🕵️', 'Secret Agents'], ['mind-meter', '🎯', 'Mind Meter', true], ['two-truths', '🤥', 'Two Truths & a Lie'], ['comet-keys', '☄️', 'Comet Keys'], ['mind-match', '🧠', 'Mind Match', true], ['letter-lists', '📝', 'Letter Lists', true]];
 // Games played together, not against each other (🕵️ Secret Agents for two): w and l are missions won and lost together.
 export const TOGETHER = new Set(['secret-agents']);
 // ⚔️ The Challenges page (challenges/) lists every game in CHALLENGE_GAMES, with this line under its name (a game that isn't here gets a plain one).
@@ -46,6 +46,7 @@ export const CHALLENGE_ABOUT = {
   'mind-meter': 'Take turns giving clues for a secret spot. A team game: beat your best together.',
   'two-truths': 'Write 2 truths and a fib, then find the fib in theirs.',
   'comet-keys': 'Type the same lines. Quicker wins, and mistakes cost 2 seconds.',
+  'letter-lists': 'Same letter, same list. A team game: every answer you both wrote is a point.',
 };
 export const NO_LINK = new Set(['word-garden']);
 
