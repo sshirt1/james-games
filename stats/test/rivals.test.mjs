@@ -14,13 +14,13 @@ let t = 0; const end = (game, players, winners, status = 'done') => db.query('in
 await end('bonus-round', [A, B], [A]); await end('bonus-round', [B, A], [A]); await end('bonus-round', [A, B], [A, B]);
 await end('bonus-round', [A, B], [B]); await end('bonus-round', [B, A], [B]); await end('bonus-round', [A, B], [B]);
 await end('bonus-round', [A, B], null, 'active');          // not finished: doesn't count
-await end('word-garden', [A, B], [A]);                     // not a challenge game
+await end('word-garden', [A, B], [A]);                     // a two-player Word Garden game counts too (every two-player game does)
 await end('cryptograms', [A, B], [A]); await end('cryptograms', [A, B, C], [A]);   // three players: not a challenge
 await end('bonus-round', [B, C], [C]);                     // Ann isn't in it
 const rows = async (g = null) => Object.fromEntries((await one('select jg_rivals($1)', [g])).map((r) => [`${r.game}:${r.id.slice(-1)}`, { w: r.w, l: r.l, t: r.t, s: r.s, n: r.n }]));
 await as(A);
 assert.deepEqual(await rows('bonus-round'), { 'bonus-round:b': { w: 2, l: 3, t: 1, s: 'l', n: 3 } });
-assert.deepEqual(await rows(), { 'bonus-round:b': { w: 2, l: 3, t: 1, s: 'l', n: 3 }, 'cryptograms:b': { w: 1, l: 0, t: 0, s: 'w', n: 1 }, '*:b': { w: 3, l: 3, t: 1, s: 'w', n: 1 } });
+assert.deepEqual(await rows(), { 'bonus-round:b': { w: 2, l: 3, t: 1, s: 'l', n: 3 }, 'word-garden:b': { w: 1, l: 0, t: 0, s: 'w', n: 1 }, 'cryptograms:b': { w: 1, l: 0, t: 0, s: 'w', n: 1 }, '*:b': { w: 4, l: 3, t: 1, s: 'w', n: 2 } });
 await as(B); assert.deepEqual(await rows('bonus-round'), { 'bonus-round:a': { w: 3, l: 2, t: 1, s: 'w', n: 3 }, 'bonus-round:c': { w: 0, l: 1, t: 0, s: 'l', n: 1 } });
 await as(C); assert.deepEqual(await rows('cryptograms'), {});
 await as(''); assert.deepEqual(await one('select jg_rivals()'), []);

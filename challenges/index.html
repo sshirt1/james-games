@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="../pinochle/js/errlog.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1b2a4a">
+<title>Challenges · James Games</title>
+<!-- seo: written by tools/seo.mjs -->
+<meta name="description" content="Your take-your-turn challenges with friends, your record and who you play most.">
+<meta name="robots" content="noindex">
+<meta property="og:site_name" content="James Games">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Challenges · James Games">
+<meta property="og:description" content="Your take-your-turn challenges with friends, your record and who you play most.">
+<meta property="og:url" content="https://jamesgames.online/challenges/">
+<meta property="og:image" content="https://jamesgames.online/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /seo -->
+<meta name="claude:search" content="⚔️ Challenges on James Games: one page for every take-your-turn challenge between two friends. It shows today's goal (take your turn in every challenge waiting for you and start one new one, with a suggested friend and the game of the day), all your challenges in every game (your move first, then waiting for them, then ones that just ended), your overall record across every friend and game, your 5 most played opponents with your record and streak against each, and a New challenge picker: pick a friend (or send a 🔗 link for someone without an account), then pick any game that has challenges (Bonus Round, Cryptograms, Calc Quest, Daily Five, Word Shake, Treat Tray, Word Garden and more) to open that game's own New challenge screen with them already picked.">
+<link rel="icon" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../icon-512.png">
+<link rel="stylesheet" href="../groups/style.css">
+<style>
+.rec{display:flex;align-items:center;justify-content:center;gap:18px;margin:6px 0 4px;text-align:center}
+.rec div{min-width:72px}.rec b{display:block;font-size:44px;line-height:1}.rec span{font-size:16px;color:var(--soft);font-weight:700}
+.goal{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:19px;font-weight:700}.goal i{font-style:normal;font-size:26px;flex:none;width:34px;text-align:center}
+.row.hot{background:#ffe066}.row .go{flex:none;font-weight:800;font-size:16px;padding:6px 10px;border-radius:12px;background:#fff;white-space:nowrap}.row.hot .go{background:#1a7f4b;color:#fff}
+.row .w span.tl{color:#9c4221;font-weight:700}
+.row .w b.wrap{white-space:normal}
+.row.off{opacity:.45}
+a.av{text-decoration:none}
+.pick{font-size:15px;font-weight:800;color:#1d7f50;background:#d3f9d8;border-radius:999px;padding:2px 10px;margin-left:6px;white-space:nowrap}
+.step{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#4c6ef5;color:#fff;font-size:19px;margin-right:6px}
+.more{min-height:52px;padding:0 16px;border:0;border-radius:16px;background:#e9ecf5;color:var(--dark);font:inherit;font-weight:800;cursor:pointer;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="hbtn" href="../" aria-label="All games">🏠</a>
+    <h1>⚔️ Challenges</h1>
+    <button class="hbtn" id="refresh" aria-label="Refresh">🔄</button>
+  </header>
+  <div id="out"><div class="msg">⏳ Loading…</div></div>
+</div>
+<script src="../pinochle/vendor/supabase.js"></script>
+<script type="module">
+// ⚔️ Every take-your-turn challenge in one place: today's goal, my challenges in every game, my overall record, the friends I
+// challenge most and a New challenge picker (friend, then game). The games come from CHALLENGE_GAMES in pinochle/js/rivals.js,
+// so a game added there shows up here by itself. Picking a game opens that game's own New challenge screen
+// (<folder>/?challenge=<friend's id>, or ?challenge=link), where the rounds and the time for each move are chosen.
+// Reads only what the games already have (jg_async_list, jg_rivals, jg_async_people, jg_async_offers_mine), once when the
+// page opens and again when it comes back into view, never on a timer.
+import { account, verify } from '../pinochle/js/account.js';
+import { openSignIn } from '../pinochle/js/cloudlogin.js';
+import { avatarHTML, wantAvatars, onAvatars } from '../pinochle/js/avatar.js';
+import { listGames, friendPeople, myLinks, timeLeft, setBadge } from '../pinochle/js/async.js';
+import { CHALLENGE_GAMES, CHALLENGE_ABOUT, NO_LINK, TOGETHER, rivalText, rivalShort, profileHref, recent } from '../pinochle/js/rivals.js';
+import { supabaseClient as sb } from '../pinochle/js/account.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const FOLDER_RE = /^[a-z0-9-]{1,32}$/;
+const st = { games: null, rivals: null, people: null, links: [], err: '', pick: null, allFriends: false, at: 0, busy: false };
+const q = new URLSearchParams(location.search);
+if (q.get('with') && ID_RE.test(q.get('with'))) st.pick = q.get('with');
+
+const me = () => account.user?.id || null;
+const today = (iso) => iso && new Date(iso).toDateString() === new Date().toDateString();
+const gameInfo = (folder) => { const g = CHALLENGE_GAMES.find(([f]) => f === folder); return g ? { folder, emoji: g[1], name: g[2] } : null; };
+// 📅 The game of the day: a different one each day, the same for everyone
+function gameOfDay() { const d = new Date(), n = Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); return CHALLENGE_GAMES[n % CHALLENGE_GAMES.length][0]; }
+const challengeHref = (folder, who) => `../${folder}/?challenge=${encodeURIComponent(who)}`;
+const nameOf = (id) => st.people?.find((p) => p.id === id)?.name || st.games?.flatMap((g) => g.players).find((p) => p.id === id)?.name || 'Friend';
+const face = (id, href = true) => href ? `<a class="av" href="${esc(profileHref(id))}" aria-label="${esc(nameOf(id))}’s profile">${avatarHTML(id, '🙂', '100%')}</a>` : `<span class="av">${avatarHTML(id, '🙂', '100%')}</span>`;
+const line = (game, id) => (st.rivals || []).find((r) => r.game === game && r.id === id) || null;
+
+// ---------------------------------------------------------------- loading
+async function load() {
+  if (st.busy) return; st.busy = true; st.at = Date.now();
+  const [g, r, p, l] = await Promise.allSettled([listGames(), sb.rpc('jg_rivals').then((x) => { if (x.error) throw x.error; return x.data || []; }), friendPeople(), myLinks()]);
+  st.games = g.status === 'fulfilled' ? g.value : st.games || [];
+  st.rivals = r.status === 'fulfilled' ? r.value : st.rivals || [];
+  st.people = p.status === 'fulfilled' ? p.value : st.people || [];
+  st.links = l.status === 'fulfilled' ? l.value || [] : st.links;
+  st.err = g.status === 'rejected' ? g.reason?.message || 'Couldn’t load your challenges.' : '';
+  st.busy = false;
+  const mine = st.games.filter((x) => x.status === 'active' && x.turn === me()); setBadge(mine.length);
+  wantAvatars([...new Set([...st.people.map((x) => x.id), ...st.games.flatMap((x) => x.players.map((y) => y.id)), ...st.rivals.map((x) => x.id)])]);
+  draw();
+}
+
+// ---------------------------------------------------------------- the page
+function draw() {
+  const out = $('out');
+  if (!me()) {
+    out.innerHTML = `<div class="card"><h2>⚔️ Challenge your friends</h2><p>Play a friend in a game whenever you each have a minute: you take your turn, then it’s theirs. Sign in to see your challenges and your record.</p>
+      <button class="btn wide go" data-a="sign">🔑 Sign in</button><a class="btn wide gray" href="../">🏠 All games</a></div>`;
+    return;
+  }
+  if (!st.games) { out.innerHTML = '<div class="msg">⏳ Loading your challenges…</div>'; return; }
+  out.innerHTML = (st.err ? `<div class="msg bad" role="alert">📡 ${esc(st.err)} Tap 🔄 to try again.</div>` : '') + todayHTML() + listHTML() + recordHTML() + newHTML();
+}
+
+function todayHTML() {
+  const mine = st.games.filter((g) => g.status === 'active' && g.turn === me());
+  const started = st.games.some((g) => g.createdBy === me() && today(g.createdAt)) || st.links.some((l) => today(l.createdAt));
+  const moved = st.games.filter((g) => g.lastMover === me() && today(g.updatedAt)).length;
+  const head = mine.length ? `🔔 It’s your turn in ${mine.length} challenge${mine.length > 1 ? 's' : ''}` : started ? '🎉 You did today’s challenges!' : '📅 Today';
+  const goals = `<div class="goal"><i>${mine.length ? '⬜' : '✅'}</i>Take your turn in every challenge${mine.length ? ` (${mine.length} to go)` : ''}</div>
+    <div class="goal"><i>${started ? '✅' : '⬜'}</i>Start one new challenge</div>${moved ? `<p class="soft">You’ve played in ${moved} challenge${moved > 1 ? 's' : ''} today.</p>` : ''}`;
+  let nudge = '';
+  if (mine.length) nudge = `<a class="btn wide go" href="../${esc(mine[0].game)}/?g=${esc(mine[0].id)}">▶️ Play my next turn</a>`;
+  else if (!started) {
+    const g = gameInfo(gameOfDay()), who = suggestFriend();
+    nudge = who ? `<p>Today’s game is <b>${g.emoji} ${esc(g.name)}</b>.</p><a class="btn wide go" href="${esc(challengeHref(g.folder, who.id))}">📬 Challenge ${esc(who.name)} to ${esc(g.name)}</a>`
+      : `<p>Today’s game is <b>${g.emoji} ${esc(g.name)}</b>. You don’t have friends here yet, so send a link to anyone.</p>${NO_LINK.has(g.folder) ? '' : `<a class="btn wide go" href="${esc(challengeHref(g.folder, 'link'))}">🔗 Send a ${esc(g.name)} challenge</a>`}`;
+  }
+  return `<div class="card"><h2>${head}</h2>${goals}${nudge}</div>`;
+}
+// A friend to suggest today: one I play a lot but have nothing going with, else any friend with nothing going
+function suggestFriend() {
+  const P = st.people || []; if (!P.length) return null;
+  const busy = new Set(st.games.filter((g) => g.status === 'active').flatMap((g) => g.players.map((p) => p.id)));
+  const top = (st.rivals || []).filter((r) => r.game === '*').sort((a, b) => (b.w + b.l + b.t) - (a.w + a.l + a.t)).map((r) => P.find((p) => p.id === r.id)).filter(Boolean);
+  const pool = [...top, ...P].filter((p) => !busy.has(p.id));
+  const d = new Date().getDate();
+  return pool.length ? (top.length && !busy.has(top[0].id) ? top[0] : pool[d % pool.length]) : P[d % P.length];
+}
+
+function gameRow(g) {
+  const info = gameInfo(g.game), label = g.label || g.game, emoji = info?.emoji || label.split(' ')[0], name = info?.name || label.split(' ').slice(1).join(' ') || label;
+  const others = g.players.filter((p) => p.id !== me()), done = g.status === 'done', my = !done && g.turn === me(), won = g.winners?.includes(me()), tie = g.winners?.length > 1;
+  const who = others.map((p) => esc(p.name)).join(', '), left = timeLeft(g);
+  const note = done && TOGETHER.has(g.game) ? (won ? '🎉 You won together' : esc(g.summary || '😬 The agents got away'))   // 🕵️ played together
+    : done ? (tie ? '🤝 It ended in a tie' : won ? '🏆 You won' : `${esc(others.find((p) => g.winners?.includes(p.id))?.name || others[0]?.name)} won`) : esc(g.summary || '');
+  const go = done ? '👀 See' : my ? '▶️ Play' : '⏳ Their turn';
+  return `<a class="row ${my ? 'hot' : ''}" href="../${esc(FOLDER_RE.test(g.game) ? g.game : '')}/?g=${esc(g.id)}">${others.length === 1 ? face(others[0].id, false) : `<span class="e">${esc(emoji)}</span>`}
+    <span class="w"><b class="wrap">${esc(emoji)} ${esc(name)} · ${who}</b><span>${note}</span>${left ? `<span class="tl">⏰ ${esc(left)}</span>` : ''}</span><span class="go">${go}</span></a>`;
+}
+function listHTML() {
+  const live = st.games.filter((g) => g.status === 'active'), mine = live.filter((g) => g.turn === me()), wait = live.filter((g) => g.turn !== me()), ended = recent(st.games, 5);
+  const links = st.links.map((l) => { const i = gameInfo(l.game); return `<div class="row"><span class="e">🔗</span><span class="w"><b>${esc(i ? `${i.emoji} ${i.name}` : l.label || l.game)}</b><span>Link sent · waiting for someone to open it</span></span></div>`; }).join('');
+  const rows = [...mine, ...wait, ...ended].map(gameRow).join('') + links;
+  return `<div class="card"><h2>📬 My challenges</h2>${rows || '<p>No challenges going right now. Start one below!</p>'}</div>`;
+}
+
+function recordHTML() {
+  const all = (st.rivals || []).filter((r) => r.game === '*'), w = all.reduce((s, r) => s + r.w, 0), l = all.reduce((s, r) => s + r.l, 0), t = all.reduce((s, r) => s + r.t, 0);
+  const games = new Set((st.rivals || []).filter((r) => r.game !== '*').map((r) => r.game)).size;
+  if (!all.length) return '<div class="card"><h2>🏆 My record</h2><p>Finish your first challenge and your record shows up here.</p></div>';
+  const top = [...all].sort((a, b) => (b.w + b.l + b.t) - (a.w + a.l + a.t) || Date.parse(b.at) - Date.parse(a.at)).slice(0, 5);
+  const rows = top.map((r) => { const n = nameOf(r.id), x = rivalText(r, n);
+    return `<div class="row">${face(r.id)}<span class="w"><b>${esc(n)}</b><span>${esc(x.rec)}</span>${x.streak ? `<span>${esc(x.streak)}</span>` : ''}</span><button class="x" data-a="pick" data-v="${esc(r.id)}" aria-label="Challenge ${esc(n)}">📬</button></div>`; }).join('');
+  return `<div class="card"><h2>🏆 My record</h2><div class="rec"><div><b>${w}</b><span>won</span></div><div><b>${l}</b><span>lost</span></div>${t ? `<div><b>${t}</b><span>tied</span></div>` : ''}</div>
+    <p class="soft" style="text-align:center">${w + l + t} finished against ${all.length} friend${all.length > 1 ? 's' : ''} in ${games} game${games === 1 ? '' : 's'}</p>
+    <h3>⚔️ Who I play most</h3>${rows}</div>`;
+}
+
+function newHTML() {
+  const P = st.people || [], SHOW = 6;
+  const order = [...P].sort((a, b) => { const x = line('*', a.id), y = line('*', b.id); return (y ? y.w + y.l + y.t : 0) - (x ? x.w + x.l + x.t : 0) || a.name.localeCompare(b.name); });
+  if (st.pick && st.pick !== 'link') { const i = order.findIndex((p) => p.id === st.pick); if (i >= SHOW) order.unshift(...order.splice(i, 1)); }
+  const shown = st.allFriends ? order : order.slice(0, SHOW);
+  const who = shown.map((p) => { const s = rivalShort(line('*', p.id), p.name);
+    return `<button class="row ${st.pick === p.id ? 'on' : ''}" data-a="who" data-v="${esc(p.id)}" aria-pressed="${st.pick === p.id}">${face(p.id, false)}<span class="w"><b>${esc(p.name)}</b><span>${esc(s || 'No challenges together yet')}</span></span><span class="tag">${st.pick === p.id ? '✅' : ''}</span></button>`; }).join('')
+    + (order.length > SHOW && !st.allFriends ? `<button class="more" data-a="allfriends">⬇️ Show all ${order.length} friends</button>` : '')
+    + `<button class="row ${st.pick === 'link' ? 'on' : ''}" data-a="who" data-v="link" aria-pressed="${st.pick === 'link'}"><span class="e">🔗</span><span class="w"><b>Send a link</b><span>For someone without an account. They can play as a guest.</span></span><span class="tag">${st.pick === 'link' ? '✅' : ''}</span></button>`;
+  const day = gameOfDay(), list = [...CHALLENGE_GAMES].sort((a, b) => (b[0] === day) - (a[0] === day));
+  const pickName = st.pick && st.pick !== 'link' ? nameOf(st.pick) : '';
+  const games = list.map(([folder, emoji, name]) => {
+    const off = st.pick === 'link' && NO_LINK.has(folder), r = pickName ? rivalShort(line(folder, st.pick), pickName) : '';
+    const sub = off ? 'Needs a friend on James Games' : pickName ? (r ? `⚔️ ${r}` : CHALLENGE_ABOUT[folder] || 'Take turns, whenever you each have a minute.') : CHALLENGE_ABOUT[folder] || 'Take turns, whenever you each have a minute.';
+    return `<button class="row ${off ? 'off' : ''}" data-a="game" data-v="${esc(folder)}" ${off ? 'disabled' : ''}><span class="e">${esc(emoji)}</span><span class="w"><b class="wrap">${esc(name)}${folder === day ? '<span class="pick">⭐ Today’s game</span>' : ''}</b><span>${esc(sub)}</span></span><span class="go">${st.pick ? '📬 Go' : ''}</span></button>`;
+  }).join('');
+  return `<div class="card" id="new"><h2>📬 New challenge</h2>
+    <h3><span class="step">1</span>Who?</h3>${P.length ? '' : '<p>You don’t have any friends here yet. <a href="../#friends">👥 Add one</a> by their username, or send a link.</p>'}${who}
+    <h3 id="which"><span class="step">2</span>Which game?</h3>${st.pick ? '' : '<p class="soft">Pick who first, then a game.</p>'}${games}
+    <p class="soft">The game opens with ${pickName ? esc(pickName) : 'them'} picked, so you can choose the rounds and how long each turn can take.</p></div>`;
+}
+
+// ---------------------------------------------------------------- taps
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+  const a = b.dataset.a, v = b.dataset.v;
+  if (a === 'sign') { if (await openSignIn('Sign in to see your challenges.')) { await verify().catch(() => {}); draw(); if (me()) load(); } return; }
+  if (a === 'who') { st.pick = st.pick === v ? null : v; draw(); if (st.pick) $('which')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (a === 'allfriends') { st.allFriends = true; draw(); return; }
+  if (a === 'pick') { st.pick = v; draw(); $('new')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (a === 'game') {
+    if (!FOLDER_RE.test(v) || !CHALLENGE_GAMES.some(([f]) => f === v)) return;
+    if (!st.pick) { $('new')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }   // who first
+    location.href = challengeHref(v, st.pick);
+  }
+});
+$('refresh').onclick = () => { if (me()) load(); else draw(); };
+// back in view (another app, another tab, or back from a game): look again, at most every 20 seconds
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && me() && Date.now() - st.at > 20000) load(); });
+addEventListener('pageshow', (e) => { if (e.persisted && me()) load(); });
+onAvatars(() => { if (st.games) draw(); });
+
+if (!sb) $('out').innerHTML = '<div class="msg">📡 Accounts aren’t available right now.</div>';
+else { await verify().catch(() => {}); if (me()) { draw(); await load(); } else draw(); }
+</script>
+<script type="module" src="../pinochle/js/usage.js"></script>
+</body>
+</html>

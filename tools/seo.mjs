@@ -70,6 +70,7 @@ const OTHER = {
 const PRIVATE = {
   'bonus-round-race': ['Bonus Round Race · James Games', 'Solve the same hidden phrase live with friends, each with your own letters!'],
   challenge: ['Challenge · James Games', 'A friend challenged you to a puzzle! Tap to play, no account needed.'],
+  challenges: ['Challenges · James Games', 'Your take-your-turn challenges with friends, your record and who you play most.'],
   'calc-quest-race': ['Calc Quest Race · James Games', 'Race friends online to reach every goal number first!'],
   'cryptograms-race': ['Cryptogram Race · James Games', 'Race friends online to crack the same secret quote first!'],
   'dogdoku-race': ['Sudogku Race · James Games', 'Race friends online to find the hidden dogs first!'],
