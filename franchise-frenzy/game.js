@@ -25,52 +25,74 @@ function save() {
   try { localStorage.setItem(keyFor(), JSON.stringify(S)); } catch (e) { /* private mode */ }
 }
 
-const cloud = { state: 'off', rev: 0, busy: false, lastPush: 0 }; // state: off | loading | ok | missing | offline
+/* Two devices, one franchise: S.act is when the player last did something themselves (coaches earning by themselves don't
+   count), and SYNC_KEY remembers the act this device last had in step with the account. So a device left open that nobody has
+   touched since always takes the account's copy; only when both were really played apart does the better one have to be picked. */
+const cloud = { state: 'off', rev: 0, busy: false, lastPush: 0, lastPull: 0 }; // state: off | loading | ok | missing | offline
+const SYNC_KEY = () => keyFor() + '.act';
 const missingFn = (e) => /PGRST202|could not find the function|does not exist|schema cache/i.test(`${e?.code} ${e?.message}`);
+function inStep(act) { try { localStorage.setItem(SYNC_KEY(), String(act || 0)); } catch (e) { /* */ } }
+const unsent = () => { const x = localStorage.getItem(SYNC_KEY()); return x == null || (S.act || 0) > +x; }; // played here since the last time in step
+// Which copy to keep when both changed: further in the seasons, then the one played last.
+function better(a, b) {
+  const [x, y] = [FF.progressScore(a), FF.progressScore(b)];
+  for (let i = 0; i < 2; i++) if (x[i] !== y[i]) return x[i] > y[i] ? a : b;
+  return (a.act || 0) !== (b.act || 0) ? ((a.act || 0) > (b.act || 0) ? a : b) : FF.further(a, b);
+}
+// Get the account's copy: when the game opens, and every time this device is looked at again.
 async function cloudLoad() {
   if (!sb || !account.user) { cloud.state = 'off'; return; }
-  const me = account.user.id;
-  cloud.state = 'loading'; cloud.rev = +(localStorage.getItem(REV_KEY()) || 0);
+  if (practice || cloud.busy) return;
+  const me = account.user.id, was = cloud.state, mine = unsent(); // (asked before a tap that comes while it's loading)
+  cloud.busy = true; cloud.lastPull = Date.now(); if (was !== 'ok') cloud.state = 'loading';
+  cloud.rev = +(localStorage.getItem(REV_KEY()) || 0);
+  let push = false;
   try {
     const { data, error } = await sb.rpc('franchise_frenzy_load');
     if (account.user?.id !== me) return;
     if (error) { cloud.state = missingFn(error) ? 'missing' : 'offline'; return; }
     cloud.state = 'ok';
-    const server = data && FF.migrate(data.state);
+    const server = data && FF.migrate(data.state), news = data && data.rev !== cloud.rev;
     if (data) setRev(data.rev);
-    if (server) adopt(FF.further(server, S) === server ? server : null);
-    await cloudPush(true);
-  } catch (e) { cloud.state = 'offline'; } finally { refreshAfterLoad(); }
+    if (server && news && (!mine || better(server, S) === server)) adopt(server); else push = true;
+  } catch (e) { cloud.state = 'offline'; } finally { if (account.user?.id === me) cloud.busy = false; refreshAfterLoad(); }
+  if (push) await cloudPush(true);
 }
 function setRev(r) { cloud.rev = r || 0; try { localStorage.setItem(REV_KEY(), String(cloud.rev)); } catch (e) { /* */ } }
-// Switch to a save from the account (if it's further along than this device's).
+// Switch to the account's copy.
 function adopt(server) {
-  if (!server) return;
   if (practice) { practice.saved = server; return; }   // 🎓 it comes back when practice ends
-  const wasPlaying = playing;
+  const news = (server.act || 0) !== (S.act || 0) || server.level !== S.level; // (not when the other device has only been earning)
   S = server; S.last = Math.min(Date.now(), S.last || Date.now());
+  inStep(S.act);
   catchUp(Date.now(), false); save();
-  if (wasPlaying) { view = 'main'; buildField(); }
-  toast('☁️ Loaded your franchise from your account');
+  if (!news) return;
+  if (playing) {
+    buildField();
+    if (sheetKind === 'shop') keepScroll(shopSheet); if (sheetKind === 'roster') keepScroll(rosterSheet); if (sheetKind === 'boxes') boxesSheet();
+  }
+  toast('☁️ Up to date with your other device');
 }
 async function cloudPush(force) {
   if (practice || !sb || !account.user || cloud.busy || cloud.state === 'missing') return;
   if (!dirty && !force) return;
-  const me = account.user.id;
+  const me = account.user.id, mine = unsent(), act = S.act || 0; let again = false;
   cloud.busy = true; dirty = false; cloud.lastPush = Date.now();
   try {
     const { data, error } = await sb.rpc('franchise_frenzy_save', { p_state: S, p_rev: cloud.rev });
     if (account.user?.id !== me) return;
     if (error) { if (missingFn(error)) cloud.state = 'missing'; else { cloud.state = 'offline'; dirty = true; } return; }
-    cloud.state = 'ok';
-    if (data.ok) { setRev(data.rev); return; }
-    // Another device saved since: keep whichever franchise is further along.
-    setRev(data.rev);
+    cloud.state = 'ok'; setRev(data.rev);
+    if (data.ok) { inStep(act); return; }
+    // Another device saved since: take its copy, unless this one was played too and is the better one.
     const server = FF.migrate(data.state);
-    if (server && FF.further(server, S) === server) adopt(server);
-    else { cloud.busy = false; dirty = true; return cloudPush(true); }
-  } catch (e) { cloud.state = 'offline'; dirty = true; } finally { cloud.busy = false; }
+    if (server && (!mine || better(server, S) === server)) adopt(server);
+    else again = dirty = true;
+  } catch (e) { cloud.state = 'offline'; dirty = true; } finally { if (account.user?.id === me) cloud.busy = false; }
+  if (again) return cloudPush(true);
 }
+// Back on this device (the tab, the app or the window): see whether the franchise was played somewhere else meanwhile.
+function lookAgain() { if (!document.hidden && account.user && cloud.state !== 'missing' && Date.now() - cloud.lastPull > 3000) cloudLoad(); }
 // When someone signs in on this device for the first time, their guest franchise comes with them.
 function switchedUser() {
   let mine = readSave(keyFor());
@@ -79,6 +101,7 @@ function switchedUser() {
     if (guest && (guest.level > 0 || guest.lifetime > 0)) { mine = guest; try { localStorage.removeItem(GUEST_KEY); } catch (e) { /* */ } }
   }
   S = mine || FF.newGame();
+  cloud.busy = false; cloud.state = 'off';
   catchUp(Date.now(), false);
   view = 'main';
   if (playing) buildField();
@@ -140,6 +163,8 @@ function tileHTML(B, k) {
       <button class="hire" data-hire="${k}" data-f="hireBtn">🧢 Coach<small data-f="hireCost"></small></button></div>`;
 }
 
+// Only touch text that changed: swapping it on every frame made Safari lose clicks that landed on the words of a button.
+const put = (el, txt) => { if (el.textContent !== txt) el.textContent = txt; };
 function renderTiles(force) {
   const B = board(), boosts = FF.boardBoosts(S, B), mults = boosts.mult, hype = Date.now() < S.hypeUntil ? 2 : 1;
   const firstLocked = B.stations.findIndex((st) => st.lv <= 0);
@@ -159,23 +184,23 @@ function renderTiles(force) {
     const nm = FF.nextMilestone(st.lv), prevM = Math.max(0, ...FF.MILESTONES.filter((m) => m <= st.lv), st.lv >= 1000 ? Math.floor(st.lv / 100) * 100 : 0);
     const stars = FF.milestonesHit(st.lv);
     const ab = mults[s.id], sp = boosts.speed[k];
-    f.lv.textContent = `Level ${st.lv}` + (stars ? ` · ⭐×${stars > 30 ? '2^' + stars : 2 ** stars}` : '') + (ab > 1.001 ? ` · 🧑‍🤝‍🧑×${xs(ab)}` : '') + (sp > 1.001 ? ` · ⚡×${xs(sp)}` : '');
-    f.coach.textContent = st.coach ? '🧢' : '';
-    f.profit.textContent = '🪙 ' + fmt(profit);
+    put(f.lv, `Level ${st.lv}` + (stars ? ` · ⭐×${stars > 30 ? '2^' + stars : 2 ** stars}` : '') + (ab > 1.001 ? ` · 🧑‍🤝‍🧑×${xs(ab)}` : '') + (sp > 1.001 ? ` · ⚡×${xs(sp)}` : ''));
+    put(f.coach, st.coach ? '🧢' : '');
+    put(f.profit, '🪙 ' + fmt(profit));
     const fast = st.coach && s.time < 0.35, zone = f.fill.parentNode;
     zone.classList.toggle('idle', !st.coach && !st.run);
     zone.classList.toggle('fast', fast);
-    f.time.textContent = !st.coach && !st.run ? '👆 TAP!' : fmtTime((1 - st.prog) * s.time * 1000);
+    put(f.time, !st.coach && !st.run ? '👆 TAP!' : fmtTime((1 - st.prog) * s.time * 1000));
     f.fill.style.transform = `scaleX(${fast ? 1 : st.run || st.coach ? st.prog : 0})`;
-    f.msTxt.textContent = `⭐ ×2 at ${nm}`;
+    put(f.msTxt, `⭐ ×2 at ${nm}`);
     f.msBar.style.width = Math.min(100, (st.lv - prevM) / (nm - prevM) * 100) + '%';
     const n = FF.buyCount(S, B, k), c = FF.bCost(B, k, st.lv, n);
-    f.upTxt.textContent = `⬆️ +${n}`;
-    f.upCost.textContent = '🪙 ' + fmt(c);
+    put(f.upTxt, `⬆️ +${n}`);
+    put(f.upCost, '🪙 ' + fmt(c));
     f.upBtn.disabled = B.coins < c * (1 - 1e-9);
     f.hireBtn.classList.toggle('hidden', st.coach);
     const cc = FF.bCoach(S, B, k);
-    f.hireCost.textContent = '🪙 ' + fmt(cc);
+    put(f.hireCost, '🪙 ' + fmt(cc));
     f.hireBtn.disabled = B.coins < cc;
   });
 }
@@ -207,6 +232,7 @@ function taskText(B, task) {
   }
   return ['❓', ''];
 }
+const starsText = (B, t) => `⭐ ${FF.starsOf(B)} of ${t.n}. Upgrade to 10, 25, 50, 100… to get more`;
 let sideSig = '';
 /* How fast coins are coming in, for "about how long" hints: what the coaches make (a steady average, so
    money makers that pay out in big chunks every few minutes don't make it jump), plus your taps in the last minute. */
@@ -284,7 +310,7 @@ function renderSide(force) {
   vis.forEach((i) => {
     const m = document.querySelector(`[data-tm="${i}"]`); if (m) m.style.width = FF.taskProgress(B, tasks[i]) * 100 + '%';
     const e = document.querySelector(`[data-eta="${i}"]`), t = tasks[i];
-    if (e) e.textContent = FF.taskDone(B, t) ? '' : etaText(B, coinsNeeded(B, t), t.t !== 'earn');
+    if (e) e.textContent = FF.taskDone(B, t) ? '' : t.t === 'stars' ? starsText(B, t) : etaText(B, coinsNeeded(B, t), t.t !== 'earn');
   });
   const ar = FF.awayRate(S, B), ai = $('awayInfo');
   if (ai) ai.innerHTML = ar > 0 ? `🧢 Coaches earn <b>🪙 ${fmt(ar)}</b>/sec, even while you're away (up to ${FF.awayCap(S) / 3600e3} hours).`
@@ -315,7 +341,7 @@ function renderEventSide(force) {
   const te = $('tierEta');
   if (te && tp.next) {
     const t = tp.next, need = coinsNeeded(B, t), sec = need > 0 ? etaSeconds(B, need) : 0;
-    te.textContent = t.t === 'stars' ? `⭐ ${FF.starsOf(B)} of ${t.n}. Upgrade to 10, 25, 50, 100… to get more` : t.t === 'hype' ? `📣 ${B.hypes || 0} of ${t.n} times this event`
+    te.textContent = t.t === 'stars' ? starsText(B, t) : t.t === 'hype' ? `📣 ${B.hypes || 0} of ${t.n} times this event`
       : t.t === 'haul' ? `📣 ${fmt(B.hyped || 0)} so far. Only coins earned while Hype is on count`
       : isFinite(sec) && sec * 1000 > info.endsAt - Date.now() ? '⏱️ Not before the event ends at this speed: upgrade!' : etaText(B, need, t.t !== 'earn');
   }
@@ -332,7 +358,9 @@ function claim(i) {
   save(); renderSide(true); renderTop();
 }
 function pointAt(task) {
-  const B = S.main, k = task.t === 'earn' ? B.stations.findIndex((st) => st.lv > 0 && !st.coach) : task.s;
+  const B = S.main, toStar = (k) => FF.bCost(B, k, B.stations[k].lv, FF.nextMilestone(B.stations[k].lv) - B.stations[k].lv);
+  const k = task.t === 'earn' ? B.stations.findIndex((st) => st.lv > 0 && !st.coach)
+    : task.t === 'stars' ? B.stations.map((_, i) => i).filter((i) => B.stations[i].lv > 0).sort((a, b) => toStar(a) - toStar(b))[0] : task.s; // the cheapest next star
   const t = tiles[k >= 0 ? k : 0]; if (!t) return;
   t.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   t.el.classList.remove('flash'); void t.el.offsetWidth; t.el.classList.add('flash');
@@ -425,6 +453,29 @@ function boostText(c, lv) {
   const what = c.station ? kindName(c.station) : '✨ All money makers';
   return c.sport != null ? `${what} ×${xs(away)} <span class="home">· ×${xs(home)} in ${FF.SPORTS[c.sport].emoji} seasons</span>` : `${what} ×${xs(away)} <span class="home">· every season and event</span>`;
 }
+// What one more copy of this athlete does on the board you're playing: how many copies the next level needs, and what that's worth.
+const pct = (x) => (x >= 2 ? `×${xs(x)}` : `+${Math.round((x - 1) * 100)}%`);
+function nextPlays(c) { // the next season one of theirs is in the line-up
+  for (let L = S.level + 1; L < S.level + 40; L++) if (c.station ? FF.itemsOf({ L }).slice(0, FF.stationCount(L)).includes(c.station) : c.spot == null || c.spot < FF.stationCount(L)) return L + 1;
+  return null;
+}
+const helpsAt = (B, c, k) => (c.fast ? c.spot == null || c.spot === k : !c.station || c.station === FF.itemsOf(B)[k]);
+function gainText(c) {
+  const B = board(), have = S.cards[c.id] || 0, lv = FF.cardLevel(have), need = FF.cardCopiesForNext(have), where = B.event ? 'event' : 'season';
+  if (!need) return '<small class="gain">⭐ MAX level</small>';
+  const ks = B.stations.map((_, k) => k).filter((k) => helpsAt(B, c, k)), more = need - have, prev = FF.CARD_LEVELS[lv - 1] || 0;
+  const bar = have ? `<div class="meter"><i style="width:${(have - prev) / (need - prev) * 100}%"></i></div>` : '';
+  const steps = !have ? '1 copy gets level 1' : more === 1 ? `1 more copy gets level ${lv + 1}` : `${more} more copies get level ${lv + 1} (you have ${have} of ${need})`;
+  let what;
+  if (!ks.length) { const L = nextPlays(c); what = `<span class="no">😴 No help this ${where}${L ? `. Next: level ${L}` : ''}</span>`; }
+  else {
+    const now = FF.boardBoosts(S, B), then = FF.boardBoosts({ ...S, cards: { ...S.cards, [c.id]: need } }, B), id = FF.STATIONS[ks[0]].id;
+    const x = c.fast ? then.speed[ks[0]] / now.speed[ks[0]] : then.mult[id] / now.mult[id], s = FF.stationInfo(B, ks[0]);
+    const who = ks.length > 1 ? 'all money makers' : `${s.emoji} ${esc(s.name)}`;
+    what = x < 1.0005 ? `<span class="no">⚡ ${who} already at top speed</span>` : `<span class="${more === 1 ? 'yes' : 'no'}">${more === 1 ? '✅' : `No boost from 1 copy yet. At level ${lv + 1},`} ${who} ${c.fast ? 'runs' : 'earns'} ${pct(x)}${c.fast ? ' faster' : ''} this ${where}</span>`;
+  }
+  return `<small class="gain">🃏 ${steps}</small>${bar}<small class="gain">${what}</small>`;
+}
 function howAthletes() {
   return `<details class="explain"><summary>❓ How do athletes work?</summary><ul>
     <li>Each athlete makes <b>one money maker</b> earn more, in every season, forever. <b>×1.5</b> means 1.5 times the coins.</li>
@@ -435,18 +486,21 @@ function howAthletes() {
     <li>Money makers <b>take turns</b> from season to season and event to event, so a wide team beats one with a single star. 📋 shows who helps right now.</li>
     <li>New kinds of money maker join as you go, each with <b>its own athletes</b>, who are 🔒 until then. Each event brings a new legend every few weeks.</li>
     <li>In events, boosts are toned down so they stay a challenge.</li>
-    <li>A money maker with a bigger boost also has a pricier 🧢 coach.</li>
+    <li>Each season is sized a little to the team that starts it, so it stays a challenge. A stronger team still gets through it faster, and athletes you add during a season count in full.</li>
     <li>⚡ <b>Speedsters</b> don't add coins: they make money makers <b>run faster</b>, so the coins come more often. Each speeds up one spot in the line-up (#1 is the first money maker, whichever kind is there); speed legends speed up all of them. Get them from the ⚡ deal in the 🛒 Shop or sign them with 🌟 Fame. ⚡ Fast Lanes in the Shop speeds up everything too. A run can get up to ${FF.SPEED_MAX} times as fast.</li></ul></details>`;
 }
-let rosterTab = 'now';
+let rosterTab = 'now', rosterK = null; // rosterK: only the athletes who help this money maker (its place on the board)
 function rosterSheet() {
   const owned = FF.athletesOwned(S), B = board(), sport = sportOfBoard(B), mults = FF.boardMults(S, B);
   const tabs = [['now', B.event ? '📋 This event' : '📋 This season'], ['all', '⭐ All'], ...FF.SPORTS.map((s, i) => [String(i), s.emoji]), ['event', '🎉'], ['fast', '⚡']];
   const playing = FF.itemsOf(B).slice(0, B.stations.length);
-  const list = FF.CARDS.filter((c) => rosterTab === 'all' || (rosterTab === 'now' ? playing.includes(c.station) || (c.fast ? (c.spot == null || c.spot < B.stations.length) && S.cards[c.id] : !c.station && S.cards[c.id])
+  if (rosterTab !== 'now' || rosterK >= B.stations.length) rosterK = null;
+  const one = rosterK != null ? FF.stationInfo(B, rosterK) : null;
+  const list = FF.CARDS.filter((c) => one ? helpsAt(B, c, rosterK) && (c.station || S.level >= FF.openAt(c)) : rosterTab === 'all' || (rosterTab === 'now' ? playing.includes(c.station) || (c.fast ? (c.spot == null || c.spot < B.stations.length) && S.cards[c.id] : !c.station && S.cards[c.id])
     : rosterTab === 'event' ? c.special : rosterTab === 'fast' ? c.fast : String(c.sport) === rosterTab));
   const order = { legendary: 0, epic: 1, rare: 2, common: 3 };
-  list.sort((a, b) => (FF.openAt(a) - FF.openAt(b)) || ((S.cards[b.id] ? 1 : 0) - (S.cards[a.id] ? 1 : 0)) || (order[a.rarity] - order[b.rarity]));
+  const only = (c) => (c.station || (c.fast && c.spot != null) ? 0 : 1); // with one picked, its own athletes come before those who help everything
+  list.sort((a, b) => (one ? (S.cards[b.id] ? 1 : 0) - (S.cards[a.id] ? 1 : 0) || only(a) - only(b) : 0) || (FF.openAt(a) - FF.openAt(b)) || ((S.cards[b.id] ? 1 : 0) - (S.cards[a.id] ? 1 : 0)) || (order[a.rarity] - order[b.rarity]));
   // where each money maker's boost comes from, this season
   const mine = FF.CARDS.filter((c) => FF.cardLevel(S.cards[c.id] || 0) > 0), mk = FF.perkLevel(S, 'money'), fl = FF.perkLevel(S, 'speed'), speeds = FF.boardSpeeds(S, B);
   const rows = B.stations.map((_, k) => {
@@ -463,19 +517,19 @@ function rosterSheet() {
     <details class="explain"><summary>🚀 Boosts this ${sport != null ? FF.SPORTS[sport].emoji + ' ' + FF.SPORTS[sport].name + ' season' : 'event'}: what each money maker earns extra</summary>
       <p class="soft">Money makers multiply their coins by this, and ⚡ speed makes each run quicker. Each athlete's part is multiplied together.${B.size ? ' ⚖️ Events are sized to your team, so the totals here are toned down.' : ''}</p><div class="brows">${rows}</div></details>
     <div class="rtabs">${tabs.map(([id, label]) => `<button class="${rosterTab === id ? 'on' : ''}" data-rtab="${id}">${label}</button>`).join('')}</div>
-    ${rosterTab === 'now' ? `<p class="soft">The athletes who boost the money makers playing now: ${B.stations.map((_, k) => FF.stationInfo(B, k).emoji).join(' ')}</p>` : ''}
+    ${rosterTab === 'now' ? `<p class="soft">👇 Tap a money maker to see who helps it:</p>
+    <div class="rtabs picks">${B.stations.map((_, k) => { const s = FF.stationInfo(B, k); return `<button class="${rosterK === k ? 'on' : ''}" data-rk="${k}" aria-pressed="${rosterK === k}">${s.emoji}<small>${esc(s.name)}</small></button>`; }).join('')}</div>
+    ${one ? `<p class="helps">${one.emoji} <b>${esc(one.name)}</b>: ${list.filter((c) => S.cards[c.id]).length} of ${list.length} helpers on your team · earns <b>×${xs(mults[FF.STATIONS[rosterK].id])}</b>${speeds[rosterK] > 1.001 ? ` · ⚡×${xs(speeds[rosterK])}` : ''}</p>` : ''}` : ''}
     <div class="cards">${list.map((c) => {
-      const copies = S.cards[c.id] || 0, lv = FF.cardLevel(copies), need = FF.cardCopiesForNext(copies), prev = FF.CARD_LEVELS[lv - 1] || 0;
+      const copies = S.cards[c.id] || 0, lv = FF.cardLevel(copies);
       const price = FF.scoutPrice(c), shut = S.level < FF.openAt(c), sign = FF.canScout(c, S)
         ? `<button class="scoutbtn fame" data-scout="${c.id}" ${(S.fame || 0) >= price ? '' : 'disabled'}>✍️ Sign · 🌟${price}</button>` : '';
       if (!copies) {
         const how = shut ? `🔒 Joins at level ${FF.openAt(c) + 1}${c.station ? ' with the ' + kindName(c.station) : ''}` : c.special ? `🎉 Win in ${FF.EVENTS.find((e) => e.id === c.event).name}` : c.hof ? '🌟 Hall of Fame: sign with Fame only' : c.fast ? '⚡ In the Shop\'s daily ⚡ deal, or sign:' : '🎁 In boxes, or sign:';
         return `<div class="cardx unowned" style="--rc:${c.hof ? '#e64980' : FF.RARITY[c.rarity].color}">${jersey(c)}<b>${esc(c.name)}</b><small>${esc(c.team)} · ${esc(c.pos)}</small>
-          <small class="rar">${c.hof ? '🌟 Hall of Fame' : FF.RARITY[c.rarity].name}</small><small>${boostText(c, 1)}</small><small class="how">${how}</small>${sign}</div>`;
+          <small class="rar">${c.hof ? '🌟 Hall of Fame' : FF.RARITY[c.rarity].name}</small><small>${boostText(c, 1)}</small>${shut || rosterTab !== 'now' ? '' : gainText(c)}<small class="how">${how}</small>${sign}</div>`;
       }
-      return athleteCard(c, `<span class="tag lv">Level ${lv}</span>`) + `<small>${boostText(c, lv)}</small>
-        <div class="meter"><i style="width:${need ? (copies - prev) / (need - prev) * 100 : 100}%"></i></div>
-        <small>${need ? `${copies} of ${need} copies for level ${lv + 1} (${c.fast ? '⚡' : ''}×${xs(c.fast ? FF.speedBoost(c, lv + 1) : FF.cardBoost(c, lv + 1, null))})` : 'MAX level'}</small>${sign}</div>`;
+      return athleteCard(c, `<span class="tag lv">Level ${lv}</span>`) + `<small>${boostText(c, lv)}</small>${gainText(c)}${sign}</div>`;
     }).join('')}</div>`, 'roster');
 }
 
@@ -537,9 +591,9 @@ function shopSheet() {
   const deals = FF.dealsFor(FF.dealDay(now), S.level), nextDay = (FF.dealDay(now) + 1) * 86400e3;
   sheet(`<h2>🛒 Shop</h2>${tabs}<p>Earn 💎 gems from tasks, seasons and event prizes.</p>
     <h3>📅 Today's deals <small class="soft">new in ${fmtTime(nextDay - now)}</small></h3>
-    <p class="soft">The ⚡ one is a speedster: it makes money makers run faster.</p>
+    <p class="soft">Each deal is <b>1 copy</b>. ✅ helps what you're playing right now. The ⚡ one makes money makers run faster.</p>
     <div class="cards">${deals.map((d, i) => { const c = FF.CARD[d.id], have = S.cards[c.id] || 0, got = FF.dealBought(S, i, now);
-      return athleteCard(c, have ? `<span class="tag lv">Have level ${FF.cardLevel(have)}</span>` : '<span class="tag">NEW</span>') + `<small>${boostText(c, Math.max(1, FF.cardLevel(have)))}</small>
+      return athleteCard(c, have ? `<span class="tag lv">Have level ${FF.cardLevel(have)}</span>` : '<span class="tag">NEW</span>') + `<small>${boostText(c, Math.max(1, FF.cardLevel(have)))}</small>${gainText(c)}
         <button class="scoutbtn" data-deal="${i}" ${got || S.gems < d.price ? 'disabled' : ''}>${got ? '✅ Bought' : '💎 ' + d.price}</button></div>`; }).join('')}</div>
     <h3>🎁 Boxes</h3>
     ${Object.entries(FF.BOXES).map(([kind, b]) => `<div class="shoprow"><span class="se">${b.emoji}</span><div><b>${b.name}</b><small>${b.cards + FF.perkLevel(S, 'scout')} random star athletes</small></div>
@@ -617,6 +671,8 @@ function pop(k, amount) {
   p.style.left = (35 + Math.random() * 30) + '%'; p.style.top = '78px';
   t.el.appendChild(p); setTimeout(() => p.remove(), 900);
 }
+// The buttons that change the franchise (see S.act).
+const ACTS = ['tap', 'buy', 'hire', 'open', 'claim', 'win', 'namedone', 'scout', 'perk', 'deal', 'free', 'openbox', 'buybox', 'warp'];
 const form = { name: '', pin: '', msg: '', show: false };
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button,[data-task]'); if (!b || b.disabled) return;
@@ -624,6 +680,7 @@ document.addEventListener('click', async (e) => {
   if (practice && b.closest('.jgc')) return;   // the tip box's own buttons
   if (practice && !practiceAllows(d, b.id)) return;
   if (practice && b.id === 'menuBtn') { coach.exit(); return; }
+  if (!practice && (ACTS.some((x) => d[x] != null) || b.id === 'hypeBtn' || b.id === 'buyMode')) { S.act = Date.now(); dirty = true; }
   if (d.tap != null) { if (FF.tap(B, +d.tap)) renderTiles(); return; }
   if (d.buy != null) { if (FF.buy(S, B, +d.buy)) { renderTiles(); renderSide(); renderTop(); } return; }
   if (d.hire != null) { if (FF.hire(S, B, +d.hire)) { toast('🧢 Coach hired! It runs by itself now.'); save(); renderTiles(); renderSide(); renderTop(); } return; }
@@ -641,7 +698,8 @@ document.addEventListener('click', async (e) => {
     S.franchise = { city: city || S.franchise.city, mascot: mascot || S.franchise.mascot, named: true };
     save(); closeSheet(); toast(`🏢 Welcome, ${teamName()}!`); if (playing) buildField(); updateStart(); return;
   }
-  if (d.rtab) { rosterTab = d.rtab; rosterSheet(); return; }
+  if (d.rtab) { rosterTab = d.rtab; rosterK = null; keepScroll(rosterSheet); return; }
+  if (d.rk != null) { rosterK = rosterK === +d.rk ? null : +d.rk; keepScroll(rosterSheet); return; }
   if (d.stab) { shopTab = d.stab; shopSheet(); return; }
   if (d.roster != null) { rosterSheet(); return; }
   if (d.scout) { const c = FF.CARD[d.scout]; if (FF.scout(S, d.scout)) { save(); toast(`✍️ You signed ${c.name}!`); keepScroll(rosterSheet); renderTop(); renderTiles(); } return; }
@@ -689,7 +747,7 @@ function resetGame() {
     <button class="btn grey" data-close>No, keep my franchise</button><button class="btn" style="background:#e03131" id="reallyReset">Yes, start over</button>`);
   $('reallyReset').onclick = async () => {
     const lifetimeWas = S.lifetime;
-    S = FF.newGame(); save();
+    S = FF.newGame(); S.act = Date.now(); save();
     // the server keeps the save that's further along, so a fresh start has to overwrite it on purpose
     if (account.user && sb && cloud.state === 'ok' && lifetimeWas > 0) { try { const { data } = await sb.rpc('franchise_frenzy_load'); if (data) setRev(data.rev); } catch (e) { /* */ } cloudPush(true); }
     closeSheet(); toast('🔄 New franchise started!'); updateStart();
@@ -864,10 +922,13 @@ function frame() {
   if (playing) renderTiles();
   if (practice && now - lastUi < 20) practiceCoach();
   if (now - lastSave > 5000) { lastSave = now; save(); }
-  if (account.user && cloud.state === 'ok' && dirty && now - cloud.lastPush > 60e3) cloudPush();
+  // Something the player did goes to the account within seconds (so the next device has it); just earning, once a minute.
+  if (!document.hidden && account.user && !cloud.busy && dirty && now - cloud.lastPush > (cloud.state === 'ok' && unsent() ? 8e3 : 60e3) && ['ok', 'offline'].includes(cloud.state)) cloudPush();
   requestAnimationFrame(frame);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); cloudPush(true); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); cloudPush(true); } else lookAgain(); });
+addEventListener('focus', lookAgain);
+addEventListener('pageshow', (e) => { if (e.persisted) lookAgain(); });
 addEventListener('pagehide', save);
 addEventListener('online', () => { if (account.user && cloud.state !== 'ok') cloudLoad(); });
 
