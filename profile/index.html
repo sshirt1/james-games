@@ -355,7 +355,7 @@ function heroHTML() {
   if (!mine && P.together?.n) facts.push(`🤝 <b>${P.together.n}</b> ${P.together.n === 1 ? 'game' : 'games'} together, last ${esc(gameOf(P.together.lastGame).name)} ${esc(ago(P.together.last))}`);
   if (!mine && P.together && !P.together.n) facts.push('🤝 You haven’t played together yet');
   const acts = mine
-    ? `<button class="act" data-a="face">🎨 Change my face</button><button class="act soft" data-a="friends">👥 Friends</button><a class="act soft" href="../stats/">🏆 Leaderboard</a><a class="act soft" href="#account" data-a="toaccount">⚙️ My account</a>`
+    ? `<button class="act" data-a="face">🎨 Change my face</button><button class="act soft" data-a="friends">👥 Friends</button><a class="act soft" href="../challenges/">⚔️ Challenges</a><a class="act soft" href="../stats/">🏆 Leaderboard</a><a class="act soft" href="#account" data-a="toaccount">⚙️ My account</a>`
     : `<button class="act go" data-a="play" data-id="${esc(u.id)}">🎮 Play together</button><a class="act soft" href="./">👤 My profile</a>`;
   return `<div class="card hero"><div class="face">${avatarHTML(u.id, '🙂', '100%')}</div>
     <div class="who"><div class="nm">${esc(u.name)}</div><div class="facts">${facts.map((f) => `<span class="fact">${f}</span>`).join('')}</div></div>
