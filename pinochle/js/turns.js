@@ -152,7 +152,9 @@ export class TakeTurns {
     else if (!my) head = `⏳ ${n}’s turn`;
     else head = nx?.kind === 'guess' ? `🤔 ${n} sent you one!` : `✏️ Your turn to make one`;
     // what happened to the one I made last, once they've guessed it (the one I just guessed is shown straight after guessing)
-    if (last && !done && (last.by === k || !my)) body = `<div class="tt-reveal">${this.c.reveal(last.d, last.a, this.ctx(last.by === k))}</div>${body}`;
+    const sofar = M && !done && last ? this.soFar(g) : '';   // 🔁 this round's points
+    if (last && !done && (last.by === k || !my)) body = `<div class="tt-reveal">${this.c.reveal(last.d, last.a, this.ctx(last.by === k))}</div>${sofar}${body}`;
+    else body = sofar + body;
     if (!done) {
       if (my && nx?.kind === 'guess') body += `<p>Take your time. There’s no clock once you open it.</p>`;
       if (my && nx?.kind === 'give') body += S.m === 'miss' ? `<p>Then it goes to ${n}. Keep going until 3 misses!</p>` : M ? `<p>Round ${N}: you each make one and guess one. Then it goes to ${n}.</p>` : `<p>Make your ${made(S, k) + 1} of ${+S.o.rounds}. Then it goes to ${n}.</p>`;
@@ -173,9 +175,12 @@ export class TakeTurns {
   // Straight after a guess: the answer, then on to making mine
   shownHTML(err) {
     const g = this.row, S = g.state, k = this.seat(), r = this.just, them = g.players[1 - k], done = g.status === 'done', s = score(S), T = team(S);
-    return `${err}<div class="tt-reveal">${this.c.reveal(r.d, r.a, this.ctx(false))}</div><div class="tt-vs"><div><span class="tt-av">${avatarHTML(this.me, '🙂')}</span>You</div><strong>${T ? '🤝' : `${s[k]}–${s[1 - k]}`}</strong><div><span class="tt-av">${avatarHTML(them.id, '🙂')}</span>${esc(them.name)}</div></div>${T ? `<p class="tt-team">${this.teamLine(S)}</p>` : ''}
+    return `${err}<div class="tt-reveal">${this.c.reveal(r.d, r.a, this.ctx(false))}</div><div class="tt-vs"><div><span class="tt-av">${avatarHTML(this.me, '🙂')}</span>You</div><strong>${T ? '🤝' : matchOf(g) ? (() => { const t = tally(g); return `${t.w[k]}–${t.w[1 - k]}`; })() : `${s[k]}–${s[1 - k]}`}</strong><div><span class="tt-av">${avatarHTML(them.id, '🙂')}</span>${esc(them.name)}</div></div>${T ? `<p class="tt-team">${this.teamLine(S)}</p>` : matchOf(g) ? this.soFar(g) : ''}
       ${done && matchOf(g) && ended(g) == null ? `<button class="tt-b go" data-tt="next" ${this.busy ? 'disabled' : ''}>✏️ ${esc(this.c.make || 'Make one')}<small>Round ${tally(g).n + 1} starts with yours</small></button><button class="tt-b" data-tt="see">🏁 See the round</button>` : done ? '<button class="tt-b go" data-tt="see">🏁 See who won</button>' : `<button class="tt-b go" data-tt="play" ${this.busy ? 'disabled' : ''}>✏️ ${esc(this.c.make || 'Make one')}<small>Then it goes to ${esc(them.name)}</small></button><button class="tt-b" data-tt="see">☰ Later</button>`}`;
   }
+  // 🔁 a match's big number counts rounds won, so this round's points go on their own line
+  soFar(g) { const S = g.state, k = this.seat(g), s = score(S), n = esc(g.players[1 - k].name), N = (+matchOf(g).n || 0) + 1;
+    return `<p class="tt-team">${g.status === 'done' ? `Round ${N}` : `Round ${N} so far`}: you ${s[k]}, ${n} ${s[1 - k]}</p>`; }
   ctx(mine) { const g = this.row, k = this.seat(g); return { name: g.players[1 - k].name, mine, n: made(g.state, k) + 1, of: g.state.m === 'miss' || matchOf(g) ? 0 : +g.state.o.rounds, team: team(g.state), m: g.state.m || null, S: g.state }; }
 
   // ---- the game's own screen (make one, or guess one), inside the same overlay
