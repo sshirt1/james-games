@@ -189,5 +189,6 @@ revoke all on function public.chinese_patience_leaderboard_all() from public, an
 revoke all on function public.chinese_patience_report_game(jsonb) from public, anon;
 grant execute on function public.chinese_patience_report_game(jsonb) to authenticated;
 revoke all on function public.chinese_patience_summary(uuid) from public, anon, authenticated;  -- only used by the stats functions
-grant execute on function public.chinese_patience_stats(uuid) to anon, authenticated;
+revoke all on function public.chinese_patience_stats(uuid) from public, anon;   -- signed in only: it shows nothing to anyone else
+grant execute on function public.chinese_patience_stats(uuid) to authenticated;
 grant execute on function public.chinese_patience_leaderboard() to anon, authenticated;

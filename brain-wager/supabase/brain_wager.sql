@@ -853,7 +853,8 @@ grant execute on function public.brain_wager_judge(uuid, uuid, int, boolean) to 
 grant execute on function public.brain_wager_mine() to authenticated;
 grant execute on function public.brain_wager_seen_ids(uuid[]) to authenticated;
 grant execute on function public.brain_wager_report_game(jsonb) to authenticated;
-grant execute on function public.brain_wager_stats(uuid) to anon, authenticated;
+revoke all on function public.brain_wager_stats(uuid) from public, anon;   -- signed in only: it shows nothing to anyone else
+grant execute on function public.brain_wager_stats(uuid) to authenticated;
 grant execute on function public.brain_wager_leaderboard() to anon, authenticated;
 
 -- ---------------------------------------------------------------- 🏅 medals (stats/supabase/medals.sql has the same lines)
