@@ -14,6 +14,13 @@ A think-alike picture game for 2–8 players, played online. Each person uses th
 - **⭐ Shortlist** (each player, on their own device): tap ⭐ Shortlist, tap every picture that might fit (they get a gold star), then ✅ Done to hide all the others and pick your finalists into your slots. 👁️ Show all brings the rest back; a new round or word clears the stars. Nobody else sees them.
 - **Kid help:** press and hold any picture to see it big. Picks show numbered in a tray, and tapping one takes it back.
 
+## 📬 Challenge a friend (take turns)
+Two friends play together without being on at the same time (`duel.js`, `supabase/mind_match_duel.sql`). It's a team game, so nobody wins: your points together are the score to beat next time (🏆 best together with each friend).
+- Whoever starts chooses the 1st word (from 3, or 🎲 others) and picks 3 pictures for it, best first. On each turn after that you first pick for the word your friend chose (you can't see their pictures until you've picked), see how you matched, then choose the next word and pick for it. 5 words in all, with the same spot bonus on (most is 30).
+- The pictures for a word nobody has answered yet stay in `mind_match_duels`, which no page can read; only `mind_match_duel()` reads and writes it.
+- It's a row of `jg_async_games`, so the 📬 box on the start screen, ⏰ time limits with reminders, 🔔 notifications, 🔗 links and 👤 guests come from the shared challenge code. Finishing one pays 🧱 Bricks for playing. It isn't in the ⚔️ records (`rivals.sql`), since there's no winner.
+- Test: `mind-match/test/database.test.sql` (instructions at its top).
+
 ## Host tools (online)
 So nobody gets stuck, the host picks a **⏱️ time to pick** (1, 2 or 3 min, or none; 2 min to start) and how long the picks stay up before the **⏭️ next round** (host taps, 20 s, 30 s or 1 min; 30 s to start, counted after a one-by-one reveal finishes). When picking time runs out, the picks of everyone who locked in are shown. The countdown shows inside the word box and on the picks screen. During a game the host can **⏭️ show picks now**, **➕ add time** and **✋ wait** on the picks. The host's **👥** button lists the players and can **✖ take out** someone who is stuck, so the game stops waiting for them (their points are kept). They come back by joining with the code.
 
@@ -23,6 +30,7 @@ So nobody gets stuck, the host picks a **⏱️ time to pick** (1, 2 or 3 min, o
 |---|---|
 | `engine.js` | The rules and scoring (no screen code; also runs in Node) |
 | `game.js` | Screens, controls, online play and stats |
+| `duel.js` | 📬 Take-turns challenges with a friend |
 | `net.js` | Online rooms (shared: `pinochle/js/rooms.js`) |
 | `cards.js` | The picture bank: id (file name in `pics/`), what it shows, photographer, link and license |
 | `pics/` | The photos, cropped to 300×400 |

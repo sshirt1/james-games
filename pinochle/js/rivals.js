@@ -1,7 +1,8 @@
 // 📬 Challenges between two friends, the parts every game with challenges shares (Bonus Round, Cryptograms and Calc Quest
 // through duel.js, Daily Five and Word Shake through their own duel.js), and the 👥 Friends list:
 //   challengesHTML(items, …)  the challenges list inside a game's "📬 Challenges" box on its start screen (one box: rows, then New challenge)
-//   CHALLENGE_GAMES           the games that have challenges, for the 👤 profile's "⚔️ Challenges together" box (<folder>/?challenge=<friend's id> opens a new one)
+//   CHALLENGE_GAMES           the games that have challenges, for the 👤 profile's "⚔️ Challenges together" box (<folder>/?challenge=<friend's id> opens a new one).
+//                             A 4th item true marks a team game (Mind Match: you play together, so it has no wins or losses and isn't in the records)
 //   new Rivals(game, redraw)  each friend's all-time record and current streak in that game (stats/supabase/rivals.sql)
 //   rivalText(r, name)        "You lead Shai 5–3" and "🔥 You’ve won the last 3"; rivalHTML() for a picker row, rivalBox() for a results screen
 // Records count only finished challenges between the two of you, so they're yours to see (and the friend's).
@@ -24,7 +25,7 @@ const CSS = `.jgch-row{display:flex;align-items:center;gap:10px;width:100%;min-h
 .jgr{display:block;font-size:15px;font-weight:500;opacity:.9;margin-top:2px}.jgr-box{margin:10px 0;padding:10px 12px;border-radius:14px;background:rgba(127,127,127,.14);font-size:17px;line-height:1.35}`;
 function css() { if (typeof document === 'undefined' || document.getElementById('jgchCss')) return; const s = document.createElement('style'); s.id = 'jgchCss'; s.textContent = CSS; document.head.append(s); }
 
-export const CHALLENGE_GAMES = [['bonus-round', '🎁', 'Bonus Round'], ['cryptograms', '🔐', 'Cryptograms'], ['calc-quest', '🧮', 'Calc Quest'], ['daily-five', '🖐️', 'Daily Five'], ['word-shake', '🔠', 'Word Shake'], ['treat-tray', '🍪', 'Treat Tray']];
+export const CHALLENGE_GAMES = [['bonus-round', '🎁', 'Bonus Round'], ['cryptograms', '🔐', 'Cryptograms'], ['calc-quest', '🧮', 'Calc Quest'], ['daily-five', '🖐️', 'Daily Five'], ['word-shake', '🔠', 'Word Shake'], ['treat-tray', '🍪', 'Treat Tray'], ['mind-match', '🧠', 'Mind Match', true]];
 
 // 👤 a player's profile page (only you and their friends can open it; everyone you can challenge is a friend)
 export const profileHref = (id) => new URL(`../../profile/?u=${encodeURIComponent(id)}`, import.meta.url).href;

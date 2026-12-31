@@ -40,7 +40,7 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   './yaniv/', './yaniv/index.html', './yaniv/engine.js', './yaniv/game.js', './yaniv/net.js', './yaniv/thumb.jpg',
   './capture-the-flag/', './capture-the-flag/index.html', './capture-the-flag/engine.js', './capture-the-flag/game.js', './capture-the-flag/net.js', './capture-the-flag/thumb.jpg',
   './chinese-patience/', './chinese-patience/index.html', './chinese-patience/engine.js', './chinese-patience/game.js', './chinese-patience/net.js', './chinese-patience/thumb.jpg',
-  './mind-match/', './mind-match/index.html', './mind-match/engine.js', './mind-match/game.js', './mind-match/net.js', './mind-match/cards.js', './mind-match/thumb.jpg',
+  './mind-match/', './mind-match/index.html', './mind-match/engine.js', './mind-match/game.js', './mind-match/duel.js', './mind-match/net.js', './mind-match/cards.js', './mind-match/thumb.jpg',
   './secret-agents/', './secret-agents/index.html', './secret-agents/engine.js', './secret-agents/words.js', './secret-agents/game.js', './secret-agents/net.js', './secret-agents/thumb.jpg',
   './fill-the-blank/', './fill-the-blank/index.html', './fill-the-blank/engine.js', './fill-the-blank/cues.js', './fill-the-blank/game.js', './fill-the-blank/net.js', './fill-the-blank/thumb.jpg',
   './if-you-were/', './if-you-were/index.html', './if-you-were/engine.js', './if-you-were/game.js', './if-you-were/net.js', './if-you-were/questions.js', './if-you-were/thumb.jpg',
