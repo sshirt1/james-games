@@ -2,7 +2,7 @@
 // but always picks up new versions when there is a connection.
 // Every game on the site shares one cache storage, so only touch caches with our own prefix.
 const PREFIX = 'james-games-';
-const CACHE = PREFIX + 'v238';   // also the site's version: pinochle/js/update.js compares it with the server's
+const CACHE = PREFIX + 'v240';   // also the site's version: pinochle/js/update.js compares it with the server's
 // The home page and the small games. Bigger games (like dominoes/) have their own sw.js.
 const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.json', './icon-512.png', './dominoes/thumb.jpg',
   './stats/', './stats/index.html', './stats/medals.js', './stats/usage.html', './stats/feedback.html', './inbox/', './inbox/index.html', './pinochle/js/usage.js', './pinochle/js/arrive.js', './pinochle/js/update.js', './pinochle/js/corner.js',
@@ -67,7 +67,7 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   './pinochle/js/lobbyhelp.js', './pinochle/js/roomcode.js', './pinochle/js/rooms.js', './pinochle/js/roomlist.js', './pinochle/js/relay.js', './pinochle/js/direct.js', './pinochle/js/backup.js', './pinochle/js/errlog.js', './pinochle/js/meter.js', './pinochle/js/gamename.js', './pinochle/js/friends.js', './pinochle/js/gametime.js', './pinochle/js/groups.js', './pinochle/js/watch.js',
   './pinochle/js/reactions.js', './pinochle/js/chat.js', './pinochle/js/playersfold.js', './pinochle/js/topmenu.js', './pinochle/js/rematch.js', './pinochle/js/coach.js',
   // 🏘️ groups and 📅 game nights
-  './groups/', './groups/index.html', './groups/style.css', './night/', './night/index.html', './challenge/', './challenge/index.html'];
+  './groups/', './groups/index.html', './groups/style.css', './night/', './night/index.html', './challenge/', './challenge/index.html', './challenges/', './challenges/index.html'];
 // 📦 Only what changed is downloaded. sw-files.json (made by tools/release.mjs) has a fingerprint of every file above. When a
 // new version installs, a file whose saved copy still has the same fingerprint is copied over from the old version's
 // cache; the rest come from the server. The saved copy itself is checked, so a wrong or half-saved one is fetched again.

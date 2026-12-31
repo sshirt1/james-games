@@ -1,6 +1,6 @@
 -- 📅 Daily Sudogku (Dec 2026): the same 10×10 puzzle for everyone each day, and today's board of the fastest times.
--- Also 📬 Sudogku challenges: adds 'dogdoku' to the game lists that challenges go through (jg_rivals, jg_async_offer,
--- jg_brick_duel), by editing the live functions in place, so whatever other games are in those lists stay.
+-- Also 📬 Sudogku challenges: adds 'dogdoku' to the game lists that challenges go through (jg_async_offer, jg_brick_duel;
+-- jg_rivals has no list any more), by editing the live functions in place, so whatever other games are in those lists stay.
 -- Uses the shared accounts (pinochle_players), jg_can_see() (friends) and the Bricks (stats/supabase/bricks.sql). Safe to run again.
 -- Day 1 is Dec 30, 2026: keep dogdoku_daily_today() in step with DAILY_START in dogdoku/engine.js.
 
@@ -79,14 +79,14 @@ revoke all on function public.dogdoku_daily_bricks() from public, anon, authenti
 drop trigger if exists jg_bricks on public.dogdoku_daily;
 create trigger jg_bricks after insert on public.dogdoku_daily for each row execute function public.dogdoku_daily_bricks();
 
--- 📬 Challenges: add 'dogdoku' after 'treat-tray' in the three lists, in the functions as they are live now.
+-- 📬 Challenges: add 'dogdoku' after 'treat-tray' in the lists that still have one, in the functions as they are live now.
 do $$
 declare f text; def text;
 begin
   foreach f in array array['jg_rivals', 'jg_async_offer', 'jg_brick_duel'] loop
     select pg_get_functiondef(p.oid) into def from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = f limit 1;
     if def is null or position('''dogdoku''' in def) > 0 then continue; end if;
-    if position('''treat-tray'')' in def) = 0 then raise exception 'Can''t find the game list in %', f; end if;
+    if position('''treat-tray'')' in def) = 0 then continue; end if;   -- no list of games (jg_rivals counts every game since Dec 31, 2026)
     execute replace(def, '''treat-tray'')', '''treat-tray'', ''dogdoku'')');
   end loop;
 end $$;

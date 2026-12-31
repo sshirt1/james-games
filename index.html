@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <script src="pinochle/js/errlog.js"></script>
+<script>/* ⭐ Start here is for new devices only: decided once, on the first visit, before anything else is saved here */
+try { if (localStorage.getItem('jamesGames.startHere') === null) localStorage.setItem('jamesGames.startHere', localStorage.length ? '0' : '1'); } catch (e) { /* */ }</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -147,7 +149,7 @@ section.turns.folded h2.sec{margin:0}
 .titem.over{display:none}
 .showall{display:block;margin:14px auto 0;min-height:52px;padding:0 20px;border:0;border-radius:16px;background:#fff;color:#1b2a4a;font:inherit;font-size:18px;font-weight:800;cursor:pointer}
 .tmore{margin:14px 0 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:17px}
-.tmore button{min-height:52px;padding:0 16px;border:0;border-radius:16px;background:#fff;color:#1b2a4a;font:inherit;font-weight:800;cursor:pointer}
+.tmore button,.tmore a{min-height:52px;padding:0 16px;border:0;border-radius:16px;background:#fff;color:#1b2a4a;font:inherit;font-weight:800;cursor:pointer}.tmore a{display:inline-flex;align-items:center;text-decoration:none}
 @media (max-width:640px){ .fbtop .t{display:none} .fbtop{padding:0 14px;min-height:52px} h1{margin-top:58px} }
 /* 🔑 accounts: a friendly box for guests (make one in a few taps, right here), a hello for signed-in players */
 .acct{max-width:1140px;margin:-12px auto 28px;padding:16px 20px;border-radius:26px;background:linear-gradient(135deg,#ffd43b,#ffa94d);color:#1b2a4a;
@@ -254,6 +256,10 @@ body.searching .kinds,body.searching .jump{display:none!important}
 .jrow a:active{transform:scale(.96)}
 .jrow img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:18px;margin-bottom:6px;box-shadow:0 4px 0 rgba(0,0,0,.25)}
 .jump h2.sec{margin-bottom:12px}
+/* ⭐ Start here: a few favorites for a new device (renderStart) */
+section.jump.start{position:relative;max-width:680px;margin:0 auto 18px}.jump.start h2.sec{padding-right:56px}
+.jrow.srow{grid-template-columns:repeat(4,minmax(0,1fr));max-width:640px;margin:0 auto}
+.jump.start .sx{position:absolute;top:10px;right:10px;width:48px;height:48px;border:0;border-radius:14px;background:rgba(255,255,255,.16);color:#fff;font-size:20px;cursor:pointer}
 @media (max-width:640px){.kinds{margin-bottom:14px}.jrow{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.jrow a{font-size:13px}.jrow a:nth-child(n+5){display:none}.jrow img{border-radius:14px}}
 /* 🏡 My House: the Bricks earned in every game */
 .hcard{max-width:680px;margin:0 auto 24px;padding:12px 18px;min-height:76px;border-radius:24px;background:#8c2f0b;color:#fff;text-decoration:none;display:flex;align-items:center;gap:14px;box-shadow:0 6px 0 rgba(0,0,0,.25)}
@@ -286,6 +292,7 @@ body.signedin .signtop{display:none}
 <nav class="kinds" id="kinds" aria-label="Jump to a kind of game"></nav>
 <section id="results" hidden></section>
 <script src="search.js" defer></script>
+<section class="jump start" id="start" hidden></section>
 <section class="puzzles" aria-label="Today’s puzzles"><h2>📅 Today’s puzzles</h2><button class="pzbar" type="button" aria-expanded="false" aria-controls="pzlist"><span>✅ Today’s puzzles: all done!</span><i aria-hidden="true">▸</i></button><div id="pzlist">
 <a class="dcard" id="daily" href="daily-fours/"><span class="e" aria-hidden="true">🧩</span><span class="w"><b>Daily Fours</b><span>Find 4 secret groups</span></span><span class="bk">▶️ Play</span></a>
 <a class="dcard" id="daily5" href="daily-five/"><span class="e" aria-hidden="true">🖐️</span><span class="w"><b>Daily Five</b><span>Guess the secret word</span></span><span class="bk">▶️ Play</span></a>
@@ -669,6 +676,7 @@ function acBoxRender() {
   if (u?.name) {
     acBox.className = 'acct in'; acBox.hidden = false;
     acBox.innerHTML = `<a class="frbtn pf" href="profile/">👤 Profile</a>
+      <a class="frbtn pf" href="challenges/">⚔️ Challenges</a>
       <a class="frbtn pf" href="stats/">🏆 Leaderboard</a>
       <button class="frbtn" data-friends>👥 Friends<span class="frbadge" id="frBadge" hidden></span></button>
       <a class="frbtn ln" href="groups/">🏘️ Groups${window.jgGroupAsks ? `<span class="frbadge">${window.jgGroupAsks}</span>` : ''}</a>
@@ -841,8 +849,31 @@ document.getElementById('inprog').addEventListener('click', (e) => {
 });
 // ── 🕹️ Jump back in: the games opened last on this device (pinochle/js/usage.js keeps the list, nothing is sent).
 //    Games already in Keep playing are left out, so nothing shows twice.
+// ── ⭐ Start here: only on a device that was new when it first opened this page (the flag is set in <head>), until it has
+//    opened 3 different games, signs in, or taps ✖. Nothing is sent.
+const START_GAMES = ['dogdoku', 'word-shake', 'treat-tray', 'cryptograms'];   // the most played games (Dec 2026)
+function startShown() {
+  try {
+    if (localStorage.getItem('jamesGames.startHere') !== '1') return false;
+    const last = JSON.parse(localStorage.getItem('jamesGames.recent') || '[]');
+    if (acUser() || (Array.isArray(last) && last.length >= 3)) { localStorage.setItem('jamesGames.startHere', '0'); return false; }
+    return true;
+  } catch (e) { return false; }
+}
+function renderStart() {
+  const box = document.getElementById('start'), on = startShown();
+  box.hidden = !on;
+  box.innerHTML = on ? `<h2 class="sec">👋 New here? Try one!</h2><button class="sx" type="button" data-start-x aria-label="Hide these">✖</button><div class="jrow srow">${START_GAMES.map((f) => GAMES.find((g) => g.folder === f)).filter(Boolean).map((g) => `<a href="${g.folder}/"><img src="${g.folder}/thumb.jpg" alt="">${escH(g.name)}</a>`).join('')}</div>` : '';
+  return on;
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest?.('[data-start-x]')) return;
+  try { localStorage.setItem('jamesGames.startHere', '0'); } catch (x) { /* */ }
+  renderMine();
+});
 function renderJump() {
   const box = document.getElementById('jump');
+  if (renderStart()) { box.hidden = true; return; }   // Start here takes its place for now
   let last = []; try { last = JSON.parse(localStorage.getItem('jamesGames.recent') || '[]'); } catch (e) { /* */ }
   const saved = new Set([...document.querySelectorAll('#inprog a.w')].map((a) => a.getAttribute('href').split('/')[0]));
   // a race is played from its game's tile, so it counts as that game (and Mystery Colors is inside Color Corner)
@@ -853,7 +884,7 @@ function renderJump() {
 // A game opens the way it was last played here (jamesGames.way, kept by usage.js). Most games do that themselves; Sudogku,
 // Cryptograms, Calc Quest and Bonus Round have their live race on a page of its own, so their tiles go there.
 document.addEventListener('click', (e) => {
-  const a = e.target.closest?.('.tile a.game, #jump a'); if (!a) return;
+  const a = e.target.closest?.('.tile a.game, #jump a, #start a'); if (!a) return;
   const f = a.getAttribute('href').split('/')[0].replace(/-race$/, '');
   let way = ''; try { way = JSON.parse(localStorage.getItem('jamesGames.way') || '{}')[f]; } catch (x) { /* */ }
   a.setAttribute('href', `${f}${way === 'online' && GAMES.some((g) => g.folder === f + '-race') ? '-race' : ''}/`);
@@ -971,7 +1002,7 @@ async function startTurns() {
       ${mine.length ? `<div class="tlist">${mine.map((g) => item(g, true)).join('')}</div>` : ''}
       ${theirs.length && (showWaiting || !mine.length) ? `<div class="tlist" style="margin-top:14px">${theirs.map((g) => item(g, false)).join('')}</div>` : ''}
       ${pausedHTML}
-      <div class="tmore">${theirs.length && mine.length ? `<button data-waiting>${showWaiting ? '🙈 Hide' : '⏳ Show'} ${theirs.length} waiting for others</button>` : ''}${pushBtn}${errTxt}</div>`;
+      <div class="tmore"><a href="challenges/">⚔️ All my challenges</a>${theirs.length && mine.length ? `<button data-waiting>${showWaiting ? '🙈 Hide' : '⏳ Show'} ${theirs.length} waiting for others</button>` : ''}${pushBtn}${errTxt}</div>`;
     box.hidden = false;
   }
   box.addEventListener('click', async (e) => {
