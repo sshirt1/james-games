@@ -22,7 +22,7 @@
 <meta property="og:image:height" content="600">
 <meta name="twitter:card" content="summary_large_image">
 <!-- /seo -->
-<meta name="claude:search" content="Sudogku is a dog logic puzzle for kids on iPad or the web, a doggy take on queens-style puzzles like Meowdoku. The yard is a grid split into colored pens (5×5 up to 10×10 on the later levels). Every row, every column and every pen hides exactly one dog, and dogs never touch, not even at the corners. Tap where a dog is hiding: each pen has its own breed (24 cartoon breeds such as Beagle, Dalmatian, Corgi, Pug, Husky, Poodle, Shiba Inu and Saint Bernard), and finding one makes it pop up, bark (with the breed's name said aloud), wag and splash paw prints across its pen. A wrong tap shows a sneaky cat and costs one of 3 hearts. Mark mode (or holding a finger on a spot) crosses out spots, paw prints can cross out spots automatically, and a sniff hint shows a dog (2 per level). Anyone can play an Easy (5×5), Medium (7×7) or Hard (8×8) puzzle. Signed-in accounts (name and PIN, shared with Pinochle) play the Dog Path: endless numbered levels that start easy and grow slowly, saved to the account, with stars, a win streak (levels in a row without running out of hearts), a perfect streak (levels in a row without losing a heart), badges for streak milestones, levels beaten and breeds met, a new breed to meet every 6 levels, and a Dog Book of every breed with a fun fact. Stats show on the family Leaderboard page. The ☰ menu goes back to the Sudogku start screen, and the ⚙️ Settings panel shows the game's name at the top.">
+<meta name="claude:search" content="Sudogku is a dog logic puzzle for kids on iPad or the web, a doggy take on queens-style puzzles like Meowdoku. The yard is a grid split into colored pens (5×5 up to 12×12 on the later levels). Every row, every column and every pen hides exactly one dog, and dogs never touch, not even at the corners. Tap where a dog is hiding: each pen has its own breed (24 cartoon breeds such as Beagle, Dalmatian, Corgi, Pug, Husky, Poodle, Shiba Inu and Saint Bernard), and finding one makes it pop up, bark (with the breed's name said aloud), wag and splash paw prints across its pen. A wrong tap shows a sneaky cat and costs one of 3 hearts. Mark mode (or holding a finger on a spot) crosses out spots, paw prints can cross out spots automatically, and a sniff hint shows a dog (2 per level). Anyone can play an Easy (5×5), Medium (7×7) or Hard (8×8) puzzle. Signed-in accounts (name and PIN, shared with Pinochle) play the Dog Path: endless numbered levels that start easy and grow slowly, saved to the account, with stars, a win streak (levels in a row without running out of hearts), a perfect streak (levels in a row without losing a heart), badges for streak milestones, levels beaten and breeds met, a new breed to meet every 6 levels, and a Dog Book of every breed with a fun fact. Stats show on the family Leaderboard page. The ☰ menu goes back to the Sudogku start screen, and the ⚙️ Settings panel shows the game's name at the top. A 📅 Daily Sudogku gives everyone the same 10×10 puzzle each day, with a board of the fastest times (30 seconds added for each heart lost or sniff), and 📬 challenges let two friends take turns on the same new puzzle to see who is quicker. Quick play goes up to a 🦴 Giant 12×12 yard.">
 <link rel="icon" href="../icon-512.png">
 <link rel="apple-touch-icon" href="../icon-512.png">
 <style>
@@ -82,6 +82,19 @@ header h1 small{font-size:16px;opacity:.85;font-weight:700}
 .bar{height:14px;border-radius:7px;background:#e3ecdd;overflow:hidden;margin-top:4px}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,#ffb52e,#ff7a3d);border-radius:7px}
 
+/* ── 📅 Daily Sudogku and 📬 challenges (the box and screens come from ../pinochle/js/duel.js and rivals.js) */
+:root{--bg:#4f9a49;--soft:#eef6e8}
+.card h3{margin:0 0 8px;font-size:24px}
+.wide{display:block;width:100%;min-height:62px;margin-top:10px;border-radius:20px;background:var(--soft);font-size:21px;font-weight:800;text-decoration:none;color:inherit;line-height:1.2;padding:8px;box-shadow:0 4px 0 rgba(0,0,0,.12)}
+a.wide{line-height:46px;text-align:center}.wide.go{background:#2f9e44;color:#fff}.wide:disabled{opacity:.45}
+.duel{color:var(--ink)}
+.daily{background:linear-gradient(135deg,#fff4d6,#ffe1c2)}.daily h2 small{font-size:17px;font-weight:700}
+.daily.done{background:var(--card)}
+.dboard{display:grid;gap:6px;margin:8px 0}
+.drow{display:flex;align-items:center;gap:10px;min-height:52px;padding:4px 12px;border-radius:16px;background:#eef6e8;font-weight:800}
+.drow.me{background:#ffe066}.drow .rk{width:34px;text-align:center;font-size:22px;flex:none}.drow .av{width:40px;height:40px;border-radius:50%;overflow:hidden;background:#fff;display:grid;place-items:center;flex:none;font-size:24px}
+.drow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.drow b{font-variant-numeric:tabular-nums;font-size:20px}
+.panel .dboard{text-align:left}
 /* ── play screen */
 .play{height:100%;display:flex;flex-direction:column;align-items:center;gap:8px;padding:0 10px 10px}
 .side{display:flex;flex-direction:column;gap:10px;align-items:center;width:100%;max-width:640px}
@@ -222,6 +235,8 @@ header h1 small{font-size:16px;opacity:.85;font-weight:700}
 <div id="fx"></div>
 <div id="toast"></div>
 <script src="../pinochle/vendor/supabase.js"></script>
+<script src="./big.js"></script>
+<script src="./daily.js"></script>
 <script src="./engine.js"></script>
 <script type="module" src="./game.js"></script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->

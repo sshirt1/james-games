@@ -29,7 +29,7 @@ const NAME_TAG = gameNameTag(LABEL);   // shown at the top of what ☰ opens and
 const KEY = 'dogdokuRace';
 const ONLINE_KEY = KEY + '.online.v1', NAME_KEY = KEY + '.name', TOKEN_KEY = KEY + '.token', CFG_KEY = KEY + '.setup';
 const SET_KEY = KEY + '.settings', DONE_KEY = KEY + '.reported', PENDING_KEY = KEY + '.pending';
-const PEN = ['#9be08f', '#8fcfff', '#ffc27a', '#cfa8ff', '#fff07a', '#ffa8c5', '#7fe8d6', '#e0c49a', '#ff9f8f', '#dcdde3'];
+const PEN = ['#9be08f', '#8fcfff', '#ffc27a', '#cfa8ff', '#fff07a', '#ffa8c5', '#7fe8d6', '#e0c49a', '#ff9f8f', '#dcdde3', '#c3f25c', '#a5b4ff'];   // as in ../dogdoku/game.js
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -48,13 +48,13 @@ const cfg = R.cleanCfg(load(CFG_KEY, {}));
 const form = { name: localStorage.getItem(NAME_KEY) || '', code: '', signName: '', pin: '', showSignIn: false };
 const myName = () => (account.user?.name || form.name || '').trim().slice(0, 16);
 
-const DIFF_NAMES = { easy: '🐶 Easy 5×5', medium: '🐕 Medium 7×7', hard: '🦮 Hard 8×8', ultra: '🐺 Ultra 10×10', mix: '🎲 Mixed' };
-const DIFF_SHORT = { easy: 'Easy', medium: 'Medium', hard: 'Hard', ultra: 'Ultra' };
+const DIFF_NAMES = { easy: '🐶 Easy 5×5', medium: '🐕 Medium 7×7', hard: '🦮 Hard 8×8', ultra: '🐺 Ultra 10×10', giant: '🦴 Giant 12×12', mix: '🎲 Mixed' };
+const DIFF_SHORT = { easy: 'Easy', medium: 'Medium', hard: 'Hard', ultra: 'Ultra', giant: 'Giant' };
 const WRONG_NAMES = { out: '🚫 None', hearts: '❤️ 3 hearts', any: '🐱 Any' };
 const SNIFF_NAMES = { 0: '🚫 None', 1: '👃 1', 2: '👃👃 2' };
 const TIME_NAMES = { 120: '2 min', 300: '5 min', 600: '10 min', 0: '∞ None' };
 const CFG_HELP = {
-  diff: 'How big each puzzle is. 🐶 Easy is a 5×5 yard, 🐕 Medium 7×7, 🦮 Hard 8×8 and 🐺 Ultra a giant 10×10 with 10 dogs. 🎲 Mixed picks Easy, Medium or Hard at random for each puzzle. Every puzzle is new and random, and everyone gets the same one.',
+  diff: 'How big each puzzle is. 🐶 Easy is a 5×5 yard, 🐕 Medium 7×7, 🦮 Hard 8×8 and 🐺 Ultra a big 10×10 with 10 dogs, and 🦴 Giant a huge 12×12 with 12. 🎲 Mixed picks Easy, Medium or Hard at random for each puzzle. Every puzzle is new and random, and everyone gets the same one.',
   rounds: 'How many puzzles to race. Each puzzle hands out 🦴 bones, and after the last one the most bones wins.',
   sniffs: 'How many 👃 sniffs each player gets for each puzzle. A sniff shows you where one dog is hiding. “None” means no hints at all.',
   wrong: 'What happens when someone taps a spot with no dog. 🚫 None: one wrong tap and you’re out of that puzzle. ❤️ 3 hearts: you’re out after 3 wrong taps. 🐱 Any: wrong taps are allowed, but each one freezes your board for 5 seconds.',
@@ -1440,7 +1440,7 @@ function settingsHTML(c, edit) {
 // longer with more players), or the time limit; out-on-a-wrong-tap ends it sooner. Plus the 3-2-1 count and the results.
 function lengthGuess(cfg, players) {
   const c = R.cleanCfg(cfg);
-  const SOLVE = { easy: 2.5, medium: 6, hard: 10, ultra: 18 };
+  const SOLVE = { easy: 2.5, medium: 6, hard: 10, ultra: 18, giant: 28 };
   let solve = c.diff === 'mix' ? (SOLVE.easy + SOLVE.medium + SOLVE.hard) / 3 : SOLVE[c.diff];
   solve *= (1 + 0.06 * Math.max(0, players - 2)) * ({ out: 0.75, hearts: 0.9, any: 1 }[c.wrong]) * (1 - 0.05 * c.sniffs);
   const puzzleMin = c.time ? Math.min(solve, c.time / 60) : solve;
