@@ -39,6 +39,7 @@ const PAGES = {
   'gem-hunt': ['free online word party game', 'Think of the answer nobody else will say: the rarest answers win. A free online party game to play with friends.'],
   'germ-patrol': ['free online team board game', 'Work together to stop the germs and find 4 cures before they spread. A free online board game where everyone is on the same team.'],
   hearts: ['free online card game', 'Play Hearts free against the computer or online with friends. Dodge the hearts and the queen of spades, or try to shoot the moon.'],
+  'surprise-slides': ['free online presentation party game', 'Give a talk with a surprise slide show you have never seen, live on camera with friends. Thousands of silly slide decks for kids and grown-ups, with stars, awards or just for fun.'],
   'if-you-were': ['free online party game', 'If your friend were a dessert, which one would they be? Pick what everyone else will pick in this free online party game.'],
   'island-builders': ['free online trading board game', 'Collect, trade and build roads, houses and castles across the island. A free online board game, with an easier version for younger kids.'],
   'letter-dash': ['free word game, online or on one device', 'Say a word that fits the topic, tap its first letter and pass it on before time runs out. A free word game to play online or on one device.'],

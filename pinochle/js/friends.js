@@ -17,7 +17,7 @@ export const GAME_LABELS = {
   'bingo': '🎱 Bingo', 'brain-wager': '💡 Brain Wager', 'capture-the-flag': '🚩 Capture the Flag', 'casino': '♦️ Casino', 'chinese-patience': '🐉 Chinese Patience',
   'bonus-round-race': '🏁 Bonus Round Race', 'calc-quest-race': '🏁 Calc Quest Race', 'cryptograms-race': '🏁 Cryptogram Race', 'dogdoku-race': '🏁 Sudogku Race', 'doodle-telephone': '📞 Doodle Telephone', 'draw-guess': '🎨 Draw & Guess', 'family-game': '👨‍👩‍👧‍👦 The Family Game',
   'gem-hunt': '💎 Gem Hunt', 'germ-patrol': '🦠 Germ Patrol', 'island-builders': '🏝️ Island Builders', 'letter-dash': '🔤 Letter Dash',
-  'letter-lists': '📝 Letter Lists', 'mind-match': '🧠 Mind Match', 'mind-meter': '🎯 Mind Meter', 'echo-cave': '🦇 Echo Cave', 'secret-agents': '🕵️ Secret Agents', 'fill-the-blank': '🖍️ Fill the Blank', 'if-you-were': '💭 If You Were…', 'pinochle': '♠️ Pinochle',
+  'letter-lists': '📝 Letter Lists', 'mind-match': '🧠 Mind Match', 'mind-meter': '🎯 Mind Meter', 'echo-cave': '🦇 Echo Cave', 'secret-agents': '🕵️ Secret Agents', 'fill-the-blank': '🖍️ Fill the Blank', 'if-you-were': '💭 If You Were…', 'surprise-slides': '📽️ Surprise Slides', 'pinochle': '♠️ Pinochle',
   'tile-tycoon': '🏢 Tile Tycoon', 'two-truths': '🤥 Two Truths & a Lie', 'word-garden': '🌻 Word Garden', 'word-shake': '🔠 Word Shake',
   'plate-spotter': '🚗 Plate Spotter',   // sharing a trip
   'yaniv': '🃏 Yaniv', 'vote': '🗳️ Vote on a game',
