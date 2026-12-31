@@ -325,8 +325,9 @@ body.moding>:not(#mode):not(dialog):not(script):not(style){display:none!importan
 .kidsw i{font-style:normal;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:rgba(255,255,255,.25)}
 #mode .joinbox{margin:0 0 18px;max-width:none}
 #mode section{margin-bottom:22px}
-#mode .msec h2{margin:0 0 2px;font-size:clamp(24px,3.4vw,30px)}
-#mode .msec p.secsub{margin:0 0 14px}
+#mode .msec>h2{margin:0 0 2px;font-size:clamp(24px,3.4vw,30px)}
+#mode .msec>p.secsub{margin:0 0 14px}
+#mode .msec>h2+.grid{margin-top:12px}
 #mode .none{opacity:.8;font-size:17px}
 @media (max-width:640px){
   .mbar{gap:6px}
