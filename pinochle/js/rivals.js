@@ -26,7 +26,7 @@ const CSS = `.jgch-row{display:flex;align-items:center;gap:10px;width:100%;min-h
 .jgr{display:block;font-size:15px;font-weight:500;opacity:.9;margin-top:2px}.jgr-box{margin:10px 0;padding:10px 12px;border-radius:14px;background:rgba(127,127,127,.14);font-size:17px;line-height:1.35}`;
 function css() { if (typeof document === 'undefined' || document.getElementById('jgchCss')) return; const s = document.createElement('style'); s.id = 'jgchCss'; s.textContent = CSS; document.head.append(s); }
 
-export const CHALLENGE_GAMES = [['bonus-round', '🎁', 'Bonus Round'], ['cryptograms', '🔐', 'Cryptograms'], ['calc-quest', '🧮', 'Calc Quest'], ['daily-five', '🖐️', 'Daily Five'], ['word-shake', '🔠', 'Word Shake'], ['treat-tray', '🍪', 'Treat Tray'], ['word-garden', '🌻', 'Word Garden'], ['draw-guess', '🎨', 'Draw & Guess', true], ['mind-meter', '🎯', 'Mind Meter'], ['two-truths', '🤥', 'Two Truths & a Lie'], ['comet-keys', '☄️', 'Comet Keys']];
+export const CHALLENGE_GAMES = [['bonus-round', '🎁', 'Bonus Round'], ['cryptograms', '🔐', 'Cryptograms'], ['calc-quest', '🧮', 'Calc Quest'], ['daily-five', '🖐️', 'Daily Five'], ['word-shake', '🔠', 'Word Shake'], ['treat-tray', '🍪', 'Treat Tray'], ['word-garden', '🌻', 'Word Garden'], ['draw-guess', '🎨', 'Draw & Guess', true], ['dogdoku', '🐶', 'Sudogku'], ['mind-meter', '🎯', 'Mind Meter'], ['two-truths', '🤥', 'Two Truths & a Lie'], ['comet-keys', '☄️', 'Comet Keys']];
 // ⚔️ The Challenges page (challenges/) lists every game in CHALLENGE_GAMES, with this line under its name (a game that isn't here gets a plain one).
 // Its 📬 Challenge button opens <folder>/?challenge=<friend's id>, or ?challenge=link for a 🔗 link (only games in NO_LINK can't make links).
 export const CHALLENGE_ABOUT = {
