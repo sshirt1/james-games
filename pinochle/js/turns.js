@@ -19,7 +19,10 @@
 //     reveal: (d, a, ctx) => html,               // the answer, after a guess (ctx.mine: I made it; ctx.name: the other one's name)
 //     line: (d, a, ctx) => html,                 // one short line for the list of rounds
 //     changed: () => {},                         // the start screen should draw its box again (ch.card())
-//     signIn: (why) => Promise<boolean> });
+//     signIn: (why) => Promise<boolean>,
+//     modes: [['miss', '💔 Keep going', 'until 3 misses', rounds], ['ten', '🔟 10 turns', '5 each, out of 40', 5]] });
+//       a 🤝 team game: both score together (turns-rules.js), nobody wins, and each mode keeps your best score with each friend.
+//       points(d, a, S) then gives the points together.
 //   ctx: { name: the friend's name, n: this player's turn number (1…), of: how many each, mine }
 //   ch.card()  the start screen's 📬 box     ch.start()  look up my challenges (and opens ?g= and ?challenge= links)
 import { account } from './account.js';
@@ -33,8 +36,8 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const ROUNDS = { 2: '2 each', 3: '3 each', 5: '5 each' };
 
 // the rules: turns-rules.js (no page code, so the test runs it in Node)
-import { total, next, score, made, give, guess } from './turns-rules.js';
-export { total, next, score, made, give, guess };
+import { total, next, score, made, give, guess, team, together, misses, MISSES } from './turns-rules.js';
+export { total, next, score, made, give, guess, team, together, misses, MISSES };
 
 const CSS = `.tt-ov{position:fixed;inset:0;z-index:40;overflow:auto;-webkit-overflow-scrolling:touch;background:var(--tt-bg,#f3f0fb);color:#2b2540;padding:calc(12px + env(safe-area-inset-top)) 12px calc(40px + env(safe-area-inset-bottom));font:600 18px/1.35 Fredoka,ui-rounded,system-ui,sans-serif;text-align:center;box-sizing:border-box}
 .tt-ov *{box-sizing:border-box}.tt-card{max-width:640px;margin:0 auto;background:#fff;border-radius:26px;padding:16px 14px 18px;box-shadow:0 6px 24px rgba(30,20,60,.18)}
@@ -49,12 +52,12 @@ const CSS = `.tt-ov{position:fixed;inset:0;z-index:40;overflow:auto;-webkit-over
 .tt-list{margin-top:14px;text-align:left}.tt-list>div{display:flex;gap:8px;align-items:flex-start;padding:8px 4px;border-top:2px solid #eeeaf8;font-size:16px;font-weight:500}.tt-list>div>b{flex:none;width:28px;text-align:center}.tt-list>div>span{flex:1;min-width:0;overflow-wrap:anywhere}
 .tt-reveal{margin:10px 0;padding:10px;border-radius:18px;background:#f6f3ff}
 .tt-ov .jgch-row,.tt-ov .jgch-link{background:#eeeaf8}.tt-ov .jgch-row.hot,.tt-ov .jgch-link.on{background:#ffe066}.tt-ov .jgch-seg button{background:#eeeaf8}.tt-ov .jgch-seg button[aria-pressed=true]{background:#1a7f4b}
-.tt-box h3{margin:0 0 6px}`;
+.tt-box h3{margin:0 0 6px}.tt-team{font-size:22px;font-weight:800;margin:4px 0 10px}`;
 
 export class TakeTurns {
   constructor(o) {
     this.c = o; this.games = null; this.links = []; this.err = ''; this.row = null; this.view = ''; this.busy = false; this.push = 'off';
-    this.pick = null; this.people = null; this.o = { rounds: 3 };
+    this.pick = null; this.people = null; this.o = { rounds: 3 }; this.m = o.modes?.[0]?.[0] || null;
     if (!document.getElementById('ttCss')) { const s = document.createElement('style'); s.id = 'ttCss'; s.textContent = CSS; document.head.append(s); }
     this.el = document.createElement('div'); this.el.className = 'tt-ov'; this.el.hidden = true; if (o.bg) this.el.style.setProperty('--tt-bg', o.bg); document.body.append(this.el);
     this.el.addEventListener('click', (e) => { const b = e.target.closest('[data-tt]'); if (b && !b.disabled) this.tap(b.dataset.tt, b.dataset.v); });
@@ -66,6 +69,15 @@ export class TakeTurns {
   get name() { return this.c.label.replace(/^\S+\s/, ''); }
   seat(row = this.row) { return row.players.findIndex((p) => p.id === this.me); }
   mine(g) { return g.state?.t === 'turns'; }
+  // 🤝 A team game's best score together with this friend in this mode (whole games only, not stopped or run out of time)
+  best(themId, m, skip) {
+    const n = (this.games || []).filter((g) => this.mine(g) && g.id !== skip && g.status === 'done' && g.state.m === m && g.state.quit == null && !g.state.late && g.players.some((p) => p.id === themId)).map((g) => together(g.state));
+    return n.length ? Math.max(...n) : null;
+  }
+  modeName(m) { const x = this.c.modes?.find(([k]) => k === m); return x ? x[1] : ''; }
+  hearts(S) { const left = MISSES - misses(S); return `${'❤️'.repeat(Math.max(0, left))}${'🤍'.repeat(Math.min(MISSES, MISSES - left))}`; }
+  // the score line for a 🤝 team game: "🎯 12 together · ❤️❤️🤍" or "🎯 12 of 40"
+  teamLine(S) { return S.m === 'miss' ? `🎯 ${together(S)} together · ${this.hearts(S)}` : `🎯 ${together(S)} of ${4 * 2 * (+S.o.rounds || 5)}`; }
   redraw() { this.c.changed?.(); for (const e of document.querySelectorAll('[data-tt-box]')) e.innerHTML = this.card(); if (!this.el.hidden && this.view !== 'play') this.draw(); }
 
   // ---- the start screen's one 📬 box: how it works (until you've had a challenge), your challenges with each friend's record, and New challenge
@@ -75,11 +87,13 @@ export class TakeTurns {
     const L = (this.games || []).filter((g) => this.mine(g)), mine = L.filter((g) => g.status === 'active' && g.turn === this.me), wait = L.filter((g) => g.status === 'active' && g.turn !== this.me);
     const items = [...mine, ...wait, ...recent(L)].map((g) => {
       const k = this.seat(g), them = g.players[1 - k], s = score(g.state), my = g.status === 'active' && g.turn === this.me, tie = g.winners?.length > 1, won = g.winners?.includes(this.me), sc = `${s[k]}–${s[1 - k]}`, nx = next(g.state);
-      return { id: g.id, them, hot: my, left: timeLeft(g), go: g.status === 'done' ? '👀 See' : my ? (nx?.kind === 'guess' ? '🤔 Guess' : '✏️ Your go') : '⏳ Waiting', rec: rowRecord(this.rv, them),
-        note: g.status === 'done' ? `${tie ? '🤝 Tie' : won ? '🏆 You won' : `${esc(them.name)} won`} ${sc}` : `${my ? 'Your turn' : 'Their turn'} · ${sc}` };
+      const T = team(g.state), b = T && this.best(them.id, g.state.m);
+      return { id: g.id, them, hot: my, left: timeLeft(g), go: g.status === 'done' ? '👀 See' : my ? (nx?.kind === 'guess' ? '🤔 Guess' : '✏️ Your go') : '⏳ Waiting',
+        rec: T ? (b != null ? `🏆 Best together: ${b}` : `🤝 ${esc(this.modeName(g.state.m))}`) : this.c.modes ? '' : rowRecord(this.rv, them),
+        note: T ? `${g.status === 'done' ? '🏁 ' : `${my ? 'Your turn' : 'Their turn'} · `}${this.teamLine(g.state)}` : g.status === 'done' ? `${tie ? '🤝 Tie' : won ? '🏆 You won' : `${esc(them.name)} won`} ${sc}` : `${my ? 'Your turn' : 'Their turn'} · ${sc}` };
     });
     wantAvatars([...new Set(items.map((i) => i.them.id))]);
-    const old = this.games == null || veteran(this.games.filter((g) => this.mine(g)), this.rv);
+    const old = this.games == null || (this.c.modes ? this.games.some((g) => this.mine(g)) : veteran(this.games.filter((g) => this.mine(g)), this.rv));
     return `<div class="tt-box"><h3>📬 ${old ? 'Challenges' : 'Challenge a friend'}</h3>${old ? '' : intro}${this.err && this.el.hidden ? `<p class="tt-err">${esc(this.err)}</p>` : ''}${challengesHTML(items, { attr: 'tt', face: (id) => avatarHTML(id, '🙂') })}${linkRowsHTML(this.links, 'tt')}<button class="tt-b ${mine.length ? '' : 'go'}" data-tt="new">📬 New challenge</button></div>`;
   }
   async start() {
@@ -105,8 +119,8 @@ export class TakeTurns {
   }
   newHTML(err) {
     const P = this.people; if (P) wantAvatars(P.map((p) => p.id));
-    return `<h2>📬 New challenge</h2><p>${esc(this.c.label)}</p>${err}<h3>Who?</h3>${!P ? '<p>⏳ Finding your friends…</p>' : P.length ? P.map((p) => `<button class="tt-row ${this.pick === p.id ? 'me' : ''}" data-tt="who" data-v="${esc(p.id)}" aria-pressed="${this.pick === p.id}"><span class="tt-av">${avatarHTML(p.id, '🙂')}</span><span>${esc(p.name)}${this.rv.ready ? rivalHTML(this.rv.get(p.id), p.name) : ''}</span><b>${this.pick === p.id ? '✅' : ''}</b></button>`).join('') : '<p>You don’t have any friends here yet. <a href="../#friends">👥 Add one</a> by their username, or send a link.</p>'}${P ? linkPickHTML(this.pick === 'link', 'tt') : ''}
-      ${P ? `<h3>How many turns?</h3><div class="tt-seg">${Object.entries(ROUNDS).map(([v, n]) => `<button data-tt="rounds" data-v="${v}" aria-pressed="${+this.o.rounds === +v}">${n}</button>`).join('')}</div>${limitHTML(LIMIT, 'tt')}
+    return `<h2>📬 New challenge</h2><p>${esc(this.c.label)}</p>${err}<h3>Who?</h3>${!P ? '<p>⏳ Finding your friends…</p>' : P.length ? P.map((p) => `<button class="tt-row ${this.pick === p.id ? 'me' : ''}" data-tt="who" data-v="${esc(p.id)}" aria-pressed="${this.pick === p.id}"><span class="tt-av">${avatarHTML(p.id, '🙂')}</span><span>${esc(p.name)}${this.c.modes ? '' : this.rv.ready ? rivalHTML(this.rv.get(p.id), p.name) : ''}</span><b>${this.pick === p.id ? '✅' : ''}</b></button>`).join('') : '<p>You don’t have any friends here yet. <a href="../#friends">👥 Add one</a> by their username, or send a link.</p>'}${P ? linkPickHTML(this.pick === 'link', 'tt') : ''}
+      ${P ? `${this.c.modes ? `<h3>How do you want to play?</h3>${this.c.modes.map(([k, n, about]) => { const b = this.pick && this.pick !== 'link' ? this.best(this.pick, k) : null; return `<button class="tt-row ${this.m === k ? 'me' : ''}" data-tt="mode" data-v="${k}" aria-pressed="${this.m === k}"><span>${esc(n)}<small class="jgr">${esc(about)}${b != null ? ` · 🏆 your best together: ${b}` : ''}</small></span><b>${this.m === k ? '✅' : ''}</b></button>`; }).join('')}` : `<h3>How many turns?</h3><div class="tt-seg">${Object.entries(ROUNDS).map(([v, n]) => `<button data-tt="rounds" data-v="${v}" aria-pressed="${+this.o.rounds === +v}">${n}</button>`).join('')}</div>`}${limitHTML(LIMIT, 'tt')}
       <button class="tt-b go" data-tt="first" ${this.pick && !this.busy ? '' : 'disabled'}>✏️ ${esc(this.c.first || 'Make your first one')}<small>${this.pick === 'link' ? 'Then you get the link to send' : 'Then it goes to your friend'}</small></button>` : ''}<button class="tt-b" data-tt="close">☰ Back</button>`;
   }
   // The finished game, or where it stands
@@ -115,7 +129,10 @@ export class TakeTurns {
     wantAvatars(g.players.map((p) => p.id));
     let head, body = '';
     const last = [...S.r].reverse().find((r) => r.a != null);
-    if (done) { const won = g.winners?.includes(this.me), tie = g.winners?.length > 1; head = tie ? '🤝 It’s a tie!' : won ? '🏆 You won!' : `${n} won this time`; if (S.quit != null) body = `<p>${lateText(S, k, them.name) || `${S.quit === k ? 'You' : n} ended the challenge.`}</p>`;
+    const T = team(S);
+    if (done && T) { const tot = together(S), b = this.best(them.id, S.m, g.id); head = `🏁 ${tot} point${tot === 1 ? '' : 's'} together!`;
+      body = S.quit != null ? `<p>${S.late ? '⏰ Time ran out, so the game ended.' : `${S.quit === k ? 'You' : n} ended the game.`}</p>` : `<p>${b == null ? `Your first ${esc(this.modeName(S.m))} game with ${n}. Play again to beat it!` : tot > b ? `🎉 A new best for you two (it was ${b})!` : tot === b ? 'That ties your best together!' : `Your best together is ${b}.`}</p>`; }
+    else if (done) { const won = g.winners?.includes(this.me), tie = g.winners?.length > 1; head = tie ? '🤝 It’s a tie!' : won ? '🏆 You won!' : `${n} won this time`; if (S.quit != null) body = `<p>${lateText(S, k, them.name) || `${S.quit === k ? 'You' : n} ended the challenge.`}</p>`;
       if (this.rvAt !== g.id) { this.rvAt = g.id; this.rv.load(); }   // with this one counted
       if (this.rv.ready) body += rivalBox(this.rv.get(them.id), them.name, `All-time in ${this.name}`); }
     else if (!my) head = `⏳ ${n}’s turn`;
@@ -124,26 +141,26 @@ export class TakeTurns {
     if (last && !done && (last.by === k || !my)) body = `<div class="tt-reveal">${this.c.reveal(last.d, last.a, this.ctx(last.by === k))}</div>${body}`;
     if (!done) {
       if (my && nx?.kind === 'guess') body += `<p>Take your time. There’s no clock once you open it.</p>`;
-      if (my && nx?.kind === 'give') body += `<p>Make your ${made(S, k) + 1} of ${+S.o.rounds}. Then it goes to ${n}.</p>`;
+      if (my && nx?.kind === 'give') body += S.m === 'miss' ? `<p>Then it goes to ${n}. Keep going until 3 misses!</p>` : `<p>Make your ${made(S, k) + 1} of ${+S.o.rounds}. Then it goes to ${n}.</p>`;
       if (!my) body += `<p>We’ll tell you when it’s your turn.</p>`;
       if (g.deadline) body += `<p>⏰ ${timeLeft(g)}${my ? ' for your turn' : ` for ${n}’s turn`}.</p>`;
     }
     body += guestNote();
-    const list = S.r.filter((r) => r.a != null).map((r, i) => `<div><b>${i + 1}</b><span>${r.by === k ? '✏️ You made: ' : `✏️ ${n} made: `}${this.c.line(r.d, r.a, this.ctx(r.by === k))}<br>${r.by === k ? `${n} got ${r.p[1 - k]}, you got ${r.p[k]}` : `You got ${r.p[k]}, ${n} got ${r.p[1 - k]}`}</span></div>`).join('');
-    return `<h2>${head}</h2>${err}<div class="tt-vs"><div><span class="tt-av">${avatarHTML(this.me, '🙂')}</span>You</div><strong>${s[k]}–${s[1 - k]}</strong>${themLink(them, `<span class="tt-av">${avatarHTML(them.id, '🙂')}</span>`)}</div>${body}
+    const list = S.r.filter((r) => r.a != null).map((r, i) => `<div><b>${i + 1}</b><span>${r.by === k ? '✏️ You made: ' : `✏️ ${n} made: `}${this.c.line(r.d, r.a, this.ctx(r.by === k))}<br>${T ? (r.p[0] ? `+${r.p[0]} together` : '💔 A miss') : r.by === k ? `${n} got ${r.p[1 - k]}, you got ${r.p[k]}` : `You got ${r.p[k]}, ${n} got ${r.p[1 - k]}`}</span></div>`).join('');
+    return `<h2>${head}</h2>${err}<div class="tt-vs"><div><span class="tt-av">${avatarHTML(this.me, '🙂')}</span>You</div><strong>${T ? '🤝' : `${s[k]}–${s[1 - k]}`}</strong>${themLink(them, `<span class="tt-av">${avatarHTML(them.id, '🙂')}</span>`)}</div>${T ? `<p class="tt-team">${this.teamLine(S)}</p>` : ''}${body}
       ${my ? `<button class="tt-b go" data-tt="play" ${this.busy ? 'disabled' : ''}>${this.busy ? '⏳ One moment…' : nx?.kind === 'guess' ? '🤔 Open it' : `✏️ ${esc(this.c.make || 'Make one')}`}</button>` : ''}
-      ${done ? `<button class="tt-b go" data-tt="again">🔁 Play ${n} again</button>` : ''}
+      ${done ? `<button class="tt-b go" data-tt="again">🔁 Play ${n} again${T ? `<small>${esc(this.modeName(S.m))}</small>` : ''}</button>` : ''}
       ${!done && !my && ['off', 'install'].includes(this.push) ? '<button class="tt-b" data-tt="bell">🔔 Tell me when it’s my turn</button>' : ''}
       ${list ? `<div class="tt-list">${list}</div>` : ''}
       <button class="tt-b" data-tt="close">☰ Back</button>${done ? '<button class="tt-b" data-tt="hide">🗑️ Take off my list</button>' : '<button class="tt-b" data-tt="quit">🏳️ End the challenge</button>'}`;
   }
   // Straight after a guess: the answer, then on to making mine
   shownHTML(err) {
-    const g = this.row, S = g.state, k = this.seat(), r = this.just, them = g.players[1 - k], done = g.status === 'done', s = score(S);
-    return `${err}<div class="tt-reveal">${this.c.reveal(r.d, r.a, this.ctx(false))}</div><div class="tt-vs"><div><span class="tt-av">${avatarHTML(this.me, '🙂')}</span>You</div><strong>${s[k]}–${s[1 - k]}</strong><div><span class="tt-av">${avatarHTML(them.id, '🙂')}</span>${esc(them.name)}</div></div>
+    const g = this.row, S = g.state, k = this.seat(), r = this.just, them = g.players[1 - k], done = g.status === 'done', s = score(S), T = team(S);
+    return `${err}<div class="tt-reveal">${this.c.reveal(r.d, r.a, this.ctx(false))}</div><div class="tt-vs"><div><span class="tt-av">${avatarHTML(this.me, '🙂')}</span>You</div><strong>${T ? '🤝' : `${s[k]}–${s[1 - k]}`}</strong><div><span class="tt-av">${avatarHTML(them.id, '🙂')}</span>${esc(them.name)}</div></div>${T ? `<p class="tt-team">${this.teamLine(S)}</p>` : ''}
       ${done ? '<button class="tt-b go" data-tt="see">🏁 See who won</button>' : `<button class="tt-b go" data-tt="play" ${this.busy ? 'disabled' : ''}>✏️ ${esc(this.c.make || 'Make one')}<small>Then it goes to ${esc(them.name)}</small></button><button class="tt-b" data-tt="see">☰ Later</button>`}`;
   }
-  ctx(mine) { const g = this.row, k = this.seat(g); return { name: g.players[1 - k].name, mine, n: made(g.state, k) + 1, of: +g.state.o.rounds }; }
+  ctx(mine) { const g = this.row, k = this.seat(g); return { name: g.players[1 - k].name, mine, n: made(g.state, k) + 1, of: g.state.m === 'miss' ? 0 : +g.state.o.rounds, team: team(g.state), m: g.state.m || null, S: g.state }; }
 
   // ---- the game's own screen (make one, or guess one), inside the same overlay
   async gamePart(f) {
@@ -158,20 +175,21 @@ export class TakeTurns {
     if (a === 'new') { this.err = ''; this.people = null; this.show('new'); this.rv.load(); try { this.people = await friendPeople(); } catch (e) { this.people = []; this.err = e.message; } if (this.view === 'new') this.draw(); return; }
     if (a === 'who') { this.pick = v; this.draw(); return; }
     if (a === 'rounds') { if (ROUNDS[v]) this.o.rounds = +v; this.draw(); return; }
+    if (a === 'mode') { if (this.c.modes?.some(([k]) => k === v)) this.m = v; this.draw(); return; }
     if (a === 'limit') { setLimit(+v); this.draw(); return; }
     if (a === 'share') { this.said = sharedSaid(await shareLink(this.url, `📬 ${account.user.name} challenged you to ${this.c.label}!`)); this.draw(); return; }
     if (a === 'relink') { await shareLink(linkFor(v), `📬 ${account.user.name} challenged you to ${this.c.label}!`); return; }
     if (a === 'unlink') { await cancelLink(v).catch(() => {}); this.pull?.(); return; }
     if (a === 'first') return this.create();
-    if (a === 'again') { this.rv.load(); const k = this.seat(); this.pick = this.row.players[1 - k].id; this.o = { ...this.o, rounds: +this.row.state.o.rounds || 3 }; this.stopWatch?.(); this.row = null; return this.create(); }
+    if (a === 'again') { this.rv.load(); const k = this.seat(); this.pick = this.row.players[1 - k].id; this.o = { ...this.o, rounds: +this.row.state.o.rounds || 3 }; if (this.c.modes && this.row.state.m) this.m = this.row.state.m; this.stopWatch?.(); this.row = null; return this.create(); }
     if (a === 'play') return this.play();
     if (a === 'drop') { this.unsent = null; if (this.row) this.show('game'); else this.close(); return; }
     if (a === 'see') { this.just = null; this.show('game'); return; }
     if (a === 'bell') { try { this.push = await notifications.enable('turn'); this.err = ''; } catch (e) { this.err = e.message; } this.draw(); return; }
     if (a === 'hide') { const id = this.row.id; this.close(); await hideGame(id).catch(() => {}); this.pull?.(); return; }
-    if (a === 'quit') { this.el.querySelector('[data-tt=quit]').outerHTML = '<div class="tt-seg" style="margin-top:12px"><span style="width:100%">End it? Your friend wins.</span><button data-tt="quit2">🏳️ End it</button><button data-tt="keep">Keep playing</button></div>'; return; }
+    if (a === 'quit') { this.el.querySelector('[data-tt=quit]').outerHTML = `<div class="tt-seg" style="margin-top:12px"><span style="width:100%">${team(this.row.state) ? 'End it? The game stops for both of you.' : 'End it? Your friend wins.'}</span><button data-tt="quit2">🏳️ End it</button><button data-tt="keep">Keep playing</button></div>`; return; }
     if (a === 'keep') { this.draw(); return; }
-    if (a === 'quit2') { const k = this.seat(), S = structuredClone(this.row.state); S.quit = k; await this.move({ state: S, done: true, winners: [this.row.players[1 - k].id], resign: true, summary: `${account.user.name} ended the challenge` }); this.draw(); }
+    if (a === 'quit2') { const k = this.seat(), S = structuredClone(this.row.state); S.quit = k; await this.move({ state: S, done: true, winners: team(S) ? [] : [this.row.players[1 - k].id], resign: true, summary: `${account.user.name} ended the ${team(S) ? 'game' : 'challenge'}` }); this.draw(); }
   }
   async work(f) { if (this.busy) return null; this.busy = true; this.err = ''; if (this.view !== 'play') this.draw(); try { return await f(); } catch (e) { this.err = e.message; if (e.stale) await this.reload(); return null; } finally { this.busy = false; if (!this.el.hidden && this.view !== 'play') this.draw(); } }
   async reload() { if (!this.row) return; try { const g = await getGame(this.row.id); if (g) this.row = g; } catch (e) { this.err = e.message; } }
@@ -179,12 +197,13 @@ export class TakeTurns {
 
   // New challenge: make the first one, then send it (or make the link)
   async create() {
-    const who = this.pick, link = who === 'link', o = { ...this.o };
+    const who = this.pick, link = who === 'link', o = { ...this.o }, mode = this.c.modes?.find(([k]) => k === this.m);
+    if (mode) o.rounds = mode[3] || 5;   // 🤝 a team game: the mode decides the turns
     const nm = link ? 'your friend' : this.people?.find((p) => p.id === who)?.name || this.games?.flatMap((g) => g.players).find((p) => p.id === who)?.name || 'your friend';
-    const d = this.unsent?.id === 'new' ? this.unsent.d : await this.gamePart((el) => this.c.give(el, { name: nm, n: 1, of: +o.rounds, mine: true }));
+    const d = this.unsent?.id === 'new' ? this.unsent.d : await this.gamePart((el) => this.c.give(el, { name: nm, n: 1, of: mode?.[0] === 'miss' ? 0 : +o.rounds, mine: true, team: !!mode, m: mode?.[0] || null }));
     if (d == null) { if (this.people) this.show('new'); else this.close(); return; }
     this.show('wait');
-    const S = { v: 1, t: 'turns', o, r: [] };
+    const S = { v: 1, t: 'turns', o, r: [], ...(mode ? { m: mode[0] } : {}) };
     if (link) {   // 🔗 whoever opens it is seat 0 and guesses first
       give(S, 1, d);
       const url = await this.work(() => makeLink({ game: this.c.game, label: this.c.label, state: S, summary: `${account.user.name} challenged you` }));
@@ -214,10 +233,10 @@ export class TakeTurns {
     if (nx.kind === 'guess') {
       const r = S.r[S.r.length - 1], a = await this.gamePart((el) => this.c.guess(el, r.d, this.ctx(false)));
       if (a == null || this.row?.id !== g.id) { if (this.row?.id === g.id) this.show('game'); return; }
-      const pts = this.c.points(r.d, a), w = guess(S, k, a, pts);
+      const pts = this.c.points(r.d, a, S), w = guess(S, k, a, pts);
       this.view = 'wait';
       const row = await this.move({ state: S, turn: w.done ? null : this.me, done: w.done, winners: w.done ? w.winners.map((i) => g.players[i].id) : null,
-        summary: w.done ? 'The challenge is finished' : `${nm} guessed yours and is making the next one` });
+        summary: w.done ? (team(S) ? `🏁 ${together(S)} points together` : 'The challenge is finished') : `${nm} guessed yours and is making the next one` });
       if (!row) { this.show('game'); return; }
       window.jgUsage?.way('duel');
       this.just = row.state.r[row.state.r.length - 1]; this.show('shown'); return;

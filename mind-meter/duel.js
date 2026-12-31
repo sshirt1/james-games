@@ -1,25 +1,32 @@
 // 📬 Mind Meter challenges: take turns with a friend, any time (pinochle/js/turns.js does the turns, lists and links).
 // You get a card and a secret 🎯 spot and write a clue; your friend turns the needle when they open it, then writes one for you.
-// Points: the guesser gets the meter's points (4 bullseye, 3, 2, 1, BANDS in engine.js), and the clue giver gets 1 more when
-// the guess scores 3 or 4, so a good clue pays off too. game.js gives the meter drawing (meterHTML, valueAt) so it looks the same.
+// 🤝 A team game (since Dec 31, 2026): you score together, like the board game: 4 for a bullseye, 3 or 2 nearer the edge
+// (BANDS in engine.js), and anything further is a miss (0). Two ways: 💔 keep going until 3 misses, or 🔟 10 turns (5 clues each,
+// out of 40). The best score with each friend in each way is the one to beat (turns.js).
+// Challenges started before that (no S.m) keep their head-to-head points: the guesser gets the meter's points (4, 3, 2, 1) and
+// the clue giver 1 more when the guess scores 3 or 4. game.js gives the meter drawing (meterHTML, valueAt) so it looks the same.
 // A round's d: { l, r: the card's two ends, t: the spot (5 to 95), c: the clue }; a: where the needle was locked in (0 to 100).
 import { TakeTurns } from '../pinochle/js/turns.js';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const PTS = { 4: '🎯 Bullseye! 4 points', 3: '3 points', 2: '2 points', 1: '1 point', 0: 'No points this time' };
+const TEAM = { 4: '🎯 Bullseye! +4 together', 3: '+3 together', 2: '+2 together', 0: '💔 A miss' };
+// 🤝 the team game's points: 4, 3 or 2, and 0 outside those bands
+export const teamPoints = (E, needle, target) => { const p = E.pointsFor(E.clamp(needle), target); return p >= 2 ? p : 0; };
+export const MODES = [['miss', '💔 Keep going', 'Take turns until 3 misses. How high can you get?', 5], ['ten', '🔟 10 turns', '5 clues each, out of 40 points', 5]];
 
 export function mindMeterChallenges({ E, meterHTML, valueAt, changed, signIn }) {
-  const card = (d) => ({ card: { left: d.l, right: d.r } });
+  const card = (d) => ({ card: { left: d.l, right: d.r } }), TEAM_BANDS = E.BANDS.filter(([, p]) => p >= 2);
   const newCard = (not) => { const L = E.CARDS.filter(([a]) => a !== not); const [l, r] = L[Math.floor(Math.random() * L.length)]; return { l, r }; };
-  const points = (d, a) => { const p = E.pointsFor(E.clamp(a), d.t); return [p >= 3 ? 1 : 0, p]; };
+  const points = (d, a, S) => { if (S?.m) { const p = teamPoints(E, a, d.t); return [p, p]; } const p = E.pointsFor(E.clamp(a), d.t); return [p >= 3 ? 1 : 0, p]; };
   return new TakeTurns({
-    game: 'mind-meter', label: '🎯 Mind Meter', bg: 'linear-gradient(160deg,#127a8a,#06323a)', changed, signIn,
-    intro: 'Pick a friend. You get a secret 🎯 spot and give a clue for it. They turn the needle when they can, then send one back to you. Close guesses score points!',
+    game: 'mind-meter', label: '🎯 Mind Meter', bg: 'linear-gradient(160deg,#127a8a,#06323a)', changed, signIn, modes: MODES,
+    intro: 'A team game! Take turns: one gives a clue for a secret 🎯 spot, the other turns the needle. Close guesses score points together. Beat your best!',
     first: 'Write your first clue', make: 'Write your clue',
     give: (el, ctx) => new Promise((done) => {
       let d = { ...newCard(), t: 5 + Math.floor(Math.random() * 91), c: '' };
       const draw = () => {
-        el.innerHTML = `<h2>✏️ Your clue for ${esc(ctx.name)}</h2><p>Clue ${ctx.n} of ${ctx.of}. Only you can see the 🎯.</p>${meterHTML(card(d), { zone: d.t })}
+        el.innerHTML = `<h2>✏️ Your clue for ${esc(ctx.name)}</h2><p>${ctx.of ? `Clue ${ctx.n} of ${ctx.of}. ` : ''}Only you can see the 🎯.</p>${meterHTML(card(d), { zone: d.t, bands: ctx.team ? TEAM_BANDS : undefined })}
           <button class="tt-b" data-m="card">🔀 Another card</button>
           <h3>What fits right at the 🎯?</h3><input class="mmc-in" data-m="clue" maxlength="${E.MAX_CLUE}" value="${esc(d.c)}" placeholder="Your clue" autocomplete="off" aria-label="Your clue">
           <p class="mmc-hint">Something between “${esc(d.l)}” and “${esc(d.r)}”, like a thing, a food or an animal.</p>
@@ -48,7 +55,8 @@ export function mindMeterChallenges({ E, meterHTML, valueAt, changed, signIn }) 
       el.onclick = (e) => { const b = e.target.closest('[data-m]'); if (!b || b.disabled) return; if (b.dataset.m === 'back') { el.onclick = null; done(null); } if (b.dataset.m === 'lock' && moved) { el.onclick = null; done(E.clamp(v)); } };
     }),
     points,
-    reveal: (d, a, ctx) => { const p = points(d, a); return `<h2>${ctx.mine ? `${esc(ctx.name)} guessed your clue` : 'Here’s the 🎯!'}</h2><p class="mmc-clue">“${esc(d.c)}”</p>${meterHTML(card(d), { zone: d.t, needles: [{ v: a, color: '#06323a', w: 4 }] })}
+    reveal: (d, a, ctx) => { if (ctx.team) { const p = teamPoints(E, a, d.t); return `<h2>${ctx.mine ? `${esc(ctx.name)} guessed your clue` : 'Here’s the 🎯!'}</h2><p class="mmc-clue">“${esc(d.c)}”</p>${meterHTML(card(d), { zone: d.t, needles: [{ v: a, color: '#06323a', w: 4 }], bands: TEAM_BANDS })}<p style="font-size:22px"><b>${TEAM[p]}</b></p>`; }
+      const p = points(d, a); return `<h2>${ctx.mine ? `${esc(ctx.name)} guessed your clue` : 'Here’s the 🎯!'}</h2><p class="mmc-clue">“${esc(d.c)}”</p>${meterHTML(card(d), { zone: d.t, needles: [{ v: a, color: '#06323a', w: 4 }] })}
       <p style="font-size:22px"><b>${ctx.mine ? `${esc(ctx.name)}: ${PTS[p[1]]}` : PTS[p[1]]}</b>${p[0] ? `<br>💡 +1 for ${ctx.mine ? 'you' : esc(ctx.name)}: a great clue!` : ''}</p>`; },
     line: (d) => `“${esc(d.c)}” on ${esc(d.l)} ↔ ${esc(d.r)}`,
   });
