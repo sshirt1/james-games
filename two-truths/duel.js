@@ -15,7 +15,7 @@ export function twoTruthsChallenges({ E, changed, signIn }) {
     give: (el, ctx) => new Promise((done) => {
       const t = ['', '', '']; let lie = null, err = '';
       const draw = () => {
-        el.innerHTML = `<h2>✏️ Your 3 for ${esc(ctx.name)}</h2><p>Set ${ctx.n} of ${ctx.of}. Write 2 true things about you and 1 fib, then tap 🤥 next to the fib.</p>
+        el.innerHTML = `<h2>✏️ Your 3 for ${esc(ctx.name)}</h2><p>${ctx.of ? `Set ${ctx.n} of ${ctx.of}. ` : ''}Write 2 true things about you and 1 fib, then tap 🤥 next to the fib.</p>
           ${t.map((x, i) => `<div class="ttc-w ${lie === i ? 'lie' : ''}"><textarea class="ttc-in" data-i="${i}" maxlength="${E.MAX_LEN}" rows="2" placeholder="${['I have been to the ocean', 'I can whistle', 'I once met a giraffe'][i]}" aria-label="Sentence ${i + 1}">${esc(x)}</textarea><button class="ttc-lie" data-m="lie" data-v="${i}" aria-pressed="${lie === i}" aria-label="This one is the lie">${lie === i ? '🤥' : '✅'}<small>${lie === i ? 'the fib' : 'true'}</small></button></div>`).join('')}
           ${err ? `<p class="tt-err" role="alert">${esc(err)}</p>` : ''}
           <button class="tt-b go" data-m="send">📬 Send my 3</button><button class="tt-b" data-m="back">☰ Back</button>`;

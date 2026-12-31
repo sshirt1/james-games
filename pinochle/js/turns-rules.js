@@ -12,7 +12,7 @@ const over = (S) => S.r.length >= total(S) || (S.m === 'miss' && misses(S) >= MI
 // What happens next: { kind: 'guess' | 'give', seat } or null when it's over
 export function next(S) {
   const r = S.r[S.r.length - 1];
-  if (!r) return { kind: 'give', seat: 0 };
+  if (!r) return { kind: 'give', seat: S.st != null ? +S.st : 0 };   // 🔁 a match's next round: S.st makes the first one
   if (r.a == null) return { kind: 'guess', seat: 1 - r.by };
   return over(S) ? null : { kind: 'give', seat: 1 - r.by };
 }
