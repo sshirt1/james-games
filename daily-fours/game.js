@@ -75,10 +75,19 @@ $('go').onclick = () => {
 };
 // 👥 how everyone did today: shown once this player is done
 let C = null;
-const everyone = (n) => (C?.n === n && (C.played || C.solved) ? `<p id="everyone"><b>${countsText(C)}</b></p>` : '<p id="everyone" hidden></p>');
+// 👥 and how my friends did on it (daily_fours_friends: me and friends, by name), once someone besides me has finished it
+let F = null;
+const said = (v) => (v === 0 ? '🌟 no mistakes' : v > 0 ? `✅ ${v} mistake${v > 1 ? 's' : ''}` : '❌ not solved');
+const pals = (n) => (F?.n === n && F.list.some((x) => !x.me) ? `<div id="friendsToday" class="pals"><h3>👥 Your friends today</h3>${F.list.map((x) => `<div class="pal${x.me ? ' me' : ''}"><span>${x.me ? 'You' : esc(x.name)}</span><b>${said(x.v)}</b></div>`).join('')}</div>` : '<div id="friendsToday" hidden></div>');
+const everyone = (n) => (C?.n === n && (C.played || C.solved) ? `<p id="everyone"><b>${countsText(C)}</b></p>` : '<p id="everyone" hidden></p>') + pals(n);
 async function count() {
   const n = today(); if (count.busy) { count.more = true; return; } count.busy = true; count.more = false;
-  try { C = { n, ...await dayCounts(n, me() ? acct.sb : null) }; for (const e of document.querySelectorAll('#everyone')) e.outerHTML = everyone(n); } catch (e) { /* offline: no numbers */ }
+  try {
+    const [c, f] = await Promise.all([dayCounts(n, me() ? acct.sb : null), me() ? rpc('daily_fours_friends', { p_n: n }).catch(() => null) : null]);
+    C = { n, ...c }; F = f ? { n, list: f } : null;
+    for (const e of document.querySelectorAll('#everyone')) e.outerHTML = everyone(n).replace(pals(n), '');
+    for (const e of document.querySelectorAll('#friendsToday')) e.outerHTML = pals(n);
+  } catch (e) { /* offline: no numbers */ }
   count.busy = false; if (count.more) count();
 }
 // A guest's result counts there too, once a day per browser. All that's sent is the day, the mistakes and a one-time random

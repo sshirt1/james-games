@@ -32,7 +32,7 @@ $('start').onclick = (e) => {
   if (x.do === 'how') how(); if (x.do === 'learn') learn(); if (x.do === 'sign') signIn();
 };
 const signIn = async () => { if (await save.signIn('Your levels will be there on any device.') && !G) menu(); duel?.start(); };
-const how = () => box('<h2>❓ How to play</h2><ol><li>Get the number on the screen to the <b>🎯 goal</b>.</li><li>You only have the keys you see, and only a few presses. Every press uses one up.</li><li>Some keys are strange! One chops off a digit, one turns the number backwards. Tap ❓ in a level to see what its keys do.</li><li>↩️ Undo and 🧹 Restart are free. Try things!</li><li>Stuck? Tap 💡 Hint. Levels you solve with no hints get a <b>✅</b>, and the others get a <b>💡</b>.</li></ol>', [['👍 Got it', null, 'go']]);
+const how = () => box('<h2>❓ How to play</h2><ol><li>Get the number on the screen to the <b>🎯 goal</b>.</li><li>You only have the keys you see, and only a few presses. Every press uses one up.</li><li>Some keys are strange! One chops off a digit, one turns the number backwards. Tap ❓ in a level to see what its keys do.</li><li>↩️ Undo and 🧹 Restart are free. Try things!</li><li>Stuck? Tap 💡 Hint. Levels you solve with no hints get a <b>✅</b>, and the others get a <b>💡</b>.</li><li>📬 In a challenge with a friend, the quicker time wins each round. Playing a kid? Give them a <b>⚖️ head start</b> of 15, 30 or 60 seconds when you start the challenge.</li></ol>', [['👍 Got it', null, 'go']]);
 
 // ---- a puzzle ----
 function open(n) {
