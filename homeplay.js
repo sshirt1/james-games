@@ -1,6 +1,8 @@
-// The home page's two shortcuts under the search box:
-//   🔑 Join with a code: finds which game a room code belongs to (stats/supabase/rooms.sql) and goes straight into it.
-//   🎯 What should we play?: pick how many people, how much time and the youngest player's age, and see the games that fit.
+// The home page's two shortcuts, under the three ways to play (and on the 🎉 live list, ways.js):
+//   🔑 Got a room code?: the box (any form with data-joinbox) finds which game a room code belongs to (stats/supabase/rooms.sql)
+//      and goes straight into it. #join (the games' 🔑 Got a room code? link) opens the same thing as a box of its own.
+//   🎯 What should we play? (any button with data-q="pick"): pick how many people, how much time and the youngest player's age,
+//      and see the games that fit.
 // Uses GAMES, byName and the dialog look from index.html. Nothing is loaded or sent until someone taps.
 (function () {
   // What each game suits: fits.js (also used by 🗳️ Vote together). A new game needs a line there, or the picker leaves it out.
@@ -11,11 +13,6 @@
   const WHERE = [['', 'Any'], ['on', 'One each'], ['pass', 'Sharing one']];
 
   const CSS = `
-.quick{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;max-width:640px;margin:-12px auto 28px}
-.quick button{flex:1 1 220px;min-height:60px;padding:0 16px;border:0;border-radius:20px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:19px;font-weight:800;cursor:pointer}
-.quick button:active{transform:scale(.97)}
-@media (max-width:480px){.quick{gap:8px;margin-bottom:22px}.quick button{flex:1 1 0;min-width:0;min-height:56px;padding:4px 8px;font-size:16px;line-height:1.15}}
-body.searching .quick{display:none}
 .jcin{text-align:center;text-transform:uppercase;letter-spacing:8px;font-weight:900!important;font-size:34px!important}
 .jcwatch{display:block;width:100%;min-height:52px;margin-top:10px;border:0;border-radius:16px;background:#e9edf6;color:#1b2a4a;font:inherit;font-size:18px;font-weight:800;cursor:pointer}
 .jcin::placeholder{letter-spacing:8px;color:#c3cbdb}
@@ -37,10 +34,6 @@ body.searching .quick{display:none}
 `;
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
-  const row = document.createElement('div');
-  row.className = 'quick';
-  row.innerHTML = '<button type="button" data-q="join">🔑 Join with a code</button><button type="button" data-q="pick">🎯 What should we play?</button>';
-  document.querySelector('.srch').after(row);
 
   const box = document.createElement('dialog');
   box.className = 'fb';
@@ -49,25 +42,20 @@ body.searching .quick{display:none}
   const title = box.querySelector('h2'), body = box.querySelector('.fbbody');
   box.querySelector('.fbx').onclick = () => box.close();
   box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
-  row.addEventListener('click', (e) => { const q = e.target.closest('[data-q]')?.dataset.q; if (q === 'join') openJoin(); else if (q === 'pick') openPick(); });
+  document.addEventListener('click', (e) => { const q = e.target.closest('[data-q]')?.dataset.q; if (q === 'join') openJoin(); else if (q === 'pick') openPick(); });
 
   /* ───────── 🔑 Join with a code ───────── */
   const nameOf = (folder) => { const g = GAMES.find((x) => x.folder === folder); return g ? `${g.emoji || '🎮'} ${g.name}` : folder; };
-  function openJoin() {
-    title.textContent = '🔑 Join with a code';
-    body.innerHTML = `<form autocomplete="off"><label for="jc">Type the room code</label>
-      <input id="jc" class="jcin" maxlength="6" placeholder="_____" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go">
-      <p class="fbhint">The host sees it in their waiting room. You don’t need to know which game it is.</p>
-      <p class="fberr" aria-live="polite" hidden></p><button class="fbsend" type="submit">▶️ Join</button><button class="jcwatch" type="submit" value="watch">👀 Just watch</button></form>`;
-    const input = body.querySelector('input'), err = body.querySelector('.fberr'), go = body.querySelector('.fbsend');
-    const say = (t) => { err.textContent = t; err.hidden = !t; };
-    input.oninput = () => { const v = input.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v !== input.value) input.value = v; say(''); };
-    body.querySelector('form').onsubmit = async (e) => {
+  // Look a code up and go there. ui: the form's code box, where to say what's wrong, and its two buttons.
+  function wire(form, input, say, go, eye) {
+    const label = go.textContent;
+    input.addEventListener('input', () => { const v = input.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v !== input.value) input.value = v; say(''); });
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const code = input.value, watch = e.submitter?.value === 'watch', eye = body.querySelector('.jcwatch');
+      const code = input.value, watch = e.submitter?.value === 'watch';
       if (code.length === 6) { location.href = `brain-wager/?t=${code}`; return; }   // Brain Wager's take-your-time quizzes
       if (code.length !== 5) { say(code ? `That’s ${code.length}. A room code has 5 letters or numbers.` : 'Type the code first.'); input.focus(); return; }
-      go.disabled = eye.disabled = true; go.textContent = '🔍 Finding the room…'; say('');
+      go.disabled = true; if (eye) eye.disabled = true; go.textContent = '🔍 Finding…'; say('');
       let r = null;
       try {
         const c = await import('./pinochle/js/config.js');
@@ -79,9 +67,25 @@ body.searching .quick{display:none}
         location.href = `${r.game}/?${watch && !['vote', 'bingo'].includes(r.game) ? 'watch' : 'join'}=${code}`;   // (those two have no watching)
         return;
       }
-      go.disabled = eye.disabled = false; go.textContent = '▶️ Join';
+      go.disabled = false; if (eye) eye.disabled = false; go.textContent = label;
       say(r ? 'No open room has that code. Check it with the host, and that their room is still open.' : 'Couldn’t look it up. Check your internet and try again.');
-    };
+    });
+  }
+  // the boxes on the page (the home page's, and the 🎉 live list's, which ways.js makes with jgJoinBox)
+  window.jgJoinBox = (form) => {
+    if (!form || form.dataset.wired) return; form.dataset.wired = '1';
+    const err = form.querySelector('.jberr');
+    wire(form, form.querySelector('input'), (t) => { err.textContent = t; err.hidden = !t; }, form.querySelector('.jbgo'), form.querySelector('.jbwatch'));
+  };
+  document.querySelectorAll('[data-joinbox]').forEach(window.jgJoinBox);
+  function openJoin() {
+    title.textContent = '🔑 Join with a code';
+    body.innerHTML = `<form autocomplete="off"><label for="jc">Type the room code</label>
+      <input id="jc" class="jcin" maxlength="6" placeholder="_____" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go">
+      <p class="fbhint">The host sees it in their waiting room. You don’t need to know which game it is.</p>
+      <p class="fberr" aria-live="polite" hidden></p><button class="fbsend" type="submit">▶️ Join</button><button class="jcwatch" type="submit" value="watch">👀 Just watch</button></form>`;
+    const input = body.querySelector('input'), err = body.querySelector('.fberr'), go = body.querySelector('.fbsend');
+    wire(body.querySelector('form'), input, (t) => { err.textContent = t; err.hidden = !t; }, go, body.querySelector('.jcwatch'));
     if (!box.open) box.showModal();
     input.focus();
   }
