@@ -4,7 +4,8 @@
 // shows a bar at the bottom: ▶️ the next game where it's your move (it goes there by itself after a few seconds, unless
 // you tap the page or ✋ Stay here), or 🎉 All caught up. No timer, no polling: one look per move, only during a run.
 // account.js loads this only while a run is on. The home page and the Challenges page end any run when they open.
-const KEY = 'jg.turnRun', WAIT = 6;
+const KEY = 'jg.turnRun';
+export const opts = { wait: 6 };   // seconds before going on to the next game (the test page makes it longer)
 const MOVES = /^(jg_async_move|daily_five_duel|word_shake_duel|secret_agents_duel|mind_match_duel)$/;
 const ROOT = new URL('../../', import.meta.url);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -58,9 +59,9 @@ function bar(next, acct) {
     const g = next[0], label = g.label || g.game, others = (g.players || []).filter((p) => p.id !== acct.user.id).map((p) => p.name).join(', ');
     const href = new URL(`${g.game}/?g=${encodeURIComponent(g.id)}`, ROOT).href;
     el.innerHTML = `<b>✅ Turn sent! Next up:</b><div class="row"><a class="go" href="${esc(href)}" data-next>▶️ ${esc(label)}${others ? ` · ${esc(others)}` : ''}</a><button class="stay" data-x>✋ Stay here</button></div>
-      <small data-left>${next.length > 1 ? `${next.length - 1} more after that · ` : ''}going there in <span>${WAIT}</span>…</small>`;
+      <small data-left>${next.length > 1 ? `${next.length - 1} more after that · ` : ''}going there in <span>${opts.wait}</span>…</small>`;
     el.querySelector('[data-next]').addEventListener('click', () => startRun(g.id));
-    let n = WAIT;
+    let n = opts.wait;
     const tick = setInterval(() => {
       n -= 1; const s = el.querySelector('[data-left] span'); if (s) s.textContent = n;
       if (n <= 0) { clearInterval(tick); startRun(g.id); location.href = href; }
