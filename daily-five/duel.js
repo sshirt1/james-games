@@ -127,7 +127,7 @@ export class Duels {
     const later = (this.games || []).find((x) => M.matchOf(x)?.id === g.state.match.id && +M.matchOf(x).n > +g.state.match.n);
     const row = later || await this.work(() => this.newRound(g)); if (row) await this.openGame(row.id);
   }
-  newRound(g) { const M = this.L.M; return M.nextRound(g, { game: 'daily-five', label: '🖐️ Daily Five', turn: this.them(g).id, state: { v: 1, w: E.pick(E.ROUNDS), c: [0, 0] }, summary: `Round ${M.tally(g).n + 1}: 5 new words are ready.` }); }
+  newRound(g) { const M = this.L.M; return M.nextRound(g, { game: 'daily-five', label: '🖐️ Daily Five', turn: this.them(g).id, state: { v: 1, w: E.pick(E.ROUNDS), c: [0, 0], ...(g.state.o ? { o: g.state.o } : {}) }, summary: `Round ${M.tally(g).n + 1}: 5 new words are ready.` }); }   // the match keeps its rules (state.o)
   async openGame(id) {
     this.err = ''; this.row = null; this.view = 'game'; this.draw();
     try { await this.lib(); const d = await this.rpc({ p_id: id }); if (this.view !== 'game') return; this.got(d); history.replaceState(null, '', `${location.pathname}?g=${id}`); this.L.notifications.status().then((s) => { this.push = s; if (this.view === 'game') this.draw(); }).catch(() => {}); } catch (e) { this.err = e.message; }
