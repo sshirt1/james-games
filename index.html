@@ -3,8 +3,6 @@
 <head>
 <meta charset="utf-8">
 <script src="pinochle/js/errlog.js"></script>
-<script>/* ⭐ Start here is for new devices only: decided once, on the first visit, before anything else is saved here */
-try { if (localStorage.getItem('jamesGames.startHere') === null) localStorage.setItem('jamesGames.startHere', localStorage.length ? '0' : '1'); } catch (e) { /* */ }</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -25,7 +23,7 @@ try { if (localStorage.getItem('jamesGames.startHere') === null) localStorage.se
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"James Games","alternateName":["JamesGames","jamesgames.online"],"url":"https://jamesgames.online/"}</script>
 <!-- /seo -->
-<meta name="claude:search" content="James Games is a home page for a collection of small touch games made for kids on iPad, with a big tile for each game: Word Garden (a take-your-time crossword tile word game: make words with letter tiles in a garden, against the computer or with family online, each player moving whenever they can), Casino (the classic card game of taking cards that match or add up, solo against computers or online), Fill the Blank (an online party word game for 3 to 12: everyone secretly writes one word to finish a clue like SNOW ____, and matching exactly one other player scores the most), Secret Agents (an online word-clue team game for 2 to 12: a clue giver sees a secret map and gives one word and a number, and the team finds its hidden agents, Red against Blue or all together), If You Were… (an online party game: if Grandma were a dessert, which would she be? Everyone secretly picks from 6 picture choices and scores for picking the most popular answer, about the players or extra names the host adds), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Spades (the partnership trick-taking card game, against computers or online), Hearts (the trick-taking card game where you avoid points, against computers or online), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Sudogku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private 📬 Inbox (inbox/, a button only the owner sees, with a count of new items; a 🔔 alert tells the owner when something new arrives); a game can open it pre-set with a link to ../#feedback=<folder>. Guests see a 🔑 Make your free account box near the top (and a button at the bottom) that makes an account with a name and a PIN in a pop-up, without going into a game, and signs that device in for every game; Not now hides it for a week, and signed-in players see a row of buttons instead (👤 Profile, 🏆 Leaderboard, 👥 Friends, 🏘️ Groups, 📅 Game night). Signed-in players in a Brain Wager take-your-time quiz or tournament see a 💡 Quizzes list at the top with rounds ready to play (and answers the host was asked to check). Signed-in family players see a 🔔 Your move list at the top with the take-your-time games (like Word Garden) waiting for them to play, and can turn on notifications for when it's their move. Signed-in players also get 🏘️ Groups (named groups like a work team, with an invite link and their own standings) and 📅 Game night (plan a time to play an online game with a group or friends: everyone gets a notification, a calendar entry with the join link and room code, and a reminder), and a 📅 Game nights list at the top of the page. Signed-in players also get a 👤 Profile button that opens their profile page (favorite games, when they play, a medal showcase and who they played with lately, seen only by them and their friends). A 🏆 Leaderboard button (in that row when signed in, otherwise at the top of the page above the sections) opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in five sections, in this order: Board Games, Word Games (Gem Hunt, Letter Dash, Letter Lists, Word Garden, Word Shake), Guessing Games (Brain Wager, Doodle Telephone, Draw & Guess, Mind Match, Mind Meter, The Family Game, Two Truths & a Lie), Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
+<meta name="claude:search" content="James Games is a home page for a collection of small touch games made for kids on iPad. It opens on How do you want to play?, three big doors that each open a list of only the games that can be played that way: 🙂 Play solo (against the computer or on your own), 📬 Challenge a friend (take turns whenever you each have a minute, split into ⚔️ Head to head and 🤝 Team up games) and 🎉 Play live together (everyone joins one room with a room code), with a 🧸 Little kids switch for all three, a 🔑 Got a room code? box right under the doors and a 🎯 Not sure? Find a game that fits button. Returning players (5 games played) see their own things first (🔔 Your move, today's puzzles, Keep playing) and the doors smaller under them. Below that is 🎮 All games, a big tile for each game: Word Garden (a take-your-time crossword tile word game: make words with letter tiles in a garden, against the computer or with family online, each player moving whenever they can), Casino (the classic card game of taking cards that match or add up, solo against computers or online), Fill the Blank (an online party word game for 3 to 12: everyone secretly writes one word to finish a clue like SNOW ____, and matching exactly one other player scores the most), Secret Agents (an online word-clue team game for 2 to 12: a clue giver sees a secret map and gives one word and a number, and the team finds its hidden agents, Red against Blue or all together), If You Were… (an online party game: if Grandma were a dessert, which would she be? Everyone secretly picks from 6 picture choices and scores for picking the most popular answer, about the players or extra names the host adds), Mind Meter (an online party game: one player gives a clue for a secret spot on a meter between two opposites, like Cold and Hot, and everyone turns a needle to guess it), Spades (the partnership trick-taking card game, against computers or online), Hearts (the trick-taking card game where you avoid points, against computers or online), Yaniv (a card game where you get your hand as low as you can and call Yaniv, against up to 3 computers or online), Clabyosh Pinochle (the family's four-handed partnership card game, solo or online), Tile Tycoon (a board game of building companies, buying shares and mergers), Island Builders (a build-and-trade island board game of roads, houses and castles, against computers or online), Sudogku (a dog logic puzzle: find one hidden dog in every row, column and color pen, with a level path, streaks and badges for signed-in players), Franchise Frenzy (an idle sports team tycoon: tap and upgrade money makers, hire coaches, win seasons through 40 levels), Domino Rally (3D domino building and knock-downs) and Charge Rush (drag gadgets onto chargers before their batteries die). A 💬 Feedback button (top right of the page) lets anyone report a bug, suggest an idea or send other feedback: pick the kind, pick the game (or the whole site), type a message and send it to the site owner's private 📬 Inbox (inbox/, a button only the owner sees, with a count of new items; a 🔔 alert tells the owner when something new arrives); a game can open it pre-set with a link to ../#feedback=<folder>. Guests see a 🔑 Make your free account box near the top (and a button at the bottom) that makes an account with a name and a PIN in a pop-up, without going into a game, and signs that device in for every game; Not now hides it for a week, and signed-in players see a row of buttons instead (👤 Profile, 🏆 Leaderboard, 👥 Friends, 🏘️ Groups, 📅 Game night). Signed-in players in a Brain Wager take-your-time quiz or tournament see a 💡 Quizzes list at the top with rounds ready to play (and answers the host was asked to check). Signed-in family players see a 🔔 Your move list at the top with the take-your-time games (like Word Garden) waiting for them to play, and can turn on notifications for when it's their move. Signed-in players also get 🏘️ Groups (named groups like a work team, with an invite link and their own standings) and 📅 Game night (plan a time to play an online game with a group or friends: everyone gets a notification, a calendar entry with the join link and room code, and a reminder), and a 📅 Game nights list at the top of the page. Signed-in players also get a 👤 Profile button that opens their profile page (favorite games, when they play, a medal showcase and who they played with lately, seen only by them and their friends). A 🏆 Leaderboard button (in that row when signed in, otherwise at the top of the page above the sections) opens a scoreboard across the card and board games, with a toggle to see just your own stats. The games are in five sections, in this order: Board Games, Word Games (Gem Hunt, Letter Dash, Letter Lists, Word Garden, Word Shake), Guessing Games (Brain Wager, Doodle Telephone, Draw & Guess, Mind Match, Mind Meter, The Family Game, Two Truths & a Lie), Card Games and Kids Games. Games in each section are listed A–Z. Tapping the ☆ on a game tile adds it to a ⭐ My Favorites section at the top of the page (saved on that device); the other games stay in their usual sections.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-512.png">
@@ -244,7 +242,7 @@ section h2.sec{font-size:clamp(24px,3.6vw,34px)}
   .acct.in .frbtn,.acct.in a.frbtn,.acct.in a.frbtn.ln{min-height:46px;padding:0 11px;border-radius:15px;font-size:15px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
 }
 /* 🎲 🔤 🤔 🃏 🧸 jump to a kind of game; stays at the top of the screen while you scroll */
-.kinds{position:sticky;top:0;z-index:20;display:flex;gap:8px;max-width:680px;margin:-14px auto 26px;padding:max(8px,env(safe-area-inset-top)) 8px 8px;border-radius:22px;background:#34467f}
+.kinds{position:sticky;top:0;z-index:20;display:flex;gap:8px;max-width:680px;margin:0 auto 22px;padding:max(8px,env(safe-area-inset-top)) 8px 8px;border-radius:22px;background:#34467f}
 .kinds button{flex:1 1 0;min-width:0;min-height:60px;padding:4px 2px;border:0;border-radius:16px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:15px;font-weight:800;line-height:1.15;cursor:pointer}
 .kinds button span{display:block;font-size:24px}
 .kinds button:active{transform:scale(.96)}
@@ -256,11 +254,105 @@ body.searching .kinds,body.searching .jump{display:none!important}
 .jrow a:active{transform:scale(.96)}
 .jrow img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:18px;margin-bottom:6px;box-shadow:0 4px 0 rgba(0,0,0,.25)}
 .jump h2.sec{margin-bottom:12px}
-/* ⭐ Start here: a few favorites for a new device (renderStart) */
-section.jump.start{position:relative;max-width:680px;margin:0 auto 18px}.jump.start h2.sec{padding-right:56px}
-.jrow.srow{grid-template-columns:repeat(4,minmax(0,1fr));max-width:640px;margin:0 auto}
-.jump.start .sx{position:absolute;top:10px;right:10px;width:48px;height:48px;border:0;border-radius:14px;background:rgba(255,255,255,.16);color:#fff;font-size:20px;cursor:pointer}
 @media (max-width:640px){.kinds{margin-bottom:14px}.jrow{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.jrow a{font-size:13px}.jrow a:nth-child(n+5){display:none}.jrow img{border-radius:14px}}
+/* 🚪 How do you want to play? Three doors (ways.js); returning players get them smaller, under their own things */
+section.ways{max-width:1140px;margin:0 auto 30px;padding:0;background:none}
+.ways>h2{margin:0 0 12px;text-align:center;font-size:clamp(24px,3.6vw,32px)}
+.doors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.door{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;min-height:200px;padding:20px 16px 18px;border-radius:26px;
+  background:var(--d);color:#fff;text-decoration:none;box-shadow:0 8px 0 rgba(0,0,0,.28)}
+.door:active{transform:translateY(5px);box-shadow:0 3px 0 rgba(0,0,0,.28)}
+.door .de{font-size:56px;line-height:1}
+.door b{display:block;font-size:clamp(22px,2.6vw,28px);line-height:1.15}
+.door .dw>span{display:block;font-size:16px;font-weight:600;opacity:.95;margin-top:4px}
+.door .dn{font-size:15px;font-weight:800;background:rgba(255,255,255,.22);border-radius:999px;padding:4px 12px;white-space:nowrap}
+.door .dn:empty{display:none}
+.joinbox{max-width:640px;margin:20px auto 0;padding:12px 16px 14px;border-radius:22px;background:rgba(255,255,255,.1)}
+.joinbox label{display:block;font-weight:800;font-size:19px;margin-bottom:8px;text-align:center}
+.jbrow{display:flex;gap:8px}
+.jbin{flex:1;min-width:0;width:0;min-height:58px;border:0;border-radius:18px;padding:0 10px;text-align:center;text-transform:uppercase;letter-spacing:6px;font:inherit;font-size:28px;font-weight:900;
+  color:#1b2a4a;background:#fff;-webkit-user-select:text;user-select:text;-webkit-appearance:none;appearance:none}
+.jbin::placeholder{color:#c3cbdb}
+.jbin:focus{outline:4px solid #ffd43b}
+.jbgo{min-height:58px;padding:0 18px;border:0;border-radius:18px;background:#ffd43b;color:#1b2a4a;font:inherit;font-size:20px;font-weight:800;cursor:pointer;white-space:nowrap}
+.jbwatch{min-width:58px;min-height:58px;border:0;border-radius:18px;background:rgba(255,255,255,.18);color:#fff;font-size:24px;cursor:pointer}
+.jbgo:disabled,.jbwatch:disabled{opacity:.6}
+.jberr{margin:8px 0 0;text-align:center;font-weight:700;color:#ffd8a8}
+.pickbtn{display:block;margin:14px auto 0;min-height:52px;padding:0 20px;border:0;border-radius:18px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:18px;font-weight:800;cursor:pointer}
+/* 🔑 the room code box hangs under the 🎉 live door: codes are only for live games */
+.doors .livejoin{grid-column:3;min-width:0;position:relative;z-index:0;margin:-30px 0 0;padding:34px 14px 14px;border-radius:0 0 22px 22px;background:#4527a0}
+.doors .livejoin label{font-size:17px}
+.doors .livejoin .jbin{font-size:22px;letter-spacing:4px;min-height:54px}
+.doors .livejoin .jbgo,.doors .livejoin .jbwatch{min-height:54px}
+.doors .livejoin .jbgo{padding:0 12px;font-size:18px}
+.doors .livejoin .jbwatch{min-width:50px}
+.door{z-index:1}
+body.returning .doors .livejoin{margin-top:-30px}
+@media (max-width:640px){
+  .doors .livejoin{grid-column:auto;margin-top:-28px}
+  body.returning .doors .livejoin{grid-column:1/-1;margin-top:0;padding-top:12px;border-radius:22px}
+}
+.allhead{max-width:1140px;margin:16px auto 14px;text-align:center;font-size:clamp(26px,4vw,36px)}
+body.searching .ways,body.searching .allhead{display:none!important}
+body.returning section.ways{margin-bottom:26px}
+body.returning .ways>h2{font-size:22px}
+body.returning .door{flex-direction:row;justify-content:flex-start;text-align:left;min-height:0;padding:12px 16px;gap:12px}
+body.returning .door .de{font-size:40px}
+body.returning .door .dw>span{display:none}
+body.returning .door .dn{margin-left:auto}
+body.returning .joinbox{margin-top:14px}
+@media (max-width:640px){
+  .doors{grid-template-columns:minmax(0,1fr);gap:12px}
+  .door{flex-direction:row;justify-content:flex-start;text-align:left;min-height:96px;padding:12px 14px;gap:12px}
+  .door .de{font-size:44px}
+  .door b{font-size:22px}
+  .door .dw{flex:1;min-width:0}
+  .door .dw>span{font-size:15px;line-height:1.3}
+  .door .dn{flex:none;font-size:13px;padding:3px 9px}
+  body.returning .doors{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  body.returning .door{flex-direction:column;justify-content:center;text-align:center;padding:10px 4px;gap:4px;min-height:92px}
+  body.returning .door .de{font-size:32px}
+  body.returning .door b{font-size:15px;line-height:1.15}
+  body.returning .door .dn{display:none}
+  .joinbox{padding:10px 12px 12px}
+  .jbin{font-size:24px;letter-spacing:4px}
+  .jbgo{padding:0 14px;font-size:18px}
+}
+/* 🚪 one way's own list of games (#solo, #challenge, #live): the rest of the home page steps aside */
+body.moding>:not(#mode):not(dialog):not(script):not(style){display:none!important}
+#mode{max-width:1140px;margin:0 auto;padding:0;background:none}
+.mbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;margin:-8px -4px 14px;padding:max(8px,env(safe-area-inset-top)) 4px 8px;background:#26365f;border-radius:0 0 22px 22px}
+.mback{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:52px;padding:0 16px 0 12px;border:0;border-radius:16px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:18px;font-weight:800;cursor:pointer}
+.mback svg{width:13px;height:20px}
+.mtabs{flex:1;display:flex;gap:6px;min-width:0}
+.mtabs a{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;min-height:52px;padding:0 6px;border-radius:16px;background:rgba(255,255,255,.1);color:#fff;text-decoration:none;font-weight:800;font-size:17px;white-space:nowrap}
+.mtabs a[aria-current="page"]{background:#fff;color:#1b2a4a}
+.mtitle{display:flex;align-items:center;gap:14px;margin:4px 0 6px}
+.mtitle .de{font-size:54px;line-height:1}
+.mtitle h1{margin:0;text-align:left;font-size:clamp(30px,5vw,46px);animation:none}
+.mtitle p{margin:2px 0 0;font-size:18px;opacity:.88}
+.mtools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 18px}
+.mtools a,.mtools button{display:inline-flex;align-items:center;min-height:52px;padding:0 16px;border:0;border-radius:16px;background:#fff;color:#1b2a4a;font:inherit;font-size:17px;font-weight:800;text-decoration:none;cursor:pointer}
+.mtools .kidsw{background:rgba(255,255,255,.14);color:#fff;gap:10px}
+.mtools .kidsw[aria-pressed="true"]{background:#ffd43b;color:#1b2a4a}
+.kidsw i{font-style:normal;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:rgba(255,255,255,.25)}
+#mode .joinbox{margin:0 0 18px;max-width:none}
+#mode section{margin-bottom:22px}
+#mode .msec>h2{margin:0 0 2px;font-size:clamp(24px,3.4vw,30px)}
+#mode .msec>p.secsub{margin:0 0 14px}
+#mode .msec>h2+.grid{margin-top:12px}
+#mode .none{opacity:.8;font-size:17px}
+@media (max-width:640px){
+  .mbar{gap:6px}
+  .mback{padding:0 10px;font-size:0;gap:0}
+  .mback svg{width:13px;height:20px}
+  .mtabs a{font-size:14px;gap:4px;padding:0 4px}
+  .mtitle .de{font-size:42px}
+  .mtitle p{font-size:16px}
+  #mode section{padding:14px 12px 16px;border-radius:24px}
+  .mtools{gap:8px}
+  .mtools a,.mtools button{min-height:48px;padding:0 12px;font-size:15px}
+}
 /* 🏡 My House: the Bricks earned in every game */
 .hcard{max-width:680px;margin:0 auto 24px;padding:12px 18px;min-height:76px;border-radius:24px;background:#8c2f0b;color:#fff;text-decoration:none;display:flex;align-items:center;gap:14px;box-shadow:0 6px 0 rgba(0,0,0,.25)}
 .hcard:active{transform:translateY(3px)}.hcard .e{font-size:42px;line-height:1}.hcard .w{flex:1;min-width:0}.hcard b{display:block;font-size:21px;line-height:1.15}.hcard .w span{display:block;font-size:15px;font-weight:600;line-height:1.3}
@@ -287,28 +379,51 @@ body.signedin .signtop{display:none}
 </head>
 <body>
 <h1><span>🎮</span> James Games <span style="animation-delay:.6s">🎉</span></h1>
-<p class="sub">Pick a game!</p>
+<p class="sub">Free games, no ads. Play alone, take turns with a friend, or play live together.</p>
 <div class="srch" role="search"><span class="srchi" aria-hidden="true">🔍</span><input id="q" type="search" placeholder="Find a game…" aria-label="Find a game" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button id="qx" class="srchx" aria-label="Clear the search" hidden>✖️</button></div>
-<nav class="kinds" id="kinds" aria-label="Jump to a kind of game"></nav>
 <section id="results" hidden></section>
 <script src="search.js" defer></script>
-<section class="jump start" id="start" hidden></section>
+<!-- 🚪 How do you want to play? The three ways (ways.js opens each one's list of games: #solo, #challenge, #live) -->
+<section class="ways" id="ways" aria-labelledby="waysq">
+<h2 id="waysq">How do you want to play?</h2>
+<div class="doors">
+<a class="door" href="#solo" data-door="solo" style="--d:#2f9e44"><span class="de" aria-hidden="true">🙂</span><span class="dw"><b>Play solo</b><span>Against the computer or on your own, any time.</span></span><span class="dn" data-count="solo"></span></a>
+<a class="door" href="#challenge" data-door="challenge" style="--d:#e8590c"><span class="de" aria-hidden="true">📬</span><span class="dw"><b>Challenge a friend</b><span>Take turns, whenever you each have a minute.</span></span><span class="dn" data-count="challenge"></span></a>
+<a class="door" href="#live" data-door="live" style="--d:#5f3dc4"><span class="de" aria-hidden="true">🎉</span><span class="dw"><b>Play live together</b><span>Everyone joins one room with a code.</span></span><span class="dn" data-count="live"></span></a>
+<form class="joinbox livejoin" data-joinbox autocomplete="off"><label for="jcHome">🔑 Got a room code?</label><div class="jbrow"><input id="jcHome" class="jbin" maxlength="6" placeholder="_____" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="Room code"><button class="jbgo" type="submit">▶️ Join</button><button class="jbwatch" type="submit" value="watch" aria-label="Just watch">👀</button></div><p class="jberr" aria-live="polite" hidden></p></form>
+</div>
+<button class="pickbtn" type="button" data-q="pick">🎯 Not sure? Find a game that fits</button>
+</section>
+<div id="mine">
+<div class="acct" id="acct" hidden></div>
+<section class="turns" id="turns" hidden></section>
+<section class="turns" id="invites" hidden></section>
 <section class="puzzles" aria-label="Today’s puzzles"><h2>📅 Today’s puzzles</h2><button class="pzbar" type="button" aria-expanded="false" aria-controls="pzlist"><span>✅ Today’s puzzles: all done!</span><i aria-hidden="true">▸</i></button><div id="pzlist">
 <a class="dcard" id="daily" href="daily-fours/"><span class="e" aria-hidden="true">🧩</span><span class="w"><b>Daily Fours</b><span>Find 4 secret groups</span></span><span class="bk">▶️ Play</span></a>
 <a class="dcard" id="daily5" href="daily-five/"><span class="e" aria-hidden="true">🖐️</span><span class="w"><b>Daily Five</b><span>Guess the secret word</span></span><span class="bk">▶️ Play</span></a>
 <a class="dcard" id="dailydog" href="dogdoku/#daily"><span class="e" aria-hidden="true">🐶</span><span class="w"><b>Daily Sudogku</b><span>Find the dogs fast!</span></span><span class="bk">▶️ Play</span></a>
 </div></section>
-<div class="acct" id="acct" hidden></div>
-<a class="hcard" id="hcard" href="dream-house/"></a>
-<button class="fbbtn fbtop" data-feedback aria-label="Feedback: report a problem or send an idea">💬<span class="t"> Feedback</span></button>
-<button class="fbbtn fbtop signtop" data-acct="signin">👤 Sign in</button>
-<section class="turns" id="invites" hidden></section>
-<section class="turns" id="gifts" hidden></section>
+<section class="turns" id="inprog" hidden></section>
+<section class="jump" id="jump" hidden></section>
 <section class="turns" id="nights" hidden></section>
 <section class="turns" id="quizzes" hidden></section>
-<section class="turns" id="inprog" hidden></section>
-<section class="turns" id="turns" hidden></section>
-<section class="jump" id="jump" hidden></section>
+<section class="turns" id="gifts" hidden></section>
+<a class="hcard" id="hcard" href="dream-house/"></a>
+</div>
+<button class="fbbtn fbtop" data-feedback aria-label="Feedback: report a problem or send an idea">💬<span class="t"> Feedback</span></button>
+<button class="fbbtn fbtop signtop" data-acct="signin">👤 Sign in</button>
+<script>/* 🚪 New players see the three ways first; returning players (5 games played here or on their account) see their own things first */
+(function () {
+  let n = 0;
+  try {
+    const sum = (o) => Object.values(o || {}).reduce((a, b) => a + (+b || 0), 0), me = JSON.parse(localStorage.getItem('pinochle.account') || 'null')?.id, acc = JSON.parse(localStorage.getItem('jamesGames.playsAccount') || 'null');
+    n = Math.max(sum(JSON.parse(localStorage.getItem('jamesGames.plays') || 'null')), acc && me && acc.id === me ? sum(acc.n) : 0);
+  } catch (e) { /* */ }
+  if (n >= 5) { document.body.classList.add('returning'); document.getElementById('mine').after(document.getElementById('ways')); }
+})();
+</script>
+<h2 class="allhead" id="allgames">🎮 All games</h2>
+<nav class="kinds" id="kinds" aria-label="Jump to a kind of game"></nav>
 <main id="games"><noscript><ul><li><a href="bingo/">Bingo</a>: Listen for the calls, mark your card and shout BINGO!</li><li><a href="bonus-round/">Bonus Round</a>: Pick your letters, then solve the hidden phrase before time runs out!</li><li><a href="brain-wager/">Brain Wager</a>: Trivia where you bet on how sure you are! Live, take your time, or a tournament.</li><li><a href="calc-quest/">Calc Quest</a>: Reach the goal number on a wacky calculator, or beat a friend to it!</li><li><a href="capture-the-flag/">Capture the Flag</a>: Hide your army, sneak up and grab the other flag!</li><li><a href="casino/">Casino</a>: Take cards that add up to yours and build big piles!</li><li><a href="charge-rush/">Charge Rush</a>: Charge the gadgets before their batteries die!</li><li><a href="chinese-patience/">Chinese Patience</a>: Race to get rid of all your cards. Give some to the others!</li><li><a href="color-corner/">Color Corner</a>: Color pictures, draw your own, or color by number. Share with friends!</li><li><a href="comet-keys/">Comet Keys</a>: Type to catch comets, unlock ships and rescue space friends!</li><li><a href="cryptograms/">Cryptograms</a>: Crack the code to read a famous quote, or race your friends to it!</li><li><a href="cube-coach/">Cube Coach</a>: Solve your real twisty color cube, one easy turn at a time!</li><li><a href="daily-five/">Daily Five</a>: Find the secret 5-letter word! One a day, or play all you like.</li><li><a href="daily-fours/">Daily Fours</a>: A new puzzle every day! Sort 16 words into 4 secret groups.</li><li><a href="dominoes/">Domino Rally</a>: Build giant domino runs and knock them down!</li><li><a href="doodle-telephone/">Doodle Telephone</a>: Draw it, guess it, pass it on. Watch your word change!</li><li><a href="dragon-speller/">Dragon Speller</a>: Spell words to hatch dragons! Use your own school list.</li><li><a href="draw-guess/">Draw &amp; Guess</a>: Draw a secret word. Can everyone guess it? Play in teams too!</li><li><a href="echo-cave/">Echo Cave</a>: Shout a one-word clue! If two match, they echo away.</li><li><a href="fill-the-blank/">Fill the Blank</a>: SNOW ____? Write one word and try to match just one other player!</li><li><a href="firework-night/">Firework Night</a>: Tap the sky to launch fireworks, then share your own big show!</li><li><a href="franchise-frenzy/">Franchise Frenzy</a>: Tap, upgrade and hire coaches to build a sports team empire!</li><li><a href="gem-hunt/">Gem Hunt</a>: Think of the answer nobody else would say. Rare ones win!</li><li><a href="germ-patrol/">Germ Patrol</a>: Team up online to stop the germs and find 4 cures!</li><li><a href="hearts/">Hearts</a>: Dodge the hearts and that sneaky queen!</li><li><a href="if-you-were/">If You Were…</a>: If Grandma were a dessert, which would she be? Pick what everyone picks!</li><li><a href="island-builders/">Island Builders</a>: Build roads, houses and castles. There’s an easier game for little kids too!</li><li><a href="jam-room/">Jam Room</a>: Tap a piano, guitar and drums, then record your own song!</li><li><a href="letter-dash/">Letter Dash</a>: Say a word for the topic, tap its letter, and pass it on! Play online or on one device.</li><li><a href="letter-lists/">Letter Lists</a>: Roll a letter, then think of a word for every list. Fast!</li><li><a href="mind-match/">Mind Match</a>: Pick the pictures that fit the word. Do you think alike?</li><li><a href="mind-meter/">Mind Meter</a>: Give a clue, then everyone guesses the secret spot on the meter!</li><li><a href="mystery-colors/">Mystery Colors</a>: Color by number and find out what’s hiding in the picture!</li><li><a href="tick-tock-shop/">Order Up Bakery</a>: Bake, top and serve every order, then upgrade your bakery!</li><li><a href="pinball/">Pinball</a>: Launch the ball and flip it! Space, sports, animals and more.</li><li><a href="pinochle/">Pinochle</a>: Play Clabyosh with friends or the computer!</li><li><a href="plate-spotter/">Plate Spotter</a>: Spot license plates on a car trip and fill in the whole map!</li><li><a href="pocket-pet/">Pocket Pet</a>: Hatch your own pet! Feed it, play with it and watch it grow.</li><li><a href="secret-agents/">Secret Agents</a>: One word, one number: help your team find the hidden agents!</li><li><a href="spades/">Spades</a>: Team up, guess your tricks, then win just that many!</li><li><a href="dogdoku/">Sudogku</a>: Find the hidden dogs! Climb the Dog Path or race friends online.</li><li><a href="surprise-slides/">Surprise Slides</a>: Give a talk with slides you’ve never seen! Make it up as you go.</li><li><a href="family-game/">The Family Game</a>: Answer funny questions, then vote for the best answer!</li><li><a href="tile-tycoon/">Tile Tycoon</a>: Build companies, buy shares, and get rich in mergers!</li><li><a href="treat-tray/">Treat Tray</a>: Read the clues and find where every treat goes in the tray!</li><li><a href="two-truths/">Two Truths &amp; a Lie</a>: Write 2 true things and 1 fib. Can everyone find your lie?</li><li><a href="word-garden/">Word Garden</a>: Make words with your letter tiles! Play the computer or friends.</li><li><a href="word-shake/">Word Shake</a>: Swipe letters to find words. Only words nobody else finds score!</li><li><a href="yaniv/">Yaniv</a>: Get your cards super low, then shout YANIV!</li></ul></noscript></main>
 <footer><button class="fbbtn acctfoot" id="acctFoot" hidden data-acct="create">🔑 Make a free account</button><span id="homeTip">Tip: keep James Games on your Home Screen. iPhone or iPad: tap Share ⬆️ then “Add to Home Screen”. Android: tap the ⋮ menu then “Add to Home screen”.</span>
   <script>
@@ -853,31 +968,8 @@ document.getElementById('inprog').addEventListener('click', (e) => {
 });
 // ── 🕹️ Jump back in: the games opened last on this device (pinochle/js/usage.js keeps the list, nothing is sent).
 //    Games already in Keep playing are left out, so nothing shows twice.
-// ── ⭐ Start here: only on a device that was new when it first opened this page (the flag is set in <head>), until it has
-//    opened 3 different games, signs in, or taps ✖. Nothing is sent.
-const START_GAMES = ['dogdoku', 'word-shake', 'treat-tray', 'cryptograms'];   // the most played games (Dec 2026)
-function startShown() {
-  try {
-    if (localStorage.getItem('jamesGames.startHere') !== '1') return false;
-    const last = JSON.parse(localStorage.getItem('jamesGames.recent') || '[]');
-    if (acUser() || (Array.isArray(last) && last.length >= 3)) { localStorage.setItem('jamesGames.startHere', '0'); return false; }
-    return true;
-  } catch (e) { return false; }
-}
-function renderStart() {
-  const box = document.getElementById('start'), on = startShown();
-  box.hidden = !on;
-  box.innerHTML = on ? `<h2 class="sec">👋 New here? Try one!</h2><button class="sx" type="button" data-start-x aria-label="Hide these">✖</button><div class="jrow srow">${START_GAMES.map((f) => GAMES.find((g) => g.folder === f)).filter(Boolean).map((g) => `<a href="${g.folder}/"><img src="${g.folder}/thumb.jpg" alt="">${escH(g.name)}</a>`).join('')}</div>` : '';
-  return on;
-}
-document.addEventListener('click', (e) => {
-  if (!e.target.closest?.('[data-start-x]')) return;
-  try { localStorage.setItem('jamesGames.startHere', '0'); } catch (x) { /* */ }
-  renderMine();
-});
 function renderJump() {
   const box = document.getElementById('jump');
-  if (renderStart()) { box.hidden = true; return; }   // Start here takes its place for now
   let last = []; try { last = JSON.parse(localStorage.getItem('jamesGames.recent') || '[]'); } catch (e) { /* */ }
   const saved = new Set([...document.querySelectorAll('#inprog a.w')].map((a) => a.getAttribute('href').split('/')[0]));
   // a race is played from its game's tile, so it counts as that game (and Mystery Colors is inside Color Corner)
@@ -888,7 +980,7 @@ function renderJump() {
 // A game opens the way it was last played here (jamesGames.way, kept by usage.js). Most games do that themselves; Sudogku,
 // Cryptograms, Calc Quest and Bonus Round have their live race on a page of its own, so their tiles go there.
 document.addEventListener('click', (e) => {
-  const a = e.target.closest?.('.tile a.game, #jump a, #start a'); if (!a) return;
+  const a = e.target.closest?.('.tile a.game:not([data-way]), #jump a'); if (!a) return;   // (the three ways' lists choose their own: ways.js)
   const f = a.getAttribute('href').split('/')[0].replace(/-race$/, '');
   let way = ''; try { way = JSON.parse(localStorage.getItem('jamesGames.way') || '{}')[f]; } catch (x) { /* */ }
   a.setAttribute('href', `${f}${way === 'online' && GAMES.some((g) => g.folder === f + '-race') ? '-race' : ''}/`);
@@ -925,6 +1017,7 @@ async function refreshHome() {
 <!-- 🔑 Join with a code and 🎯 What should we play?, under the search box -->
 <script src="fits.js"></script>
 <script src="homeplay.js"></script>
+<script src="ways.js"></script>
 <!-- 🔔 Your move: for signed-in family players, the take-your-time games (like Word Garden) waiting on them,
      right at the top, and ⏸️ paused live games to finish later. Reads Supabase through pinochle/js/async.js
      (stats/supabase/async_games.sql) and pinochle/js/pause.js (stats/supabase/paused_games.sql). -->

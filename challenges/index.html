@@ -42,7 +42,7 @@ a.av{text-decoration:none}
 <body>
 <div class="wrap">
   <header>
-    <a class="hbtn" href="../" aria-label="All games">🏠</a>
+    <a class="hbtn" id="home" href="../" aria-label="All games">🏠</a>
     <h1>⚔️ Challenges</h1>
     <button class="hbtn" id="refresh" aria-label="Refresh">🔄</button>
   </header>
@@ -70,6 +70,8 @@ const FOLDER_RE = /^[a-z0-9-]{1,32}$/;
 const st = { games: null, rivals: null, people: null, links: [], err: '', pick: null, allFriends: false, at: 0, busy: false };
 const q = new URLSearchParams(location.search);
 if (q.get('with') && ID_RE.test(q.get('with'))) st.pick = q.get('with');
+// ?game=<folder>: from the home page's 📬 Challenge a friend list (ways.js): that game was picked, so the page asks who first
+if (CHALLENGE_GAMES.some(([f]) => f === q.get('game'))) st.game = q.get('game');
 
 const me = () => account.user?.id || null;
 const today = (iso) => iso && new Date(iso).toDateString() === new Date().toDateString();
@@ -101,11 +103,12 @@ function draw() {
   const out = $('out');
   if (!me()) {
     out.innerHTML = `<div class="card"><h2>⚔️ Challenge your friends</h2><p>Play a friend in a game whenever you each have a minute: you take your turn, then it’s theirs. Sign in to see your challenges and your record.</p>
-      <button class="btn wide go" data-a="sign">🔑 Sign in</button><a class="btn wide gray" href="../">🏠 All games</a></div>`;
+      <button class="btn wide go" data-a="sign">🔑 Sign in</button>${st.game ? `<a class="btn wide gray" href="../${esc(st.game)}/">${gameInfo(st.game).emoji} Open ${esc(gameInfo(st.game).name)}</a>` : '<a class="btn wide gray" href="../">🏠 All games</a>'}</div>`;
     return;
   }
   if (!st.games) { out.innerHTML = '<div class="msg">⏳ Loading your challenges…</div>'; return; }
-  out.innerHTML = (st.err ? `<div class="msg bad" role="alert">📡 ${esc(st.err)} Tap 🔄 to try again.</div>` : '') + todayHTML() + listHTML() + recordHTML() + newHTML();
+  const err = st.err ? `<div class="msg bad" role="alert">📡 ${esc(st.err)} Tap 🔄 to try again.</div>` : '';
+  out.innerHTML = err + (st.game ? gameHTML() + listHTML() : todayHTML() + listHTML() + recordHTML() + newHTML());
 }
 
 function todayHTML() {
@@ -163,6 +166,18 @@ function recordHTML() {
     <h3>⚔️ Who I play most</h3>${rows}</div>`;
 }
 
+// One game picked on the home page: who do you want to challenge? A tap opens the game's own New challenge screen with them picked.
+function gameHTML() {
+  const g = gameInfo(st.game), P = st.people || [];
+  const order = [...P].sort((a, b) => { const x = line(g.folder, a.id) || line('*', a.id), y = line(g.folder, b.id) || line('*', b.id); return (y ? y.w + y.l + y.t : 0) - (x ? x.w + x.l + x.t : 0) || a.name.localeCompare(b.name); });
+  const who = order.map((p) => { const r = rivalShort(line(g.folder, p.id), p.name);
+    return `<a class="row" href="${esc(challengeHref(g.folder, p.id))}">${face(p.id, false)}<span class="w"><b>${esc(p.name)}</b><span>${esc(r ? `⚔️ ${r}` : 'Your first one together')}</span></span><span class="go">📬 Pick</span></a>`; }).join('');
+  const link = NO_LINK.has(g.folder) ? '' : `<a class="row" href="${esc(challengeHref(g.folder, 'link'))}"><span class="e">🔗</span><span class="w"><b>Send a link</b><span>For someone without an account. They can play as a guest.</span></span><span class="go">🔗 Pick</span></a>`;
+  return `<div class="card" id="new"><h2>📬 Challenge someone to ${g.emoji} ${esc(g.name)}</h2><p class="soft">${esc(CHALLENGE_ABOUT[g.folder] || 'Take turns, whenever you each have a minute.')}</p>
+    <h3>Who?</h3>${P.length ? who : '<p>You don’t have any friends here yet. <a href="../#friends">👥 Add one</a> by their username, or send a link.</p>'}${link}
+    <a class="btn wide gray" href="../${esc(g.folder)}/">${g.emoji} Open ${esc(g.name)}</a></div>`;
+}
+
 function newHTML() {
   const P = st.people || [], SHOW = 6;
   const order = [...P].sort((a, b) => { const x = line('*', a.id), y = line('*', b.id); return (y ? y.w + y.l + y.t : 0) - (x ? x.w + x.l + x.t : 0) || a.name.localeCompare(b.name); });
@@ -199,6 +214,7 @@ document.addEventListener('click', async (e) => {
     location.href = challengeHref(v, st.pick);
   }
 });
+if (st.game) $('home').href = '../#challenge';   // back to the 📬 list it came from
 $('refresh').onclick = () => { if (me()) load(); else draw(); };
 // back in view (another app, another tab, or back from a game): look again, at most every 20 seconds
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && me() && Date.now() - st.at > 20000) load(); });

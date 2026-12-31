@@ -153,5 +153,15 @@ export function usageGame(id, kind = 'start', way = '') {
 
 window.jgUsage = { start: (way) => usageStart('start', null, way || 'solo'), join: () => usageStart('join'), way: noteWay, last: lastWay, scrollToLast };
 remember();
+// 🚪 Opened from the home page's 📬 Challenge a friend list (ways.js): bring the start screen's 📬 box into view. (Some games
+// do it themselves too, from jamesGames.way; it's the same box.) Not when the address already says where to go.
+try {
+  if (sessionStorage.getItem('jg.goWay') === `duel:${baseOf(gameName())}`) {
+    sessionStorage.removeItem('jg.goWay');
+    if (!/[?&](g|c|challenge|join|watch|resume|host|t)=/.test(location.search)) {
+      scrollToLast(() => [...document.querySelectorAll('h2,h3')].find((h) => /^📬/u.test(h.textContent.trim()) && h.offsetParent)?.parentElement || null);
+    }
+  }
+} catch (e) { /* private mode */ }
 send('open');
 noteArrival();
