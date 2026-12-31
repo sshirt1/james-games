@@ -16,6 +16,7 @@ await end('bonus-round', [A, B], [B]); await end('bonus-round', [B, A], [B]); aw
 await end('bonus-round', [A, B], null, 'active');          // not finished: doesn't count
 await end('word-garden', [A, B], [A]);                     // a two-player Word Garden game counts too (every two-player game does)
 await end('cryptograms', [A, B], [A]); await end('cryptograms', [A, B, C], [A]);   // three players: not a challenge
+await end('draw-guess', [A, B], null); await end('draw-guess', [A, B], [B]);   // Draw & Guess's take turns is a team game: never in the records
 await end('bonus-round', [B, C], [C]);                     // Ann isn't in it
 const rows = async (g = null) => Object.fromEntries((await one('select jg_rivals($1)', [g])).map((r) => [`${r.game}:${r.id.slice(-1)}`, { w: r.w, l: r.l, t: r.t, s: r.s, n: r.n }]));
 await as(A);

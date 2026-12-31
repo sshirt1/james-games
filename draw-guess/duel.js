@@ -51,6 +51,7 @@ export class TakeTurns {
     this.el.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || !this.el.contains(b)) return; e.stopPropagation(); if (!b.disabled) this.toolTap(b.dataset.a, b.dataset.v); });
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b && !b.disabled) this.tap(b.dataset.t, b.dataset.v); });
     this.el.addEventListener('submit', (e) => { if (e.target.id !== 'dgtForm') return; e.preventDefault(); this.guess(); });
+    const away = () => this.keepDraft(); addEventListener('pagehide', away); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') away(); });
     onAvatars(() => { if (this.view === 'game' || this.view === 'new') this.draw(); else this.redrawCard(); });
   }
   get me() { return account.user?.id || null; }
@@ -195,8 +196,10 @@ export class TakeTurns {
   drew(first) {
     const p = this.drawPad; if (!p) return; const b = this.el.querySelector('#dgtSend'), empty = p.strokes.every((s) => !s.p) || p.strokes[p.strokes.length - 1]?.clear;
     if (b) b.disabled = !!empty || this.busy;
-    if (first) return; clearTimeout(this.draftT); this.draftT = setTimeout(() => { if (this.draft) { this.draft.s = p.strokes; keep(DRAFT(this.target?.row?.id), this.draft); } }, 800);
+    if (first) return; clearTimeout(this.draftT); this.draftT = setTimeout(() => this.keepDraft(), 300);
   }
+  // The drawing so far stays on the device until it's sent (also when the page closes in the middle)
+  keepDraft() { clearTimeout(this.draftT); if (this.draft && this.drawPad && this.view === 'draw') { this.draft.s = this.drawPad.strokes; keep(DRAFT(this.target?.row?.id), this.draft); } }
   async send() {
     const p = this.drawPad, d = this.draft; if (!p || !d || this.busy) return;
     const packed = T.pack(p.strokes, COLORS); if (T.blank(packed)) return;
@@ -300,8 +303,8 @@ export class TakeTurns {
   async tap(a, v) {
     if (a === 'sign') { this.close(); this.o.signIn('Taking turns needs an account, so your friend can find you.'); return; }
     if (a === 'open') { this.open(v); return; }
-    if (a === 'close') { this.close(); return; }
-    if (a === 'toGame') { this.drawPad?.destroy(); this.drawPad = null; if (this.row) { this.show('game'); } else this.close(); return; }
+    if (a === 'close') { this.keepDraft(); this.close(); return; }
+    if (a === 'toGame') { this.keepDraft(); this.drawPad?.destroy(); this.drawPad = null; if (this.row) { this.show('game'); } else this.close(); return; }
     if (a === 'new') { this.err = ''; this.people = null; this.row = null; this.show('new'); try { this.people = await friendPeople(); } catch (e) { this.people = []; this.err = e.message; } if (this.view === 'new') this.draw(); return; }
     if (a === 'who') { this.pick = v; this.draw(); return; }
     if (a === 'lv') { this.lv = v; keep('drawGuess.turnLevel', v); this.draw(); return; }

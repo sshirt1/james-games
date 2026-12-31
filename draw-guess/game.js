@@ -1503,7 +1503,7 @@ function menuHTML() {
     <div class="dgbox" data-dgt>${turns.card()}</div>
     <div class="menugrid">
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Your record and everyone’s' : 'Everyone’s record'}</small></button>
-      <button class="big" data-a="help">❓ How to play<small>All 3 ways to play</small></button>
+      <button class="big" data-a="help">❓ How to play<small>All the ways to play</small></button>
       <button class="big learn" data-a="practice" style="grid-column:1/-1;margin:0">🎓 Learn to play<small>A practice round with pretend players</small></button>
     </div>
     <div class="row"><a class="btn gray small" href="../" style="display:grid;place-items:center;text-decoration:none;color:#fff">🏠 All games</a></div>`;
