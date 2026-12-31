@@ -153,6 +153,13 @@ video.cam.mirror{transform:scaleX(-1)}
 #chal{background:#ff8a3d;color:#3b1f7a}
 .wnote{flex:1;min-height:48px;display:grid;place-items:center;border-radius:16px;background:rgba(255,255,255,.14);font-weight:800;font-size:17px}   /* 👀 */
 .vote{font-size:17px;margin:4px 0 10px}
+/* ⌨️ typing a word online instead of saying it, and the word someone typed */
+#typebox form{display:flex;gap:8px}
+#typebox input{flex:1;min-width:0;min-height:56px;border-radius:16px;border:0;padding:0 14px;font:inherit;font-size:22px;font-weight:800;color:#2a1660;background:#fff}
+#typebox form button{flex:none;padding:0 16px;font-size:18px;background:var(--sun);color:#3b1f7a}
+#typebox .said{min-height:48px;display:grid;place-items:center;border-radius:16px;background:rgba(255,255,255,.14);font-weight:800;font-size:20px;padding:4px 12px;text-align:center;overflow-wrap:anywhere}
+#typebox .said b{color:var(--sun)}
+#typeT{flex:0 0 auto;padding:0 12px}
 .gtag{font-weight:800;color:#7a5cc7;font-size:15px;letter-spacing:.5px;margin-bottom:4px}
 .wheelbox{position:relative;display:grid;place-items:center;min-height:0;min-width:0}
 #wheel{position:relative;border-radius:50%;background:conic-gradient(from 9deg,#ff5c8a,#ffc93c,#3ee6a7,#46b5ff,#a77bff,#ff5c8a);padding:0;box-shadow:0 14px 40px rgba(0,0,0,.45),inset 0 0 0 10px rgba(255,255,255,.25)}
@@ -209,6 +216,8 @@ video.cam.mirror{transform:scaleX(-1)}
 /* portrait and phones: stack */
 @media (max-aspect-ratio:1/1){
   #game .main{grid-template-columns:1fr;grid-template-rows:auto 1fr auto}
+  #game .main:has(#typebox:not([hidden])){grid-template-rows:auto auto 1fr auto}
+  #typebox{order:0}
   .side{display:contents}
   .cat{order:0;padding:8px 12px;display:flex;align-items:center;gap:10px;text-align:left}
   .cat .ce{font-size:38px}.cat .cn{font-size:22px}
@@ -330,8 +339,10 @@ video.cam.mirror{transform:scaleX(-1)}
         <div class="txt"><small>Topic</small><div class="cn" id="catN">Animals</div></div>
         <div class="row"><button id="say" aria-label="Read the topic aloud">🗣️</button></div>
       </div>
+      <div id="typebox" hidden></div>
       <div id="plist"></div>
       <div class="tools">
+        <button id="typeT" hidden>⌨️ Type</button>
         <button id="undo">↩️ Undo</button>
         <button id="chal" hidden>⚠️ Challenge</button>
         <div id="wnote" class="wnote" hidden>👀 You’re watching</div>
@@ -522,6 +533,7 @@ const OPTS = {
   letters: { vals: ['easy', 'all'], label: (v) => v === 'easy' ? '20 easy' : 'All 26', def: 'easy' },
   cats:    { vals: ['e', 'all', 't'], label: (v) => ({ e: '🧸 Easy', all: '🎲 Mix', t: '🧠 Tricky' })[v], def: 'e' },
   speak:   { vals: [true, false], label: (v) => v ? '🔊 On' : '🔇 Off', def: true },
+  typing:  { vals: [5, 10, 15], label: (v) => '+' + v + ' s', def: 5 },   // online: extra time for a player who types
 };
 
 const KEY_SETUP = 'letterDash.v1.setup', KEY_GAME = 'letterDash.v1.game', KEY_BEST = 'letterDash.v1.best', KEY_SND = 'letterDash.v1.sound';
@@ -541,7 +553,7 @@ for (const k in OPTS) if (!OPTS[k].vals.includes(setup[k])) setup[k] = OPTS[k].d
 if (setup.mode !== 'local') setup.mode = 'online';     // online first: that's how most people play
 // the online room's settings (the host's), remembered separately from this device's own game
 setup.online = Object.assign({}, setup.online || {});
-for (const k of ['time', 'target', 'letters', 'cats']) if (!OPTS[k].vals.includes(setup.online[k])) setup.online[k] = OPTS[k].def;
+for (const k of ['time', 'target', 'letters', 'cats', 'typing']) if (!OPTS[k].vals.includes(setup.online[k])) setup.online[k] = OPTS[k].def;
 let sound = load(KEY_SND, true);
 
 function renderSetup() {
@@ -628,7 +640,9 @@ $('sndA').onclick = $('sndB').onclick = () => { sound = !sound; save(KEY_SND, so
 //       alive:[idx], turn, first, history:[{L,p}], letterCount, speed, phase, left }
 let G = null, deadline = 0, raf = 0, lastTick = 0;
 const solo = () => G.players.length === 1;
-const turnTime = () => Math.max(3, G.opts.time - G.speed * 2) * 1000;   // gets 2 s faster each time the letters run out
+// gets 2 s faster each time the letters run out; online, a player who types their words (⌨️) gets a few seconds more
+const typeExtra = (k) => (G.online && G.players[k] && G.players[k].typ ? (OPTS.typing.vals.includes(G.opts.typing) ? G.opts.typing : OPTS.typing.def) * 1000 : 0);
+const turnTime = () => Math.max(3, G.opts.time - G.speed * 2) * 1000 + typeExtra(G.turn);
 
 function newGame() {
   const u = signedIn(), meSeat = mySeat();
@@ -701,18 +715,21 @@ function drawTimer(left) {
 }
 
 // seat: who tapped (online: the host passes the seat a tap came from; a tap on this device is NET.seat)
-function tapLetter(L, seat) {
+// w: the word, when the player typed it (⌨️ online) instead of saying it out loud
+function tapLetter(L, seat, w) {
   if (!G || G.phase !== 'play' || G.used.includes(L) || !G.letters.includes(L)) return;
   if (G.lesson && seat !== 'bot' && !lessonTapOK(L)) return;
   if (G.online) {
     if (seat == null && watching()) return;   // 👀 watchers can't tap
     if (seat == null) seat = NET.seat;
     if (seat !== G.turn) { if (seat === NET.seat) toast(`It’s ${esc(G.players[G.turn].name)}’s turn`); return; }
-    if (NET.mode === 'client') { NET.net && NET.net.send({ t: 'act', a: { k: 'tap', L } }); return; }
+    if (NET.mode === 'client') { NET.net && NET.net.send({ t: 'act', a: w ? { k: 'tap', L, w } : { k: 'tap', L } }); return; }
   }
+  w = G.online && w && firstLetter(w) === L ? w : null;
   sTap();
   G.used.push(L); G.letterCount++; G.players[G.turn].letters = (G.players[G.turn].letters || 0) + 1;
-  G.history.push({ L, p: G.turn, speed: G.speed });
+  G.history.push(w ? { L, p: G.turn, speed: G.speed, w } : { L, p: G.turn, speed: G.speed });
+  if (w) toast(`💬 ${esc(G.players[G.turn].name)}: “${esc(w)}”`);
   const k = document.querySelector(`.key[data-l="${L}"]`);
   if (k) { k.classList.add('used', 'pop'); setTimeout(() => k.classList.remove('pop'), 400); }
   if (G.used.length >= G.letters.length) {          // every letter used: they all come back, faster
@@ -754,7 +771,7 @@ function challenge(seat) {
   if (!canChallenge(seat)) return;
   const h = lastTap();
   G.left = Math.max(0, deadline - performance.now()); G.phase = 'challenge';
-  G.challenge = { who: h.p, L: h.L, by: seat, votes: {} };
+  G.challenge = { who: h.p, L: h.L, by: seat, votes: {}, w: h.w || null };
   cancelAnimationFrame(raf); clearTimeout(awayT);
   sBuzz(); persist(); render(); phaseCard();
 }
@@ -903,6 +920,55 @@ function lessonTip() {
   return { title: '🗣️ Your turn again!', point: '#wheel', body: '<p>D and C are used up (they’re dark). Say another animal, then tap the letter it starts with.</p><p>Like <b>“Horse!”</b> → tap <b>H</b>.</p>' };
 }
 
+// ── ⌨️ typing words online (for a player with no mic, or who'd rather type) ──
+// Saying the word out loud is still the main way. A player who picks ⌨️ Type gets a box on their turn: the word's
+// first letter is tapped for them, and everyone sees the word. They get a few extra seconds (the host's ⌨️ setting).
+const KEY_TYPE = 'letterDash.v1.typing';
+let myTyping = load(KEY_TYPE, false) === true;
+function cleanWord(w) { return String(w || '').replace(/[^\p{L}\p{N} '’-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 30); }
+function firstLetter(w) { return (cleanWord(w).normalize('NFD')[0] || '').toUpperCase(); }
+function setTyping(on) {
+  myTyping = !!on; save(KEY_TYPE, myTyping);
+  if (NET.mode === 'client') { NET.net && NET.net.send({ t: 'typ', on: myTyping }); return; }
+  if (NET.mode === 'host') {
+    const x = G && G.online ? G.players[NET.seat] : NET.lobby && NET.lobby[NET.seat];
+    if (x) x.typ = myTyping;
+    if (G && G.online && G.phase === 'play' && G.turn === NET.seat) deadline += myTyping ? typeExtra(G.turn) : -(OPTS.typing.vals.includes(G.opts.typing) ? G.opts.typing : OPTS.typing.def) * 1000;
+    hostChanged();
+  }
+}
+function sendWord() {
+  const inp = $('typeIn'); if (!inp || !G) return;
+  const w = cleanWord(inp.value), L = firstLetter(w);
+  if (!w) { inp.focus(); return; }
+  if (!G.letters.includes(L)) { toast(`${esc(L || '?')} isn’t on the wheel. Try another word!`); return; }
+  if (G.used.includes(L)) { toast(`${esc(L)} is used up! Pick a word with a lit letter.`); return; }
+  inp.value = '';
+  tapLetter(L, null, w);
+}
+function renderTypeBox() {
+  const tb = $('typebox'), me = G.online && !watching() ? G.players[NET.seat] : null;
+  $('typeT').hidden = !me;
+  if (me) $('typeT').textContent = me.typ ? '🎤 Say' : '⌨️ Type';
+  if (me && me.typ && G.phase === 'play' && G.turn === NET.seat) {
+    if (tb.dataset.m !== 'in') {
+      tb.dataset.m = 'in';
+      tb.innerHTML = `<form id="typeF" autocomplete="off"><input id="typeIn" maxlength="30" placeholder="Type your word…" aria-label="Type your word" enterkeyhint="send" autocapitalize="words" spellcheck="false"><button type="submit">➡️ Send</button></form>`;
+      $('typeF').onsubmit = (e) => { e.preventDefault(); sendWord(); };
+      setTimeout(() => { const i = $('typeIn'); if (i) i.focus(); }, 30);
+    }
+    tb.hidden = false; return;
+  }
+  const h = lastTap();
+  if (G.online && h && h.w && ['play', 'challenge', 'paused'].includes(G.phase)) {
+    const k = 'w:' + G.history.length + ':' + h.w;
+    if (tb.dataset.m !== k) { tb.dataset.m = k; tb.innerHTML = `<div class="said">💬 ${esc(G.players[h.p].name)}: <b>“${esc(h.w)}”</b></div>`; }
+    tb.hidden = false; return;
+  }
+  tb.dataset.m = ''; tb.innerHTML = ''; tb.hidden = true;
+}
+$('typeT').onclick = () => setTyping(!myTyping);
+
 // ── drawing ──
 function showGame() { $('start').hidden = true; $('room').hidden = true; $('roomBox').innerHTML = ''; $('game').hidden = false; buildWheel(); render(); }
 function showStart() {
@@ -939,6 +1005,7 @@ function render() {
   $('wheel').classList.toggle('watch', !!G.online && !mine);
   $('wheel').classList.toggle('mine', mine && G.phase === 'play');
   $('undo').hidden = $('pause').hidden = !canControl();
+  renderTypeBox();
   const ch = canChallenge(G.online ? NET.seat : null), lt = lastTap();
   $('chal').hidden = !ch;
   $('wnote').hidden = !(G.online && watching());
@@ -1053,7 +1120,8 @@ function phaseCard() {
   } else if (G.phase === 'challenge' && G.challenge) {
     const c = G.challenge, who = P[c.who], me = G.online ? NET.seat : -1;
     const q = `<div class="em">⚠️</div><h2>Challenge!</h2>
-      <p>Did ${c.who === me ? '<b>you</b>' : `${who.e} <b>${esc(who.name)}</b>`} say a real word for <b>${esc(G.topic.n)}</b> that starts with <b>${esc(c.L)}</b>?</p>`;
+      ${c.w ? `<p>${c.who === me ? '<b>You</b>' : `${who.e} <b>${esc(who.name)}</b>`} typed <b>“${esc(c.w)}”</b>. Does it count for <b>${esc(G.topic.n)}</b>?</p>`
+        : `<p>Did ${c.who === me ? '<b>you</b>' : `${who.e} <b>${esc(who.name)}</b>`} say a real word for <b>${esc(G.topic.n)}</b> that starts with <b>${esc(c.L)}</b>?</p>`}`;
     if (!G.online) {
       showCard(q + `<div class="btns"><button class="big" data-act="chYes">✅ Yes, it counts</button>
         <button class="soft" data-act="chNo" style="color:#c2255c">❌ No, ${esc(who.name)} is out</button></div>`, 'phase');
@@ -1062,7 +1130,7 @@ function phaseCard() {
     const vs = voters(), got = vs.filter((i) => i in c.votes).length, mine = c.votes[me];
     const tally = `<p class="vote">🗳️ ${got} of ${vs.length} voted</p>`;
     let btns = '';
-    if (c.who === me) btns = '<p class="note">🗣️ Tell everyone your word! The others are voting.</p>';
+    if (c.who === me) btns = c.w ? '<p class="note">The others are voting on your word.</p>' : '<p class="note">🗣️ Tell everyone your word! The others are voting.</p>';
     else if (vs.includes(me) && mine == null) btns = `<div class="btns"><button class="big" data-act="chYes">✅ It counts</button><button class="soft" data-act="chNo" style="color:#c2255c">❌ It didn’t count</button></div>`;
     else if (mine != null) btns = `<p class="note">You voted ${mine ? '✅ it counts' : '❌ it didn’t count'}. Waiting for the others…</p>`;
     if (NET.mode === 'host' && got < vs.length) btns += '<div class="btns"><button class="soft" data-act="chCount">⏩ Count the votes now</button></div>';
@@ -1165,8 +1233,10 @@ const OPT_HELP = {
   target: 'How many rounds a player has to win to win the whole game. The last player left in a round wins a ⭐.',
   letters: '“20 easy” leaves out the hard letters Q, U, V, X, Y and Z. “All 26” uses every letter.',
   cats: 'Which topics come up: 🧸 easy ones like Animals or Foods, 🧠 tricky ones like Countries or Science words, or 🎲 a mix of both.',
+  typing: 'Extra seconds on the clock for a player who types their words instead of saying them, because typing takes longer. Saying words with the 🎤 mic is still the best way to play.',
 };
-const OPT_NAMES = { time: '⏱️ Time', target: '⭐ To win', letters: '🔤 Letters', cats: '🏷️ Topics' };
+const OPT_NAMES = { time: '⏱️ Time', target: '⭐ To win', letters: '🔤 Letters', cats: '🏷️ Topics', typing: '⌨️ Typing time' };
+const TYPE_HELP = 'Say your word out loud with the 🎤 mic (the best way), or type it if you have no mic. A typed word shows on everyone’s screen, its letter is tapped for you, and you get a few extra seconds.';
 
 // The online box on the start screen: your name, start a room, or join one.
 function renderOnline() {
@@ -1224,11 +1294,14 @@ function renderRoom() {
   const L = NET.lobby || [], host = NET.mode === 'host', o = NET.opts || setup.online;
   A.wantAvatars(L.map((x) => x.userId).filter(Boolean));
   const rows = L.map((x, i) => `<div class="lobrow"><span class="av" data-vid="${i}">${x.userId ? A.avatarHTML(x.userId, x.e, '52px') : x.e}</span>
-    <span class="nm">${esc(x.name)}${x.host ? '<span class="tag">host</span>' : ''}${i === NET.seat ? '<span class="tag">you</span>' : ''}${mediaTags(x)}</span></div>`).join('');
+    <span class="nm">${esc(x.name)}${x.host ? '<span class="tag">host</span>' : ''}${i === NET.seat ? '<span class="tag">you</span>' : ''}${mediaTags(x)}${x.typ ? ' ⌨️' : ''}</span></div>`).join('');
   const m = NET.media;
   const media = m ? `<div class="mrow"><button class="${m.mic ? 'on' : ''}" data-r="mic">${m.mic ? '🎤 Mic is on' : '🔇 Turn on mic'}</button><button class="${m.cam ? 'on' : ''}" data-r="cam">${m.cam ? '📷 Camera is on' : '📷 Turn on camera'}</button></div>
     <p class="small center">🗣️ Turn on your mic so everyone hears your words!</p>` : '';
-  const optRows = ['time', 'target', 'letters', 'cats'];
+  const me = !watching() && L[NET.seat];
+  const words = me ? `<div class="opt" style="margin-top:10px;text-align:center"><b>${A.tip('🗣️ Your words', TYPE_HELP)}</b><div class="seg" style="justify-content:center">
+      <button data-r="say" aria-pressed="${!me.typ}">🎤 Say them</button><button data-r="type" aria-pressed="${!!me.typ}">⌨️ Type them</button></div></div>` : '';
+  const optRows = ['time', 'target', 'letters', 'cats', 'typing'];
   const settings = host
     ? `<div class="panel opts room-opts" style="margin-top:12px">${optRows.map((k) => `<div class="opt"><b>${A.tip(OPT_NAMES[k], OPT_HELP[k])}</b><div class="seg">${OPTS[k].vals.map((v, i) => `<button data-ropt="${k}" data-i="${i}" aria-pressed="${o[k] === v}">${OPTS[k].label(v)}</button>`).join('')}</div></div>`).join('')}</div>`
     : A.settingsList(optRows.map((k) => ({ label: OPT_NAMES[k], value: OPTS[k].label(o[k]), text: OPT_HELP[k] })));
@@ -1236,7 +1309,7 @@ function renderRoom() {
       <h2>🌐 Room code</h2><div class="roomcode">${esc(NET.code)}</div>${A.changeCodeButton()}
       <p class="small">Others open <b>James Games</b>, tap <b>🔑 Join with a code</b> and type this code, or open the link.</p>
       <div class="mrow"><button data-r="share">📤 Share link</button></div></div>
-    <div class="panel"><h2>👫 Players (${L.length}/${MAX_ONLINE})</h2>${rows}${media}${A.watchLobbyHTML ? A.watchLobbyHTML() : ''}</div>
+    <div class="panel"><h2>👫 Players (${L.length}/${MAX_ONLINE})</h2>${rows}${media}${words}${A.watchLobbyHTML ? A.watchLobbyHTML() : ''}</div>
     ${A.timeEstimate ? A.timeEstimate('letter-dash', lengthGuess(o, Math.max(2, L.length))) : ''}
     ${settings}
     <div class="center" style="margin:14px 0">
@@ -1258,6 +1331,7 @@ $('roomBox').addEventListener('click', async (e) => {
   }
   const r = b.dataset.r;
   if (r === 'mic' || r === 'cam') toggleMedia(r);
+  else if (r === 'say' || r === 'type') setTyping(r === 'type');
   else if (r === 'leave') askLeave();
   else if (r === 'start') { if (NET.mode === 'host' && NET.lobby.length >= 2) newOnlineGame(NET.lobby); }
   else if (r === 'share') {
@@ -1287,7 +1361,8 @@ function showHow() {
     <li style="background:#f4efff">⏰ Too slow? You’re <b>out</b> this round. The last player left wins a ⭐.</li>
     <li style="background:#f4efff">⚡ All the letters gone? They all come back and the timer gets faster!</li>
     <li style="background:#f4efff">⚠️ Someone tapped without saying a real word? Tap <b>Challenge</b> before the next player taps. Everyone else votes, and if it didn’t count, that player is out this round.</li>
-    <li style="background:#f4efff">🌐 Online: turn on your 🎤 mic so everyone hears you. Only the player whose turn it is can tap. The host can tap ↩️ Undo to let someone try again.</li></ul>
+    <li style="background:#f4efff">🌐 Online: turn on your 🎤 mic so everyone hears you. Only the player whose turn it is can tap. The host can tap ↩️ Undo to let someone try again.</li>
+    <li style="background:#f4efff">⌨️ No mic? Pick <b>Type them</b> in the room (or tap ⌨️ Type in the game). Type your word and tap ➡️ Send: everyone sees it, and you get a few extra seconds.</li></ul>
     <div class="btns"><button class="big" data-act="close">👍 Got it</button></div>`);
 }
 
@@ -1330,7 +1405,7 @@ async function hostRoom(resume, takeOver, handoff) {
       if (handoff) return true;
     } else {
       G = null; NET.seat = 0;
-      NET.lobby = [{ name: myName(), host: true, token: myToken, userId: (signedIn() && signedIn().id) || null, peerId: peer.id, cam: false, mic: false, e: (setup.players[0] && setup.players[0].e) || FACES[0] }];
+      NET.lobby = [{ name: myName(), host: true, token: myToken, userId: (signedIn() && signedIn().id) || null, peerId: peer.id, cam: false, mic: false, typ: myTyping, e: (setup.players[0] && setup.players[0].e) || FACES[0] }];
       showRoom();
     }
   } catch (e) {
@@ -1356,7 +1431,7 @@ function hostOnJoin(conn, msg) {
       if (L.length >= MAX_ONLINE) return { error: `This room is full (${MAX_ONLINE} players).` };
       L.push({ e: freeFace(L) }); i = L.length - 1;
     }
-    L[i] = { name, token, userId, peerId: conn.peer, host: false, cam: false, mic: false, e: L[i].e || freeFace(L) };
+    L[i] = { name, token, userId, peerId: conn.peer, host: false, cam: false, mic: false, typ: !!L[i].typ, e: L[i].e || freeFace(L) };
     return { seat: i };
   }
   // the same device (or the same account) coming back
@@ -1370,7 +1445,14 @@ function hostOnJoin(conn, msg) {
 function hostOnMessage(seat, msg) {
   if (!msg) return;
   if (again && (reacts.fromPlayer(seat, msg) || again.fromPlayer(seat, msg))) return;
-  if (msg.t === 'act' && G && G.online && msg.a && msg.a.k === 'tap' && typeof msg.a.L === 'string') tapLetter(msg.a.L, seat);
+  if (msg.t === 'act' && G && G.online && msg.a && msg.a.k === 'tap' && typeof msg.a.L === 'string') tapLetter(msg.a.L, seat, cleanWord(msg.a.w) || null);
+  else if (msg.t === 'typ') {   // ⌨️ this player types their words (or goes back to saying them)
+    const x = G && G.online ? G.players[seat] : NET.lobby && NET.lobby[seat];
+    if (x && x.typ !== !!msg.on) {
+      if (G && G.online && G.phase === 'play' && G.turn === seat) deadline += (msg.on ? 1 : -1) * (OPTS.typing.vals.includes(G.opts.typing) ? G.opts.typing : OPTS.typing.def) * 1000;
+      x.typ = !!msg.on; hostChanged();
+    }
+  }
   else if (msg.t === 'act' && G && G.online && msg.a && msg.a.k === 'challenge') challenge(seat);
   else if (msg.t === 'act' && G && G.online && msg.a && msg.a.k === 'vote') vote(seat, !!msg.a.ok);
   else if (msg.t === 'media') {
@@ -1404,7 +1486,7 @@ function newOnlineGame(list) {
   const id = newId();
   G = { id, startedAt: Date.now(), online: { code: NET.code },
     players: list.map((x, i) => ({ name: x.name, e: x.e || FACES[i % FACES.length], stars: 0, letters: 0, userId: x.userId || null,
-      token: x.token || null, peerId: x.peerId || null, host: !!x.host, away: !!x.away, out: !!x.out, cam: !!x.cam, mic: !!x.mic })),
+      token: x.token || null, peerId: x.peerId || null, host: !!x.host, away: !!x.away, out: !!x.out, cam: !!x.cam, mic: !!x.mic, typ: !!x.typ })),
     opts: { ...NET.opts }, round: 0, recent: [], first: -1, phase: 'ready' };
   NET.lobby = null;
   NET.seat = Math.max(0, G.players.findIndex((p) => p.host));
@@ -1414,7 +1496,7 @@ function newOnlineGame(list) {
 // After a game: back to the room with the same people, to change the settings or let new people in.
 function backToLobby() {
   if (NET.mode !== 'host' || !G) return;
-  NET.lobby = G.players.filter((p) => !p.away || p.host).map((p) => ({ name: p.name, host: !!p.host, token: p.token, userId: p.userId, peerId: p.peerId, cam: !!p.cam, mic: !!p.mic, e: p.e }));
+  NET.lobby = G.players.filter((p) => !p.away || p.host).map((p) => ({ name: p.name, host: !!p.host, token: p.token, userId: p.userId, peerId: p.peerId, cam: !!p.cam, mic: !!p.mic, typ: !!p.typ, e: p.e }));
   for (const [c] of NET.net.conns) {   // the connections' seat numbers follow the room's order
     const i = NET.lobby.findIndex((x) => x.peerId === c.peer);
     if (i >= 0) NET.net.conns.set(c, i); else NET.net.conns.delete(c);
@@ -1433,7 +1515,7 @@ function stateFor(seat) {
   g.players.forEach((p) => { delete p.token; });
   return { t: 'state', seat, G: g, left, code: NET.code };
 }
-function lobbyView() { return NET.lobby.map(({ name, host, peerId, userId, cam, mic, e }) => ({ name, host, peerId, userId, cam, mic, e })); }
+function lobbyView() { return NET.lobby.map(({ name, host, peerId, userId, cam, mic, typ, e }) => ({ name, host, peerId, userId, cam, mic, typ: !!typ, e })); }
 function broadcast() {
   if (NET.mode !== 'host' || !NET.net) return;
   if (G && G.online) NET.net.broadcast((seat) => stateFor(seat));
@@ -1470,6 +1552,7 @@ async function joinRoom(code, retry, watch = false) {
     await client.connect();
     leaveOnline(true);
     Object.assign(NET, { mode: 'client', code, peer, net: client, msg: '', lost: false, seat: watch ? -1 : 0, watching: watch });
+    if (!watch && myTyping) client.send({ t: 'typ', on: true });   // ⌨️ this player types their words
     onlineForm.code = code;
     setupMedia(peer);
     setURL(watch ? { watch: code } : { join: code });
@@ -1523,6 +1606,8 @@ function clientState(msg) {
       sTap();
       const L = G.history[G.history.length - 1].L, k = document.querySelector(`.key[data-l="${L}"]`);
       if (k) { k.classList.add('pop'); setTimeout(() => k.classList.remove('pop'), 400); }
+      const w = G.history[G.history.length - 1].w;
+      if (w) toast(`💬 ${esc(G.players[G.history[G.history.length - 1].p].name)}: “${esc(w)}”`);
       if (G.speed > was.speed) toast(`🎉 All letters used!<br>⚡ Faster now: ${Math.max(3, G.opts.time - G.speed * 2)} s`);
     } else if (G.history.length < was.history.length && G.round === was.round) toast(`↩️ ${esc(G.players[G.turn].name)}, try again!`);
     if (G.phase === 'out' && was.phase !== 'out') sBuzz();
