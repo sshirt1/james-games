@@ -26,7 +26,8 @@ const CSS = `#sad{position:fixed;inset:0;z-index:20;overflow:auto;-webkit-overfl
 .sa-chip{display:inline-block;border-radius:9px;padding:1px 8px;margin:2px;font-weight:800;font-size:15px;color:#fff}.sa-chip.kg{background:var(--green)}.sa-chip.k1{background:var(--blue)}.sa-chip.kn{background:#8d8066}.sa-chip.kx{background:#111;box-shadow:inset 0 0 0 2px #e64980}
 .sa-board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;max-width:860px;margin:10px auto}
 .sa-board .card{height:clamp(54px,calc((100dvh - 470px)/5),100px)}
-.sa-board .card.mine:not(.open){opacity:.92}
+.sa-board .card.mine{opacity:.45}.sa-board .card[data-sa]{cursor:pointer}.sa-board .card[data-sa]:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
+.sa-lock{position:sticky;bottom:0;z-index:2;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:10px 0 calc(10px + env(safe-area-inset-bottom));margin:0 -12px;background:linear-gradient(transparent,rgba(15,21,48,.92) 30%)}
 .sa-key{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin:4px 0 8px}.sa-key .lg{font-size:14px}
 .sa-row{display:flex;align-items:center;gap:10px;width:100%;min-height:64px;margin-top:8px;padding:8px 12px;border-radius:16px;background:rgba(255,255,255,.1);text-align:left;font-weight:700}.sa-row.on{background:var(--gold);color:var(--dark)}.sa-row>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
 .sa-form{background:rgba(0,0,0,.2);border-radius:18px;padding:10px;margin:8px auto;max-width:640px}
@@ -54,6 +55,7 @@ export class Pairs {
       if (/\S\s+\S/.test(raw)) this.o.toast('Just one word! ☝️');
       if (w !== raw) e.target.value = w;
       this.word = w;
+      if (this.err) { this.err = ''; this.el.querySelector('.sa-err')?.remove(); }
     });
     this.el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'saClue') { e.preventDefault(); this.tap('send'); } });
   }
@@ -149,13 +151,13 @@ export class Pairs {
     const st = this.row.state;
     return `<div class="sa-board">${st.words.map((w, i) => {
       const kd = this.kind(i), open = kd?.[3], can = tap && !open && this.map[i] === 'n';
-      const cls = ['card', kd ? kd[0] : '', open ? 'open' : kd ? 'peek' : '', kd && !open && this.map[i] !== 'n' ? 'mine' : '', can && i === this.pick ? 'pick' : ''].join(' ');
+      const cls = ['card', kd ? kd[0] : '', open ? 'open' : kd ? 'peek' : '', tap && !open && this.map[i] !== 'n' ? 'mine' : '', can && i === this.pick ? 'pick' : ''].join(' ');
       return `<button class="${cls}" ${can ? `data-sa="card" data-v="${i}"` : 'tabindex="-1"'} aria-label="${esc(`${w}${kd ? `, ${kd[2]}` : ''}${open ? ', turned over' : ''}`)}">${kd ? `<i class="ic">${kd[1]}</i>` : ''}<span class="w ${w.length > 8 ? 'long' : ''}" style="--n:${w.length}">${esc(w)}</span></button>`;
     }).join('')}</div>`;
   }
   keyHTML() {
     const n = esc(this.them().name), over = this.row.status !== 'active';
-    return `<div class="sa-key"><span class="lg kg">▲ Your agents</span><span class="lg k1">● ${n}’s agents</span><span class="lg kn">🚶 Bystander</span><span class="lg kx">🎭 Double agent</span></div>${over ? '' : `<p class="soft" style="font-size:15px;margin:2px 0">Only you can see your own map: the cards with a colored edge.</p>`}`;
+    return `<div class="sa-key"><span class="lg kg">▲ Your agents</span><span class="lg k1">● ${n}’s agents</span><span class="lg kn">🚶 Bystander</span><span class="lg kx">🎭 Double agent</span></div>${over ? '' : `<p class="soft" style="font-size:15px;margin:2px 0">Only you can see your own map: the cards with a colored edge. Your partner’s agents are somewhere else.</p>`}`;
   }
   // A clue and the cards turned over for it, in a line: "Ann gave OCEAN 2: ✅ WHALE 🚶 BOAT"
   picksHTML(c) {
@@ -177,7 +179,7 @@ export class Pairs {
     const g = this.row, st = g.state, k = this.seat(), them = this.them(), n = esc(them.name), over = g.status !== 'active', mine = !over && g.turn === this.me;
     const lim = +st.cfg?.clues || 10, both = found(st, 0) + found(st, 1), cur = (st.h || [])[st.h.length - 1];
     this.L.wantAvatars(g.players.map((p) => p.id));
-    let act = '', tap = false;
+    let act = '', tap = false, lock = '';
     if (over) {
       const won = g.winners?.length === 2;
       act = `<p class="sa-done">${won ? '🎉 You found all 16 agents together!' : st.why === 'double' ? '🎭 The double agent got you!' : st.why === 'clues' ? '⏳ Out of clues!' : this.L.lateText(st, k, them.name) || (st.quit === k ? '🏳️ You ended the game.' : `🏳️ ${n} ended the game.`)}</p>
@@ -189,8 +191,8 @@ export class Pairs {
       const l = st.last && st.last.by === k && cur.p.includes(st.last.i) ? st.last : null, some = cur.p.length > 0;
       act = `${l ? `<p class="ev">✅ <b>${esc(st.words[l.i])}</b> is one of ${n}’s agents! ${st.left ? 'Guess again, or stop here.' : ''}</p>` : `<p class="ev">Your turn: <b>${n}</b> sent you a clue.</p>`}
         <div class="clue tg" style="margin:4px auto"><span class="cw">${esc(cur.w)}</span><span class="cn">${cur.n}</span></div>
-        <p>You can turn over up to <b>${plural(st.left, 'more card')}</b>.</p>
-        <div class="row" style="margin-top:6px"><button class="btn gold" data-sa="lock" ${this.pick < 0 || this.busy ? 'disabled' : ''}>${this.pick < 0 ? '👆 Tap a card' : `🔒 Lock in ${esc(st.words[this.pick])}`}</button><button class="btn gray" data-sa="stop" ${some && !this.busy ? '' : 'disabled'}>✋ Stop guessing</button></div>`;
+        <p>Tap a card, then lock it in. You can turn over up to <b>${plural(st.left, 'more card')}</b>.</p>`;
+      lock = `<div class="sa-lock"><button class="btn gold" data-sa="lock" ${this.pick < 0 || this.busy ? 'disabled' : ''}>${this.pick < 0 ? '👆 Tap a card' : `🔒 Lock in ${esc(st.words[this.pick])}`}</button><button class="btn gray" data-sa="stop" ${some && !this.busy ? '' : 'disabled'}>✋ Stop guessing</button></div>`;
     } else if (mine) {
       const left = AGENTS - found(st, k);
       act = `<p class="ev">Your turn: give ${n} a clue for your agents.</p>
@@ -211,7 +213,7 @@ export class Pairs {
     return `<div class="sa-top"><button data-sa="close" aria-label="Back">☰</button><b>🕵️ Secret Agents</b><button data-sa="clues" aria-label="Every clue so far">📜 Clues</button></div>
       <div class="sa-vs"><div>${this.face(this.me)}You</div><span>🤝</span>${this.L.themLink(them, this.face(them.id))}</div>
       <div class="sa-count"><span>🕵️ Found ${both} of ${ALL}</span><span>📣 ${plural(Math.max(0, lim - (st.used || 0)), 'clue')} left</span></div>
-      ${err}${this.newsHTML()}<div class="act">${act}</div>${this.boardHTML(tap)}${this.keyHTML()}${this.L.guestNote()}${foot}`;
+      ${err}${this.newsHTML()}<div class="act">${act}</div>${this.boardHTML(tap)}${lock}${this.keyHTML()}${this.L.guestNote()}${foot}`;
   }
   cluesHTML() {
     const st = this.row.state, k = this.seat(), n = esc(this.them().name);

@@ -41,7 +41,7 @@ const FILES = ['./', './index.html', './homeplay.js', './fits.js', './manifest.j
   './capture-the-flag/', './capture-the-flag/index.html', './capture-the-flag/engine.js', './capture-the-flag/game.js', './capture-the-flag/net.js', './capture-the-flag/thumb.jpg',
   './chinese-patience/', './chinese-patience/index.html', './chinese-patience/engine.js', './chinese-patience/game.js', './chinese-patience/net.js', './chinese-patience/thumb.jpg',
   './mind-match/', './mind-match/index.html', './mind-match/engine.js', './mind-match/game.js', './mind-match/net.js', './mind-match/cards.js', './mind-match/thumb.jpg',
-  './secret-agents/', './secret-agents/index.html', './secret-agents/engine.js', './secret-agents/words.js', './secret-agents/game.js', './secret-agents/net.js', './secret-agents/thumb.jpg',
+  './secret-agents/', './secret-agents/index.html', './secret-agents/engine.js', './secret-agents/words.js', './secret-agents/game.js', './secret-agents/duel.js', './secret-agents/net.js', './secret-agents/thumb.jpg',
   './fill-the-blank/', './fill-the-blank/index.html', './fill-the-blank/engine.js', './fill-the-blank/cues.js', './fill-the-blank/game.js', './fill-the-blank/net.js', './fill-the-blank/thumb.jpg',
   './if-you-were/', './if-you-were/index.html', './if-you-were/engine.js', './if-you-were/game.js', './if-you-were/net.js', './if-you-were/questions.js', './if-you-were/thumb.jpg',
   './echo-cave/', './echo-cave/index.html', './echo-cave/engine.js', './echo-cave/game.js', './echo-cave/net.js', './echo-cave/words.js', './echo-cave/thumb.jpg',
