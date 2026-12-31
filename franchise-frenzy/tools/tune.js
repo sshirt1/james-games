@@ -123,17 +123,20 @@ const STEPS = [[0.1, 'level'], [0.25, 'level'], [0.4, 'earn'], [0.55, 'level'], 
 // after the tasks, and prints the hours it took, when each task was done (% of the time) and the longest wait between two.
 if (process.argv[2] === 'check') {
   const [from, to, file] = [+process.argv[3] || 5, +process.argv[4] || 60, process.argv[5]];
-  // A team like a real one at level L + 1: about 100 athletes by level 5, 350 by 12, 5000 by 60 (times `x`), rolled from boxes.
-  const team = (L, x) => { const S = { cards: {}, perks: { money: Math.min(10, Math.floor(x * L / 6)) } }; seed = 99;
-    for (let l = 0; l < L; l++) { for (let i = 0; i < Math.round(x * (12 + Math.min(l, 60) * 2.2)); i += 10) for (const id of FF.rollCards('big', rnd, 0, l)) S.cards[id] = (S.cards[id] || 0) + 1; }
+  // A team like a real one at level L + 1: about 200 athletes and copies by level 12, 2500 by 31, 12000 by 61 (times `x`), rolled from boxes.
+  const team = (L, x) => { const S = { level: 0, cards: {}, perks: { money: Math.min(10, Math.floor(x * L / 12)), speed: Math.min(10, Math.floor(x * L / 8)) } }; seed = 99;
+    for (let l = 0; l < L; l++) { S.level = l; FF.giveStarters(S); for (let i = 0; i < Math.round(x * (8 + 4.6 * Math.pow(l, 1.1))); i += 10) for (const id of FF.rollCards('big', rnd, 0, l, FF.lineup(l).slice(0, FF.stationCount(l)))) S.cards[id] = (S.cards[id] || 0) + 1; }
+    S.level = L; FF.giveStarters(S);
+    for (const c of FF.CARDS) if (c.special && Math.round(x * L / 8)) S.cards[c.id] = Math.round(x * L / 8); // and legends won in events
     return S; };
   for (let L = from - 1; L < to; L++) {
     const teams = file ? { yours: JSON.parse(fs.readFileSync(file, 'utf8')) } : { small: team(L, 0.4), usual: team(L, 1), big: team(L, 2.5) };
     for (const [name, S] of Object.entries(teams)) {
       const at = [], tasks = FF.tasksFor(L); sitting = TARGET[L] < 3 ? 6 * H : 25 * 60;
       const r = playBoard(L, 0, 400, FF.pricesFor({ L }), null, (time, q) => { if (q.t === 'task') at[q.i] = time; return false; }, { S, tasks });
+      const sz = FF.sizeFor({ ...S, level: L }, FF.newBoard(L)).map((x) => x / FF.par(L)); // the team next to the usual one (1), money maker by money maker
       const s = at.filter((x) => x != null).sort((a, b) => a - b), wait = Math.max(...s.map((x, i) => x - (s[i - 1] || 0)));
-      console.log(`L${L + 1} ${name.padEnd(5)} ${(r.end / H).toFixed(1)}h awake (planned ${(TARGET[L] * AWAKE).toFixed(1)})  longest wait ${(wait / H).toFixed(1)}h = ${Math.round(wait / r.end * 100)}%  ${tasks.map((q, i) => `${q.t[0]}${q.s ?? ''}:${Math.round(at[i] / r.end * 100)}`).join(' ')}`);
+      console.log(`L${L + 1} ${name.padEnd(5)} ${(r.end / H).toFixed(1)}h awake (planned ${(TARGET[L] * AWAKE).toFixed(1)})  longest wait ${(wait / H).toFixed(1)}h = ${Math.round(wait / r.end * 100)}%  team ${sz.map((x) => x.toFixed(1)).join('/')}  ${tasks.map((q, i) => `${q.t[0]}${q.s ?? ''}:${Math.round(at[i] / r.end * 100)}`).join(' ')}`);
     }
   }
   process.exit(0);
