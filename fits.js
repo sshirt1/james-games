@@ -41,6 +41,7 @@ window.JG_FITS = {
   'comet-keys': { solo: 1, ch: 1, min: 8, age: 7 },
   'pinball': { solo: 1, min: 5, age: 5 },
   'dragon-speller': { solo: 1, min: 10, age: 5 },
+  'math-mountain': { solo: 1, min: 10, age: 5 },
   'tick-tock-shop': { solo: 1, min: 10, age: 5 },
   'jam-room': { solo: 1, min: 10, age: 4 },
   'letter-dash': { on: [2, 8], best: [3, 6], pass: [2, 8], min: 10, age: 7 },
