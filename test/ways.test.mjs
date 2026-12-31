@@ -22,6 +22,8 @@ const set = (a) => [...new Set(a)].sort();
 assert.deepEqual(set(Object.keys(FITS).filter((f) => FITS[f].ch)), set(CH.map((g) => g[0])), 'fits.js ch must list exactly the games in CHALLENGE_GAMES');
 const team = set(CH.filter((g) => g[3] || TOGETHER.includes(g[0])).map((g) => g[0]));
 assert.deepEqual(set(Object.keys(FITS).filter((f) => FITS[f].ch === 'team')), team, "fits.js ch: 'team' must be the team games (4th item in CHALLENGE_GAMES, or TOGETHER)");
+// 👥 group challenges: a game's own 📬 Group challenge box (its start screen has a heading starting with 📬)
+for (const f of Object.keys(FITS).filter((x) => FITS[x].group)) assert.match(read(`${f}/game.js`), /📬 Group challenge/, `${f} is a group challenge in fits.js but has no 📬 Group challenge box`);
 // 🎉 live
 const live = set(Object.keys(FITS).filter((f) => FITS[f].on && !FITS[f].async));
 assert.deepEqual(live, set(NIGHT.map((g) => g[0].replace(/-race$/, ''))), 'live games (on, not async) must match NIGHT_GAMES');
@@ -34,4 +36,4 @@ for (const g of GAMES.filter((x) => !x.hidden)) {
 for (const g of GAMES) assert.match(g.added || '', /^20\d\d-[01]\d-[0-3]\d$/, `${g.folder} needs added: 'YYYY-MM-DD' in GAMES (✨ New this week)`);
 for (const f of Object.keys(FITS)) assert.ok(GAMES.some((g) => g.folder === f), `fits.js has ${f}, which isn't in GAMES`);
 const n = (k) => GAMES.filter((g) => !g.hidden && FITS[g.folder] && k(FITS[g.folder])).length;
-console.log(`ok: ${n((x) => x.solo)} solo, ${n((x) => x.ch)} challenge (${team.length} team), ${n((x) => x.on && !x.async)} live`);
+console.log(`ok: ${n((x) => x.solo)} solo, ${n((x) => x.ch)} challenge (${team.length} team, ${n((x) => x.group)} group), ${n((x) => x.on && !x.async)} live`);

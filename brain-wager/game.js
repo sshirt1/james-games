@@ -8,7 +8,8 @@
 // The game's name is in GAME below (and on the home page, README, search and stats pages).
 import { NetHost, NetClient, createPeer, randomCode, hostPeerId, probeRoom } from './net.js';
 import { BackupHost } from '../pinochle/js/backup.js';
-import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
+import { account, signIn, signOut, signInGuest, verify, supabaseClient as sb } from '../pinochle/js/account.js';
+import { guestNote } from '../pinochle/js/guest.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder, rememberAvatar } from '../pinochle/js/avatar.js';
 import { Media } from '../pinochle/js/media.js';
 import { HostTools } from '../pinochle/js/hosttools.js';
@@ -918,7 +919,11 @@ async function openEvent(code, { quiet = false } = {}) {
   setURL({ t: code });
   if (!quiet) { ui = 'event'; EV = { loading: true, code }; render(); }
   await verify().catch(() => {});
-  if (!account.user) { EV = { needSignIn: true, code }; ui = 'event'; render(); return; }
+  if (!account.user) {
+    EV = { needSignIn: true, code }; ui = 'event'; render();
+    try { const peek = await rpc('brain_wager_peek', { p_code: code }); if (EV?.needSignIn && EV.code === code) { EV.peek = peek; render(); } } catch (e) { /* the screen works without it */ }
+    return;
+  }
   try {
     const ev = await rpc('brain_wager_event', { p_code: code });
     EV = ev ? { ...ev, code } : { missing: true, code };
@@ -930,6 +935,33 @@ async function openEvent(code, { quiet = false } = {}) {
 async function joinEvent() {
   try { await rpc('brain_wager_join', { p_code: EV.code }); toast('You’re in! 🎉'); } catch (e) { toast(e.message); }
   openEvent(EV.code);
+}
+// 🔗 Someone opened the link with no account: they join as a 👤 guest with just a name (pinochle/js/account.js).
+async function joinAsGuest() {
+  const name = String(form.guestName ?? form.name ?? '').trim();
+  if (name.length < 2) { NET.msg = 'Type your name first (2 letters or more).'; render(); return; }
+  NET.busy = true; NET.msg = ''; render();
+  try {
+    await signInGuest(name);
+    await rpc('brain_wager_join', { p_code: EV.code });
+    NET.busy = false; toast(`You’re in, ${account.user.name}! 🎉`);
+    openEvent(EV.code);
+  } catch (e) { NET.busy = false; NET.msg = e.message; render(); }
+}
+// 📨 Invite a whole 🏘️ group or picked friends (brain_wager_group.sql): the invite stays on their lists until it closes.
+async function inviteGroup() {
+  const ev = EV; if (!ev?.code) return;
+  const send = async (args) => {
+    const r = await rpc('brain_wager_invite', { p_code: ev.code, p_group: null, p_ids: null, ...args });
+    (await import('../pinochle/js/friends.js')).pushInvites(r?.ids);
+    return r;
+  };
+  const kind = ev.kind === 'tournament' ? 'tournament' : 'quiz';
+  const { openInvite } = await import('../pinochle/js/friends.js');
+  openInvite({ code: ev.code, game: GAME.folder, label: `${GAME.emoji} the ${GAME.name} ${kind}`,
+    what: `Invite people to your ${kind} “${ev.name}”. It stays on their lists until it closes.`,
+    groupNote: 'Everyone in the group gets a 🔔 notification (if they turned them on) and sees it in 💡 Quiz time on their home page until it closes.',
+    through: { group: (id) => send({ p_group: id }), friends: (ids) => send({ p_ids: ids }) } });
 }
 async function createEvent() {
   if (!account.user) { toast('Sign in first.'); return; }
@@ -1298,8 +1330,12 @@ function mineHTML() {
   if (!account.user) return '';
   if (mine == null) return '<p class="hint">Loading your quizzes…</p>';
   if (!mine.length) return mineErr ? `<p class="hint">${esc(mineErr)}</p>` : '';
-  return `<h3 class="left">📅 Your quizzes and tournaments</h3>${mine.map((x) => {
+  return `<h3 class="left">📅 Yours</h3>${mine.map((x) => {
     const r = x.round;
+    if (x.invited) {
+      return `<div class="evrow"><span class="e" style="font-size:30px">📨</span><span class="w"><b>${esc(x.name)}</b><span>${esc(`${x.from} invited you to ${x.kind === 'tournament' ? 'a tournament' : 'a quiz'}${r?.status === 'open' ? ` · ${leftText(r.closesAt)} left` : ''}`)}</span></span>
+        <button class="btn go small" data-a="openEvent" data-v="${esc(x.code)}">👀 See</button><button class="btn gray small" data-a="noThanks" data-v="${esc(x.code)}" aria-label="No thanks">✖</button></div>`;
+    }
     let sub = x.settled ? '🏁 Finished' : !r ? '' : r.status === 'soon' ? `🔒 ${x.rounds > 1 ? `Round ${r.no} opens` : 'Opens'} ${when(r.opensAt)}`
       : r.answered >= x.n ? `✅ Done · ${x.rounds > 1 ? `round ${r.no} ` : ''}closes in ${leftText(r.closesAt)}` : `⏰ ${x.rounds > 1 ? `Round ${r.no}: ` : ''}${leftText(r.closesAt)} left to play`;
     const play = !x.settled && r && r.status === 'open' && r.answered < x.n;
@@ -1317,14 +1353,20 @@ function menuHTML() {
     ${account.user ? '' : `<div class="prow"><span class="lab2">Your name</span><input data-f="name" value="${esc(form.name)}" maxlength="16" placeholder="Name"></div>`}
     <div class="menugrid">
       <button class="big go" data-a="host" ${NET.busy ? 'disabled' : ''}>🌐 Live game<small>Everyone plays at once, with a room code</small></button>
-      <button class="big" data-a="make" data-v="quiz">📅 Take your time<small>A quiz people play when they can</small></button>
-      <button class="big gold" data-a="make" data-v="tournament">🏆 Tournament<small>Rounds on a schedule, with standings</small></button>
       <button class="big" data-a="practice">🙂 Practice<small>Play alone on this device</small></button>
     </div>
     ${pickCodeButton()}
     ${joinBox(form.code, NET.busy)}
     ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
-    ${mineHTML()}
+    <div class="grpbox">
+      <h3 class="left">📬 Group challenge</h3>
+      <p class="hint">For lots of people at once, like a class, a team at work or the family. Everyone plays when they can. Share one link anyone can join, or invite a whole 🏘️ group.</p>
+      <div class="menugrid">
+        <button class="big" data-a="make" data-v="quiz">📅 Quiz<small>One round, open 1 day to 2 weeks</small></button>
+        <button class="big gold" data-a="make" data-v="tournament">🏆 Tournament<small>A round every day or week, with standings</small></button>
+      </div>
+      ${mineHTML()}
+    </div>
     <div class="menugrid">
       <button class="big" data-a="stats">📊 Stats<small>${account.user ? 'Yours and your friends’' : 'Your friends’'}</small></button>
       <button class="big" data-a="help">❓ How to play<small>With an example</small></button>
@@ -1395,7 +1437,7 @@ function createHTML() {
   const nr = t ? m.rounds : 1, open = t ? m.open : m.open;
   const last = new Date(Date.now() + ((t ? m.every * (nr - 1) : 0) + open) * 3600000);
   return `<h2>${t ? '🏆 New tournament' : '📅 New quiz'}</h2>
-    <p class="hint">${t ? 'Several rounds that open on a schedule. Everyone plays each round when they can, and the standings add up to a champion.' : 'Everyone plays it whenever they like before it closes, then sees how everyone did.'}</p>
+    <p class="hint">${t ? 'A group challenge with several rounds that open on a schedule, like a weekly office quiz. Everyone plays each round when they can, and the standings add up to a champion.' : 'A group challenge: everyone plays it whenever they like before it closes, then sees how everyone did.'}</p>
     <div class="field"><b>Name</b><input data-f="mkName" value="${esc(m.name)}" maxlength="40" placeholder="${esc(`${account.user?.name || 'My'}’s ${t ? 'tournament' : 'quiz'}`)}"></div>
     <div class="settings">
       <div class="step"><span>${tip('📚 Questions', HELP.level)}</span>${seg(LEVELS, m.level, 'mLevel')}</div>
@@ -1407,7 +1449,7 @@ function createHTML() {
         <div class="step"><span>${tip('👑 Champion', HELP.champ)}</span>${seg(CHAMPS, m.champ, 'mChamp')}</div>`
       : `<div class="step"><span>${tip('⌛ Open for', HELP.open)}</span>${seg(OPEN_Q, m.open, 'mOpen')}</div>`}
     </div>
-    <p class="hint">${t ? `Round 1 opens as soon as you make it. The last round closes ${when(last)}.` : `It opens now and closes ${when(last)}.`} You get a link to send everyone.</p>
+    <p class="hint">${t ? `Round 1 opens as soon as you make it. The last round closes ${when(last)}.` : `It opens now and closes ${when(last)}.`} Then send one link to everyone, or invite a whole group.</p>
     <div class="row sticky"><button class="btn gray" data-a="menu">↩️ Back</button><button class="btn go" data-a="createEvent" ${NET.busy ? 'disabled' : ''}>${NET.busy ? '⏳ Making it…' : '✅ Make it'}</button></div>`;
 }
 
@@ -1416,17 +1458,34 @@ function eventHTML() {
   const v = EV || {};
   const back = '<button class="btn gray" data-a="toMenu">↩️ Back</button>';
   if (v.loading) return `${NAME_TAG}<p class="hint">Loading…</p><div class="row">${back}</div>`;
-  if (v.needSignIn) return `${NAME_TAG}<h2>🔑 Sign in to play</h2><p>Take-your-time quizzes and tournaments keep everyone’s scores, so they need a free James Games account (a name and a PIN).</p>${accountHTML()}<div class="row">${back}</div>`;
+  if (v.needSignIn) {
+    const p = v.peek, t = p?.kind === 'tournament';
+    const top = p ? `<h2>${t ? '🏆' : '📅'} ${esc(p.name)}</h2><p>${t ? 'A tournament' : 'A quiz'} by <b>${esc(p.host)}</b> · ${plural(p.players, 'player')} so far</p>
+      <p class="hint">${t ? `${p.rounds} rounds · ` : ''}${p.n} questions · ${optName(TIMES, p.secs)} each · ${optName(LEVELS, p.level)}</p>` : `<h2>📬 A group challenge</h2>`;
+    if (p?.settled) return `${NAME_TAG}${top}<p class="note">This one is over.</p><div class="row">${back}</div>`;
+    return `${NAME_TAG}${top}
+      ${form.showSignIn ? accountHTML() : `<div class="field"><b>Your name</b><input data-f="guestName" value="${esc(form.guestName || form.name)}" maxlength="20" placeholder="Name" autocapitalize="words"></div>
+      <div class="row"><button class="btn go" data-a="joinGuest" ${NET.busy ? 'disabled' : ''}>${NET.busy ? '⏳ One moment…' : '▶️ Join as a guest'}</button></div>
+      ${NET.msg ? `<p class="note">${esc(NET.msg)}</p>` : ''}
+      <p class="hint">Just a name, kept on this device. You can make a free account later and keep your scores.</p>
+      <div class="row"><button class="btn gray small" data-a="showSignIn">🔑 I have an account</button></div>`}
+      <div class="row">${back}</div>`;
+  }
   if (v.err) return `${NAME_TAG}<p class="note">${esc(v.err)}</p><div class="row"><button class="btn" data-a="openEvent" data-v="${esc(v.code)}">🔄 Try again</button>${back}</div>`;
   if (v.missing) return `${NAME_TAG}<h2>😕 No quiz with code ${esc(v.code)}</h2><p>Check the code. The host may have deleted it.</p><div class="row">${back}</div>`;
   const t = v.kind === 'tournament';
   const what = `${t ? `${v.rounds} rounds · ` : ''}${v.n} questions · ${optName(TIMES, v.secs)} each · ${optName(LEVELS, v.level)}`;
   if (!v.joined) {
     return `${NAME_TAG}<h2>${t ? '🏆' : '📅'} ${esc(v.name)}</h2><p>${t ? 'A tournament' : 'A quiz'} by <b>${esc(v.host)}</b> · ${plural(v.players, 'player')} so far</p><p class="hint">${what}</p>
-      ${v.settled ? '<p class="note">This one is over.</p>' : `<div class="row"><button class="btn go" data-a="joinEvent">✅ Join</button></div>`}<div class="row">${back}</div>`;
+      ${v.invitedBy ? `<p>📨 <b>${esc(v.invitedBy)}</b> invited you.</p>` : ''}
+      ${v.settled ? '<p class="note">This one is over.</p>' : `<div class="row"><button class="btn go" data-a="joinEvent">✅ Join</button></div>`}<div class="row">${back}${v.invitedBy && !v.settled ? `<button class="btn gray small" data-a="noThanks" data-v="${esc(v.code)}">✖ No thanks</button>` : ''}</div>`;
   }
   const me = account.user?.id;
-  let h = `${NAME_TAG}<h2>${t ? '🏆' : '📅'} ${esc(v.name)}</h2><p class="hint">${t ? 'Tournament' : 'Quiz'} by ${v.isHost ? 'you' : esc(v.host.name)} · ${what}</p>`;
+  let h = `${NAME_TAG}<h2>${t ? '🏆' : '📅'} ${esc(v.name)}</h2><p class="hint">${t ? 'Tournament' : 'Quiz'} by ${v.isHost ? 'you' : esc(v.host.name)} · ${what}</p>${guestNote()}`;
+  const invites = v.settled ? '' : `<h3 class="left">📨 Invite people</h3>
+    <div class="evrow"><span class="w"><b>🔗 One link for everyone</b><span>Anyone who opens it can join, with their account or as a guest. Or they type the code <b style="color:#ffe066;letter-spacing:2px;display:inline">${esc(v.code)}</b> in 🔑 Got a room code?</span></span><button class="btn small" data-a="shareEvent">📤 Share</button></div>
+    ${account.user?.guest ? '' : `<div class="evrow"><span class="w"><b>🏘️ A group, or friends</b><span>Each one gets a 🔔 and sees it on their home page until it closes.</span></span><button class="btn small" data-a="inviteGroup">📨 Invite</button></div>`}`;
+  if ((v.players || []).length <= 1) h += invites;
   // standings
   const players = v.players || [];
   const opened = (v.roundList || []).filter((r) => r.status !== 'soon').length;
@@ -1467,10 +1526,7 @@ function eventHTML() {
   h += `<h3 class="left">🏆 Standings</h3>${standTable(st, (k) => `<span class="av">${avatarHTML(players[k].id, '🙂')}</span> ${players[k].id === me ? 'You' : esc(players[k].name)}`, { rounds: v.rounds, champ: v.champ, meSeat: players.findIndex((p) => p.id === me), final: v.settled, playedRounds: Math.max(1, opened) })}`;
   h += `<p class="hint">${t ? (v.champ === 'drop' ? 'The champion has the most points with each player’s lowest round left out. ' : 'The champion has the most points over all the rounds. ') + 'A tie goes to whoever won the most rounds (⭐). A missed round is 0.' : 'Anyone who hasn’t played yet shows 0.'}</p>`;
   // invite
-  if (!v.settled) {
-    h += `<h3 class="left">📨 Invite people</h3><p class="hint">Send the link, or have them type the code <b style="color:#ffe066;letter-spacing:2px">${esc(v.code)}</b> in ${GAME.name}. They sign in and tap Join.</p>
-      <div class="row"><button class="btn small" data-a="shareEvent">📤 Share link</button></div>${inviteButton(v.code)}`;
-  }
+  if ((v.players || []).length > 1) h += invites;
   if (notif === 'off') h += '<div class="row"><button class="btn gray small" data-a="notifOn">🔔 Tell me when a round is ready</button></div>';
   else if (notif === 'install') h += '<p class="hint">🔔 Tip: add James Games to your Home Screen to get a buzz when a new round is ready.</p>';
   h += `<p class="hint">👥 ${players.map((p) => esc(p.name)).join(', ')}</p>`;
@@ -1548,8 +1604,9 @@ function helpHTML() {
   <p>If the game marked your answer wrong but you think it’s right, tap <b>⚖️ I was right</b>. The host checks it (after they’ve played that round), and if they say yes, it counts.</p>
   <h3>🎮 Ways to play</h3>
   <p>🌐 <b>Live:</b> everyone plays at the same time with a room code, and sees the scores after every question.</p>
-  <p>📅 <b>Take your time:</b> make a quiz, send the link, and everyone plays whenever they like before it closes.</p>
-  <p>🏆 <b>Tournament:</b> several rounds that open on a schedule (like one a week). The standings add up, and a champion is crowned at the end. A round you miss counts as 0.</p>
+  <p>📬 <b>Group challenge:</b> for lots of people, and everyone plays whenever they like before it closes. Send one link that anyone can join (with an account, or as a guest with just a name), or invite a whole 🏘️ group or some friends, who each get a 🔔 and see it on their home page.</p>
+  <p>📅 <b>Quiz:</b> one round, open from 1 day to 2 weeks.</p>
+  <p>🏆 <b>Tournament:</b> several rounds that open on a schedule (like one a week), good for a club or a team at work. The standings add up, and a champion is crowned at the end. A round you miss counts as 0.</p>
   <p>🙂 <b>Practice:</b> play alone.</p>
   <div class="row"><button class="btn go" data-a="close">👍 Got it</button></div></div>`;
 }
@@ -1583,6 +1640,12 @@ async function act(a, v) {
     case 'review': return openReview(v);
     case 'openEvent': return openEvent(v);
     case 'joinEvent': return joinEvent();
+    case 'joinGuest': return joinAsGuest();
+    case 'inviteGroup': return inviteGroup();
+    case 'noThanks':
+      try { await rpc('brain_wager_invite_dismiss', { p_code: v }); toast('Okay, it’s off your list.'); } catch (e) { toast(e.message); return; }
+      if (ui === 'event') { act('toMenu'); return; }
+      loadMine(); return;
     case 'shareEvent': return share(EV.name, `Play my ${GAME.name} ${EV.kind === 'tournament' ? 'tournament' : 'quiz'} “${EV.name}”! Code ${EV.code}`, evLink(EV.code));
     case 'shareRoom': return share(GAME.name, `Join my ${GAME.name} game! Room code ${NET.code}`, linkTo({ join: NET.code }));
     case 'notifOn':
@@ -1693,6 +1756,7 @@ document.addEventListener('input', (e) => {
   }
   const f = t.dataset.f;
   if (f === 'mkName') { make.name = t.value; return; }
+  if (f === 'guestName') { form.guestName = t.value; return; }
   if (f) form[f] = f === 'code' ? t.value.toUpperCase() : t.value;
 });
 document.addEventListener('keydown', (e) => {

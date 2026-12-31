@@ -3,13 +3,14 @@
 // solo: fun alone (against the computer, or a one-player game). min: a usual game in minutes (real games' average is
 // used instead once there is one, JG_LENGTHS). age: the youngest it suits (a guess to adjust, not a rule).
 // ch: has 📬 take-turns challenges with a friend (1: head to head, 'team': played together); keep it in step with CHALLENGE_GAMES
-// and TOGETHER in pinochle/js/rivals.js. async: its online game is take-your-time, not live (so not on the home page's 🎉 live list).
+// and TOGETHER in pinochle/js/rivals.js. group: a 📬 group challenge for many people at once, by one link or a 🏘️ group
+// invite (Brain Wager's quizzes and tournaments), listed under Challenge a friend in its own part. async: its online game is take-your-time, not live (so not on the home page's 🎉 live list).
 // The home page's three ways to play (ways.js) read solo, ch and on from here. test/ways.test.mjs checks they agree with the games.
 // A new game needs a line here, or the picker and the three ways to play leave it out.
 window.JG_FITS = {
   'bingo': { on: [2, 190], min: 15, age: 5 },
   'bonus-round': { solo: 1, on: [2, 8], ch: 1, min: 5, age: 8 },   // 🏁 the live game is inside Bonus Round
-  'brain-wager': { solo: 1, on: [2, 12], min: 15, age: 9 },
+  'brain-wager': { solo: 1, on: [2, 12], group: 1, min: 15, age: 9 },   // 📬 group: its quizzes and tournaments, for many people
   'calc-quest': { solo: 1, on: [2, 8], ch: 1, min: 5, age: 8 },   // 🏁 the race is inside Calc Quest
   'capture-the-flag': { solo: 1, on: [2, 4], min: 25, age: 8 },
   'casino': { solo: 1, on: [2, 4], min: 20, age: 8 },

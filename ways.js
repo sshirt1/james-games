@@ -1,6 +1,7 @@
 // 🚪 The home page's three ways to play, which together are what makes James Games different:
 //   🙂 Play solo (#solo)            against the computer or on your own, any time    FITS solo
-//   📬 Challenge a friend (#challenge) take turns whenever you each have a minute    FITS ch (1: head to head, 'team': together)
+//   📬 Challenge a friend (#challenge) take turns whenever you each have a minute    FITS ch (1: head to head, 'team': together),
+//                                      and FITS group: a group challenge for many people (one link, or a whole 🏘️ group)
 //   🎉 Play live together (#live)    everyone joins one room with a room code        FITS on (not async: Word Garden's is take-your-time)
 // The doors are in index.html (#ways). Each opens its own list of games here, on the home page itself (#mode), so the
 // usual tiles, the 🔑 room code box and the Back button all keep working. A game shows up by itself from its line in fits.js.
@@ -21,7 +22,7 @@
     solo: { emoji: '🙂', tab: 'Solo', title: 'Play solo', sub: 'Against the computer or on your own. No waiting for anyone.', color: '#2f9e44',
       has: (x) => !!x.solo, way: 'solo' },
     challenge: { emoji: '📬', tab: 'Challenge', title: 'Challenge a friend', sub: 'You take your turn, then it’s theirs. Play whenever you each have a minute.', color: '#e8590c',
-      has: (x) => !!x.ch, way: 'duel' },
+      has: (x) => !!x.ch || !!x.group, way: 'duel' },
     live: { emoji: '🎉', tab: 'Live', title: 'Play live together', sub: 'Start a room and share its code. Everyone plays at the same time, on their own phone or tablet.', color: '#5f3dc4',
       has: (x) => !!x.on && !x.async, way: 'online' },
   };
@@ -40,13 +41,14 @@
 
   function href(k, f) {
     if (k === 'live' && race(f)) return `${f}-race/`;
-    if (k === 'challenge' && signedIn()) return `challenges/?game=${encodeURIComponent(f)}`;
+    if (k === 'challenge' && signedIn() && FITS[f]?.ch) return `challenges/?game=${encodeURIComponent(f)}`;   // a group challenge: its own 📬 box
     return `${f}/`;
   }
   function pill(k, g) {
     const x = FITS[g.folder];
     if (k === 'live') return `<span class="len" aria-label="${x.on[0]} to ${x.on[1]} players">👥 ${x.on[0]}–${x.on[1]}</span>`;
     if (k === 'challenge' && x.ch === 'team') return '<span class="len">🤝 Together</span>';
+    if (k === 'challenge' && !x.ch && x.group) return '<span class="len">👥 Group</span>';
     return '';
   }
   function tileFor(k, g) {
@@ -60,8 +62,9 @@
     // 🔥 most played first (popular.js), or 🔤 A to Z by kind
     const hot = !!window.jgOrder?.hot(), order = (l) => (hot ? window.jgOrder.sort(l) : l);
     if (k === 'challenge') {
-      return block('⚔️ Head to head', 'You both get the same puzzle or take turns. The better score wins.', order(list.filter((g) => FITS[g.folder].ch !== 'team')), k)
-        + block('🤝 Team up', 'Play together, not against each other. Beat your best as a team.', order(list.filter((g) => FITS[g.folder].ch === 'team')), k);
+      return block('⚔️ Head to head', 'You both get the same puzzle or take turns. The better score wins.', order(list.filter((g) => FITS[g.folder].ch && FITS[g.folder].ch !== 'team')), k)
+        + block('🤝 Team up', 'Play together, not against each other. Beat your best as a team.', order(list.filter((g) => FITS[g.folder].ch === 'team')), k)
+        + block('👥 Group challenges', 'For lots of people at once, like a class, a team at work or the family. Share one link anyone can join, or invite a whole group.', order(list.filter((g) => FITS[g.folder].group)), k);
     }
     if (hot) return block('🔥 Most played', window.jgOrder.known() ? 'What people played most in the last 7 days.' : '', order(list), k);
     return SECTIONS.map((sec) => block(sec.title, '', list.filter((g) => (g.section || 'kids') === sec.id), k)).join('');

@@ -16,6 +16,11 @@ trivia games, with its own name, look and questions).
 - **🌐 Live** (`?join=ABCDE`, a 5-letter room code): everyone online at once over PeerJS, like Gem Hunt. 2–12 players, 👀 watchers (`?watch=ABCDE`),
   1–5 rounds back to back with standings between rounds, 🎤/📷, host tools (stop the timer, ➕ time, ✋ wait, 👥 take
   someone out), ⏸️ finish later, How to play and tappable settings in the waiting room, ⏱ time estimate, invites.
+- **📬 Group challenge:** a 📅 quiz or a 🏆 tournament for many people at once, listed under 📬 Challenge a friend on the home
+  page (`group: 1` in `fits.js`). Two ways in: **one link** (`?t=ABC123`) that anyone can open and join, with their account
+  or as a 👤 guest with just a name; or **📨 Invite** a whole 🏘️ group or picked friends (`brain_wager_invite()` in
+  `supabase/brain_wager_group.sql`): each gets a 🔔 (kind `invite`) and the invite stays in 💡 Quiz time on their home
+  page and on the start screen until they join, say ✖ no thanks, or it closes. Anyone in it can invite.
 - **📅 Take your time** (`?t=ABC123`, a 6-letter code; `?join=ABC123` works too, for invites): one round that stays
   open 1 day to 2 weeks. Everyone plays when they can.
 - **🏆 Tournament:** 3–10 rounds; a new round opens every day to every week and stays open up to the next one.
@@ -24,7 +29,7 @@ trivia games, with its own name, look and questions).
   New rounds send a 🔔 notification (for players who turned them on) and show in **💡 Quiz time** on the home page.
 - **🙂 Practice:** alone on this device, saved for ▶️ Keep playing on the home page.
 
-Take-your-time quizzes and tournaments need a James Games account (name and PIN). Live games work for guests too.
+Making a quiz or tournament needs a James Games account; joining one by its link works as a guest too. Live games work for guests.
 
 ## Files
 - `engine.js`: answer checking (`norm`, `isRight`), question picking, live game rules, standings. No DOM.
@@ -36,6 +41,8 @@ Take-your-time quizzes and tournaments need a James Games account (name and PIN)
 - `net.js`: PeerJS rooms (a copy of Gem Hunt's, prefix `brainwager-`).
 - `supabase/brain_wager.sql`: quizzes, tournaments, answers (graded in the database by `brain_wager_match`, the same
   rules as `isRight`), the "asked lately" list, results, stats, leaderboard, medals.
+- `supabase/brain_wager_group.sql`: 👥 group challenges: lasting invites (`brain_wager_invites`), who invited you, and
+  keeping guests who are in a running quiz (`jg_guest_tidy`). Run after `brain_wager.sql`.
 - `supabase/brain_wager_cron.sql`: every 5 minutes closes finished rounds and asks `jg-push` (action `trivia_due`)
   to send "Round 2 is ready!" and "closes soon" notifications.
 
@@ -53,5 +60,6 @@ players were asked in the last year (signed-in accounts, plus what this device a
 - `node brain-wager/test/questions.test.mjs`: no repeats: no question twice (in a set or across Everyone and Kids), and no two
   questions asking the same fact in other words (pairs checked by hand as different are listed in it). Run it after
   adding questions.
+- `brain-wager/test/group.test.mjs`: group challenge invites in PGlite (friends, a group, no thanks, joining, guests).
 - `brain-wager/test/database.test.mjs`: runs the SQL in PGlite (see the file's top for how), checks the database grades
   exactly like `engine.js` for every answer in the library (23,555 cases), and plays a tournament through.
