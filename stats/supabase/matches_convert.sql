@@ -92,6 +92,7 @@ begin
   end loop;
 
   -- 🔗 links nobody has taken yet
+  if to_regclass('public.jg_async_offers') is not null then
   update jg_async_offers set state = state
     || case when game in ('daily-five', 'word-shake') then '{}'::jsonb else jsonb_build_object('o', coalesce(state -> 'o', '{}'::jsonb) || '{"rounds": 1}'::jsonb) end
     || jsonb_build_object('match', jsonb_build_object('id', substr(md5('jgmatch' || token), 1, 16), 'n', 0, 'w', jsonb_build_array(0, 0), 't', 0, 'at', to_char(now() at time zone 'America/Chicago', 'YYYY-MM-DD')))
@@ -99,5 +100,6 @@ begin
     and (game in ('bonus-round', 'cryptograms', 'calc-quest', 'treat-tray', 'dogdoku', 'comet-keys', 'daily-five', 'word-shake')
       or (game = 'two-truths' and not (state ? 'm')));
   get diagnostics offers = row_count;
+  end if;
   raise notice '🔁 % challenges became matches, % finished rounds made, % links changed', conv, made, offers;
 end $$;
