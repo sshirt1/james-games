@@ -369,10 +369,14 @@ function rivalsHTML() {
   const name = P.user.name, all = rivals.find((r) => r.game === '*'), t = rivalText(all, name), id = encodeURIComponent(P.user.id);
   const top = all ? `<p class="rvtop">${esc(t.rec)}${t.streak ? `<br><small>${esc(t.streak)}</small>` : ''}</p>` : `<p class="rvtop">You haven’t finished a challenge with ${esc(name)} yet. Pick a game and send one!</p>`;
   return `<h2>⚔️ Challenges together</h2><div class="card">${top}<div class="list">${CHALLENGE_GAMES.map(([folder, emoji, gname, team]) => {
-    const r = rivals.find((x) => x.game === folder), now = going.filter((x) => x.game === folder).length, done = together.filter((x) => x.game === folder).length;
+    const r = rivals.find((x) => x.game === folder), on = going.filter((x) => x.game === folder), now = on.length, done = together.filter((x) => x.game === folder).length;
     const line = team ? (folder === 'draw-guess' ? '🤝 A team game: take turns drawing for each other' : `🤝 A team game${done ? ` · ${done} played together` : ''}`) : rivalShort(r, name);
+    // one going already: the button opens it (one where it's my turn first) instead of starting another
+    const mine = on.find((x) => x.turn === account.user.id), cur = mine || on[0];
+    const btn = cur ? `<a class="sbtn ${mine ? 'go' : 'gray'}" href="../${folder}/?g=${encodeURIComponent(cur.id)}" aria-label="${mine ? 'Your turn: play' : 'Open'} your ${esc(gname)} game with ${esc(name)}">${mine ? '▶️ Your turn' : '👀 See game'}</a>`
+      : `<a class="sbtn go" href="../${folder}/?challenge=${id}" aria-label="Challenge ${esc(name)} in ${esc(gname)}">📬 Challenge</a>`;
     return `<div class="prow"><span class="rvico">${emoji}</span><div class="pt"><div class="pn">${esc(gname)}</div><div class="ps">${esc(line || 'No finished challenges yet')}${now ? ` · ${now} going now` : ''}</div></div>
-      <div class="pb"><a class="sbtn go" href="../${folder}/?challenge=${id}" aria-label="Challenge ${esc(name)} in ${esc(gname)}">📬 Challenge</a></div></div>`;
+      <div class="pb">${btn}</div></div>`;
   }).join('')}</div></div>`;
 }
 
@@ -656,6 +660,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !ov.hidden) closePop(); });
 $('refresh').onclick = load;
+addEventListener('pageshow', (e) => { if (e.persisted && state === 'ok') load({ quiet: true }); });   // back from a game: whose turn it is may have changed
 onAvatars(() => { if (state === 'ok') render(); });
 load();
 </script>
