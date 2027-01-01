@@ -145,7 +145,7 @@
     if (!pool(c.packs, opts.custom).length) return 'Pick at least one kind of category.';
     return null;
   }
-  // Packs as a game can use them: the Holidays pack is gone (Jan 1, 2027; its categories are in Easy and Harder), so a saved game
+  // Packs as a game can use them: the Holidays pack is gone (Jan 1, 2027, with its categories), so a saved game
   // or setting that still has it gets Easy in its place when it has nothing else.
   function cleanPacks(packs) {
     const p = (Array.isArray(packs) ? packs : []).filter((x) => x !== 'holiday');
