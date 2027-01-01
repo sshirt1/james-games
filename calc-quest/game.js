@@ -4,11 +4,16 @@ import { Board, screenHTML, keysHTML, helpList, why, show } from './pad.js';
 import { $, esc, box, toast, note, confetti } from '../pinochle/js/kidkit.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
 import { placeHTML } from '../pinochle/js/place.js';
+import { firstTime, timeTag, timeSay, groupTag, timesCard } from '../pinochle/js/leveltimes.js';
 import { accounts } from '../pinochle/js/cloudlogin.js';
 const save = smallSave({ game: 'calc_quest', key: 'calcQuest.v1', empty: E.empty, merge: E.merge, changed: () => { if (!G) menu(true); } });
 let G = null, P = null, coach = null, duel = null, duelClock = null; const D = () => save.data;
 const ping = (f, d, w) => { if (!D().set.mute) note(f, d, w); }, tune = () => [523, 659, 784, 1047].forEach((f, k) => ping(f, .3, k * .11));
 const clock = (t) => (t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} sec` : `${t} sec`), own = () => Object.values(D().done).filter((d) => d.s === 3).length, many = () => Object.keys(D().done).length;
+
+const first = (n) => firstTime('calc_quest', D().done[n]);
+// A level's first time is all the time spent on it, so leaving and coming back doesn't start the clock again
+function keepTime() { if (!G || P || G.duel || G.b.won || D().done[G.n]) return; D().sp = [G.n, G.t, G.h]; save.put(); }
 
 // ---- start screen ----
 function menu(stay) {
@@ -22,8 +27,9 @@ function menu(stay) {
     ${save.user() ? '<p>☁️ Your levels are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your levels</button>'}<a class="wide" href="../">🏠 All games</a></div>
     <div class="card"><h3>🏁 Race friends</h3><p>2 to 8 players, each on their own device. Everyone gets the same puzzles at the same time!</p><a class="wide go" href="../calc-quest-race/">🏁 Start a race</a><p style="margin:10px 0 0"><a href="../#join" style="color:inherit;font-weight:700">🔑 Got a room code?</a></p></div>
     <div class="card" data-duel>${duel ? duel.card() : '<h3>📬 Challenge a friend</h3><p>⏳ One moment…</p>'}</div>
-    ${E.GROUPS.map(([name, e], k) => { const L = Array.from({ length: E.SIZE }, (_, i) => k * E.SIZE + i + 1).filter((n) => n <= E.COUNT); return `<details class="card" ${(was ? was[k] : k === here) ? 'open' : ''}><summary>${e} ${name}<span>${L.filter((n) => d.done[n]).length} of ${L.length}</span></summary>
-      <div class="lv">${L.map((n) => { const s = d.done[n]?.s; return `<button data-n="${n}" class="${s ? 'd' : ''} ${n === up ? 'nx' : ''}" ${can.has(n) ? '' : 'disabled'} aria-label="Level ${n}${s ? `, solved ${s === 3 ? 'with no hints' : 'with a hint'}` : can.has(n) ? '' : ', locked'}">${n}<small>${s ? (s === 3 ? '✅' : '💡') : can.has(n) ? '' : '🔒'}</small></button>`; }).join('')}</div></details>`; }).join('')}
+    ${timesCard('calc_quest', Object.keys(d.done).map(first))}
+    ${E.GROUPS.map(([name, e], k) => { const L = Array.from({ length: E.SIZE }, (_, i) => k * E.SIZE + i + 1).filter((n) => n <= E.COUNT); return `<details class="card" ${(was ? was[k] : k === here) ? 'open' : ''}><summary>${e} ${name}${groupTag('calc_quest', L.map(first))}<span>${L.filter((n) => d.done[n]).length} of ${L.length}</span></summary>
+      <div class="lv">${L.map((n) => { const s = d.done[n]?.s; return `<button data-n="${n}" class="${s ? 'd' : ''} ${n === up ? 'nx' : ''}" ${can.has(n) ? '' : 'disabled'} aria-label="Level ${n}${s ? `, solved ${s === 3 ? 'with no hints' : 'with a hint'}${timeSay('calc_quest', first(n))}` : can.has(n) ? '' : ', locked'}">${n}<small>${s ? (s === 3 ? '✅' : '💡') : can.has(n) ? '' : '🔒'}</small>${timeTag('calc_quest', first(n))}</button>`; }).join('')}</div></details>`; }).join('')}
     <div class="card"><button class="sw" data-set="mute" role="switch" aria-checked="${!d.set.mute}">🔊 Sounds<b>${d.set.mute ? 'Off' : '✅ On'}</b></button></div>`;
   $('start').scrollTop = y;
 }
@@ -32,11 +38,11 @@ $('start').onclick = (e) => {
   if (x.do === 'how') how(); if (x.do === 'learn') learn(); if (x.do === 'sign') signIn();
 };
 const signIn = async () => { if (await save.signIn('Your levels will be there on any device.') && !G) menu(); duel?.start(); };
-const how = () => box('<h2>❓ How to play</h2><ol><li>Get the number on the screen to the <b>🎯 goal</b>.</li><li>You only have the keys you see, and only a few presses. Every press uses one up.</li><li>Some keys are strange! One chops off a digit, one turns the number backwards. Tap ❓ in a level to see what its keys do.</li><li>↩️ Undo and 🧹 Restart are free. Try things!</li><li>Stuck? Tap 💡 Hint. Levels you solve with no hints get a <b>✅</b>, and the others get a <b>💡</b>.</li><li>📬 In a challenge with a friend, the quicker time wins each round, and the match keeps going until one of you ends it. Playing a kid? Give them a <b>⚖️ head start</b> of 15, 30 or 60 seconds when you start the challenge.</li></ol>', [['👍 Got it', null, 'go']]);
+const how = () => box('<h2>❓ How to play</h2><ol><li>Get the number on the screen to the <b>🎯 goal</b>.</li><li>You only have the keys you see, and only a few presses. Every press uses one up.</li><li>Some keys are strange! One chops off a digit, one turns the number backwards. Tap ❓ in a level to see what its keys do.</li><li>↩️ Undo and 🧹 Restart are free. Try things!</li><li>Stuck? Tap 💡 Hint. Levels you solve with no hints get a <b>✅</b>, and the others get a <b>💡</b>.</li><li><b>⏱️ My times</b> counts only your first try at each level, with 20 seconds added for each hint.</li><li>📬 In a challenge with a friend, the quicker time wins each round, and the match keeps going until one of you ends it. Playing a kid? Give them a <b>⚖️ head start</b> of 15, 30 or 60 seconds when you start the challenge.</li></ol>', [['👍 Got it', null, 'go']]);
 
 // ---- a puzzle ----
 function open(n) {
-  const p = E.level(n); P = null; G = { n, b: new Board(p), h: 0, t: 0, hint: -1 }; window.jgUsage?.start(); start();
+  const p = E.level(n), sp = !D().done[n] && D().sp?.[0] === n ? D().sp : [n, 0, 0]; P = null; G = { n, b: new Board(p), h: sp[2], t: sp[1], hint: -1 }; window.jgUsage?.start(); start();
   const fresh = p[3].filter((k) => !'d+-x/'.includes(k[0]) && !D().saw.includes(k[0]));   // a key they haven't met
   if (fresh.length) { D().saw += fresh.map((k) => k[0]).join(''); save.put(); box(`<h2>🆕 New key${fresh.length > 1 ? 's' : ''}!</h2>${helpList([0, 0, 0, fresh])}`, [['👍 Got it', null, 'go']]); }
 }
@@ -56,19 +62,20 @@ function tap(i) {
 }
 $('pad').onclick = (e) => { const i = e.target.closest('[data-key]')?.dataset.key; if (i != null) tap(+i); };
 const undo = () => { if (P || !G?.b.undo()) return; G.hint = -1; ping(330, .1); keepDuel(); draw(); }; $('undo').onclick = undo; $('clear').onclick = () => { if (P) return; G.b.clear(); G.hint = -1; ping(260, .14); keepDuel(); draw(); };
-$('hint').onclick = () => { if (P || !G || G.b.won || G.hint >= 0) return; const h = G.b.hint(); if (!h) return; G.h++; if (!G.duel && !D().done[G.n]) { D().hl = G.n; save.put(); } if (G.duel) { G.pen += 20; toast('+20 seconds'); } G.hint = h.key; $('msg').textContent = h.back ? `💡 That way was stuck, so I took back ${h.back}. Now try the glowing key` : '💡 Try the glowing key'; ping(880, .2); keepDuel(); draw(); };
-$('menu').onclick = () => { if (P) { coach.exit(); return; } if (G?.duel) { duelMenu(); return; } menu(); };
+$('hint').onclick = () => { if (P || !G || G.b.won || G.hint >= 0) return; const h = G.b.hint(); if (!h) return; G.h++; if (!G.duel && !D().done[G.n]) { D().hl = G.n; keepTime(); } if (G.duel) { G.pen += E.PEN; toast('+20 seconds'); } G.hint = h.key; $('msg').textContent = h.back ? `💡 That way was stuck, so I took back ${h.back}. Now try the glowing key` : '💡 Try the glowing key'; ping(880, .2); keepDuel(); draw(); };
+$('menu').onclick = () => { if (P) { coach.exit(); return; } if (G?.duel) { duelMenu(); return; } keepTime(); menu(); };
 $('help').onclick = () => { if (G && !P) box(`<h2>❓ These keys</h2>${helpList(G.b.p, G.b.st)}`, [['👍 Got it', null, 'go']]); else how(); };
 addEventListener('keydown', (e) => { if (!G || $('dlg').open || document.getElementById('cloudLogin') || e.ctrlKey || e.metaKey || e.altKey || !$('start').hidden) return; if (e.key === 'Backspace') { e.preventDefault(); undo(); } });
 setInterval(() => { if (!G || G.b.won || P) return; if (G.duel) $('stars').textContent = duelTime(); else if (!document.hidden && !$('dlg').open) G.t++; }, 1000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepTime(); });
 function win() {
   if (P) return; tune(); const me = G;
   if (G.duel) { confetti(16); if (G.i < G.list.length - 1) { setTimeout(() => { if (G !== me) return; G.i++; G.b = new Board(G.list[G.i]); keepDuel(); draw(); }, 800); return; } const ms = Date.now() - G.duel.t0 + G.pen * 1000; $('stars').textContent = duelClock(ms); setTimeout(() => { if (G === me) duel.finish(ms); }, 1300); return; }
-  const s = E.mark(D(), G.n, G.h), was = D().done[G.n], t = Math.max(1, G.t); D().done[G.n] = { s, t: Math.min(t, was?.t || 86400), u: Date.now() }; save.put(); confetti(50); const up = E.nextUp(D().done);
+  const s = E.mark(D(), G.n, G.h), was = D().done[G.n], t = Math.max(1, G.t), help = E.PEN * G.h; D().done[G.n] = { s, t: Math.min(t, was?.t || 86400), f: was ? was.f || was.t : t + help, u: Date.now() }; if (D().sp?.[0] === G.n) delete D().sp; save.put(); confetti(50); const up = E.nextUp(D().done);
   setTimeout(() => {
     if (G !== me) return; const btns = [up && many() < E.COUNT ? [`▶️ Level ${up}`, () => open(up), 'go'] : ['👑 You solved them all!', () => menu(), 'go']];
     if (!save.user()) btns.push(['🔑 Sign in to keep your levels', signIn]); btns.push(['☰ All levels', () => menu()]);
-    box(`<h2>${show(me.b.st.v)}! You got it!</h2><p>Solved in ${clock(t)}${was ? ` · best ${clock(D().done[me.n].t)}` : ''}${!was && s < 3 ? ' · 💡 with a hint' : ''}</p>${placeHTML('calc_quest', many())}`, btns);
+    box(`<h2>${show(me.b.st.v)}! You got it!</h2><p>Solved in ${clock(t)}${was ? ` · first time ${clock(D().done[me.n].f)}` : help ? ` + ${clock(help)} for 💡 = <b>${clock(t + help)}</b>` : ''}</p>${placeHTML('calc_quest', many())}`, btns);
   }, 1100);
 }
 

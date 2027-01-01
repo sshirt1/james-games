@@ -51,3 +51,4 @@ dialog{border:0;border-radius:28px;padding:22px 24px;max-width:min(480px,calc(10
   #play{flex:1 1 58%;gap:20px}#tray{gap:10px;padding:18px}header h1{font-size:28px}#shelf{gap:6px;padding:10px}
 }
 @media(prefers-reduced-motion:reduce){.fall{display:none}.pop svg.big,.cell.shake svg{animation:none}}
+@media(max-width:499px){header h1{font-size:18px;white-space:nowrap;font-variant-numeric:tabular-nums}}

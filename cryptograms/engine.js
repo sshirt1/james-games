@@ -1,4 +1,5 @@
 // 🔐 Cryptograms: the rules. No screens here, so test/engine.test.mjs can run it in Node. The quotes are in levels.js.
+import { joinFirst } from '../pinochle/js/leveltimes.js';
 import { LEVELS } from './levels.js';
 export const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', COUNT = LEVELS.length, SIZE = 50;
 export const GROUPS = [['Easy Start', '🐣'], ['Warming Up', '☀️'], ['Clue Finder', '🔎'], ['Word Sleuth', '🎩'], ['Code Breaker', '🗝️'], ['Secret Keeper', '🤫'], ['Night Owl', '🦉'], ['Deep Cipher', '🧭'], ['Genius', '🧠'], ['Master', '👑']];
@@ -28,9 +29,10 @@ export const wrong = (p, guess) => Object.keys(p.answer).filter((c) => guess[c] 
 export const stars = (help) => (help === 0 ? 3 : help <= 3 ? 2 : 1);
 
 // ---- the save ----
-// done: { level: { s: stars, t: best seconds, u: when } }   part: { level: { g: guesses, k: hinted codes, h: help used, t: seconds, u: when } }
+// done: { level: { s: stars, t: best seconds, f: first time, for good (with PEN added for help; none on levels solved before 2027), u: when } }   part: { level: { g: guesses, k: hinted codes, h: help used, t: seconds, u: when } }
 // set: { nums: numbers for the code, mute }, st: when set last changed
 // race: the Cryptogram Race quotes this player has had, one bit each, as hex (../cryptograms-race/)
+export const PEN = { hint: 30, check: 15 };   // seconds a 💡 or 🔍 adds, in levels and challenges
 export const KEEP = 8;   // boards left in the middle
 export const empty = () => ({ done: {}, part: {}, set: { nums: 0, mute: 0 }, st: 0, race: '' });
 // Both players' (or devices') seen quotes together
@@ -46,7 +48,7 @@ export function merge(a, b) {
   const o = empty();
   for (const x of [a, b]) {
     if (!x) continue;
-    for (const [k, v] of Object.entries(x.done || {})) if (lvl(k) && v) { const d = o.done[k]; o.done[k] = { s: Math.max(d?.s || 1, int(v.s, 3)), t: Math.min(d?.t || 86400, int(v.t, 86400) || 86400), u: Math.max(d?.u || 0, when(v.u)) }; }
+    for (const [k, v] of Object.entries(x.done || {})) if (lvl(k) && v) { const d = o.done[k]; o.done[k] = { s: Math.max(d?.s || 1, int(v.s, 3)), t: Math.min(d?.t || 86400, int(v.t, 86400) || 86400), u: Math.max(d?.u || 0, when(v.u)), ...joinFirst(d?.f, v.f, 999999) }; }
     for (const [k, v] of Object.entries(x.part || {})) { const p = lvl(k) && tidy(v); if (p && !(o.part[k]?.u > p.u)) o.part[k] = p; }
     o.race = joinSeen(o.race, x.race);
     if ((+x.st || 0) >= o.st) { o.st = when(x.st); o.set = { nums: x.set?.nums ? 1 : 0, mute: x.set?.mute ? 1 : 0 }; }

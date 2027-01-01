@@ -3,11 +3,12 @@ import { SHAPES, COLORS, BANDS, shapeOf, colorOf, matches, solve, solved, makeCh
 import { LEVELS } from './levels.js';
 import { accounts, openSignIn } from '../pinochle/js/cloudlogin.js';
 import { placeHTML } from '../pinochle/js/place.js';
+import { timeTag, timeSay, groupTag, timesCard, short } from '../pinochle/js/leveltimes.js';
 const $ = (id) => document.getElementById(id), KEY = 'treatTray.v1', still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let S = null; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* */ }
-S = { done: {}, cur: null, ...(S || {}) };   // done: {level: 2 = no hints, 1 = with hints}; cur: the puzzle being played
+S = { done: {}, cur: null, times: {}, ...(S || {}) };   // times: { f: {level: first time, for good, with PEN for each hint}, sp: [level, seconds, hints] spent so far on the one not solved yet }. done: {level: 2 = no hints, 1 = with hints}; cur: the puzzle being played
 const local = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
-const save = () => { if (P) return; if (G?.duel) { keepDuel(); return; } S.dirty = (S.dirty || 0) + 1; local(); clearTimeout(sendT); sendT = setTimeout(send, 4000); };
+const save = () => { if (P) return; if (G?.duel) { keepDuel(); return; } spent(); S.dirty = (S.dirty || 0) + 1; local(); clearTimeout(sendT); sendT = setTimeout(send, 4000); };
 let sendT = 0, acct = null;
 let G = null, P = null, coach = null, sel = null, noting = false, past = [], duel = null, duelClock = null;
 
@@ -32,7 +33,16 @@ const treat = (t, cls) => art(shapeOf(t), colorOf(t), cls);
 function clueHTML(c, ok) { const cells = Array(c.w * c.h).fill('<i class="q"></i>'); for (const [x, y, s, k] of c.c) cells[y * c.w + x] = `<i>${art(s, k)}</i>`; return `<div class="clue ${ok ? 'ok' : ''} ${c.w === 3 && c.h === 3 ? 'whole' : ''}" style="grid-template-columns:repeat(${c.w},auto)">${cells.join('')}</div>`; }
 
 // ---- playing ----
-function open(n) { S.cur = S.cur?.n === n ? S.cur : { n, tray: Array(9).fill(null), nt: Array.from({ length: 9 }, () => [-1, -1]), hints: 0 }; G = S.cur; begin(); if (G.tray.every((t) => t == null)) window.jgUsage?.start(); }
+const PEN = 20, first = (n) => S.times.f?.[n] ?? null;   // seconds a 💡 adds, in levels and challenges
+// t: seconds so far. A tray begun before there was a clock has none, so it never gets a time.
+function open(n) {
+  const sp = !S.done[n] && S.times.sp?.[0] === n ? S.times.sp : [n, 0, 0];
+  if (S.cur?.n !== n) S.cur = { n, tray: Array(9).fill(null), nt: Array.from({ length: 9 }, () => [-1, -1]), hints: sp[2], t: sp[1] };
+  else if (S.cur.t == null && !S.cur.hints && S.cur.tray.every((t) => t == null)) S.cur.t = sp[1];
+  G = S.cur; begin(); if (G.tray.every((t) => t == null)) window.jgUsage?.start();
+}
+// What's been spent on an unsolved puzzle stays when its tray is emptied or another one is opened
+function spent() { const c = S.cur; if (c && c.t != null && !S.done[c.n]) S.times.sp = [c.n, c.t, c.hints]; }
 function begin() { G.clues ||= null; sel = null; noting = false; past = []; $('start').hidden = true; save(); render(); }
 const clues = () => (P ? P.clues : G.duel ? G.list[G.i] : LEVELS[G.n]);
 const answer = () => solve(clues(), 1)[0];
@@ -47,14 +57,18 @@ let pop = -1;
 function check() {
   if (!solved(G.tray, clues())) { if (!P && G.tray.every((t) => t != null)) say('Almost! Look at the clues with no ✓.'); return; }
   if (P) return; if (G.duel) { duelSolved(); return; }
+  const was = S.done[G.n], t = G.t == null ? null : Math.max(1, G.t), help = PEN * G.hints;
+  if (!was && t != null) S.times.f = { ...S.times.f, [G.n]: t + help }; if (S.times.sp?.[0] === G.n) delete S.times.sp;
   S.done[G.n] = Math.max(S.done[G.n] || 0, G.hints ? 1 : 2); S.cur = null; save();
   party(); setTimeout(() => {
     const up = LEVELS.findIndex((_, i) => !S.done[i]), more = up >= 0;
-    ask(`<h2>🎉 Yummy! Perfect tray!</h2><p>${G.hints ? `Solved with ${G.hints === 1 ? '1 hint' : G.hints + ' hints'}.` : '⭐ Solved with no hints!'}</p>${placeHTML('treat_tray', Object.keys(S.done).length, 'puzzle')}${more ? `<button class="wide go" data-v="next">▶️ Next puzzle</button>` : '<p>You solved every single one, all the way to Master!</p>'}<button class="wide" data-v="menu">🍪 Pick a puzzle</button>`, (v) => (v === 'next' ? open(up) : menu()));
+    ask(`<h2>🎉 Yummy! Perfect tray!</h2><p>${G.hints ? `Solved with ${G.hints === 1 ? '1 hint' : G.hints + ' hints'}.` : '⭐ Solved with no hints!'}</p>${t == null ? '' : `<p>⏱️ ${short('treat_tray', t)}${was ? (first(G.n) ? ` · first time ${short('treat_tray', first(G.n))}` : '') : help ? ` + ${short('treat_tray', help)} for 💡 = <b>${short('treat_tray', t + help)}</b>` : ''}</p>`}${placeHTML('treat_tray', Object.keys(S.done).length, 'puzzle')}${more ? `<button class="wide go" data-v="next">▶️ Next puzzle</button>` : '<p>You solved every single one, all the way to Master!</p>'}<button class="wide" data-v="menu">🍪 Pick a puzzle</button>`, (v) => (v === 'next' ? open(up) : menu()));
   }, still ? 200 : 900);
 }
+const soloTime = () => (G.t == null ? '' : ` · ${innerWidth < 500 ? '' : '⏱️ '}${short('treat_tray', G.t)}`);
+setInterval(() => { if (!G || P || G.duel || G.t == null || document.hidden || $('dlg').open || !$('start').hidden || solved(G.tray, clues())) return; G.t++; if (G.t % 15 === 0) { spent(); local(); } $('title').textContent = $('title').textContent.replace(/ · .*$/, '') + soloTime(); }, 1000);
 function render() {
-  const cl = clues(); $('title').textContent = P ? '🎓 Practice' : G.duel ? duelTitle() : `${BANDS[Math.floor(G.n / 24)].icon} ${innerWidth < 500 ? '' : 'Puzzle '}${G.n + 1}`;
+  const cl = clues(); $('title').textContent = P ? '🎓 Practice' : G.duel ? duelTitle() : `${innerWidth < 500 && G.t != null ? '' : BANDS[Math.floor(G.n / 24)].icon + ' '}${innerWidth < 500 ? '' : 'Puzzle '}${G.n + 1}${soloTime()}`;
   document.body.classList.toggle('prac', !!P); for (const id of ['undo', 'clear', 'hint']) $(id).hidden = !!P; $('notes').hidden = !!P;
   $('clues').innerHTML = cl.map((c) => clueHTML(c, matches(G.tray, c) >= 0)).join('');
   $('tray').innerHTML = G.tray.map((t, i) => { const [s, k] = G.nt[i]; return `<button class="cell ${i === pop ? 'pop' : ''}" data-cell="${i}" aria-label="Row ${Math.floor(i / 3) + 1}, spot ${i % 3 + 1}${t == null ? ', empty' : `, ${COLORS[colorOf(t)]} ${SHAPES[shapeOf(t)]}`}">${t != null ? treat(t, 'big') : s >= 0 || k >= 0 ? `<span class="nt">${s >= 0 ? art(s, -1) : '<b></b>'}${k >= 0 ? art(-1, k) : ''}</span>` : ''}</button>`; }).join(''); pop = -1;
@@ -110,12 +124,12 @@ $('notes').onclick = () => { noting = !noting; sel = null; render(); };
 $('undo').onclick = () => { if (past.length) { [G.tray, G.nt] = JSON.parse(past.pop()); sel = null; save(); render(); } };
 $('clear').onclick = () => { if (G.tray.every((t) => t == null) && G.nt.every(([a, b]) => a < 0 && b < 0)) return; ask('<h2>Empty the tray?</h2><button class="wide go" data-v="n">Keep playing</button><button class="wide" data-v="y">🧹 Empty it</button>', (v) => { if (v === 'y') { keep(); G.tray = Array(9).fill(null); G.nt = Array.from({ length: 9 }, () => [-1, -1]); save(); render(); } }); };
 $('hint').onclick = () => {
-  const a = answer(), bad = G.tray.findIndex((t, i) => t != null && t !== a[i]); G.hints++; if (G.duel) { G.pen += 20; keepDuel(); say('💡 +20 seconds'); }
+  const a = answer(), bad = G.tray.findIndex((t, i) => t != null && t !== a[i]); G.hints++; if (G.duel) { G.pen += PEN; keepDuel(); say('💡 +20 seconds'); }
   if (bad >= 0) { save(); say('This one belongs somewhere else.'); const c = $('tray').children[bad]; c.classList.add('shake', 'aim'); setTimeout(() => c.classList.remove('shake', 'aim'), 1600); return; }
   // the emptiest help first: a treat that a clue shows
   const free = G.tray.map((t, i) => i).filter((i) => G.tray[i] == null); if (!free.length) return; const i = free[Math.floor(Math.random() * free.length)]; put(i, a[i]);
 };
-$('menu').onclick = () => (P ? coach.exit() : G?.duel ? duelMenu() : menu());
+$('menu').onclick = () => { if (P) coach.exit(); else if (G?.duel) duelMenu(); else { if (G && S.cur) save(); menu(); } };
 
 function say(t) { let e = document.getElementById('say'); if (!e) { e = document.createElement('div'); e.id = 'say'; e.setAttribute('role', 'status'); e.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#4a2338;color:#fff;border-radius:16px;padding:12px 18px;z-index:9;font-weight:600;width:max-content;max-width:calc(100vw - 30px)'; document.body.append(e); } e.textContent = t; e.hidden = false; clearTimeout(say.t); say.t = setTimeout(() => { e.hidden = true; }, 2600); }
 function ask(html, then) { const d = $('dlg'); d.innerHTML = html; d.oncancel = (e) => e.preventDefault(); d.onclick = (e) => { const v = e.target.dataset?.v; if (v) { d.close(); then?.(v); } }; d.showModal(); }
@@ -131,13 +145,14 @@ function menu() {
   $('start').innerHTML = `<div class="card"><div class="show">${[0, 4, 8].map((t) => treat(t)).join('')}</div><h2>Treat Tray</h2><p>Use the clues to work out where every treat goes!</p>${placeHTML('treat_tray', Object.keys(S.done).length, 'puzzle')}
     <button class="wide go" data-open="${next < 0 ? 0 : next}">▶️ ${S.cur ? 'Keep going' : any ? 'Next puzzle' : 'Play'}</button><button class="wide" id="how" data-played="${Object.keys(S.done).length}">❓ How to play</button><button class="wide learn" id="learn">🎓 Learn to play</button>${acct?.account.user ? `<p id="cloud" style="margin:18px 0 4px">☁️ Saved on ${esc(acct.account.user.name)}'s account</p>` : '<button class="wide" id="signin">🔑 Sign in to keep your stars</button>'}<a class="ic" style="margin-top:12px;font-size:18px" href="../">🏠 All games</a></div>
     <div class="card" data-duel>${duel ? duel.card() : '<h3>📬 Challenge a friend</h3><p>⏳ One moment…</p>'}</div>
-    ${BANDS.map((b, k) => { const ns = Array.from({ length: 24 }, (_, i) => k * 24 + i); return `<details class="card grp" ${(was && here === shown ? was[k] : k === here) ? 'open' : ''}><summary>${b.icon} ${b.name}<span>${ns.filter((n) => S.done[n]).length === 24 ? '✅ ' : ''}${ns.filter((n) => S.done[n]).length} of 24</span></summary><div class="nums">${ns.map((n) => `<button data-open="${n}" ${S.done[n] || n === up || n === S.cur?.n ? '' : 'disabled'} class="${S.done[n] === 2 ? 's' : S.done[n] ? 'd' : n === up ? 'up' : ''}" aria-label="Puzzle ${n + 1}${S.done[n] ? ', solved' : ''}">${n + 1}${S.done[n] === 2 ? '⭐' : S.done[n] ? '✓' : ''}</button>`).join('')}</div></details>`; }).join('')}`;
+    ${timesCard('treat_tray', Object.keys(S.done).map(first))}
+    ${BANDS.map((b, k) => { const ns = Array.from({ length: 24 }, (_, i) => k * 24 + i); return `<details class="card grp" ${(was && here === shown ? was[k] : k === here) ? 'open' : ''}><summary>${b.icon} ${b.name}${groupTag('treat_tray', ns.map(first))}<span>${ns.filter((n) => S.done[n]).length === 24 ? '✅ ' : ''}${ns.filter((n) => S.done[n]).length} of 24</span></summary><div class="nums">${ns.map((n) => `<button data-open="${n}" ${S.done[n] || n === up || n === S.cur?.n ? '' : 'disabled'} class="${S.done[n] === 2 ? 's' : S.done[n] ? 'd' : n === up ? 'up' : ''}" aria-label="Puzzle ${n + 1}${S.done[n] ? ', solved' : ''}${timeSay('treat_tray', first(n))}">${n + 1}${S.done[n] === 2 ? '⭐' : S.done[n] ? '✓' : ''}${timeTag('treat_tray', first(n))}</button>`).join('')}</div></details>`; }).join('')}`;
   shown = here;
 }
 $('start').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.open) { const n = +b.dataset.open; if (S.cur && S.cur.n !== n && S.cur.tray.some((t) => t != null)) ask(`<h2>Start puzzle ${n + 1}?</h2><p>You're in the middle of puzzle ${S.cur.n + 1}. Its tray will be emptied.</p><button class="wide go" data-v="k">Go back to puzzle ${S.cur.n + 1}</button><button class="wide" data-v="y">Start puzzle ${n + 1}</button>`, (v) => open(v === 'y' ? n : S.cur.n)); else open(n); }
-  if (b.id === 'how') ask(`<h2>❓ How to play</h2><ol><li>Put all <b>9 treats</b> in the tray. There's one of each.</li><li>Each paper clue shows <b>part of the tray</b>. A small one can go anywhere it fits, but it never turns.</li><li>A biscuit with a <b>?</b> tells you only the shape. A blob of icing tells you only the color.</li><li>A clue gets a <b>✓</b> when your tray matches it.</li><li>📬 In a challenge with a friend, the quicker time wins each round, and the match keeps going until one of you ends it. Playing a kid? Give them a <b>⚖️ head start</b> of 15, 30 or 60 seconds when you start the challenge.</li></ol><button class="wide go" data-v="x">👍 Got it</button>`);
+  if (b.id === 'how') ask(`<h2>❓ How to play</h2><ol><li>Put all <b>9 treats</b> in the tray. There's one of each.</li><li>Each paper clue shows <b>part of the tray</b>. A small one can go anywhere it fits, but it never turns.</li><li>A biscuit with a <b>?</b> tells you only the shape. A blob of icing tells you only the color.</li><li>A clue gets a <b>✓</b> when your tray matches it.</li><li><b>⏱️ My times</b> counts only your first try at each puzzle, with 20 seconds added for each 💡 hint.</li><li>📬 In a challenge with a friend, the quicker time wins each round, and the match keeps going until one of you ends it. Playing a kid? Give them a <b>⚖️ head start</b> of 15, 30 or 60 seconds when you start the challenge.</li></ol><button class="wide go" data-v="x">👍 Got it</button>`);
   if (b.id === 'learn') practice();
   if (b.id === 'signin') signIn('Your solved puzzles will be saved on your account, so you can play on any device.');
 });
@@ -197,24 +212,26 @@ function esc(t) { return String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const me = () => acct?.account.user?.id || null;
 async function rpc(fn, args) { const { data, error } = await acct.sb.rpc(fn, args); if (error) throw new Error(error.message); return data; }
 const best = (a, b) => { const o = { ...a }; for (const [k, v] of Object.entries(b || {})) if (LEVELS[k] && (v === 1 || v === 2)) o[k] = Math.max(o[k] || 0, v); return o; };
-const goodCur = (c) => (c && LEVELS[c.n] && Array.isArray(c.tray) && c.tray.length === 9 && c.tray.every((t) => t == null || (Number.isInteger(t) && t >= 0 && t < 9)) && Array.isArray(c.nt) && c.nt.length === 9 && c.nt.every((x) => Array.isArray(x) && x.length === 2) ? { n: c.n, tray: c.tray, nt: c.nt, hints: +c.hints || 0 } : null);
+const goodCur = (c) => (c && LEVELS[c.n] && Array.isArray(c.tray) && c.tray.length === 9 && c.tray.every((t) => t == null || (Number.isInteger(t) && t >= 0 && t < 9)) && Array.isArray(c.nt) && c.nt.length === 9 && c.nt.every((x) => Array.isArray(x) && x.length === 2) ? { n: c.n, tray: c.tray, nt: c.nt, hints: +c.hints || 0, ...(c.t >= 0 && c.t != null ? { t: Math.min(86400, Math.floor(+c.t)) } : {}) } : null);
 async function send() {
   clearTimeout(sendT); if (!me() || S.owner !== me() || !S.dirty) return; const was = S.dirty, mine = S;
-  try { await rpc('treat_tray_save', { p_done: S.done, p_cur: goodCur(S.cur) }); if (mine === S && S.dirty === was) { S.dirty = 0; local(); } } catch (e) { console.warn('save', e); sendT = setTimeout(send, 60000); }
+  try { await rpc('treat_tray_save', { p_done: S.done, p_cur: goodCur(S.cur), p_times: S.times }); if (mine === S && S.dirty === was) { S.dirty = 0; local(); } } catch (e) { console.warn('save', e); sendT = setTimeout(send, 60000); }
 }
 async function connect() {
   acct = await accounts(); const id = me(); if (!id) return; const start = () => !$('start').hidden;
   if (S.owner && S.owner !== id) {   // someone else's progress on a shared iPad: put it aside until they're back
     if (!start()) { menu(); }
-    try { localStorage.setItem(`${KEY}.${S.owner}`, JSON.stringify(S)); S = { done: {}, cur: null, ...JSON.parse(localStorage.getItem(`${KEY}.${id}`) || '{}') }; } catch (e) { S = { done: {}, cur: null }; }
+    try { localStorage.setItem(`${KEY}.${S.owner}`, JSON.stringify(S)); S = { done: {}, cur: null, times: {}, ...JSON.parse(localStorage.getItem(`${KEY}.${id}`) || '{}') }; } catch (e) { S = { done: {}, cur: null, times: {} }; }
   }
   S.owner = id; local(); if (start()) menu();
   try {
     const d = await rpc('treat_tray_load', {}); if (me() !== id) return;
     const more = JSON.stringify(best(d?.done, S.done)) !== JSON.stringify(best({}, d?.done)); S.done = best(S.done, d?.done);
-    if (!S.cur && !S.dirty && d) S.cur = goodCur(d.cur); if (more || (S.cur && !d)) S.dirty = (S.dirty || 0) + 1;
+    const T = d?.times || {}, was = JSON.stringify(S.times); S.times = { f: { ...S.times.f, ...T.f } };   // the account's first times stay
+    const sp = [JSON.parse(was).sp, T.sp].filter((x) => Array.isArray(x) && !S.done[x[0]]).sort((a, b) => b[0] - a[0] || b[1] - a[1] || b[2] - a[2])[0]; if (sp) S.times.sp = sp;
+    if (!S.cur && !S.dirty && d) S.cur = goodCur(d.cur); if (more || (S.cur && !d) || Object.keys(S.times.f).length > Object.keys(T.f || {}).length) S.dirty = (S.dirty || 0) + 1;
     local(); if (start()) menu(); send();
   } catch (e) { console.warn('load', e); }
 }
-addEventListener('online', connect); document.addEventListener('visibilitychange', () => { if (document.hidden) send(); });
+addEventListener('online', connect); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (G && !P && !G.duel && S.cur) save(); send(); } });
 connect();

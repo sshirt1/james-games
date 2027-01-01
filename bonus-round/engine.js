@@ -1,6 +1,7 @@
 // 🎁 Bonus Round: the rules. No screens here, so test/engine.test.mjs can run it in Node. The puzzles are in puzzles.js.
 //  - You see the category and every R, S, T, L, N and E. Then you pick 3 more consonants and 1 more vowel.
 //  - Those letters show too, the clock starts, and you type the rest. Try as many answers as you like until time runs out.
+import { joinFirst } from '../pinochle/js/leveltimes.js';
 import { LEVELS, MORE } from './puzzles.js';
 export const GIVEN = 'RSTLNE', VOWELS = 'AEIOU', NEED = { c: 3, v: 1 }, SIZE = 50, COUNT = LEVELS.length;
 export const CLOCKS = [20, 30, 45], REVEAL_MS = 1500, PICK_MS = 30000;   // PICK: always the same time to look at the board and pick 4 letters
@@ -59,7 +60,7 @@ export function choices(diff, seen = [], used = [], R = Math.random) {
 export function rng(text) { let a = 7; for (const c of String(text)) a = (Math.imul(a, 31) + c.charCodeAt(0)) | 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // ---- the save ----
-// done: { level: { s: stars, t: best time in tenths of a second, u: when } }
+// done: { level: { s: stars, t: best time in tenths of a second, f: the time it was first solved in, for good (none on levels solved before 2027), u: when } }
 // tr: { level: '102' } how often each of its 3 puzzles has been tried (the letters were shown), until the level is solved. All 3 count together for the stars
 // set: { clock: seconds, mute }, st: when set last changed. race: the MORE puzzles this player has had, one bit each, as hex
 export const empty = () => ({ done: {}, tr: {}, set: { clock: 30, mute: 0 }, st: 0, race: '' });
@@ -75,7 +76,7 @@ export function merge(a, b) {
   const o = empty();
   for (const x of [a, b]) {
     if (!x) continue;
-    for (const [k, v] of Object.entries(x.done || {})) if (lvl(k) && v) { const d = o.done[k]; o.done[k] = { s: Math.max(d?.s || 1, int(v.s, 3)), t: Math.min(d?.t || 999, int(v.t, 999) || 999), u: Math.max(d?.u || 0, when(v.u)) }; }
+    for (const [k, v] of Object.entries(x.done || {})) if (lvl(k) && v) { const d = o.done[k]; o.done[k] = { s: Math.max(d?.s || 1, int(v.s, 3)), t: Math.min(d?.t || 999, int(v.t, 999) || 999), u: Math.max(d?.u || 0, when(v.u)), ...joinFirst(d?.f, v.f, 999) }; }
     for (const [k, v] of Object.entries(x.tr || {})) if (lvl(k) && /^\d{3}$/.test(v)) o.tr[k] = [0, 1, 2].map((i) => Math.max(+v[i], +(o.tr[k]?.[i] || 0))).join('');
     o.race = joinSeen(o.race, x.race);
     if ((+x.st || 0) >= o.st) { o.st = when(x.st); o.set = { clock: CLOCKS.includes(x.set?.clock) ? x.set.clock : 30, mute: x.set?.mute ? 1 : 0 }; }

@@ -4,6 +4,7 @@ import { $, esc, box, toast, note, confetti } from '../pinochle/js/kidkit.js';
 import { tilesHTML, pickKeysHTML, typeKeysHTML, rackHTML, pickText, fitTiles, PRACTICE, LESSON_PICK, LESSON_TYPE } from './board.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
 import { placeHTML } from '../pinochle/js/place.js';
+import { firstTime, timeTag, timeSay, groupTag, timesCard } from '../pinochle/js/leveltimes.js';
 import { accounts } from '../pinochle/js/cloudlogin.js';
 const save = smallSave({ game: 'bonus_round', key: 'bonusRound.v1', empty: E.empty, merge: E.merge, changed: () => { if (!G && !$('dlg').open) menu(true); } });
 // G: the puzzle on the screen. phase: 'pick' (choosing letters), 'show' (they turn over), 'solve' (the clock runs), 'over'
@@ -14,6 +15,7 @@ const ping = (f, d, w) => { if (!D().set.mute) note(f, d, w); };
 const row = (s) => '⭐'.repeat(s) + '☆'.repeat(3 - s), secs = (t) => `${(t / 10).toFixed(1)} seconds`;
 const total = () => Object.values(D().done).reduce((a, d) => a + d.s, 0), many = () => Object.keys(D().done).length;
 const first = () => Object.values(D().done).filter((d) => d.s === 3).length;   // solved on the first try: the number that matters most
+const time1 = (n) => firstTime('bonus_round', D().done[n]);   // the time of a level solved on the first try, or a miss
 const sign = (tag, text) => `<${tag} class="logo" aria-label="${text}">${text.split(' ').map((w) => `<span class="w" aria-hidden="true">${[...w].map((c) => `<span class="t ${'RSTLNE'.includes(c.toUpperCase()) ? 'open' : 'pick'}">${c.toUpperCase()}</span>`).join('')}</span>`).join('')}</${tag}>`;
 
 // ---- start screen ----
@@ -30,8 +32,9 @@ function menu(stay) {
     ${save.user() ? '<p>☁️ Your stars are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your stars</button>'}<a class="wide" href="../">🏠 All games</a></div>
     <div class="card"><h3>🏁 Play live with friends</h3><p>2 to 8 players, each on their own device. Same puzzle, your own letters. Solve it first to win!</p><a class="wide go" href="../bonus-round-race/">🏁 Start a room</a><p style="margin:10px 0 0"><a href="../#join" style="color:inherit;font-weight:700">🔑 Got a room code?</a></p></div>
     <div class="card" data-duel>${duel ? duel.card() : '<h3>📬 Challenge a friend</h3><p>⏳ One moment…</p>'}</div>
-    ${E.GROUPS.map(([name, e], k) => { const L = Array.from({ length: E.SIZE }, (_, i) => k * E.SIZE + i + 1).filter((n) => n <= E.COUNT); return `<details class="card" ${(was ? was[k] : k === here) ? 'open' : ''}><summary>${e} ${name}<span>${L.filter((n) => d.done[n]).length} of ${L.length}</span></summary>
-      <div class="lv">${L.map((n) => { const s = d.done[n]?.s; return `<button data-n="${n}" class="${s ? 'd' : ''} ${n === up ? 'nx' : ''}" ${can.has(n) ? '' : 'disabled'} aria-label="Level ${n}${s ? `, ${s} star${s > 1 ? 's' : ''}` : can.has(n) ? '' : ', locked'}">${n}<small>${s ? '⭐'.repeat(s) : can.has(n) ? '' : '🔒'}</small></button>`; }).join('')}</div></details>`; }).join('')}
+    ${timesCard('bonus_round', Object.keys(d.done).map(time1))}
+    ${E.GROUPS.map(([name, e], k) => { const L = Array.from({ length: E.SIZE }, (_, i) => k * E.SIZE + i + 1).filter((n) => n <= E.COUNT); return `<details class="card" ${(was ? was[k] : k === here) ? 'open' : ''}><summary>${e} ${name}${groupTag('bonus_round', L.map(time1))}<span>${L.filter((n) => d.done[n]).length} of ${L.length}</span></summary>
+      <div class="lv">${L.map((n) => { const s = d.done[n]?.s; return `<button data-n="${n}" class="${s ? 'd' : ''} ${n === up ? 'nx' : ''}" ${can.has(n) ? '' : 'disabled'} aria-label="Level ${n}${s ? `, ${s} star${s > 1 ? 's' : ''}${timeSay('bonus_round', time1(n))}` : can.has(n) ? '' : ', locked'}">${n}<small>${s ? '⭐'.repeat(s) : can.has(n) ? '' : '🔒'}</small>${timeTag('bonus_round', time1(n))}</button>`; }).join('')}</div></details>`; }).join('')}
     <div class="card"><h3>⚙️ Settings</h3><h3>⏱️ Time to solve</h3>${clocks()}<button class="sw" data-set="mute" role="switch" aria-checked="${!d.set.mute}">🔊 Sounds<b>${d.set.mute ? 'Off' : '✅ On'}</b></button></div>`;
   $('start').scrollTop = y;
 }
@@ -140,11 +143,11 @@ function win() {
   $('msg').textContent = '🎉 You solved it!'; [523, 659, 784, 1047].forEach((f, k) => ping(f, .3, k * .11)); if (P) return; confetti(40);
   if (G.duel) { setTimeout(() => { if (G === me) duel.finish(ms); }, 1600); return; }
   const was = D().done[G.n], s = was?.s || E.stars(E.tried(D(), G.n));   // the first solve decides
-  D().done[G.n] = { s, t: Math.min(t, was?.t || 999), u: Date.now() }; delete D().tr[G.n]; save.put();
+  D().done[G.n] = { s, t: Math.min(t, was?.t || 999), f: Math.min(999, was ? was.f || was.t : t), u: Date.now() }; delete D().tr[G.n]; save.put();
   setTimeout(() => {
     if (G !== me) return; const up = E.nextUp(D().done), btns = [up ? [`▶️ Level ${up}`, () => choose(up), 'go'] : ['👑 You solved them all!', () => menu(), 'go']];
     if (!save.user()) btns.push(['🔑 Sign in to keep your stars', signIn]); btns.push(['☰ All levels', () => menu()]);
-    box(`<div class="big" role="img" aria-label="${s} star${s > 1 ? 's' : ''}">${row(s)}</div><p><b>${was ? 'Solved again! Your stars stay the same.' : ['Solved after a few tries', 'Solved on the second try', '🎯 Solved on the first try!'][s - 1]}</b></p><p class="q">${esc(G.p.text)}</p><p>Solved in <b>${secs(t)}</b>${was ? ` · best ${secs(D().done[me.n].t)}` : ''}</p>${placeHTML('bonus_round', first(), 'first')}`, btns);
+    box(`<div class="big" role="img" aria-label="${s} star${s > 1 ? 's' : ''}">${row(s)}</div><p><b>${was ? 'Solved again! Your stars stay the same.' : ['Solved after a few tries', 'Solved on the second try', '🎯 Solved on the first try!'][s - 1]}</b></p><p class="q">${esc(G.p.text)}</p><p>Solved in <b>${secs(t)}</b>${was && s === 3 ? ` · first time ${secs(D().done[me.n].f)}` : ''}</p>${placeHTML('bonus_round', first(), 'first')}`, btns);
   }, 1500);
 }
 function lose() {
