@@ -239,6 +239,9 @@ body.talking #stage{max-width:1500px}
 .slide{position:relative;container-type:inline-size;aspect-ratio:16/9;border-radius:18px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.45);
   background:var(--sbg);color:var(--sfg);user-select:none;-webkit-user-select:none}
 .sfoot{display:flex;align-items:center;gap:10px;margin-top:6px;font-weight:800;color:var(--muted);font-size:15px}
+.sfoot>span{white-space:nowrap}
+.sfoot .stt{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.sfoot .sprog{min-width:40px}
 .sprog{flex:1;height:10px;border-radius:6px;background:rgba(255,255,255,.15);overflow:hidden}
 .sprog i{display:block;height:100%;width:0;background:#2bb673;transition:width .25s linear}
 #stime{min-width:38px;text-align:right}
@@ -258,6 +261,7 @@ body.talking #stage{max-width:1500px}
 .s-big .tag{margin:0;font-size:2.6cqw;font-weight:800;background:var(--acc);color:var(--sbg);border-radius:2cqw;padding:.6cqw 2cqw}
 .s-list,.s-steps,.s-chart,.s-vs{justify-content:flex-start}
 .s-list ul{list-style:none;margin:1cqw 0 0;padding:0;align-self:stretch;text-align:left;display:flex;flex-direction:column;gap:2.4cqw;font-size:4.3cqw;font-weight:800;line-height:1.2}
+.s-num b{flex:none;display:grid;place-items:center;width:5.4cqw;height:5.4cqw;border-radius:50%;background:var(--acc);color:var(--sbg);font-size:3.2cqw}
 .s-list li{display:flex;gap:2cqw;align-items:flex-start}
 .s-steps ol{list-style:none;margin:auto 0;padding:0;display:flex;align-items:center;gap:1.6cqw;align-self:stretch;justify-content:center}
 .s-steps li{flex:1;background:var(--card);border-radius:2.4cqw;padding:2.2cqw 1.6cqw;font-size:3.1cqw;font-weight:800;line-height:1.2;display:flex;flex-direction:column;gap:1cqw;align-items:center;min-height:20cqw;justify-content:center}
@@ -359,6 +363,8 @@ body.talking #stage{max-width:1500px}
 <script src="../pinochle/vendor/supabase.js"></script>
 <script src="./decks-kids.js"></script>
 <script src="./decks-grown.js"></script>
+<script src="./talks-kids.js"></script>
+<script src="./talks-grown.js"></script>
 <script src="./engine.js"></script>
 <script type="module" src="./game.js"></script>
 <!-- counts a visit for the site owner's 📈 Usage page (no names; see pinochle/js/usage.js) -->
