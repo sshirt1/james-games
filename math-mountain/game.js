@@ -171,7 +171,7 @@ function check() {
 function checkDone() {
   const g = G, { placed, pk } = E.checkResult(g); G = null; pad.close(); tada(); D().placed = placed; D().pk = pk; D().pt = Date.now(); put(); place(placed); report(g);
   const nx = E.nextStop(D()), k = E.TOPICS.filter((x) => E.known(D(), x.id)).length;
-  if (!nx) return box(`<div class="big">🏔️</div><h2>You know it all!</h2><p>You got every stop right, all the way to the summit, so they're all marked ✔️.</p><p>Practice any stop to earn its stars and 🏅.</p>`, [['🏔️ See the mountain', () => menu(), 'go']]);
+  if (!nx) return box(`<div class="big">🏔️</div><h2>You know it all!</h2><p>You got everything right, all the way to the summit, so every stop is marked ✔️.</p><p>Practice any stop to earn its stars and 🏅.</p>`, [['🏔️ See the mountain', () => menu(), 'go']]);
   box(`<div class="big">🧗</div><h2>Your spot: ${E.GRADES[T(nx).g]}</h2><p>${k ? `You know ${k} of the ${E.TOPICS.length} stops, so they're marked ✔️. You can still practice any of them.` : 'Start right at the bottom of the mountain!'}</p><p>Your first stop is <b>${T(nx).e} ${esc(T(nx).name)}</b>.</p>`,
     [['▶️ Let\'s go!', () => stop(nx), 'go'], ['🏔️ See the mountain', () => menu()]]);
 }
