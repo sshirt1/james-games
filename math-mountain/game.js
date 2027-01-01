@@ -169,10 +169,10 @@ function check() {
   $('dlg').querySelector('.grades').onclick = (e) => { const g = e.target.closest('[data-g]')?.dataset.g; if (g == null) return; $('dlg').close(); D().grade = +g; put(); L = null; G = { kind: 'check', ...E.checkStart(+g), right: 0, items: [] }; E.checkNext(G); window.jgUsage?.start(); $('start').hidden = true; next(); };
 }
 function checkDone() {
-  const g = G, { placed, pk } = E.checkResult(g); G = null; pad.close(); tada(); D().placed = placed; D().pk = pk; D().pt = Date.now(); put(); place(placed); report(g);
-  const nx = E.nextStop(D()), k = E.TOPICS.filter((x) => E.known(D(), x.id)).length;
-  if (!nx) return box(`<div class="big">🏔️</div><h2>You know it all!</h2><p>You got everything right, all the way to the summit, so every stop is marked ✔️.</p><p>Practice any stop to earn its stars and 🏅.</p>`, [['🏔️ See the mountain', () => menu(), 'go']]);
-  box(`<div class="big">🧗</div><h2>Your spot: ${E.GRADES[T(nx).g]}</h2><p>${k ? `You know ${k} of the ${E.TOPICS.length} stops, so they're marked ✔️. You can still practice any of them.` : 'Start right at the bottom of the mountain!'}</p><p>Your first stop is <b>${T(nx).e} ${esc(T(nx).name)}</b>.</p>`,
+  const g = G, { placed, pk, pf } = E.checkResult(g); G = null; pad.close(); tada(); Object.assign(D(), { placed, pk, pf, pt: Date.now() }); put(); place(placed); report(g);
+  const nx = E.nextStop(D()), k = pk.length, s = k === 1 ? '' : 's', note = '<p><small>It\'s only a place to start: practice shows what you really know, and you can pick any stop on the mountain.</small></p>';
+  if (!nx) return box(`<div class="big">🏔️</div><h2>You reached the summit!</h2><p>You got every problem right, all the way to 8th grade. The ${k} stop${s} you got right ${k === 1 ? 'is' : 'are'} marked ✔️.</p>${note}`, [['🏔️ See the mountain', () => menu(), 'go']]);
+  box(`<div class="big">🧗</div><h2>Your spot: ${E.GRADES[T(nx).g]}</h2><p>${k ? `You got ${k} stop${s} right, so ${k === 1 ? 'it\'s' : 'they\'re'} marked ✔️.` : 'Start right at the bottom of the mountain!'}</p><p>Your first stop is <b>${T(nx).e} ${esc(T(nx).name)}</b>.</p>${note}`,
     [['▶️ Let\'s go!', () => stop(nx), 'go'], ['🏔️ See the mountain', () => menu()]]);
 }
 
