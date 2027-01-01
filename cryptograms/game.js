@@ -4,6 +4,7 @@ import { $, esc, box, toast, note, confetti } from '../pinochle/js/kidkit.js';
 import { tilesHTML, keysHTML, fitTiles, moreBelow, countText, codeMark, LESSON, PRACTICE } from './board.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
 import { placeHTML } from '../pinochle/js/place.js';
+import { firstTime, timeTag, timeSay, groupTag, timesCard } from '../pinochle/js/leveltimes.js';
 import { accounts } from '../pinochle/js/cloudlogin.js';
 const save = smallSave({ game: 'cryptograms', key: 'cryptograms.v1', empty: E.empty, merge: E.merge, changed: () => { if (!G) menu(true); } });
 const CUR = 'cryptograms.v1.cur';   // only says that a board is in the middle, so ✖ in the home page's Keep playing row can't delete any stars
@@ -12,6 +13,7 @@ const cur = (n) => { try { if (n) localStorage.setItem(CUR, JSON.stringify({ n }
 const ping = (f, d, w) => { if (!D().set.mute) note(f, d, w); };
 const mark = (c) => codeMark(c, D().set.nums), row = (s) => '⭐'.repeat(s) + '☆'.repeat(3 - s);
 const clock = (t) => (t >= 3600 ? `${Math.floor(t / 3600)} hr ${Math.floor(t / 60) % 60} min` : t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} sec` : `${t} sec`);
+const first = (n) => firstTime('cryptograms', D().done[n]);
 const total = () => Object.values(D().done).reduce((a, d) => a + d.s, 0), many = () => Object.keys(D().done).length;
 
 // ---- start screen ----
@@ -28,8 +30,9 @@ function menu(stay) {
     ${save.user() ? '<p>☁️ Your stars are saved on your account.</p>' : '<button class="wide" data-do="sign">🔑 Sign in to keep your stars</button>'}<a class="wide" href="../">🏠 All games</a></div>
     <div class="card"><h3>🏁 Race friends</h3><p>2 to 8 players, each on their own device. Everyone gets the same secret quote. Crack it first to win!</p><a class="wide go" href="../cryptograms-race/">🏁 Start a race</a><p style="margin:10px 0 0"><a href="../#join" style="color:inherit;font-weight:700">🔑 Got a room code?</a></p></div>
     <div class="card" data-duel>${duel ? duel.card() : '<h3>📬 Challenge a friend</h3><p>⏳ One moment…</p>'}</div>
-    ${E.GROUPS.map(([name, e], k) => { const L = Array.from({ length: E.SIZE }, (_, i) => k * E.SIZE + i + 1).filter((n) => n <= E.COUNT); return `<details class="card" ${(was ? was[k] : k === here) ? 'open' : ''}><summary>${e} ${name}<span>${L.filter((n) => d.done[n]).length} of ${L.length}</span></summary>
-      <div class="lv">${L.map((n) => { const s = d.done[n]?.s, m = !!d.part[n]; return `<button data-n="${n}" class="${s ? 'd' : ''} ${m ? 'mid' : ''} ${n === up ? 'nx' : ''}" ${can.has(n) ? '' : 'disabled'} aria-label="Level ${n}${s ? `, ${s} star${s > 1 ? 's' : ''}` : can.has(n) ? '' : ', locked'}">${n}<small>${s ? '⭐'.repeat(s) : m ? '✏️' : can.has(n) ? '' : '🔒'}</small></button>`; }).join('')}</div></details>`; }).join('')}
+    ${timesCard('cryptograms', Object.keys(d.done).map(first))}
+    ${E.GROUPS.map(([name, e], k) => { const L = Array.from({ length: E.SIZE }, (_, i) => k * E.SIZE + i + 1).filter((n) => n <= E.COUNT); return `<details class="card" ${(was ? was[k] : k === here) ? 'open' : ''}><summary>${e} ${name}${groupTag('cryptograms', L.map(first))}<span>${L.filter((n) => d.done[n]).length} of ${L.length}</span></summary>
+      <div class="lv">${L.map((n) => { const s = d.done[n]?.s, m = !!d.part[n]; return `<button data-n="${n}" class="${s ? 'd' : ''} ${m ? 'mid' : ''} ${n === up ? 'nx' : ''}" ${can.has(n) ? '' : 'disabled'} aria-label="Level ${n}${s ? `, ${s} star${s > 1 ? 's' : ''}${timeSay('cryptograms', first(n))}` : can.has(n) ? '' : ', locked'}">${n}<small>${s ? '⭐'.repeat(s) : m ? '✏️' : can.has(n) ? '' : '🔒'}</small>${timeTag('cryptograms', first(n))}</button>`; }).join('')}</div></details>`; }).join('')}
     <div class="card"><h3>⚙️ Settings</h3><button class="sw" data-set="nums" role="switch" aria-checked="${!!d.set.nums}">🔢 Numbers for the code<b>${d.set.nums ? '✅ On' : 'Off'}</b></button><button class="sw" data-set="mute" role="switch" aria-checked="${!d.set.mute}">🔊 Sounds<b>${d.set.mute ? 'Off' : '✅ On'}</b></button></div>`;
   $('start').scrollTop = y;
 }
@@ -40,7 +43,7 @@ $('start').onclick = async (e) => {
   if (x.do === 'how') how(); if (x.do === 'learn') learn(); if (x.do === 'sign') signIn();
 };
 const signIn = async () => { if (await save.signIn('Your stars and puzzles will be there on any device.') && !G) menu(); duel?.start(); };
-const how = () => box(`<h2>❓ How to play</h2><ol><li>A famous quote is hidden in a code. Every letter was swapped for a different one.</li><li>The swap is the same all the way through. If <b>Q</b> stands for <b>E</b> once, <b>every Q</b> is an E.</li><li>Tap a space, then type the letter you think it is. It fills in everywhere.</li><li>Good places to start: a word with <b>one letter</b> is A or I. The most common letter is often <b>E</b>. <b>THE</b> and <b>AND</b> show up a lot.</li><li>Finish with no help for <b>⭐⭐⭐</b>. A 🔍 Check or a 💡 Hint costs a star, but you always keep at least one.</li><li>📬 In a challenge with a friend, the quicker time wins each round, and the match keeps going until one of you ends it. Playing a kid? Give them a <b>⚖️ head start</b> of 15, 30 or 60 seconds when you start the challenge.</li></ol>`, [['👍 Got it', null, 'go']]);
+const how = () => box(`<h2>❓ How to play</h2><ol><li>A famous quote is hidden in a code. Every letter was swapped for a different one.</li><li>The swap is the same all the way through. If <b>Q</b> stands for <b>E</b> once, <b>every Q</b> is an E.</li><li>Tap a space, then type the letter you think it is. It fills in everywhere.</li><li>Good places to start: a word with <b>one letter</b> is A or I. The most common letter is often <b>E</b>. <b>THE</b> and <b>AND</b> show up a lot.</li><li>Finish with no help for <b>⭐⭐⭐</b>. A 🔍 Check or a 💡 Hint costs a star, but you always keep at least one.</li><li><b>⏱️ My times</b> counts only your first try at each level. A hint adds 30 seconds and a check adds 15.</li><li>📬 In a challenge with a friend, the quicker time wins each round, and the match keeps going until one of you ends it. Playing a kid? Give them a <b>⚖️ head start</b> of 15, 30 or 60 seconds when you start the challenge.</li></ol>`, [['👍 Got it', null, 'go']]);
 
 // ---- a puzzle ----
 function open(n) {
@@ -97,15 +100,15 @@ $('undo').onclick = undo;
 $('clear').onclick = () => box('<h2>🧹 Start this one over?</h2><p>Your letters will be cleared. Hints you used stay.</p>', [['🧹 Clear my letters', () => { remember(); for (const c of Object.keys(G.g)) if (!fixed(c)) delete G.g[c]; G.bad = []; G.sel = Math.max(0, G.p.order.findIndex((c) => !G.g[c])); keep(); draw(); }], ['Keep playing', null, 'go']]);
 $('check').onclick = () => {
   if (!Object.keys(G.g).some((c) => !fixed(c))) { toast('Fill in some letters first'); return; }
-  G.h++; penalty(15); G.bad = E.wrong(G.p, G.g); ping(G.bad.length ? 190 : 880, .2); keep(); draw(); toast(G.bad.length ? `${G.bad.length} wrong letter${G.bad.length > 1 ? 's' : ''}, in red` : 'All right so far!', 2200);
+  G.h++; penalty(E.PEN.check); G.bad = E.wrong(G.p, G.g); ping(G.bad.length ? 190 : 880, .2); keep(); draw(); toast(G.bad.length ? `${G.bad.length} wrong letter${G.bad.length > 1 ? 's' : ''}, in red` : 'All right so far!', 2200);
 };
 $('hint').onclick = () => {
   const need = (c) => G.g[c] !== G.p.answer[c]; let c = code(); if (!need(c)) c = Object.keys(G.p.answer).filter(need).sort((a, b) => G.p.count[b] - G.p.count[a])[0]; if (!c) return;
-  const a = G.p.answer[c]; G.h++; penalty(30); for (const x of Object.keys(G.g)) if (G.g[x] === a) delete G.g[x]; G.g[c] = a; G.k.push(c); G.bad = G.bad.filter((x) => G.g[x] && x !== c); if (code() !== c) G.sel = G.p.order.indexOf(c); ping(880, .2); toast(`${mark(c)} is ${a}`); after();
+  const a = G.p.answer[c]; G.h++; penalty(E.PEN.hint); for (const x of Object.keys(G.g)) if (G.g[x] === a) delete G.g[x]; G.g[c] = a; G.k.push(c); G.bad = G.bad.filter((x) => G.g[x] && x !== c); if (code() !== c) G.sel = G.p.order.indexOf(c); ping(880, .2); toast(`${mark(c)} is ${a}`); after();
 };
 $('keys').onclick = (e) => { const l = e.target.closest('button')?.dataset.l; if (l) { if (l === 'del') erase(); else type(l); } };
 $('board').onclick = (e) => { const i = e.target.closest('.t')?.dataset.i; if (i == null || G.over || P) return; G.sel = +i; draw(); };
-$('menu').onclick = () => { if (P) { coach.exit(); return; } if (G?.duel) { duelMenu(); return; } if (G && !G.over && (D().part[G.n] || Object.keys(G.g).some((c) => !fixed(c)))) keep(); menu(); }; $('help').onclick = how;
+$('menu').onclick = () => { if (P) { coach.exit(); return; } if (G?.duel) { duelMenu(); return; } if (G && !G.over && worthKeeping()) keep(); menu(); }; $('help').onclick = how;
 addEventListener('keydown', (e) => {
   if (!G || $('dlg').open || document.getElementById('cloudLogin') || e.altKey) return; const k = e.key;
   if (e.ctrlKey || e.metaKey) { if (k.toLowerCase() === 'z') { e.preventDefault(); undo(); } return; }
@@ -113,22 +116,24 @@ addEventListener('keydown', (e) => {
   else if (!P && !G.over && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); const L = G.p.order.length; G.sel = (G.sel + (k === 'ArrowLeft' ? L - 1 : 1)) % L; draw(); }
 });
 setInterval(() => { if (G?.duel && !G.over) $('stars').textContent = duelTime(); if (G && !G.over && !P && !document.hidden && !$('dlg').open) G.t++; }, 1000);
-document.addEventListener('visibilitychange', () => { if (document.hidden && G && !P && !G.duel && !G.over && D().part[G.n]) keep(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && G && !P && !G.duel && !G.over && worthKeeping()) keep(); });
+// A level's first time is all the time spent on it, so an unsolved one is kept even before a letter is typed
+function worthKeeping() { return D().part[G.n] || !D().done[G.n] || Object.keys(G.g).some((c) => !fixed(c)); }
 function win() {
   if (P) { draw(); return; }
   if (G.duel) {
     const me = G, ms = Date.now() - G.duel.t0 + G.pen * 1000; G.over = true; G.bad = []; draw(); $('stars').textContent = duelClock(ms); $('paper').classList.add('won'); $('msg').textContent = '🎉 You cracked it!'; [523, 659, 784, 1047].forEach((f, k) => ping(f, .3, k * .11)); confetti(30);
     setTimeout(() => { if (G === me) duel.finish(ms); }, 1600); return;
   }
-  G.over = true; const s = E.stars(G.h), was = D().done[G.n], first = !was, t = Math.max(1, G.t);
-  D().done[G.n] = { s: Math.max(s, was?.s || 0), t: Math.min(t, was?.t || 86400), u: Date.now() }; delete D().part[G.n]; cur(0); save.put();
+  G.over = true; const s = E.stars(G.h), was = D().done[G.n], first = !was, t = Math.max(1, G.t), help = E.PEN.hint * G.k.length + E.PEN.check * Math.max(0, G.h - G.k.length);
+  D().done[G.n] = { s: Math.max(s, was?.s || 0), t: Math.min(t, was?.t || 86400), f: was ? was.f || was.t : t + help, u: Date.now() }; delete D().part[G.n]; cur(0); save.put();
   G.bad = []; draw(); $('paper').classList.add('won'); $('msg').textContent = '🎉 You cracked it!'; [523, 659, 784, 1047].forEach((f, k) => ping(f, .3, k * .11)); confetti(s === 3 ? 60 : 30);
   const me = G, up = E.nextUp(D().done);
   setTimeout(() => {
     if (G !== me) return;
     const btns = [up && many() < E.COUNT ? [`▶️ Level ${up}`, () => open(up), 'go'] : ['👑 You solved them all!', () => menu(), 'go']];
     if (s < 3) btns.push(['🔁 Try again for ⭐⭐⭐', () => open(me.n)]); if (!save.user()) btns.push(['🔑 Sign in to keep your stars', signIn]); btns.push(['☰ All levels', () => menu()]);
-    box(`<div class="big" role="img" aria-label="${s} star${s > 1 ? 's' : ''}">${row(s)}</div><p class="q">“${esc(G.p.quote)}”<small><b>${esc(G.p.by)}</b><br>${esc(G.p.from)}</small></p><p>Solved in ${clock(t)}${first ? '' : ` · best ${clock(D().done[G.n].t)}`}</p>${placeHTML('cryptograms', many())}`, btns);
+    box(`<div class="big" role="img" aria-label="${s} star${s > 1 ? 's' : ''}">${row(s)}</div><p class="q">“${esc(G.p.quote)}”<small><b>${esc(G.p.by)}</b><br>${esc(G.p.from)}</small></p><p>Solved in ${clock(t)}${!first ? ` · first time ${clock(D().done[G.n].f)}` : help ? ` + ${clock(help)} for help = <b>${clock(t + help)}</b>` : ''}</p>${placeHTML('cryptograms', many())}`, btns);
   }, 1500);
 }
 

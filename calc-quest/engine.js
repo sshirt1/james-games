@@ -6,6 +6,7 @@
 //   ['r'] backwards                 ['n'] plus and minus swap                ['a'] add up the digits            ['l'] first digit to the end
 //   ['e'] last digit to the front   ['m'] 12 → 1221                          ['o'] digits from small to big     ['p', 5] every 5 pops away
 //   ['b', 1] the numbers on the other keys go up by 1
+import { joinFirst } from '../pinochle/js/leveltimes.js';
 import { LEVELS } from './levels.js';
 export const COUNT = LEVELS.length, SIZE = 30, TOP = 999999;
 export const GROUPS = [['First Presses', '🐣'], ['Times and Share', '✖️'], ['Chop Chop', '✂️'], ['The Swap Shop', '🔁'], ['Backwards Town', '🪞'], ['Below Zero', '🧊'], ['Add It Up', '🧺'], ['Merry-Go-Round', '🎠'], ['Echo Canyon', '🏜️'], ['Sort and Pop', '🎈'], ['Boost Mode', '🚀'], ['Grand Masters', '👑']];
@@ -81,15 +82,18 @@ export function makeSet(diff, n, R = Math.random) { const o = []; while (o.lengt
 // Is this really a puzzle? (one that came from another device)
 export const okPuzzle = (p) => Array.isArray(p) && p.length === 4 && [p[0], p[1], p[2]].every(Number.isInteger) && p[2] > 0 && p[2] < 12 && Array.isArray(p[3]) && p[3].length > 0 && p[3].length < 10 && p[3].every((k) => Array.isArray(k) && k[0] in NAMES && k.slice(1).every((x) => Number.isInteger(x) && x >= 0 && x < 1000));
 
-// ---- the save ----  done: { level: { s: 3 = ✅ no hints (less = 💡 a hint was used), t: best seconds, u: when } }   hl: the last level a hint was used on before solving it   saw: kinds of key already explained   set: { mute }, st: when set last changed
+// ---- the save ----  done: { level: { s: 3 = ✅ no hints (less = 💡 a hint was used), t: best seconds, f: first time, for good (with PEN for each hint; none on levels solved before 2027), u: when } }   sp: [level, seconds, hints] spent so far on the level not solved yet   hl: the last level a hint was used on before solving it   saw: kinds of key already explained   set: { mute }, st: when set last changed
+export const PEN = 20;   // seconds a 💡 adds, in levels and challenges
 export const empty = () => ({ done: {}, hl: 0, saw: '', set: { mute: 0 }, st: 0 });
 // ✅ or 💡 is settled the first time a level is solved: after that they've seen the answer. A hint counts even if they leave the level and come back.
 export const mark = (d, n, hints) => d.done[n]?.s || (hints || d.hl === n ? 1 : 3);
 export function merge(a, b) {
   const o = empty(), n = (v, hi) => Math.min(hi, Math.max(0, Math.floor(+v) || 0));
   for (const x of [a, b]) { if (!x) continue;
-    for (const [k, v] of Object.entries(x.done || {})) if (/^\d{1,3}$/.test(k) && +k >= 1 && +k <= COUNT && v) { const d = o.done[k]; o.done[k] = { s: Math.max(d?.s || 1, n(v.s, 3)), t: Math.min(d?.t || 86400, n(v.t, 86400) || 86400), u: Math.max(d?.u || 0, n(v.u, 9e15)) }; }
+    for (const [k, v] of Object.entries(x.done || {})) if (/^\d{1,3}$/.test(k) && +k >= 1 && +k <= COUNT && v) { const d = o.done[k]; o.done[k] = { s: Math.max(d?.s || 1, n(v.s, 3)), t: Math.min(d?.t || 86400, n(v.t, 86400) || 86400), u: Math.max(d?.u || 0, n(v.u, 9e15)), ...joinFirst(d?.f, v.f, 999999) }; }
+    if (Array.isArray(x.sp)) { const s = [n(x.sp[0], COUNT), n(x.sp[1], 86400), n(x.sp[2], 99)], w = o.sp || [0, 0, 0], k = [0, 1, 2].find((i) => s[i] !== w[i]); if (s[0] && k != null && s[k] > w[k]) o.sp = s; }
     o.hl = Math.max(o.hl, n(x.hl, COUNT)); o.saw = [...new Set(o.saw + String(x.saw || ''))].filter((c) => c in NAMES).join(''); if ((+x.st || 0) >= o.st) { o.st = n(x.st, 9e15); o.set = { mute: x.set?.mute ? 1 : 0 }; } }
+  if (o.sp && o.done[o.sp[0]]) delete o.sp;
   return o;
 }
 // One level at a time, so friends can compare how far they are: only the first unsolved one is open, plus all the solved ones.

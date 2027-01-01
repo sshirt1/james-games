@@ -1,6 +1,7 @@
 // Sudogku: find the hidden dogs. Puzzles and progress sums are in engine.js, the dog pictures in dogs.js.
 // Sign-in and avatars use Pinochle's shared code, so one account works in every game.
 // Dog Path progress is saved on this device and sent to Supabase (dogdoku/supabase/dogdoku.sql).
+import { MISS, timeTag, timeSay, groupTag, timesCard } from '../pinochle/js/leveltimes.js';
 import { account, signIn, signOut, verify, supabaseClient as sb } from '../pinochle/js/account.js';
 import { avatarHTML, wantAvatars, onAvatars, openAvatarBuilder } from '../pinochle/js/avatar.js';
 import { BREEDS, BREED_BY_ID, dogSVG } from './dogs.js';
@@ -46,21 +47,24 @@ const seenKey = () => `${KEY}.seen.${who()}`; // dogs met in quick-play puzzles 
 let progress = D.newProgress();
 let t0 = Date.now();   // when the clock of the game being played last started counting
 let serverState = 'unknown'; // 'ok' | 'missing' (dogdoku.sql not run yet) | 'offline'
-function loadProgress() { progress = { ...D.newProgress(), ...load(progKey(), {}) }; loadBest(); }
+function loadProgress() { progress = { ...D.newProgress(), ...load(progKey(), {}) }; loadBest(); firsts = load(firstKey(), {}) || {}; }
 
-// ⏱️ Best times, to have something to beat: each Dog Path level (by number; replays count too) and each Quick play
-// size ('easy', 'medium', 'hard', 'ultra'). Only wins count. Kept on the device, and for the Dog Path also worked out by
-// Supabase from the account's results (dogdoku_my_best()), so another device has them too.
+// ⏱️ Best times, to have something to beat: each Quick play size ('easy', 'medium', 'hard', 'ultra'). Only wins count. Kept on the device.
 const bestKey = () => `${KEY}.best.${who()}`;
 let best = {};
 function loadBest() { best = load(bestKey(), {}) || {}; }
-const bestId = (g) => (g.mode === 'practice' ? g.diff : String(g.level));
 // Saves a time if it's the best yet. Returns the old best (null if there was none).
 function noteBest(k, secs) {
   const old = best[k] ?? null;
   if (secs > 0 && (old == null || secs < old)) { best[k] = secs; store(bestKey(), best); }
   return old;
 }
+// ⏱️ The Dog Path: only the first try at a level counts, for good (../pinochle/js/leveltimes.js). { level: seconds, with PENALTY for each
+// ❤️ or 👃, or 'x' when it was lost }. Kept on the device; the account's results have the last word (jg_level_times()).
+const firstKey = () => `${KEY}.first.${who()}`;
+let firsts = {};
+const firstOf = (l) => (firsts[l] === 'x' ? MISS : firsts[l] || null);
+function noteFirst(l, t) { if (firsts[l] == null) { firsts[l] = t; store(firstKey(), firsts); } }
 const fmtTime = (s) => { s = Math.max(0, Math.round(s)); const h = (s / 3600) | 0, m = ((s % 3600) / 60) | 0, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 // 📬 challenges use the real clock from when they started (it keeps going if the page closes), like every challenge
 const playSecs = () => (!G ? 0 : G.mode === 'duel' ? ((G.endAt || Date.now()) - G.duel.t0) / 1000 : G.secs + (document.hidden || G.over ? 0 : (Date.now() - t0) / 1000));
@@ -274,7 +278,7 @@ function playHTML() {
   return `<div class="play">
     <div class="boardbox"><div id="board"></div></div>
     <div class="side">
-      <div class="status"><div class="sgrp"><div class="hearts" id="hearts">${heartsHTML()}</div>${streak}</div>${G.mode === 'lesson' ? '' : `<div class="sgrp"><span class="pill" title="Time">⏱️ <span class="t" id="clock">${fmtTime(shownSecs())}</span></span>${!timed(G) && best[bestId(G)] != null ? `<span class="pill" title="Your best time">🏆 ${fmtTime(best[bestId(G)])}</span>` : ''}</div>`}</div>
+      <div class="status"><div class="sgrp"><div class="hearts" id="hearts">${heartsHTML()}</div>${streak}</div>${G.mode === 'lesson' ? '' : `<div class="sgrp"><span class="pill" title="Time">⏱️ <span class="t" id="clock">${fmtTime(shownSecs())}</span></span>${G.mode === 'practice' && best[G.diff] != null ? `<span class="pill" title="Your best time">🏆 ${fmtTime(best[G.diff])}</span>` : ''}</div>`}</div>
       ${timed(G) ? `<div class="tip">⏱️ Each ❤️ lost or 👃 sniff adds ${PENALTY} seconds.${G.mode === 'duel' ? ' The clock keeps going if you leave.' : ''}</div>` : ''}
       ${tip}
       ${(G.mode === 'path' || G.mode === 'replay') && account.user ? '<div class="tip" id="lvlInfo" hidden></div>' : ''}
@@ -535,7 +539,7 @@ function reportPath(won) {
   const before = progress;
   const r = { id: rid(), level: G.level, won, livesLost: LIVES - G.lives, hints: HINTS - G.hints, seconds: Math.round(G.secs), dogs: finishedDogs() };
   progress = D.applyResult(progress, r);
-  saveProgress();
+  saveProgress(); noteFirst(r.level, won ? Math.max(1, r.seconds) + PENALTY * (r.livesLost + r.hints) : 'x');
   const q = load(pendKey(), []); q.push(r); store(pendKey(), q);
   flushPending();
   const had = new Set(D.earnedBadges(before).map((b) => b.id));
@@ -557,9 +561,13 @@ function winLevel() {
   if (G.mode === 'duel') { duelDone(true); return; }
   const lost = LIVES - G.lives, stars = 3 - lost, mode = G.mode;
   let extra = '', fresh = [];
-  const secs = Math.max(1, Math.round(G.secs)), was = noteBest(bestId(G), secs);
+  const secs = Math.max(1, Math.round(G.secs)), was = mode === 'practice' ? noteBest(G.diff, secs) : null;
   const where = mode === 'practice' ? D.PRACTICE[G.diff]?.label || '' : `Level ${G.level}`;
-  const timeLine = was == null ? `<div class="big1">⏱️ ${fmtTime(secs)}: your time to beat on ${esc(where)}!</div>`
+  const help = PENALTY * (lost + HINTS - G.hints), had = mode === 'practice' ? null : firstOf(G.level);   // the first try at this level, if there was one before
+  const timeLine = mode !== 'practice' ? (had == null && mode === 'path'
+      ? `<div class="big1">⏱️ ${fmtTime(secs)}${help ? ` <small class="soft">+ ${fmtTime(help)} for ❤️ and 👃 =</small> ${fmtTime(secs + help)}` : ''}</div>`
+      : `<div class="soft" style="font-size:20px;font-weight:800">⏱️ ${fmtTime(secs)}${had === MISS ? ' · missed on the first try' : had ? ` · first try ${fmtTime(had)}` : ''}</div>`)
+    : was == null ? `<div class="big1">⏱️ ${fmtTime(secs)}: your time to beat on ${esc(where)}!</div>`
     : secs < was ? `<div class="big1">⏱️ ${fmtTime(secs)} · 🏆 New best! <small class="soft">(was ${fmtTime(was)})</small></div>`
     : `<div class="soft" style="font-size:20px;font-weight:800">⏱️ ${fmtTime(secs)} · 🏆 Best ${fmtTime(was)}</div>`;
   const newBest = was != null && secs < was;
@@ -708,7 +716,7 @@ function pathCard() {
       <span class="chip">🏅 <b>${nBadges}</b> badge${nBadges === 1 ? '' : 's'}</span>
     </div>
     ${goals.length ? `<p class="soft" style="margin:0">${goals.map(esc).join('<br>')}</p>` : ''}
-    ${L > 1 ? `<div class="row" style="margin-top:10px"><button class="btn small gray" data-a="replayPick">🔁 Replay a level</button></div>` : ''}
+    ${L > 1 ? `<div class="row" style="margin-top:10px"><button class="btn small gray" data-a="replayPick">📋 My levels and times</button></div>` : ''}
     ${note}</div>`;
 }
 const form = { signName: '', pin: '', showSignIn: false, msg: '' };
@@ -744,12 +752,14 @@ function badgesHTML() {
     ${group('breeds', '🐕 Dog friends')}
     <div class="row" style="margin-top:14px;justify-content:center"><button class="btn gray" data-a="home">☰ Back</button></div></div>`;
 }
+// Every level beaten, by yard size, newest first: its stars and first time. Tap one to play it again.
 function replayPicker() {
-  const stars = progress.stars || '', last = progress.level - 1;
-  const from = Math.max(1, last - 59);
-  let h = '';
-  for (let l = last; l >= from; l--) h += `<button class="btn small white" data-a="replay" data-v="${l}" style="min-width:76px;flex-direction:column;gap:0;min-height:60px">${l}<small style="font-size:11px">${'⭐'.repeat(+stars[l - 1] || 0)}</small>${best[l] != null ? `<small style="font-size:11px">🏆 ${fmtTime(best[l])}</small>` : ''}</button>`;
-  showPanel(`<h2>🔁 Replay a level</h2><p class="soft">Just for fun: replays don’t change your streaks.</p><div class="row">${h}</div>
+  const stars = progress.stars || '', last = progress.level - 1, sizes = new Map();
+  for (let l = last; l >= 1; l--) { const { n } = D.levelSpec(l); if (!sizes.has(n)) sizes.set(n, []); sizes.get(n).push(l); }
+  const lv = (l) => `<button class="btn small white" data-a="replay" data-v="${l}" aria-label="Level ${l}${timeSay('dogdoku', firstOf(l))}" style="min-width:76px;flex-direction:column;gap:0;min-height:64px">${l}<small style="font-size:11px">${'⭐'.repeat(+stars[l - 1] || 0)}</small>${timeTag('dogdoku', firstOf(l))}</button>`;
+  showPanel(`<h2>📋 My levels</h2>${timesCard('dogdoku', Array.from({ length: last }, (_, i) => firstOf(i + 1)), 'ltbox')}
+    ${[...sizes].map(([n, L], i) => `<details class="lvgrp" ${i ? '' : 'open'}><summary>${n}×${n} yards${groupTag('dogdoku', L.map(firstOf))}<span>${L.length}</span></summary><div class="row">${L.map(lv).join('')}</div></details>`).join('')}
+    <p class="soft">Tap a level to play it again, just for fun: replays don’t change your times or streaks.</p>
     <div class="row"><button class="btn gray" data-a="closePanel">✖ Close</button></div>`);
 }
 
@@ -1042,11 +1052,9 @@ async function flushPending() {
     if (error) { serverState = missingFn(error) ? 'missing' : 'offline'; return; }
     serverState = 'ok';
     if (data) { progress = { ...D.newProgress(), ...data }; saveProgress(); }
-    // ⏱️ best Dog Path times from the account (added later to dogdoku.sql; skipped until it's there)
-    const bt = await sb.rpc('dogdoku_my_best');
-    if (account.user?.id === me && !bt.error && bt.data && typeof bt.data === 'object') {
-      for (const [k, v] of Object.entries(bt.data)) if (Number.isFinite(+v) && +v > 0) noteBest(k, +v);
-    }
+    // ⏱️ first times on the Dog Path, from every try the account has
+    const ft = await sb.rpc('jg_level_times', { p_game: 'dogdoku' });
+    if (account.user?.id === me && !ft.error && ft.data?.mine) { for (const [k, v] of Object.entries(ft.data.mine)) firsts[k] = v == null ? 'x' : +v; store(firstKey(), firsts); }
   } catch { serverState = 'offline'; } finally {
     flushing = false;
     sendDaily();   // 📅 a finished daily that hasn't reached the account yet (or just today's numbers)
