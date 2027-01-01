@@ -114,6 +114,8 @@ h2 small{font-size:16px;opacity:.75;font-weight:700;margin-left:6px}
   cursor:pointer;background:#4c6ef5;color:#fff;box-shadow:0 4px 0 #364fc7;text-decoration:none;white-space:nowrap}
 .sbtn:active{transform:translateY(3px);box-shadow:none}
 .sbtn.go{background:#2bb673;box-shadow:0 4px 0 #1d7f50}
+.sbtn.turn{background:#ffd43b;color:#2b2540;box-shadow:0 4px 0 #d9a406}
+.sbtn.see{background:#3b5bdb;box-shadow:0 4px 0 #2a43a8}
 .sbtn.gray{background:#eef1f7;color:var(--dark);box-shadow:0 4px 0 #c5cde0}
 .sbtn.wait{background:none;color:var(--soft);box-shadow:none;cursor:default}
 .gico{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:30px;flex:none;background:#f1f3f8;background:color-mix(in srgb,var(--c) 18%,#fff)}
@@ -373,7 +375,7 @@ function rivalsHTML() {
     const line = team ? (folder === 'draw-guess' ? '🤝 A team game: take turns drawing for each other' : `🤝 A team game${done ? ` · ${done} played together` : ''}`) : rivalShort(r, name);
     // one going already: the button opens it (one where it's my turn first) instead of starting another
     const mine = on.find((x) => x.turn === account.user.id), cur = mine || on[0];
-    const btn = cur ? `<a class="sbtn ${mine ? 'go' : 'gray'}" href="../${folder}/?g=${encodeURIComponent(cur.id)}" aria-label="${mine ? 'Your turn: play' : 'Open'} your ${esc(gname)} game with ${esc(name)}">${mine ? '▶️ Your turn' : '👀 See game'}</a>`
+    const btn = cur ? `<a class="sbtn ${mine ? 'turn' : 'see'}" href="../${folder}/?g=${encodeURIComponent(cur.id)}" aria-label="${mine ? 'Your turn: play' : 'Open'} your ${esc(gname)} game with ${esc(name)}">${mine ? '▶️ Your turn' : '👀 See game'}</a>`
       : `<a class="sbtn go" href="../${folder}/?challenge=${id}" aria-label="Challenge ${esc(name)} in ${esc(gname)}">📬 Challenge</a>`;
     return `<div class="prow"><span class="rvico">${emoji}</span><div class="pt"><div class="pn">${esc(gname)}</div><div class="ps">${esc(line || 'No finished challenges yet')}${now ? ` · ${now} going now` : ''}</div></div>
       <div class="pb">${btn}</div></div>`;
