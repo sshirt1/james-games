@@ -3,8 +3,8 @@
 //  - give the computer players their answers,
 //  - offer the tap-to-pick choices in Easy mode.
 // An answer that isn't on the list isn't wrong: the players vote on it.
-// Packs: 'easy' (young kids) and 'hard' (older kids and grown-ups). There's no Holidays pack since Jan 1, 2027 (the owner's
-// choice): its categories are in Easy and Harder now, at the end of the list, so their ids (in saved games) stay the same.
+// Packs: 'easy' (young kids) and 'hard' (older kids and grown-ups). The Holidays pack and its 10 categories were taken out on
+// Jan 1, 2027 (the owner's choice); games saved with them still show their names (saved games keep each category's name).
 // To add a category: add a line here. Words are separated by commas; spelling and capitals as they should show.
 (function (root) {
   'use strict';
@@ -62,23 +62,12 @@
     C('sticky', 'hard', '🍯', 'Things that are sticky', 'Bandage,Band-Aid,Bubble gum,Candy,Caramel,Chewing gum,Cotton candy,Duct tape,Fly paper,Glue,Glue stick,Gum,Honey,Jam,Jelly,Lollipop,Maple syrup,Marshmallow,Molasses,Paste,Peanut butter,Sap,Slime,Spider web,Stamp,Sticker,Sticky note,Syrup,Taffy,Tape,Toffee,Velcro'),
     C('science', 'hard', '🔬', 'Science words', 'Acid,Atom,Bacteria,Battery,Beaker,Biology,Boiling,Carbon,Cell,Chemistry,Circuit,Crystal,Data,Density,DNA,Electricity,Energy,Erosion,Evaporation,Experiment,Force,Fossil,Friction,Gas,Gene,Germs,Gravity,Heat,Hypothesis,Hydrogen,Lab,Laser,Lens,Light,Liquid,Magnet,Magnifying glass,Mass,Matter,Microscope,Molecule,Motion,Nucleus,Observation,Oxygen,Photosynthesis,Physics,Planet,Prism,Robot,Rocket,Skeleton,Solid,Sound,Telescope,Test tube,Theory,Volcano,Volume,Water,Weight'),
 
-    // ───────────────────────────── once the Holidays pack: holiday and Jewish themes, now in Easy or Harder
-    C('jewishfood', 'hard', '🥯', 'Jewish foods', 'Babka,Bagel,Bagels and lox,Blintz,Blintzes,Borscht,Brisket,Bourekas,Challah,Charoset,Cholent,Chopped liver,Chremslach,Dates,Falafel,Gefilte fish,Haroset,Hamantaschen,Honey cake,Hummus,Jelly doughnut,Kasha,Kichel,Kishke,Knish,Kosher pickle,Kreplach,Kugel,Latkes,Lox,Macaroons,Mandelbrot,Matzah,Matzah ball soup,Matzo,Pastrami,Pita,Potato kugel,Rugelach,Sabich,Schnitzel,Shakshuka,Sufganiyot,Tzimmes,Tahini'),
-    C('bible', 'hard', '📜', 'Bible people and stories', 'Aaron,Abel,Abraham,Adam,Ark,Avraham,Babel,Benjamin,Boaz,Burning bush,Cain,Caleb,Coat of many colors,Daniel,David,Deborah,Dinah,Elijah,Esau,Esther,Eve,Ezra,Garden of Eden,Gideon,Goliath,Golden calf,Haman,Hannah,Isaac,Ishmael,Jacob,Jacob\'s ladder,Jethro,Job,Jonah,Jonathan,Joseph,Joshua,Judah,Korach,Laban,Leah,Levi,Lot,Manna,Miriam,Mordechai,Moses,Moshe,Naomi,Nathan,Noah,Noah\'s ark,Pharaoh,Plagues,Rachel,Rebecca,Red Sea,Reuben,Ruth,Samson,Samuel,Sarah,Saul,Shem,Solomon,Tamar,Ten Commandments,Tower of Babel,Yaakov,Yitzchak,Yosef,Zipporah'),
-    C('hanukkah', 'easy', '🕎', 'Hanukkah things', 'Blessings,Candles,Doughnuts,Dreidel,Eight nights,Gelt,Gifts,Hanukkah,Jelly doughnuts,Judah Maccabee,Latkes,Lights,Maccabees,Matches,Menorah,Miracle,Nun,Oil,Presents,Shamash,Shin,Songs,Sufganiyot,Temple,Window'),
-    C('passover', 'hard', '🍷', 'Passover things', 'Afikoman,Bitter herbs,Charoset,Chametz,Cup of Elijah,Egg,Egypt,Elijah,Four questions,Four sons,Frogs,Grape juice,Haggadah,Haroset,Horseradish,Lamb shank,Locusts,Maror,Matzah,Matzo,Matzah ball soup,Miriam\'s cup,Moses,Parsley,Pharaoh,Pillow,Plagues,Red Sea,Salt water,Seder,Seder plate,Shank bone,Slaves,Ten plagues,Wine'),
-    C('costumes', 'easy', '🎭', 'Costumes', 'Alien,Angel,Astronaut,Ballerina,Bat,Batman,Bear,Bee,Bunny,Butterfly,Cat,Chef,Clown,Cowboy,Cowgirl,Dinosaur,Doctor,Dragon,Elf,Esther,Fairy,Firefighter,Frog,Ghost,Gorilla,Haman,King,Knight,Ladybug,Lion,Mermaid,Mordechai,Monster,Mummy,Ninja,Nurse,Penguin,Pirate,Police officer,Princess,Pumpkin,Queen,Queen Esther,Robot,Scarecrow,Shark,Skeleton,Spider-Man,Superhero,Superman,Tiger,Unicorn,Vampire,Witch,Wizard,Zombie'),
-    C('party', 'easy', '🎉', 'Things at a party', 'Balloons,Banner,Bounce house,Bubbles,Cake,Candles,Candy,Chips,Clown,Confetti,Cookies,Costumes,Cupcakes,Dancing,DJ,Decorations,Drinks,Face paint,Friends,Games,Gift bags,Gifts,Goody bags,Hats,Ice cream,Invitations,Juice,Karaoke,Lemonade,Magician,Music,Musical chairs,Napkins,Noisemakers,Party hats,Pinata,Pizza,Plates,Popcorn,Presents,Prizes,Punch,Snacks,Soda,Streamers,Treats'),
-    C('holidays', 'hard', '📅', 'Holidays', 'April Fools\' Day,Christmas,Earth Day,Easter,Father\'s Day,Fourth of July,Groundhog Day,Halloween,Hanukkah,Independence Day,Kwanzaa,Labor Day,Lag BaOmer,Memorial Day,Mother\'s Day,New Year\'s,Passover,Pesach,Presidents\' Day,Purim,Ramadan,Rosh Hashanah,Shavuot,Simchat Torah,St. Patrick\'s Day,Sukkot,Thanksgiving,Tu BiShvat,Valentine\'s Day,Veterans Day,Yom Kippur,Yom Haatzmaut'),
-    C('shul', 'hard', '🕍', 'Shabbat and synagogue', 'Aleinu,Aron Kodesh,Ark,Bimah,Blessing,Candles,Candlesticks,Cantor,Challah,Challah cover,Chazzan,Choir,Havdalah,Kiddush,Kiddush cup,Kippah,Lights,Menorah,Mezuzah,Prayer,Prayer book,Rabbi,Sabbath,Shabbat,Shabbat shalom,Shofar,Siddur,Songs,Spice box,Star of David,Tallit,Tefillin,Torah,Wine,Yarmulke'),
-    C('birthday', 'easy', '🎂', 'Birthday things', 'Age,Balloons,Birthday cake,Birthday card,Bow,Cake,Candles,Card,Celebrate,Confetti,Cupcakes,Dancing,Decorations,Friends,Frosting,Games,Gifts,Goody bag,Hats,Happy birthday,Ice cream,Icing,Invitation,Juice,Lemonade,Make a wish,Music,Noisemaker,Older,Party,Party hat,Pinata,Pizza,Presents,Ribbon,Singing,Sprinkles,Streamers,Surprise,Thank you card,Toys,Wish,Wrapping paper'),
-    C('camp', 'easy', '⛺', 'Summer camp things', 'Archery,Arts and crafts,Backpack,Bonfire,Bug spray,Bunk bed,Cabin,Campfire,Canoe,Counselor,Crafts,Dining hall,Flashlight,Friends,Hiking,Kayak,Lake,Lanyard,Marshmallows,Mosquitoes,Pool,Rowboat,S\'mores,Singing,Sleeping bag,Songs,Sunscreen,Swimming,Talent show,Tent,Trail,Water balloons,Woods'),
   ];
 
   root.LL_CATS = CATS;
   root.LL_PACKS = [
     { id: 'easy', emoji: '🧒', name: 'Easy' },
-    { id: 'hard', emoji: '🧠', name: 'Harder' },
+    { id: 'hard', emoji: '🧠', name: 'Hard' },
     { id: 'custom', emoji: '✏️', name: 'Ours' },
   ];
   if (typeof module !== 'undefined') module.exports = { CATS, PACKS: root.LL_PACKS };

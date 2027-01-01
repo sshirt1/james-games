@@ -145,12 +145,17 @@
     if (!pool(c.packs, opts.custom).length) return 'Pick at least one kind of category.';
     return null;
   }
-  // Packs as a game can use them: the Holidays pack is gone (Jan 1, 2027; its categories are in Easy and Harder), so a saved game
+  // Packs as a game can use them: the Holidays pack is gone (Jan 1, 2027, with its categories), so a saved game
   // or setting that still has it gets Easy in its place when it has nothing else.
   function cleanPacks(packs) {
     const p = (Array.isArray(packs) ? packs : []).filter((x) => x !== 'holiday');
     return p.length || !(packs || []).includes('holiday') ? p : ['easy'];
   }
+  // 📦 How hard? (Jan 1, 2027, the owner's choice): one pick, the same in the regular game and team challenges. 🧒 Easy is the
+  // Easy pack, 🧠 Hard the Harder pack, 🙂 Medium both. ✏️ Our own categories are turned on beside it. Saved settings keep packs.
+  const CAT_LEVELS = [['easy', '🧒 Easy', ['easy']], ['medium', '🙂 Medium', ['easy', 'hard']], ['hard', '🧠 Hard', ['hard']]];
+  function levelOf(packs) { const p = cleanPacks(packs); return p.includes('hard') ? (p.includes('easy') ? 'medium' : 'hard') : 'easy'; }
+  function levelPacks(level, custom) { const l = CAT_LEVELS.find((x) => x[0] === level) || CAT_LEVELS[0]; return custom ? [...l[2], 'custom'] : l[2].slice(); }
   // Every category the game may use.
   function pool(packs, custom) {
     packs = cleanPacks(packs);
@@ -501,7 +506,7 @@
 
   const api = {
     ALL_LETTERS, EASY_LETTERS, HARD_LETTERS, GO_DELAY, BANK,
-    rng, shuffle, norm, forms, lookup, check, letterWords, dist, known, pool, cleanPacks,
+    rng, shuffle, norm, forms, lookup, check, letterWords, dist, known, pool, cleanPacks, CAT_LEVELS, levelOf, levelPacks,
     checkSetup, newGame, startRound, botTick, setAnswers, setDone, allDone, filled,
     judge, voteItems, voters, vote, tally, verdict, votesDone, setChecked, checkDone, finishVotes, flip,
     autoGroups, setSame, sameAs, canceled, score, next, isLastRound, places, keepStats, choices,

@@ -19,8 +19,8 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const matches = (n) => `${n} match${n === 1 ? '' : 'es'}`;
 const HEAD = '<h3>📬 Team up with a friend</h3><p class="soft">You both get the same letter and list, and play whenever you like. Every answer you both wrote is a point for your team! A new letter comes next, as long as you both play.</p>';
-// 🧒 Easy is the game's Easy categories, 🧠 Hard its Harder ones, and 🙂 Medium a mix of both
-const LEVELS = { easy: ['🧒 Easy', ['easy']], medium: ['🙂 Medium', ['easy', 'hard']], hard: ['🧠 Hard', ['hard']] };
+// 📦 How hard?: the same three as the regular game (CAT_LEVELS in engine.js): 🧒 Easy, 🙂 Medium (both packs) and 🧠 Hard
+const LEVELS = Object.fromEntries(E.CAT_LEVELS.map(([v, n, p]) => [v, [n, p]]));
 const DEF = { count: 6, time: 120, level: 'easy' };
 const levelOf = (c = {}) => (LEVELS[c.level] ? c.level : Array.isArray(c.packs) && c.packs.includes('hard') ? (c.packs.includes('easy') ? 'medium' : 'hard') : 'easy');
 const fmt = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
