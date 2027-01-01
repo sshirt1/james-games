@@ -133,7 +133,7 @@
 
   // ---------------------------------------------------------------- setup
   // opts: { players: [{ name, kind: 'human'|'bot', level: 'easy'|'medium'|'hard' }],
-  //   cfg: { count: 6|9|12, time: seconds, allLetters, packs: ['easy','hard','holiday','custom'], cancel, bonus,
+  //   cfg: { count: 6|9|12, time: seconds, allLetters, packs: ['easy','hard','custom'] (an old 'holiday' counts as 'easy'), cancel, bonus,
   //          endType: 'rounds'|'points', endValue }, custom: [category names], seed }
   function checkSetup(opts) {
     const n = opts.players.length;
@@ -145,10 +145,17 @@
     if (!pool(c.packs, opts.custom).length) return 'Pick at least one kind of category.';
     return null;
   }
+  // Packs as a game can use them: the Holidays pack is gone (Jan 1, 2027; its categories are in Easy and Harder), so a saved game
+  // or setting that still has it gets Easy in its place when it has nothing else.
+  function cleanPacks(packs) {
+    const p = (Array.isArray(packs) ? packs : []).filter((x) => x !== 'holiday');
+    return p.length || !(packs || []).includes('holiday') ? p : ['easy'];
+  }
   // Every category the game may use.
   function pool(packs, custom) {
-    const out = BANK.filter((c) => (packs || []).includes(c.pack)).map((c) => ({ id: c.id, name: c.name, emoji: c.emoji }));
-    if ((packs || []).includes('custom')) {
+    packs = cleanPacks(packs);
+    const out = BANK.filter((c) => packs.includes(c.pack)).map((c) => ({ id: c.id, name: c.name, emoji: c.emoji }));
+    if (packs.includes('custom')) {
       for (const name of custom || []) {
         const nm = String(name).trim().slice(0, 40);
         if (nm) out.push({ id: 'c:' + nm.toLowerCase(), name: nm, emoji: '✏️', custom: true });
@@ -494,7 +501,7 @@
 
   const api = {
     ALL_LETTERS, EASY_LETTERS, HARD_LETTERS, GO_DELAY, BANK,
-    rng, shuffle, norm, forms, lookup, check, letterWords, dist, known, pool,
+    rng, shuffle, norm, forms, lookup, check, letterWords, dist, known, pool, cleanPacks,
     checkSetup, newGame, startRound, botTick, setAnswers, setDone, allDone, filled,
     judge, voteItems, voters, vote, tally, verdict, votesDone, setChecked, checkDone, finishVotes, flip,
     autoGroups, setSame, sameAs, canceled, score, next, isLastRound, places, keepStats, choices,
