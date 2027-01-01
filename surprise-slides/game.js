@@ -1,5 +1,5 @@
 // Surprise Slides: screens, controls and online play. The rules and the deck maker live in engine.js
-// (window.SlidesEngine), the slide words in decks-kids.js and decks-grown.js, and how a slide looks in slides.js.
+// (window.SlidesEngine), the slide words in talks-*.js (🎯 on topic) and decks-*.js (🤪 anything goes), and how a slide looks in slides.js.
 // Online (the main way): the host's browser runs the game and everyone else connects to it with a room code
 // (shared rooms: pinochle/js/rooms.js), with the site's 🎤 mic and 📷 camera (pinochle/js/media.js), so the
 // presenter's camera shows big next to the slide. One screen: everyone takes turns on one device, no video.
@@ -31,7 +31,7 @@ const MAX_PLAYERS = 10;
 const CHEERS = ['👏', '😂', '😮', '🔥', '❤️'];
 
 function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
-const DEFAULT_CFG = { slides: 5, pace: 20, score: 'stars', deck: 'kids', source: 'game', laps: 1 };
+const DEFAULT_CFG = { slides: 5, pace: 20, score: 'stars', deck: 'kids', style: 'topic', source: 'game', laps: 1 };
 const cfg = Object.assign({}, DEFAULT_CFG, loadJSON(CFG_KEY) || {});
 const form = { name: localStorage.getItem(NAME_KEY) || '', code: '', pin: '', signName: '', showSignIn: false, wTitle: '', wLine1: '', wLine2: '', local: loadJSON(LOCAL_KEY) || ['', '', ''] };
 if (!localStorage.getItem(TOKEN_KEY)) localStorage.setItem(TOKEN_KEY, Math.random().toString(36).slice(2) + Date.now().toString(36));
@@ -875,7 +875,7 @@ function talkHTML(g) {
   const p = g.players[g.presenter], d = g.deck, s = d.slides[g.slide], last = g.slide >= d.slides.length - 1;
   const theme = themeOf(d.title);
   const slide = `<div class="slidewrap"><div class="slide t${theme}">${slideHTML(s, { by: p.name, friend: s.friend && d.friend != null ? nameOf(g, d.friend) : '', esc })}</div>
-    <div class="sfoot"><span>${g.slide + 1} / ${d.slides.length}</span><div class="sprog"><i id="sbar"></i></div><span id="stime"></span></div></div>`;
+    <div class="sfoot"><span>${g.slide + 1} / ${d.slides.length}</span>${g.slide ? `<span class="stt">${esc(d.title)}</span>` : ''}<div class="sprog"><i id="sbar"></i></div><span id="stime"></span></div></div>`;
   const vid = `<div class="pvid${presenting(g) ? ' mine' : ''}" data-vid="${g.presenter}"><span class="face">${pAvatar(p)}</span><span class="pname">🎤 ${esc(nameOf(g, g.presenter))}</span></div>`;
   let h = `<div class="talk">${slide}${oneScreen() || practice ? '' : vid}</div>`;
   if (canDrive(g)) {
@@ -1038,10 +1038,12 @@ const seg = (opts, cur, a) => `<div class="seg">${opts.map(([v, label]) => `<but
 
 const SCORE = { stars: '⭐ Stars for each talk', awards: '🏅 Awards at the end', fun: '🎉 Just for fun' };
 const DECK = { kids: '🧒 Kids', grown: '🧑 Grown-ups' };
+const STYLE = { topic: '🎯 Stay on topic', wild: '🤪 Anything goes' };
 const SOURCE = { game: '🎲 The game makes them', friends: '✍️ Friends write the titles' };
 const CFG_HELP = {
   score: '⭐ Stars: after each talk, everyone else gives it 1 to 5 stars. The most stars at the end wins.\n🏅 Awards: at the end, everyone votes for awards like Funniest, Most convincing and Best save.\n🎉 Just for fun: no scores. Cheer with 👏 and 😂 during the talks.',
   deck: '🧒 Kids: simple, silly topics for everyone. 🧑 Grown-ups: jokes about work, home and everyday life (still nothing rude).',
+  style: '🎯 Stay on topic: every slide is about your title, like a real (and very silly) presentation. You explain how it all fits together.\n🤪 Anything goes: the slides have nothing to do with each other. The hardest and wildest way to play!',
   source: '🎲 The game makes every slide show from its big library, so each one is new.\n✍️ Friends write the titles: first, everyone secretly writes a talk title (and a slide or two if they like) for someone else. The game makes the other slides.',
   slides: 'How many slides each talk has. More slides means a longer talk.',
   pace: 'How long each slide stays before the next one shows. ✋ means it only changes when the presenter taps. The presenter can always change the speed, pause, or go back during their talk.',
@@ -1052,6 +1054,7 @@ function settingsHTML(c, edit) {
     return `<div class="settings">${settingsList([
       { label: '🏆 Scoring', value: SCORE[c.score], text: CFG_HELP.score },
       { label: '🎨 Decks', value: DECK[c.deck], text: CFG_HELP.deck },
+      { label: '🧩 Slides', value: STYLE[c.style] || STYLE.topic, text: CFG_HELP.style },
       ...(NET.mode === 'local' ? [] : [{ label: '✍️ Titles', value: SOURCE[c.source], text: CFG_HELP.source }]),
       { label: '🖼️ Slides per talk', value: String(c.slides), text: CFG_HELP.slides },
       { label: '⏱️ Each slide', value: PACE_LABEL(c.pace), text: CFG_HELP.pace },
@@ -1061,6 +1064,7 @@ function settingsHTML(c, edit) {
   return `<div class="settings">
     <div class="step"><span>${tip('🏆 Scoring', CFG_HELP.score)}</span>${seg(Object.entries(SCORE), c.score, 'cfgScore')}</div>
     <div class="step"><span>${tip('🎨 Decks', CFG_HELP.deck)}</span>${seg(Object.entries(DECK), c.deck, 'cfgDeck')}</div>
+    <div class="step"><span>${tip('🧩 Slides', CFG_HELP.style)}</span>${seg(Object.entries(STYLE), c.style, 'cfgStyle')}</div>
     ${oneScreen() ? '' : `<div class="step"><span>${tip('✍️ Titles', CFG_HELP.source)}</span>${seg(Object.entries(SOURCE), c.source, 'cfgSource')}</div>`}
     <div class="step"><span>${tip('🖼️ Slides per talk', CFG_HELP.slides)}</span>${seg(E.SLIDES.map((n) => [n, String(n)]), c.slides, 'cfgSlides')}</div>
     <div class="step"><span>${tip('⏱️ Each slide', CFG_HELP.pace)}</span>${seg(E.PACES.map((s) => [s, PACE_LABEL(s)]), c.pace, 'cfgPace')}</div>
@@ -1130,6 +1134,9 @@ function helpHTML() {
   <p>⭐ <b>Stars:</b> after each talk, everyone else gives it 1 to 5 stars. The most stars at the end wins.</p>
   <p>🏅 <b>Awards:</b> at the end, everyone votes for awards like 😂 Funniest, 🧐 Most convincing and 🛟 Best save.</p>
   <p>🎉 <b>Just for fun:</b> no scores, just cheering.</p>
+  <h3>🧩 Slides (the host picks)</h3>
+  <p>🎯 <b>Stay on topic:</b> every slide is about your title, like a real (and very silly) presentation.</p>
+  <p>🤪 <b>Anything goes:</b> the slides have nothing to do with each other, and you have to make them fit. The wildest way to play!</p>
   <h3>✍️ Friends write the titles</h3>
   <p>If the host picks it, everyone first secretly writes a talk title (and a slide or two if they like) for someone else. Keep it fun, not mean!</p>
   <h3>🧑‍✈️ For the host</h3>
@@ -1210,10 +1217,10 @@ async function act(a, v, el) {
       } catch (e) { /* cancelled */ }
       return;
     }
-    case 'cfgScore': case 'cfgDeck': case 'cfgSource': case 'cfgSlides': case 'cfgPace': case 'cfgLaps': {
+    case 'cfgScore': case 'cfgDeck': case 'cfgStyle': case 'cfgSource': case 'cfgSlides': case 'cfgPace': case 'cfgLaps': {
       if (NET.mode !== 'host' && ui !== 'local') return;
       const c = NET.cfg;
-      if (a === 'cfgScore') c.score = v; else if (a === 'cfgDeck') c.deck = v; else if (a === 'cfgSource') c.source = v;
+      if (a === 'cfgScore') c.score = v; else if (a === 'cfgDeck') c.deck = v; else if (a === 'cfgStyle') c.style = v; else if (a === 'cfgSource') c.source = v;
       else c[{ cfgSlides: 'slides', cfgPace: 'pace', cfgLaps: 'laps' }[a]] = n;
       saveCfg(c);
       if (ui === 'local') render(); else pump();

@@ -35,6 +35,64 @@ t('every deck has a title, the asked number of slides and an ending, with nothin
   }
 });
 
+t('🎯 stay on topic: every pack is complete, and short enough for a slide', () => {
+  const need = { titles: 2, facts: 6, woes: 6, steps: 4, claims: 4, quotes: 3, pics: 3, vs: 2, charts: 3, venn: 1, ends: 1 };
+  for (const set of ['kids', 'grown']) {
+    const packs = E.talkPacks(set), all = new Set();
+    console.log(`   ${set}: ${packs.length - 1} topics, ${packs.reduce((n, p) => n + Object.values(p).flat().length, 0)} lines`);
+    assert(packs.length > 30); assert.strictEqual(packs[0].topic, '*'); assert.strictEqual(new Set(packs.map((p) => p.topic)).size, packs.length);
+    packs.forEach((p, i) => {
+      for (const [k, n] of Object.entries(need)) if (i || k !== 'titles') assert(i && ['facts', 'woes', 'steps'].includes(k) ? p[k].length === n : p[k].length >= n, `${p.topic}: ${k}`);
+      assert(p.up.length + p.down.length >= 1, p.topic);
+      const short = (x, n) => assert(x && x.length <= n, `${p.topic} (${n}): ${x}`);
+      p.titles.forEach((x) => { short(x, 64); assert(!all.has(x)); all.add(x); });
+      [...p.facts, ...p.woes].forEach((x) => short(x, 72)); p.steps.forEach((x) => short(x, 48)); p.claims.forEach((x) => short(x, 72)); p.ends.forEach((x) => short(x, 84));
+      for (const q of p.quotes) { const a = q.split(' ~ '); assert.strictEqual(a.length, 2, q); short(a[0], 72); short(a[1], 56); }
+      for (const q of p.pics) { const a = q.split(' ~ '); assert.strictEqual(a.length, 2, q); short(a[1], 48); }
+      for (const q of p.vs) { const a = q.split(' ~ '); assert.strictEqual(a.length, 2, q); const b = a[1].split(' | '); assert.strictEqual(b.length, 2, q); b.forEach((x) => { assert(/[^\x00-\x7f]/.test(x.split(' ')[0]), q); short(x, 36); }); }
+      for (const q of [...p.charts, ...p.up, ...p.down]) { const a = q.split(' | '); assert.strictEqual(a.length, 5, q); short(a[0], 48); a.slice(1).forEach((x) => short(x, 26)); }
+      for (const q of p.venn) { const a = q.split(' | '); assert.strictEqual(a.length, 4, q); short(a[1], 22); short(a[2], 22); short(a[3], 14); }
+    });
+  }
+});
+
+t('🎯 stay on topic: every slide comes from the talk’s own pack, in a sensible order, with nothing twice', () => {
+  for (const set of ['kids', 'grown']) for (const slides of E.SLIDES) for (let i = 0; i < 600; i++) {
+    const friend = i % 4 ? null : { by: 1, title: i % 8 ? 'My very own thing' : 'x', lines: i % 3 ? ['hello'] : [] };
+    const d = E.makeTalk({ set, slides, friend }), p = E.talkPacks(set).find((x) => x.topic === d.topic), lib = Object.values(p).flat().join('\n');
+    assert.strictEqual(d.slides.length, slides); assert.strictEqual(d.slides[0].k, 'title'); assert.strictEqual(d.slides[slides - 1].k, 'end');
+    assert(!/undefined|null|NaN|\{T\}/.test(words(d.slides)), words(d)); assert.strictEqual(d.topic === '*', !!friend);
+    const texts = [];
+    for (const [j, s] of d.slides.entries()) {
+      if (j) assert(s.friend || d.slides[j - 1].friend || s.k !== d.slides[j - 1].k, words(d.slides));
+      if (s.friend || s.k === 'title') continue;
+      const mine = [...(s.items || []), ...(s.labels || []), s.t, s.q, s.c, s.a && (Array.isArray(s.a) ? s.a[1] : s.a)].filter(Boolean);
+      mine.forEach((x) => assert(lib.includes(x), `${d.topic}: ${x}`));
+      texts.push(...(s.k === 'steps' ? [] : s.items || []), s.t, s.q, s.c, s.labels && s.h);
+      if (s.values) { assert.strictEqual(s.values.length, s.labels.length); assert(s.values.every((v) => v >= 0)); }
+      if (s.k === 'pie') assert.strictEqual(s.values.reduce((a, b) => a + b, 0), 100);
+      if (s.items) assert.strictEqual(s.items.length, s.k === 'steps' && !friend ? 4 : 3);
+      if (s.k === 'list' && !friend) { const at = [...p.facts, ...p.woes].indexOf(s.items[0]); assert.deepStrictEqual(s.items, [...p.facts, ...p.woes].slice(at, at + 3), 'jokes stay with their setup'); assert.strictEqual(at % 3, 0); }
+    }
+    const said = texts.filter(Boolean); assert.strictEqual(new Set(said).size, said.length, words(d.slides));
+  }
+});
+
+t('🎯 topics don’t come twice in a game, seen ones are put off, and a friend’s title finds its pack', () => {
+  const used = {}, topics = new Set();
+  for (let i = 0; i < 30; i++) topics.add(E.makeTalk({ set: 'kids', used }).topic);
+  assert.strictEqual(topics.size, 30);
+  const n = E.talkPacks('kids').length, seen = { 'kids:talks': Array.from({ length: n }, (_, i) => i).filter((i) => i !== 3) };
+  assert.strictEqual(E.makeTalk({ set: 'kids', seen }).topic, E.talkPacks('kids')[3].topic);
+  const topicOf = (title, set = 'kids') => E.makeTalk({ set, friend: { by: 0, title, lines: [] } }).topic;
+  assert.strictEqual(topicOf('Why my cat is the boss'), 'cats'); assert.strictEqual(topicOf('Catch the moon'), '*'); assert.strictEqual(topicOf('My worst meeting ever', 'grown'), 'meetings');
+});
+
+t('the host picks the style: on topic (the usual one) or anything goes', () => {
+  assert.strictEqual(game(2).deck.style, 'topic'); assert.strictEqual(game(2, { style: 'huh' }).deck.style, 'topic');
+  assert.strictEqual(game(2, { style: 'wild' }).deck.style, undefined);
+});
+
 t('a "stuff" topic never gets a line that needs a plural (and the other way round)', () => {
   const PLURAL = /\{[TX]\}\s+(are|can|can't|never|rule|make|dream|need|eat|live|love|grow|want|like|were|have)\b/;
   for (let i = 0; i < 3000; i++) {

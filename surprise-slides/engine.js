@@ -4,12 +4,15 @@
 // presenter can go back, go on, pause and change the pace during their talk.
 // Scoring (the host picks): 'stars' (everyone else gives 1 to 5 stars after each talk; the best total wins),
 // 'fun' (no scores, just 👏 reactions), or 'awards' (at the end everyone votes for Funniest, Best save and more).
-// Decks: made by the game from a big library (decks-kids.js, decks-grown.js), or 'friends': first everyone secretly
+// Two styles of slides (the host picks): 'topic' (makeTalk: every slide is about the talk's title, in the order of a real
+// presentation, from the hand-written packs in talks-kids.js and talks-grown.js) or 'wild' (makeDeck: anything goes).
+// Wild decks: made by the game from a big library (decks-kids.js, decks-grown.js), or 'friends': first everyone secretly
 // writes a talk title (and up to 2 slide lines) for someone else, and the game makes the rest of the slides.
 (function (root) {
   'use strict';
   const KIDS = root.SS_KIDS || (typeof require !== 'undefined' ? require('./decks-kids.js') : null);
   const GROWN = root.SS_GROWN || (typeof require !== 'undefined' ? require('./decks-grown.js') : null);
+  const TALKS = { kids: root.SS_TALKS_KIDS || (typeof require !== 'undefined' ? require('./talks-kids.js') : ''), grown: root.SS_TALKS_GROWN || (typeof require !== 'undefined' ? require('./talks-grown.js') : '') };
 
   const SLIDES = [5, 8, 12], PACES = [10, 15, 20, 30, 0], RATE_SECS = 30, WRITE_SECS = 120, AWARD_SECS = 60;
   const MAX_TITLE = 60, MAX_LINE = 60, MAX_LINES = 2;
@@ -136,22 +139,146 @@
       plan.push(k);
     }
     const middle = plan.map((k) => kinds[k]());
-    // A friend's own slide lines go in the middle, in big letters.
-    const lines = (friend?.lines || []).filter(Boolean).slice(0, MAX_LINES);
-    lines.forEach((t, j) => { const at = Math.min(middle.length - 1, Math.floor(((j + 1) * middle.length) / (lines.length + 1))); middle[at] = { k: 'big', t, friend: true }; });
+    addLines(middle, friend);
     const deck = [{ k: 'title', t: title }, ...middle, { k: 'end', t: get('ends') }];
     return { title, topic: T.t, slides: deck, friend: friend ? friend.by : null, shown };
   }
 
+  // A friend's own slide lines go in the middle, in big letters.
+  function addLines(middle, friend) {
+    const lines = (friend?.lines || []).filter(Boolean).slice(0, MAX_LINES);
+    lines.forEach((t, j) => { const at = Math.min(middle.length - 1, Math.floor(((j + 1) * middle.length) / (lines.length + 1))); middle[at] = { k: 'big', t, friend: true }; });
+  }
+
+  /* ───────── 🎯 stay on topic: one pack of slides for each topic ───────── */
+  const MARKS = { T: 'titles', '+': 'facts', '-': 'woes', '>': 'steps', '!': 'claims', '"': 'quotes', '@': 'pics', '=': 'vs', '%': 'charts', '^': 'up', v: 'down', '&': 'venn', '.': 'ends' };
+  const packs = {};
+  // Reads talks-*.js: packs[0] is the "*" one, whose lines fit any title.
+  function talkPacks(set) {
+    if (packs[set]) return packs[set];
+    const out = [];
+    for (const raw of TALKS[set].split('\n')) {
+      const l = raw.trim(); if (!l) continue;
+      if (l.startsWith('# ')) { out.push(Object.assign({ topic: parseTopic(l.slice(2)).t || '*' }, Object.fromEntries(Object.values(MARKS).map((k) => [k, []])))); continue; }
+      const k = MARKS[l[0]];
+      if (!k || l[1] !== ' ') throw new Error('Unknown line in talks-' + set + '.js: ' + l);
+      out[out.length - 1][k].push(l.slice(2).trim());
+    }
+    return (packs[set] = out);
+  }
+  const TALK_HEADS = {
+    facts: ['What we know so far', 'The basics', 'Some background', 'Just the facts', 'Let me explain', 'What my research shows', 'Before we go on', 'A few things to know'],
+    woes: ['The problem', 'What went wrong', 'Serious concerns', 'And then this happened', 'The hard truth', 'Why I had to speak up'],
+    steps: ['My plan', 'What to do about it', 'How it works', 'The solution', 'Step by step', 'What you can do at home'],
+  };
+  const TALK_TOPIC_HEADS = { facts: ['{T}: the facts', 'The truth about {T}', 'All about {T}'], woes: ['{T}: the dark side', 'The trouble with {T}'], steps: ['{T}: a how-to guide'] };
+  // The order of a real presentation: open, explain, show the problem, prove it, call a witness, argue, and end with a plan.
+  // Each place lists the kinds of slide that can go there.
+  const TALK_PLAN = {
+    5: [['facts', 'woes', 'pic'], ['chart', 'line', 'quote', 'vs', 'venn'], ['steps', 'steps', 'big']],
+    8: [['big', 'pic'], ['facts'], ['chart', 'line'], ['quote', 'pic', 'vs'], ['woes'], ['steps']],
+    12: [['big', 'pic'], ['facts'], ['chart', 'venn'], ['woes'], ['quote', 'pic'], ['line', 'chart'], ['vs', 'big'], ['facts', 'woes'], ['quote', 'big', 'pic'], ['steps']],
+  };
+  // A friend's title about something we have a pack for ("Why my cat is the boss") gets that pack.
+  function packFor(set, title) {
+    const words = ' ' + String(title).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+    const key = (t) => t.toLowerCase().replace(/^the /, '').replace(/[^a-z0-9]+/g, ' ').trim().replace(/s$/, '');
+    return talkPacks(set).findIndex((p, i) => i > 0 && ['', 's', 'es'].some((e) => words.includes(` ${key(p.topic)}${e} `)));
+  }
+
+  function makeTalk({ set = 'kids', slides = 5, rnd = Math.random, used = {}, seen = null, friend = null } = {}) {
+    if (set !== 'grown') set = 'kids';
+    const all = talkPacks(set), shown = [];
+    // One of a list's places that this game hasn't used (and this device hasn't seen lately), while there are some.
+    function choose(tag, n, from = 0) {
+      const u = used[tag] || (used[tag] = []), old = seen?.[tag] || [];
+      const every = Array.from({ length: n - from }, (_, i) => i + from);
+      let free = every.filter((i) => !u.includes(i));
+      if (!free.length) { u.length = 0; free = every; }
+      const fresh = free.filter((i) => !old.includes(i));
+      if (fresh.length) free = fresh;
+      const i = free[Math.floor(rnd() * free.length)];
+      u.push(i); return i;
+    }
+    let at = friend?.title ? packFor(set, friend.title) : -1;
+    if (at < 0) at = friend?.title ? 0 : choose(`${set}:talks`, all.length, 1);
+    if (at > 0) shown.push([`${set}:talks`, at]);
+    const P = all[at], here = {};   // here: what this talk has used, so nothing comes twice in one talk
+    const take = (k) => {
+      const left = P[k].map((_, i) => i).filter((i) => !(here[k] || []).includes(i));
+      if (!left.length) return null;
+      const u = at ? [] : used[`${set}:any:${k}`] || (used[`${set}:any:${k}`] = []);   // the "*" pack is shared by many talks
+      let free = left.filter((i) => !u.includes(i)); if (!free.length) { u.length = 0; free = left; }
+      const i = free[Math.floor(rnd() * free.length)];
+      (here[k] || (here[k] = [])).push(i); u.push(i);
+      return P[k][i];
+    };
+    const title = friend?.title || cap(take('titles'));
+    const headsUsed = [];
+    const head = (k) => {
+      const list = [...TALK_HEADS[k], ...(k === 'woes' && headsUsed.length ? ['It gets worse', 'And that’s not all'] : []), ...(at ? TALK_TOPIC_HEADS[k] : [])].filter((h) => !headsUsed.includes(h));
+      const h = list[Math.floor(rnd() * list.length)]; headsUsed.push(h);
+      return cap(h.replace('{T}', P.topic));
+    };
+    const split = (s, by) => s.split(by).map((x) => x.trim());
+    const side = (s) => { const m = /^(\S+)\s+(.*)$/.exec(s); return [m[1], m[2]]; };
+    // Three lines: a topic's come in the order they were written (1 to 3, or 4 to 6), so a joke stays with its setup.
+    const some = (k) => {
+      if (!at) { const out = [take(k), take(k), take(k)]; return out.every(Boolean) ? out : null; }
+      const left = [0, 3].filter((i) => !(here[k] || []).includes(i)); if (!left.length) return null;
+      const i = here[k] || slides === 12 ? left[0] : left[Math.floor(rnd() * left.length)];
+      (here[k] || (here[k] = [])).push(i);
+      return P[k].slice(i, i + 3);
+    };
+    const R = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+    const make = {
+      facts: () => { const items = some('facts'); return items && { k: 'list', h: head('facts'), items }; },
+      woes: () => { const items = some('woes'); return items && { k: 'list', h: head('woes'), items }; },
+      steps: () => {   // all 4 of a topic's; 3 of the "*" pack's, always with the last one (the joke)
+        const st = P.steps, skip = at ? [] : shuffle(st.map((_, i) => i).slice(0, -1), rnd).slice(0, st.length - 3);
+        return { k: 'steps', h: head('steps'), items: st.filter((_, i) => !skip.includes(i)) };
+      },
+      big: () => { const t = take('claims'); return t && { k: 'big', t }; },
+      quote: () => { const l = take('quotes'); if (!l) return null; const [q, who] = split(l, '~'); return { k: 'quote', q, who }; },
+      pic: () => { const l = take('pics'); if (!l) return null; const [e, c] = split(l, '~'); return { k: 'pic', e, c }; },
+      vs: () => { const l = take('vs'); if (!l) return null; const [h, ab] = split(l, '~'), [a, b] = split(ab, '|'); return { k: 'vs', h, a: side(a), b: side(b) }; },
+      venn: () => { const l = take('venn'); if (!l) return null; const [h, a, b, mid] = split(l, '|'); return { k: 'venn', h, a, b, mid }; },
+      chart: () => {
+        const l = take('charts'); if (!l) return null;
+        const [h, ...labels] = split(l, '|');
+        if (rnd() < 0.5 && labels.every((x) => x.length <= 20)) return { k: 'bar', h, labels, values: labels.map((_, i) => (i === labels.length - 1 ? R(10, 12) : R(1, 7))) };
+        const v = labels.slice(0, -1).map(() => R(5, 18)); return { k: 'pie', h, labels, values: [...v, 100 - v.reduce((a, b) => a + b, 0)] };
+      },
+      line: () => {
+        const down = P.up.length ? 0 : 1, l = take(down ? 'down' : 'up'); if (!l) return null;
+        const [h, ...labels] = split(l, '|'), n = labels.length;
+        const v = labels.map((_, i) => Math.round((i / (n - 1)) ** 1.6 * 10) + R(0, 1)); v[n - 1] = 12;
+        return { k: 'line', h, labels, values: down ? v.map((x) => 12 - x) : v };
+      },
+    };
+    const middle = [];
+    for (const kinds of TALK_PLAN[slides] || TALK_PLAN[5]) {
+      let s = null;
+      for (const k of shuffle(kinds.slice(), rnd)) {
+        if ((middle[middle.length - 1]?.k) === (['facts', 'woes'].includes(k) ? 'list' : k)) continue;   // never the same kind twice in a row
+        if ((s = make[k]())) break;
+      }
+      middle.push(s || { k: 'big', t: take('claims') });
+    }
+    addLines(middle, friend);
+    return { title, topic: P.topic, style: 'topic', slides: [{ k: 'title', t: title }, ...middle, { k: 'end', t: take('ends') }], friend: friend ? friend.by : null, shown };
+  }
+
   /* ───────── the game ───────── */
-  // players: [{ name }]; cfg: { slides, pace, score, deck, source, laps }
+  // players: [{ name }]; cfg: { slides, pace, score, deck, style, source, laps }
   function newGame({ players, cfg, rnd = Math.random }) {
     if (!players || players.length < 2) throw new Error('Need at least 2 players.');
-    const c = { slides: 5, pace: 20, score: 'stars', deck: 'kids', source: 'game', laps: 1, ...cfg };
+    const c = { slides: 5, pace: 20, score: 'stars', deck: 'kids', style: 'topic', source: 'game', laps: 1, ...cfg };
     if (!SLIDES.includes(+c.slides)) c.slides = 5; else c.slides = +c.slides;
     if (!PACES.includes(+c.pace)) c.pace = 20; else c.pace = +c.pace;
     if (!['stars', 'fun', 'awards'].includes(c.score)) c.score = 'stars';
     if (c.deck !== 'grown') c.deck = 'kids';
+    if (c.style !== 'wild') c.style = 'topic';
     if (c.source !== 'friends') c.source = 'game';
     c.laps = [1, 2].includes(+c.laps) ? +c.laps : 1;
     const n = players.length;
@@ -219,7 +346,7 @@
     // a friend's title is for the presenter's first talk
     const friend = !S.friendUsed.includes(S.presenter) ? S.written[S.presenter] || null : null;
     if (friend) S.friendUsed.push(S.presenter);
-    S.deck = makeDeck({ set: S.cfg.deck, slides: S.cfg.slides, rnd, used: S.used, seen, friend });
+    S.deck = (S.cfg.style === 'wild' ? makeDeck : makeTalk)({ set: S.cfg.deck, slides: S.cfg.slides, rnd, used: S.used, seen, friend });
     S.phase = 'ready'; S.slide = 0; S.at = 0; S.paused = false; S.left = 0; S.pace = S.cfg.pace;
     S.ratings = {}; S.claps = 0; S.endsAt = 0;
   }
@@ -373,7 +500,7 @@
   }
 
   const api = {
-    makeDeck, newGame, setOrder, addPlayer, start, write, allWritten, nextTurn, startTalk, slideLeft, nav, setPace, setPaused, tick, endTalk,
+    makeDeck, makeTalk, talkPacks, newGame, setOrder, addPlayer, start, write, allWritten, nextTurn, startTalk, slideLeft, nav, setPace, setPaused, tick, endTalk,
     rate, allRated, raters, closeRating, skipTurn, addTime, next, isLast, voteAward, allAwarded, closeAwards, nominees,
     places, award, active, textOk, librarySize, clean,
     SLIDES, PACES, AWARDS, RATE_SECS, WRITE_SECS, AWARD_SECS, MAX_TITLE, MAX_LINE, MAX_LINES,
