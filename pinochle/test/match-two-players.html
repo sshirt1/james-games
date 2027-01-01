@@ -11,7 +11,8 @@
 <!-- A test page, not part of the site. Two players on one screen, Ann on a phone and Ben on an iPad, each in the real game page
      (?game=bonus-round, two-truths, daily-five, word-shake, cryptograms…), with Supabase replaced by PGlite (in this browser)
      running the real SQL files, stats/supabase/matches.sql included. Nothing here reaches the real database.
-     Open it from a preview of the branch (raw.githack.com), then play both sides. -->
+     ?old=1 (bonus-round or two-truths) starts from a best-of challenge made before Jan 1, 2027, turned into a match by
+     stats/supabase/matches_convert.sql. Open it from a preview of the branch (raw.githack.com), then play both sides. -->
 <div id="bar"><b>🔁 Matches test</b><span id="st">Loading the database…</span><button id="rows">Show the rows</button><button id="late">⏰ Run out the clock</button><button id="rec">⚔️ Records</button></div>
 <div id="log"></div>
 <div id="frames"></div>

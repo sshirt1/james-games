@@ -249,7 +249,7 @@ export class Duel {
   // Start (or go on with) my puzzle. The start time goes to the database first, then the puzzle shows.
   async play() {
     const k = this.seat(), S = structuredClone(this.row.state); let r = S.r[S.r.length - 1];
-    if (!r || (r.t[0] != null && r.t[1] != null)) { S.sn[k] = this.c.seen?.() || ''; const id = this.row.id, z = await this.c.puzzle(S.o, [S.sn[k], S.sn[1 - k]], (+S.match?.n || 0) + S.r.length, `${id}.${S.r.length}`); if (!z || this.row?.id !== id) return; newRound(S, z); r = S.r[S.r.length - 1]; }
+    if (!r || (r.t[0] != null && r.t[1] != null)) { S.sn[k] = this.c.seen?.() || ''; const id = this.row.id, z = await this.c.puzzle(S.o, [S.sn[k], S.sn[1 - k]], (+S.match?.n || 0) + S.r.length, `${id}.${(+S.match?.n || 0) + S.r.length}`); if (!z || this.row?.id !== id) return; newRound(S, z); r = S.r[S.r.length - 1]; }
     if (!r.s[k]) { r.s[k] = Date.now(); if (!await this.move({ state: S, turn: this.me, summary: `${account.user.name} is solving round ${S.r.length}` })) return; r = this.row.state.r[S.r.length - 1]; }
     this.el.hidden = true; this.playing = { id: this.row.id, n: S.r.length - 1 };
     window.jgUsage?.way('duel');
