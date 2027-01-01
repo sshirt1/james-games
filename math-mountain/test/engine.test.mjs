@@ -43,15 +43,32 @@ assert.deepEqual(E.nextTier(1, 2), [2, 0]); assert.deepEqual(E.nextTier(3, 5), [
 // a round of 8 all right from tier 1 reaches tier 3
 { let tier = 1, run = 0; for (let i = 0; i < 8; i++) { run++; [tier, run] = E.nextTier(tier, run); } assert.equal(tier, 3); }
 
-// 🧭 find my spot: they start at the highest grade they get right (two in a row), so a 5th grader still gets 5th grade decimals
-const play = (start, knows) => { const s = { g: start, n: 0, ok: {}, c: {} }; for (let g = E.checkNext(s); g != null; g = E.checkNext(s)) { s.g = g; E.checkAnswer(s, g <= knows); } return [E.checkResult(s), s.n]; };
-assert.deepEqual(play(5, 5), [5, 3]); assert.deepEqual(play(3, 5), [5, 7]); assert.deepEqual(play(8, 5), [5, 5]); assert.deepEqual(play(2, -1), [0, 3]); assert.deepEqual(play(4, 8), [8, 10]); assert.deepEqual(play(0, 0), [0, 3]);
+// 🧭 find my spot: climbs while they're right, looks closer where they miss, and keeps what it found per stop
+const G = (id) => E.topic(id).g;
+const play = (start, knows, slips = []) => { const s = E.checkStart(start); let i = 0; for (let t = E.checkNext(s); t != null; t = E.checkNext(s)) E.checkAnswer(s, knows(t) && !slips.includes(i++)); const r = E.checkResult(s); const d = { ...E.empty(), ...r }; return { ...r, n: s.n, next: E.nextStop(d) }; };
+// all right reaches the top: every stop known, nothing left to learn, from any grade
+for (const g of [0, 3, 6, 8]) { const r = play(g, () => true); assert.equal(r.placed, 8); assert.equal(r.next, null, `all right from ${g}`); assert.ok(r.n <= 18); }
+// a slip while doing well gets another problem and doesn't count against them
+assert.equal(play(3, () => true, [4]).next, null);
+// knows through 5th grade: climbs past 5th, stops at 6th, starts on 6th grade
+{ const r = play(3, (id) => G(id) <= 5); assert.equal(r.placed, 6); assert.equal(r.next, 'divdec'); assert.ok(r.n <= 12); }
+// a gap inside a grade they know: that one stop is where they start, the rest of the grade is ✔️
+{ const r = play(3, (id) => G(id) <= 5 && id !== 'dec10'); assert.equal(r.placed, 5); assert.equal(r.next, 'dec10'); assert.deepEqual(r.pk, ['decadd', 'decmul', 'decdiv']); }
+// one stop missing in a grade still climbs on, and stops above they know are kept
+{ const r = play(2, (id) => G(id) <= 7 && id !== 'mulbig'); assert.equal(r.next, 'mulbig'); assert.ok(r.pk.includes('negmul') && r.pk.includes('decmul')); }
+// struggling is quick: down a grade at a time, one miss each
+{ const r = play(5, (id) => G(id) <= 2); assert.equal(r.placed, 3); assert.ok(r.n <= 7); }
+{ const r = play(3, () => false); assert.equal(r.placed, 0); assert.equal(r.next, 'count'); assert.ok(r.n <= 6); }
+// "I don't know" counts as a miss with no second try
+{ const s = E.checkStart(8); E.checkNext(s); E.checkAnswer(s, true); E.checkNext(s); E.checkAnswer(s, false, true); assert.equal(E.checkStatus(s, 'powers'), 'no'); }
 assert.equal(E.CHECK.length, 9); for (const [g, id] of E.CHECK.entries()) assert.equal(E.topic(id).g, g);
 
 // the save
 const a = E.empty(), b = E.empty(); a.tp.decmul = { p: 40, tr: 2, r: 3, l: 1 }; b.tp.decmul = { p: 70, tr: 1, r: 1, m: 5 }; b.tp.nope = { p: 9 }; a.days['2026-12-30'] = 4; b.days['2026-12-31'] = 5; a.placed = 5; b.grade = 4;
 const m = E.merge(a, b); assert.deepEqual(m.tp.decmul, { p: 70, tr: 2, r: 3, m: 5, l: 1 }); assert.equal(m.tp.nope, undefined); assert.equal(m.placed, 5); assert.equal(m.grade, 4); assert.equal(Object.keys(m.days).length, 2);
 assert.deepEqual(E.merge(m, null), m); assert.deepEqual(E.merge(E.empty(), E.empty()), E.empty());
+// the stops Find my spot found go with placed: the newer check wins both, so old ones don't come back
+{ const x = E.empty(), y = E.empty(); x.placed = 5; x.pk = ['decmul', 'nope']; x.pt = 1; y.placed = 3; y.pt = 2; const z = E.merge(x, y); assert.equal(z.placed, 3); assert.deepEqual(z.pk, []); const z2 = E.merge(y, { ...x, pt: 3 }); assert.deepEqual(z2.pk, ['decmul']); assert.ok(E.known(z2, 'decmul')); assert.ok(!E.known(z2, 'decadd')); }
 // 🔥 streak: today, or up to yesterday
 const t = new Date(2026, 11, 31, 12).getTime(), d = E.empty(); assert.equal(E.streak(d, t), 0);
 d.days['2026-12-30'] = 3; d.days['2026-12-29'] = 5; assert.equal(E.streak(d, t), 2); d.days['2026-12-31'] = 1; assert.equal(E.streak(d, t), 3);

@@ -88,15 +88,15 @@ function round(id) {
 }
 function warm() { L = null; G = { kind: 'warm', id: 'warmup', n: 0, of: E.WARM, list: E.warmup(D()), right: 0, items: [], t0: Date.now() }; window.jgUsage?.start(); $('start').hidden = true; next(); }
 function next() {
-  if (!G) return; if (G.n >= G.of) return finish();
-  G.p = G.kind === 'topic' ? E.make(G.id, G.tier) : G.kind === 'warm' ? G.list[G.n] : { ...E.make(E.CHECK[G.g], 2), pic: null };
+  if (!G) return; if (G.kind !== 'check' && G.n >= G.of) return finish();
+  G.p = G.kind === 'topic' ? E.make(G.id, G.tier) : G.kind === 'warm' ? G.list[G.n] : { ...E.make(G.t, 2), pic: null };
   G.typed = ''; G.tries = 0; G.shown = false; G.done = false; G.no = []; pad.fresh(); draw();
 }
 const KEYS = (p) => { const k = E.keysFor(p.t); return ['7', '8', '9', '4', '5', '6', '1', '2', '3', k.includes('.') ? '.' : k.includes('-') ? '-' : k.includes('R') ? 'R' : '', '0', '⌫']; };
 function draw() {
   const { p } = G, t = T(p.t);
-  $('title').textContent = G.kind === 'warm' ? '☀️ Warm-up' : G.kind === 'check' ? '🧭 Find my spot' : `${t.e} ${t.name}`; $('hud').textContent = G.kind === 'topic' ? ['', 'Easy', 'Medium', 'Hard'][p.tier] : '';
-  $('dots').innerHTML = Array.from({ length: G.of }, (_, i) => `<i class="${i < G.n ? 'on' : i === G.n ? 'now' : ''}"></i>`).join('');
+  $('title').textContent = G.kind === 'warm' ? '☀️ Warm-up' : G.kind === 'check' ? '🧭 Find my spot' : `${t.e} ${t.name}`; $('hud').textContent = G.kind === 'topic' ? ['', 'Easy', 'Medium', 'Hard'][p.tier] : G.kind === 'check' ? E.CAMPS[t.g] : '';
+  $('dots').innerHTML = Array.from({ length: G.kind === 'check' ? G.n + 1 : G.of }, (_, i) => `<i class="${i < G.n ? 'on' : i === G.n ? 'now' : ''}"></i>`).join('');   // the check has no set length: one dot a question so far
   const tap = t.kind === 'tap' && p.ch;
   $('play').className = 'prob';
   $('play').innerHTML = `<div class="qcard ${G.done ? 'ok' : ''}" id="qcard"><p class="q" id="q">${show(p.q)}${canSay() && t.g < 2 ? ' <button class="hear" data-a="hear" aria-label="Read it to me">🔊</button>' : ''}</p>${p.pic || ''}
@@ -133,7 +133,7 @@ function score(ok) {
 }
 function nextCheck() {
   if (G.kind !== 'check') return next();
-  const g = E.checkNext(G); if (g == null) return checkDone(); G.g = g; next();
+  if (E.checkNext(G) == null) return checkDone(); next();
 }
 function tapAct(b) {
   const x = b.dataset;
@@ -142,14 +142,14 @@ function tapAct(b) {
   if (x.a === 'pad') return pad.toggle();
   if (x.a === 'ok') return answer(G.typed); if (x.a === 'go') { G.n++; return next(); }
   if (x.a === 'hint' && !G.shown) { G.shown = true; draw(); ping(880, .15); }   // a hint first means it doesn't count as right the first time
-  if (x.a === 'skip') { E.checkAnswer(G, false); nextCheck(); }
+  if (x.a === 'skip') { E.checkAnswer(G, false, true); nextCheck(); }
 }
 $('play').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (L) return lessonTap(b); if (G) { if (G.coach && !coachOK(b)) return; tapAct(b); } };
 addEventListener('keydown', (e) => {
   if (!G || $('dlg').open || document.getElementById('cloudLogin') || !$('start').hidden || e.ctrlKey || e.metaKey || e.altKey || G.coach) return;
   const k = e.key; if (/^[0-9]$/.test(k) || k === '.') type(k); else if (k === '-' && E.keysFor(G.p.t).includes('-')) type('-'); else if ((k === 'r' || k === 'R') && E.keysFor(G.p.t).includes('R')) type('R'); else if (k === 'Backspace') { e.preventDefault(); type('⌫'); } else if (k === 'Enter') { e.preventDefault(); if (G.shown === 'ans') { G.n++; next(); } else answer(G.typed); }
 });
-$('back').onclick = () => { if (G?.coach) return coach.exit(); if (G && G.n > 0 && G.n < G.of) return box('<h2>Stop this round?</h2><p>What you got right so far still counts.</p>', [['🏔️ Yes, stop', () => { const g = G; G = null; report(g); menu(); }], ['▶️ Keep going', null, 'go']]); menu(); };
+$('back').onclick = () => { if (G?.coach) return coach.exit(); if (G?.kind === 'check' && G.n > 0) return box('<h2>Stop the check?</h2><p>You can find your spot again any time.</p>', [['🏔️ Yes, stop', () => { G = null; pad.close(); menu(); }], ['▶️ Keep going', null, 'go']]); if (G && G.n > 0 && G.n < G.of) return box('<h2>Stop this round?</h2><p>What you got right so far still counts.</p>', [['🏔️ Yes, stop', () => { const g = G; G = null; report(g); menu(); }], ['▶️ Keep going', null, 'go']]); menu(); };
 
 // ---- the end of a round ----
 function finish() {
@@ -166,13 +166,14 @@ function finish() {
 // ---- 🧭 find my spot ----
 function check() {
   box(`<div class="big">🧭</div><h2>What grade are you in?</h2><p>Then a few quick problems find the best place to start. It's fine to say "I don't know"!</p><div class="grades">${E.GRADES.map((g, i) => `<button data-g="${i}">${i ? g.replace(' grade', '') : 'K'}</button>`).join('')}<button data-g="3" class="wide2">🙂 Grown-up or not sure</button></div>`, [['🏔️ Not now', null]]);
-  $('dlg').querySelector('.grades').onclick = (e) => { const g = e.target.closest('[data-g]')?.dataset.g; if (g == null) return; $('dlg').close(); D().grade = +g; put(); L = null; G = { kind: 'check', g: +g, n: 0, of: E.CHECK_MAX, ok: {}, c: {}, right: 0, items: [] }; window.jgUsage?.start(); $('start').hidden = true; next(); };
+  $('dlg').querySelector('.grades').onclick = (e) => { const g = e.target.closest('[data-g]')?.dataset.g; if (g == null) return; $('dlg').close(); D().grade = +g; put(); L = null; G = { kind: 'check', ...E.checkStart(+g), right: 0, items: [] }; E.checkNext(G); window.jgUsage?.start(); $('start').hidden = true; next(); };
 }
 function checkDone() {
-  const g = G, at = E.checkResult(g); G = null; pad.close(); tada(); D().placed = at; D().pt = Date.now(); put(); place(at); report(g);
-  const nx = E.nextStop(D());
-  box(`<div class="big">🧗</div><h2>Your spot: ${E.GRADES[at]}</h2><p>${at ? `You know the stops below ${E.CAMPS[at]}, so they're marked ✔️. You can still practice any of them.` : 'Start right at the bottom of the mountain!'}</p>${nx ? `<p>Your first stop is <b>${T(nx).e} ${esc(T(nx).name)}</b>.</p>` : ''}`,
-    [...(nx ? [['▶️ Let\'s go!', () => stop(nx), 'go']] : []), ['🏔️ See the mountain', () => menu()]]);
+  const g = G, { placed, pk } = E.checkResult(g); G = null; pad.close(); tada(); D().placed = placed; D().pk = pk; D().pt = Date.now(); put(); place(placed); report(g);
+  const nx = E.nextStop(D()), k = E.TOPICS.filter((x) => E.known(D(), x.id)).length;
+  if (!nx) return box(`<div class="big">🏔️</div><h2>You know it all!</h2><p>You got every stop right, all the way to the summit, so they're all marked ✔️.</p><p>Practice any stop to earn its stars and 🏅.</p>`, [['🏔️ See the mountain', () => menu(), 'go']]);
+  box(`<div class="big">🧗</div><h2>Your spot: ${E.GRADES[T(nx).g]}</h2><p>${k ? `You know ${k} of the ${E.TOPICS.length} stops, so they're marked ✔️. You can still practice any of them.` : 'Start right at the bottom of the mountain!'}</p><p>Your first stop is <b>${T(nx).e} ${esc(T(nx).name)}</b>.</p>`,
+    [['▶️ Let\'s go!', () => stop(nx), 'go'], ['🏔️ See the mountain', () => menu()]]);
 }
 
 // ---- 🧱 sending rounds to the database (signed in only). A round that can't be sent waits on the device (up to 6). ----

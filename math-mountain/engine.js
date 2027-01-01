@@ -173,22 +173,55 @@ export function nextTier(tier, streak) { if (streak >= 2 && tier < 3) return [ti
 // Where a topic starts: its saved tier, or tier 2 for a placed-into stop
 export const startTier = (st, known = false) => Math.min(3, Math.max(1, st?.tr || (known ? 2 : 1)));
 
-// ---- 🧭 find my spot: a quick check that climbs up or down a grade at a time ----
-// Two problems a grade: both right and it goes up a grade, a miss and it goes down. It starts them at the highest grade they
-// got right, so nothing they still need (like decimals for a 5th grader) is skipped.
-export const CHECK = ['add10', 'add20', 'add100', 'times', 'longdiv', 'decmul', 'divdec', 'negadd', 'powers'];   // one for each grade
-export const CHECK_MAX = 10, CHECK_EACH = 2;
-// state: { g: grade being tried, n: asked, ok: { grade: true/false }, c: { grade: right so far } }
-export function checkAnswer(s, ok) { s.n++; if (!ok) s.ok[s.g] = false; else if ((s.c[s.g] = (s.c[s.g] || 0) + 1) >= CHECK_EACH) s.ok[s.g] = true; }
-// → the next grade to ask, or null when done
-export function checkNext(s) {
-  if (s.n >= CHECK_MAX) return null; const g = s.g; if (s.ok[g] === undefined) return g;
-  const up = g + 1, down = g - 1;
-  if (s.ok[g]) { if (up > 8 || s.ok[up] === false) return null; return up; }
-  if (down < 0 || s.ok[down] === true) return null; return down;
+// ---- 🧭 find my spot: climbs while they're right, looks closer where they miss ----
+// It starts at the grade they picked and asks two stops from each grade (the same stop twice in 8th grade, which has one).
+// All right, it climbs a grade, as far as 8th. While they're doing well, a miss gets one more problem from that stop, so a
+// slip isn't held against them. A stop missed (or "I don't know") is one to learn, and then the rest of that grade's stops
+// are asked too: a grade with one stop to learn and two or more right still climbs on. It stops at a grade with two stops
+// to learn, asks the stops it skipped in the grade below, and is done. Missing at the start, it steps down a grade at a time
+// (one miss is enough there) until a grade goes right, then asks that grade's other stops. So a kid who struggles is done fast.
+// What it finds is kept per stop: every stop they got right, every stop below the highest grade they got through, not the
+// ones they missed.
+export const CHECK = ['add10', 'add20', 'add100', 'times', 'longdiv', 'decmul', 'divdec', 'negadd', 'powers'];   // asked first in each grade
+export const CHECK_MAX = 30;   // a guard: climbing all 9 grades is about 18
+const inGrade = (g) => { const c = CHECK[g]; return [c, ...TOPICS.filter((x) => x.g === g && x.id !== c).map((x) => x.id)]; };
+const firstTwo = (g) => { const t = inGrade(g); return t.length > 1 ? t.slice(0, 2) : [t[0], t[0]]; };
+// state: { g: grade being checked, dir: 'up' | 'down', q: stops still to ask, t: the stop being asked, n: asked, r: { stop: { y, n, k } }, hi: highest grade got through, fin }
+export const checkStart = (g) => ({ g: Math.min(8, Math.max(0, Math.floor(+g) || 0)), dir: 'up', q: firstTwo(Math.min(8, Math.max(0, Math.floor(+g) || 0))), t: null, n: 0, r: {}, hi: -1, fin: false });
+// 'yes', 'no', 'wait' (one miss, asking again) or undefined (not asked)
+export function checkStatus(s, id) { const x = s.r[id]; if (!x) return undefined; if (x.k || x.n >= 2) return 'no'; if (x.y) return 'yes'; return 'wait'; }
+const unasked = (s, g) => inGrade(g).filter((id) => !s.r[id] && !s.q.includes(id));
+const gradeCount = (s, g, st) => [...new Set(inGrade(g))].filter((id) => checkStatus(s, id) === st).length;
+export function checkAnswer(s, ok, skip = false) {
+  s.n++; const id = s.t, x = (s.r[id] ||= { y: 0, n: 0 }), g = topic(id).g;
+  if (ok) { x.y++; return; }
+  x.n++; if (skip) x.k = 1;
+  const doingWell = s.dir === 'up' && Object.values(s.r).some((v) => v.y) && gradeCount(s, g, 'no') === 0;
+  if (checkStatus(s, id) === 'wait') { if (doingWell) { s.q.unshift(id); return; } x.n = 2; }   // a slip gets one more problem from the same stop
+  if (s.dir === 'down' || gradeCount(s, g, 'no') >= 2) s.q = s.q.filter((t) => topic(t).g !== g);   // this grade is one to learn: move on
+  else if (!s.fin) s.q.push(...unasked(s, g));   // one stop to learn: look at the rest of this grade too
 }
-// The grade to start at: the highest one they got right with no miss below it
-export function checkResult(s) { let best = 0; for (let g = 0; g <= 8; g++) if (s.ok[g] === true && !Object.keys(s.ok).some((h) => +h < g && s.ok[h] === false)) best = g; return best; }
+// → the stop to ask next, or null when done
+export function checkNext(s) {
+  if (s.n >= CHECK_MAX) return null;
+  if (s.q.length) return (s.t = s.q.shift());
+  if (s.fin) return null;
+  const ids = [...new Set(inGrade(s.g))], y = ids.filter((id) => checkStatus(s, id) === 'yes').length, no = ids.filter((id) => checkStatus(s, id) === 'no').length;
+  const through = no === 0 || (no === 1 && y >= 2);
+  if (through) {
+    s.hi = Math.max(s.hi, s.g);
+    if (s.dir === 'up' && s.g < 8) { s.g++; s.q = firstTwo(s.g); return checkNext(s); }
+    s.fin = true; s.q = s.dir === 'down' ? unasked(s, s.g) : []; return checkNext(s);
+  }
+  if (s.dir === 'up' && s.hi >= 0) { s.fin = true; s.q = unasked(s, s.hi); return checkNext(s); }   // got this far: fill in the grade below
+  s.dir = 'down'; if (s.g === 0) return null; s.g--; s.q = firstTwo(s.g); return checkNext(s);
+}
+// → { placed: the lowest grade with a stop to learn (8 if none), pk: the stops they know from that grade up }
+export function checkResult(s) {
+  const knows = (x) => { const st = checkStatus(s, x.id); return st === 'yes' || (st === undefined && x.g < s.hi); };
+  const learn = TOPICS.filter((x) => !knows(x)), placed = learn.length ? Math.min(...learn.map((x) => x.g)) : 8;
+  return { placed, pk: TOPICS.filter((x) => x.g >= placed && knows(x)).map((x) => x.id) };
+}
 
 // ---- ☀️ the daily warm-up: 5 problems from stops they've been working on ----
 export const WARM = 5;
@@ -199,22 +232,23 @@ export function warmTopics(d) {
 export function warmup(d, R = Math.random) { const T = warmTopics(d); return Array.from({ length: WARM }, (_, i) => { const id = T[Math.floor(R() * T.length)], st = d.tp[id]; return make(id, st?.m ? 3 : startTier(st, known(d, id)), R); }); }
 
 // ---- the save ----  tp: { topic: { p: points, tr: tier, m: when mastered, r: rounds, l: 1 lesson seen } }
-// grade: the grade they picked (-1 not yet), placed: the grade the check put them in (-1 not yet), pt: when, days: { 'YYYY-MM-DD': warm-up right }
-export const empty = () => ({ tp: {}, grade: -1, placed: -1, pt: 0, days: {}, set: { mute: 0 }, st: 0 });
+// grade: the grade they picked (-1 not yet), placed: the grade the check put them in (-1 not yet), pk: stops from that grade up
+// the check found they know (kept with placed, so a newer check replaces both), pt: when, days: { 'YYYY-MM-DD': warm-up right }
+export const empty = () => ({ tp: {}, grade: -1, placed: -1, pk: [], pt: 0, days: {}, set: { mute: 0 }, st: 0 });
 export const day = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export function merge(a, b) {
   const o = empty(), n = (v, hi) => Math.min(hi, Math.max(0, Math.floor(+v) || 0));
   for (const x of [a, b]) { if (!x) continue;
     for (const [id, v] of Object.entries(x.tp || {})) { if (!topic(id) || !v) continue; const w = o.tp[id] || {};
       o.tp[id] = { p: Math.max(w.p || 0, n(v.p, 100)), tr: Math.max(w.tr || 1, n(v.tr, 3) || 1), r: Math.max(w.r || 0, n(v.r, 1e6)), ...(v.m || w.m ? { m: Math.max(w.m || 0, n(v.m, 9e15)) || 1 } : {}), ...(v.l || w.l ? { l: 1 } : {}) }; }
-    o.grade = Math.max(o.grade, Math.min(8, Math.floor(+x.grade) >= 0 ? Math.floor(+x.grade) : -1)); if ((+x.pt || 0) >= o.pt && Math.floor(+x.placed) >= 0) { o.placed = Math.min(8, Math.floor(+x.placed)); o.pt = n(x.pt, 9e15); }   // the newest check wins, so a spot that was too high can come down
+    o.grade = Math.max(o.grade, Math.min(8, Math.floor(+x.grade) >= 0 ? Math.floor(+x.grade) : -1)); if ((+x.pt || 0) >= o.pt && Math.floor(+x.placed) >= 0) { o.placed = Math.min(8, Math.floor(+x.placed)); o.pk = [...new Set((Array.isArray(x.pk) ? x.pk : []).filter((id) => typeof id === 'string' && topic(id)))]; o.pt = n(x.pt, 9e15); }   // the newest check wins, so a spot that was too high can come down
     for (const [k, v] of Object.entries(x.days || {})) if (/^\d{4}-\d\d-\d\d$/.test(k)) o.days[k] = Math.max(o.days[k] || 0, n(v, WARM));
     if ((+x.st || 0) >= o.st) { o.st = n(x.st, 9e15); o.set = { mute: x.set?.mute ? 1 : 0 }; } }
   const keep = Object.keys(o.days).sort().slice(-120); o.days = Object.fromEntries(keep.map((k) => [k, o.days[k]]));
   return o;
 }
 export const mastered = (d, id) => !!d.tp[id]?.m;
-export const known = (d, id) => topic(id).g < d.placed;   // below where 🧭 Find my spot put them: ✔️
+export const known = (d, id) => topic(id).g < d.placed || !!d.pk?.includes(id);   // what 🧭 Find my spot found they know: ✔️
 export const done = (d, id) => !!d.tp[id]?.m || known(d, id);
 // The next stop on the climb: the first one not mastered or known, from the grade the check put them in
 export function nextStop(d) { const from = Math.max(0, d.placed); return (TOPICS.find((x) => x.g >= from && !done(d, x.id)) || TOPICS.find((x) => !done(d, x.id)))?.id || null; }
