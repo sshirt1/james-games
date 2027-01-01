@@ -75,6 +75,8 @@ for (let top = -1; top <= 8; top++) for (const gap of [null, ...E.TOPICS.map((x)
 }
 // "I don't know" counts as a miss with no second try
 { const s = E.checkStart(7); E.checkNext(s); E.checkAnswer(s, true); E.checkNext(s); E.checkAnswer(s, false, true); assert.equal(E.checkStatus(s, 'negmul'), 'no'); }
+// the check hides helping pictures but keeps any a question is about: those questions have no numbers (game.js noHelp())
+for (const x of E.TOPICS) for (let i = 0; i < 40; i++) { const p = E.make(x.id, 2, R); if (!/\d/.test(p.q)) assert.ok(p.pic, `${x.id}: "${p.q}" needs its picture`); }
 assert.equal(E.CHECK.length, 9); for (const [g, id] of E.CHECK.entries()) assert.equal(E.topic(id).g, g);
 
 // the save

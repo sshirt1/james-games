@@ -87,9 +87,11 @@ function round(id) {
   window.jgUsage?.start(); $('start').hidden = true; next();
 }
 function warm() { L = null; G = { kind: 'warm', id: 'warmup', n: 0, of: E.WARM, list: E.warmup(D()), right: 0, items: [], t0: Date.now() }; window.jgUsage?.start(); $('start').hidden = true; next(); }
+// 🧭 the check shows no helping pictures, but keeps the ones a question is about ("How many?", "How much is colored?"): those have no numbers
+const noHelp = (p) => (/\d/.test(p.q) ? { ...p, pic: null } : p);
 function next() {
   if (!G) return; if (G.kind !== 'check' && G.n >= G.of) return finish();
-  G.p = G.kind === 'topic' ? E.make(G.id, G.tier) : G.kind === 'warm' ? G.list[G.n] : { ...E.make(G.t, 2), pic: null };
+  G.p = G.kind === 'topic' ? E.make(G.id, G.tier) : G.kind === 'warm' ? G.list[G.n] : noHelp(E.make(G.t, 2));
   G.typed = ''; G.tries = 0; G.shown = false; G.done = false; G.no = []; pad.fresh(); draw();
 }
 const KEYS = (p) => { const k = E.keysFor(p.t); return ['7', '8', '9', '4', '5', '6', '1', '2', '3', k.includes('.') ? '.' : k.includes('-') ? '-' : k.includes('R') ? 'R' : '', '0', '⌫']; };
