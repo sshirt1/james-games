@@ -67,7 +67,7 @@
   root.LL_CATS = CATS;
   root.LL_PACKS = [
     { id: 'easy', emoji: '🧒', name: 'Easy' },
-    { id: 'hard', emoji: '🧠', name: 'Harder' },
+    { id: 'hard', emoji: '🧠', name: 'Hard' },
     { id: 'custom', emoji: '✏️', name: 'Ours' },
   ];
   if (typeof module !== 'undefined') module.exports = { CATS, PACKS: root.LL_PACKS };

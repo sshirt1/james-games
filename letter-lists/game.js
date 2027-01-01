@@ -47,7 +47,7 @@ const NEXT_TIMES = [[0, '👆 Host taps'], [15, '15 s'], [30, '30 s'], [60, '1 m
 const DEFAULT_CFG = { mode: 'classic', count: 6, time: 120, allLetters: false, packs: ['easy'], cancel: true, bonus: false, endType: 'rounds', endValue: 5, checkTime: 120, nextTime: 30 };
 const cfg = Object.assign({}, DEFAULT_CFG, loadJSON(CFG_KEY) || {});
 for (const [k, opts] of [['checkTime', CHECK_TIMES], ['nextTime', NEXT_TIMES]]) if (!opts.some((o) => o[0] === cfg[k])) cfg[k] = DEFAULT_CFG[k];
-cfg.packs = E.cleanPacks(cfg.packs); if (!cfg.packs.length) cfg.packs = ['easy'];   // the Holidays pack is gone (Jan 1, 2027)
+cfg.packs = E.levelPacks(E.levelOf(cfg.packs), E.cleanPacks(cfg.packs).includes('custom'));   // no Holidays pack (Jan 1, 2027); always a level, Ours beside it
 let bots = loadJSON(BOTS_KEY) || [{ level: 'medium' }, { level: 'easy' }];
 let easyOn = localStorage.getItem(EASY_KEY) === '1';
 const form = { name: localStorage.getItem(NAME_KEY) || '', code: '', pin: '', signName: '', showSignIn: false, newCat: '' };
@@ -1365,7 +1365,8 @@ const CFG_HELP = {
   easy: 'Just for you, on this device. When it’s On, you see some answers you can tap instead of typing. Careful, some of them are tricks!',
   count: 'How many categories are on the list each round. More categories means more answers to write.',
   time: 'How long everyone has to write their answers each round. When the time runs out, the writing stops and the answers get checked.',
-  packs: 'Which kinds of categories can come up. 🧒 Easy is for younger kids. 🧠 Harder is for older kids and grown-ups. ✏️ Ours uses the categories your family made up. You can turn on more than one.',
+  packs: 'How hard the categories are. 🧒 Easy is for younger kids. 🧠 Hard is for older kids and grown-ups. 🙂 Medium mixes both.',
+  ours: 'Mix in the categories your family made up (✏️ Our categories in the menu). Everyone votes on answers to those, since the game doesn’t know them.',
   letters: 'Which letters can be rolled. “No Q U V X Y Z” leaves out the hardest letters. “All 26” means any letter can come up.',
   cancel: 'What happens when two people write the same answer. Cancel out: nobody scores it (it shows 👯 0 by itself, no voting needed), so try to think of something different. Both score: everyone with that answer gets the point.',
   bonus: 'When this is On, you get a point for every word in your answer that starts with the letter. Big Brown Bear for the letter B = 3 points! When it’s Off, each good answer is 1 point.',
@@ -1395,14 +1396,14 @@ function modeHTML(c, edit, n) {
   return `<h3>${tip('🎮 How to score', CFG_HELP.mode)}</h3><div class="modes ${edit ? '' : 'one'}">${cards}</div>${note ? `<p class="soft" style="font-size:15px">${note}</p>` : ''}`;
 }
 function settingsHTML(c, edit, customCount) {
-  const packs = PACKS.map((p) => `<button class="${c.packs.includes(p.id) ? 'on' : ''}" data-a="cfgPack" data-v="${p.id}">${p.emoji} ${p.name}${p.id === 'custom' ? ` (${customCount})` : ''}</button>`).join('');
+  const lvl = E.levelOf(c.packs), ours = c.packs.includes('custom');
   if (!edit) {
-    const kinds = PACKS.filter((p) => c.packs.includes(p.id)).map((p) => `${p.emoji} ${p.name}`).join(', ');
     const match = c.mode === 'match', rounds = c.endType === 'rounds';
     return `<div class="settings">${settingsList([
       { label: '📋 Categories', value: `${c.count}`, text: CFG_HELP.count },
       { label: '⏱️ Time', value: `${c.time / 60} min`, text: CFG_HELP.time },
-      { label: '📚 Kinds', value: `<span style="white-space:normal">${esc(kinds)}</span>`, text: CFG_HELP.packs },
+      { label: '📦 How hard?', value: E.CAT_LEVELS.find((x) => x[0] === lvl)[1], text: CFG_HELP.packs },
+      ours ? { label: '✏️ Our categories', value: 'On', text: CFG_HELP.ours } : null,
       { label: '🔤 Letters', value: c.allLetters ? 'All 26' : 'No Q U V X Y Z', text: CFG_HELP.letters },
       match ? null : { label: '👯 Same answers', value: c.cancel ? 'Cancel out' : 'Both score', text: CFG_HELP.cancel },
       match ? null : { label: '⭐ Bonus words', value: c.bonus ? 'On' : 'Off', text: CFG_HELP.bonus },
@@ -1415,8 +1416,9 @@ function settingsHTML(c, edit, customCount) {
   return `<div class="settings">
     <div class="step"><span>${tip('📋 Categories', CFG_HELP.count)}</span>${seg([[6, '6'], [9, '9'], [12, '12']], c.count, 'cfgCount')}</div>
     <div class="step"><span>${tip('⏱️ Time', CFG_HELP.time)}</span>${seg([[60, '1 min'], [120, '2 min'], [180, '3 min']], c.time, 'cfgTime')}</div>
-    <div class="step"><span>${tip('📚 Kinds', CFG_HELP.packs)}</span><div class="seg">${packs}</div></div>
-    ${c.packs.includes('custom') && !customCount ? '<p class="note" style="font-size:15px">✏️ You haven’t made any categories yet. <button class="link" data-a="custom">Make some</button></p>' : ''}
+    <div class="step"><span>${tip('📦 How hard?', CFG_HELP.packs)}</span>${seg(E.CAT_LEVELS.map(([v, n]) => [v, n]), lvl, 'cfgLevel')}</div>
+    <div class="step"><span>${tip('✏️ Our categories', CFG_HELP.ours)}</span>${seg([[0, 'Off'], [1, `On (${customCount})`]], ours ? 1 : 0, 'cfgOurs')}</div>
+    ${ours && !customCount ? '<p class="note" style="font-size:15px">✏️ You haven’t made any categories yet. <button class="link" data-a="custom">Make some</button></p>' : ''}
     <div class="step"><span>${tip('🔤 Letters', CFG_HELP.letters)}</span>${seg([[0, 'No Q U V X Y Z'], [1, 'All 26']], c.allLetters ? 1 : 0, 'cfgLetters')}</div>
     ${c.mode === 'match' ? '' : `<div class="step"><span>${tip('👯 Same answers', CFG_HELP.cancel)}</span>${seg([[1, 'Cancel out'], [0, 'Both score']], c.cancel ? 1 : 0, 'cfgCancel')}</div>
     <div class="step"><span>${tip('⭐ Bonus words', CFG_HELP.bonus)}</span>${seg([[0, 'Off'], [1, 'On']], c.bonus ? 1 : 0, 'cfgBonus')}</div>`}
@@ -1610,7 +1612,7 @@ async function act(a, v) {
     // settings (the computer setup screen, or the host in the lobby)
     case 'cfgCheckTime': if (isHost() && CHECK_TIMES.some((o) => o[0] === n)) { NET.cfg.checkTime = n; pump(); } return;
     case 'cfgNextTime': if (isHost() && NEXT_TIMES.some((o) => o[0] === n)) { NET.cfg.nextTime = n; pump(); } return;
-    case 'cfgMode': case 'cfgCount': case 'cfgTime': case 'cfgLetters': case 'cfgCancel': case 'cfgBonus': case 'cfgEnd': case 'cfgValue': case 'cfgPack': {
+    case 'cfgMode': case 'cfgCount': case 'cfgTime': case 'cfgLetters': case 'cfgCancel': case 'cfgBonus': case 'cfgEnd': case 'cfgValue': case 'cfgLevel': case 'cfgOurs': {
       if (online() && !isHost()) return;
       const c = editCfg();
       if (a === 'cfgMode') { c.mode = v === 'match' ? 'match' : 'classic'; modePicked = true; }
@@ -1621,12 +1623,8 @@ async function act(a, v) {
       else if (a === 'cfgBonus') c.bonus = !!n;
       else if (a === 'cfgEnd') { c.endType = v; c.endValue = v === 'rounds' ? 5 : 20; }
       else if (a === 'cfgValue') c.endValue = n;
-      else if (a === 'cfgPack') {
-        const has = c.packs.includes(v);
-        if (has && c.packs.length === 1) { toast('Keep at least one kind of category.'); return; }
-        c.packs = has ? c.packs.filter((x) => x !== v) : [...c.packs, v];
-        if (v === 'custom' && !has) loadCustom().then(() => (online() ? pump() : render()));
-      }
+      else if (a === 'cfgLevel') c.packs = E.levelPacks(v, c.packs.includes('custom'));
+      else if (a === 'cfgOurs') { c.packs = E.levelPacks(E.levelOf(c.packs), !!n); if (n) loadCustom().then(() => (online() ? pump() : render())); }
       if (!online()) saveCfg(cfg);
       if (isHost()) pump(); else render();
       return;
