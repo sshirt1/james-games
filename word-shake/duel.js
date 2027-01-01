@@ -164,7 +164,7 @@ export class Duels {
     const row = later || await this.work(() => this.newRound(g, c)); if (row) await this.openGame(row.id);
   }
   async newRound(g, c) {
-    const M = this.L.M, cfg = c ? { size: c.size, time: c.time, rounds: 1, minLen: c.minLen, words: c.words, same: c.same } : g.state.cfg;
+    const M = this.L.M, cfg = c ? { size: c.size, time: c.time, rounds: 1, minLen: c.minLen, words: c.words, same: c.same } : { ...g.state.cfg, rounds: 1 };   // a match's rounds have one grid (a challenge made best-of before has more)
     return M.nextRound(g, { game: 'word-shake', label: '🔠 Word Shake', turn: this.them(g).id, state: { v: 1, cfg, grids: await this.o.grids(cfg), c: [0, 0] }, summary: `Round ${M.tally(g).n + 1}: new letters are ready.` });
   }
 

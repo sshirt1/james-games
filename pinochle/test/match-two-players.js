@@ -18,6 +18,16 @@ for (const f of ['stats/supabase/async_games.sql', 'stats/supabase/medals.sql', 
 }
 await db.exec(`create or replace function jg_async_offers_mine(p_game text default null) returns jsonb language sql as $$ select '[]'::jsonb $$;
 create or replace function jg_async_people() returns jsonb language sql as $$ select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name)), '[]'::jsonb) from pinochle_players where id <> auth.uid() $$;`);
+// ?old=1: a best-of challenge from before (like Ann and Ben's Cryptograms at 1–1, round 3 next), then matches_convert.sql turns it into a match
+if (Q.get('old')) try {
+  const st = GAME === 'two-truths'
+    ? { v: 1, t: 'turns', o: { rounds: 3 }, r: [{ by: 0, d: { s: ['I have a cat', 'I can juggle', 'I met a king'], l: 2 }, a: 1, p: [1, 0] }, { by: 1, d: { s: ['I like pie', 'I swam a lake', 'I can fly'], l: 2 }, a: 2, p: [0, 1] }, { by: 0, d: { s: ['I was born in May', 'I have 3 sisters', 'I hate cake'], l: 1 }, a: null, p: null }] }
+    : { v: 1, o: { rounds: 5, diff: 'easy', clock: '30' }, sn: ['', ''], r: [{ z: { q: 1, s: 30 }, by: 0, s: [1, 1], t: [24300, 22700] }, { z: { q: 2, s: 30 }, by: 1, s: [1, 1], t: [11200, 18700] }] };
+  await db.query(`insert into jg_async_games (game, label, players, turn, state, version, created_by, summary) values ($1, $2, $3, $4, $5, 5, $6, 'Ben won round 2')`, [GAME, GAME, [A, B], GAME === 'two-truths' ? B : A, st, A]);
+  await db.exec(`update jg_async_games set moved = players`);
+  await db.exec(await text('../../stats/supabase/matches_convert.sql'));
+  log(`converted: ${JSON.stringify((await db.query(`select status, state -> 'match' m, winners from jg_async_games order by created_at`)).rows)}`);
+} catch (e) { log(`old: ${e.message}`); }
 let lock = Promise.resolve();
 function rpc(uid, fn, args) {
   const run = async () => {
