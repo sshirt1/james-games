@@ -47,6 +47,7 @@ const NEXT_TIMES = [[0, '👆 Host taps'], [15, '15 s'], [30, '30 s'], [60, '1 m
 const DEFAULT_CFG = { mode: 'classic', count: 6, time: 120, allLetters: false, packs: ['easy'], cancel: true, bonus: false, endType: 'rounds', endValue: 5, checkTime: 120, nextTime: 30 };
 const cfg = Object.assign({}, DEFAULT_CFG, loadJSON(CFG_KEY) || {});
 for (const [k, opts] of [['checkTime', CHECK_TIMES], ['nextTime', NEXT_TIMES]]) if (!opts.some((o) => o[0] === cfg[k])) cfg[k] = DEFAULT_CFG[k];
+cfg.packs = E.cleanPacks(cfg.packs); if (!cfg.packs.length) cfg.packs = ['easy'];   // the Holidays pack is gone (Jan 1, 2027)
 let bots = loadJSON(BOTS_KEY) || [{ level: 'medium' }, { level: 'easy' }];
 let easyOn = localStorage.getItem(EASY_KEY) === '1';
 const form = { name: localStorage.getItem(NAME_KEY) || '', code: '', pin: '', signName: '', showSignIn: false, newCat: '' };
@@ -1364,7 +1365,7 @@ const CFG_HELP = {
   easy: 'Just for you, on this device. When it’s On, you see some answers you can tap instead of typing. Careful, some of them are tricks!',
   count: 'How many categories are on the list each round. More categories means more answers to write.',
   time: 'How long everyone has to write their answers each round. When the time runs out, the writing stops and the answers get checked.',
-  packs: 'Which kinds of categories can come up. 🧒 Easy is for younger kids. 🧠 Harder is for older kids and grown-ups. 🕎 Holidays has Jewish and holiday ones. ✏️ Ours uses the categories your family made up. You can turn on more than one.',
+  packs: 'Which kinds of categories can come up. 🧒 Easy is for younger kids. 🧠 Harder is for older kids and grown-ups. ✏️ Ours uses the categories your family made up. You can turn on more than one.',
   letters: 'Which letters can be rolled. “No Q U V X Y Z” leaves out the hardest letters. “All 26” means any letter can come up.',
   cancel: 'What happens when two people write the same answer. Cancel out: nobody scores it (it shows 👯 0 by itself, no voting needed), so try to think of something different. Both score: everyone with that answer gets the point.',
   bonus: 'When this is On, you get a point for every word in your answer that starts with the letter. Big Brown Bear for the letter B = 3 points! When it’s Off, each good answer is 1 point.',
@@ -1511,7 +1512,7 @@ function helpHTML() {
   <h3>📬 Team up with a friend</h3>
   <p>Send a friend a <b>team challenge</b>: you both get the same letter and the same list, and each of you plays whenever you like. When you’ve both finished a round, you see each other’s answers. Every answer you <b>both</b> wrote is a point for your team 👯. Capitals, “the” and plurals don’t matter (<b>Bear</b> = <b>bears</b>), and neither do small spelling slips the game knows. There’s no voting: if you both thought of it, it counts!</p>
   <div class="ex">Letter <b>B</b>, 🐾 Animals: you <b>Bear</b>, your friend <b>Bears</b> → 👯 1 point together<br>🍕 Foods: you <b>Banana</b>, your friend <b>Bagel</b> → no point</div>
-  <p>Try to beat your best score together!</p>
+  <p>When you’ve both played, a new letter comes, and it keeps going as long as you both play. Try to beat your best round together! Either of you can 🏁 end the match whenever you like.</p>
   <h3>🔍 Checking</h3>
   <p>When time’s up, everyone checks the answers. Tap any answer to vote 👍 or 👎 on it, or to say it’s the <b>same</b> as someone else’s (like <b>Bears</b> and <b>Big Bear</b>). The game adds up the points. Tap <b>✅ Done checking</b> when you’re happy.</p>
   <h3>🏁 The end</h3>

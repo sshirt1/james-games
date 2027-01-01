@@ -78,4 +78,16 @@ assert.equal(await one(`select has_function_privilege('anon', 'letter_lists_duel
 // 🔗 a link: whoever takes it plays the same lists with Ann
 await as(A); const tok = await one('select jg_async_offer($1, $2, $3, $4, $5)', ['letter-lists', '📝 Letter Lists', json({ v: 1, cfg: { rounds: 2, count: 3, time: 60, packs: ['easy'] }, rs: R, c: [0, 0], r: [], sc: 0 }), 'Team up!', 72]);
 await as(C); g = (await one('select jg_async_offer_take($1)', [tok])).id; d = await duel(g, 0, pack(0, ['Bear']), true); assert.deepEqual(d.game.state.c, [1, 0]);
+// 🔁 a match: one letter a round, each its own row with state.match; 🏁 End match stops a round for nobody
+await db.exec(file('../stats/supabase/matches.sql'));
+const mround = (n, tot) => one('select jg_async_create($1, $2, $3, $4, $5)', ['letter-lists', '📝 Letter Lists', [A, B], B, json({ v: 1, cfg: { rounds: 1, count: 3, time: 60, level: 'medium', packs: ['easy', 'hard'] }, rs: [R[0]], c: [0, 0], r: [], sc: 0, tot, match: { id: 'm1', n, w: [0, 0], t: 0, at: '2027-01-01' } })]);
+assert.equal(makeRounds({ rounds: 1, count: 6, time: 60, packs: ['easy', 'hard'] }).length, 1);
+await as(A); g = (await mround(0, 0)).id; await duel(g, 0, pack(0, ['Bear', 'Bun', 'Blue']), true); await as(B); d = await duel(g, 0, pack(0, ['Bears', 'Bagel', 'Blue']), true);
+assert.equal(d.game.status, 'done'); assert.deepEqual(d.game.winners, []); assert.equal(d.game.state.sc, 2); assert.equal(d.game.state.match.id, 'm1');
+assert.equal(await one('select rounds from letter_lists_games where id = $1', [`duel-${g}`]), 1);
+g = (await mround(1, 2)).id; await assert.rejects(mround(1, 2));   // one row for each round of a match
+await as(A); await duel(g, 0, pack(0, ['Bear'])); await as(B); d = await one('select jg_async_end($1)', [g]);
+assert.equal(d.status, 'done'); assert.deepEqual(d.winners, []); assert.equal(d.state.ended, 1); assert.equal(await one('select count(*)::int from letter_lists_games where id = $1', [`duel-${g}`]), 0);
+await as(A); d = await duel(g, 0, pack(0, ['Bear']), true); assert.equal(d.game.state.c[0], 0);   // nothing more once it's ended
+assert.deepEqual((await one('select jg_rivals($1)', ['letter-lists'])), []);
 console.log('ok: database');
