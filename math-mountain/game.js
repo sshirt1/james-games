@@ -2,12 +2,22 @@
 // Signed-in players' rounds go to the database (supabase/math_mountain.sql), which checks the answers again and pays math Bricks.
 import * as E from './engine.js';
 import { LESSONS } from './lessons.js';
+import { scratchPad } from './scratch.js';
 import { $, esc, box, toast, note, good, oops, tada, confetti, say, canSay } from '../pinochle/js/kidkit.js';
 import { smallSave } from '../pinochle/js/smallsave.js';
 import { accounts } from '../pinochle/js/cloudlogin.js';
 const save = smallSave({ game: 'math_mountain', key: 'mathMountain.v1', empty: E.empty, merge: E.merge, changed: () => { if (!G && !L) menu(true); sendWaiting(); } });
 const D = () => save.data, put = () => { D().st = D().st || Date.now(); save.put(); };
 let G = null, L = null, coach = null;   // G: a round of problems, L: a lesson
+// 📝 the scratch pad opens under the question: beside the keys on a wide screen, over them on an upright one
+const pad = scratchPad({
+  start: () => {
+    const q = $('qcard').getBoundingClientRect(), a = ($('ans') || $('q')).getBoundingClientRect(), wide = q.width < innerWidth * .7 && innerWidth > innerHeight;
+    const keys = $('play').querySelector('.acts').getBoundingClientRect().bottom, under = !wide && innerHeight - keys > 300;   // room under the keys too (an upright iPad)
+    const y = Math.min((wide ? a : under ? { bottom: keys } : q).bottom + 10, innerHeight - 270); return wide ? { x: q.left + 8, y, w: q.width - 16, h: q.bottom - y - 8 } : { x: q.left, y, w: q.width, h: innerHeight - y - 8 };
+  },
+  changed: (on) => { document.body.classList.toggle('padon', on); $('play').querySelector('[data-a="pad"]')?.setAttribute('aria-pressed', on); },
+});
 const ping = (f, d, w) => { if (!D().set.mute) note(f, d, w); };
 const show = (x) => String(x).replace(/-/g, '−');
 const T = (id) => E.topic(id), starsOf = (id) => E.stars(D().tp[id]?.p || 0);
@@ -17,7 +27,7 @@ const today = () => E.day(), warmDone = () => D().days[today()] != null;
 
 // ---- the start screen and the trail ----
 function menu(stay) {
-  const y = stay ? $('start').scrollTop : 0; G = L = null; document.body.classList.remove('prac'); $('start').hidden = false;
+  const y = stay ? $('start').scrollTop : 0; G = L = null; pad.close(); document.body.classList.remove('prac'); $('start').hidden = false;
   const d = D(), next = E.nextStop(d), fresh = d.placed < 0 && !Object.keys(d.tp).length, fire = E.streak(d), m = masteredN();
   $('start').innerHTML = `<div class="card"><div class="logo">🏔️</div><h2>Math Mountain</h2><p>Learn a math idea, then practice it. Climb from counting all the way to the summit!</p>
     ${fresh ? '' : `<p class="stats">${fire ? `🔥 <b>${fire}</b> day${fire > 1 ? 's' : ''} in a row · ` : ''}🏅 <b>${m}</b> of ${E.TOPICS.length} stops</p>`}
@@ -38,6 +48,7 @@ const signIn = async () => { if (await save.signIn('Your climb will be there on 
 const how = () => box(`<h2>❓ How to play</h2><ol><li>Each <b>stop</b> on the mountain is one math idea, from counting at the bottom to 8th grade at the top.</li>
   <li>Tap a stop, then <b>📖 Learn it</b> to see how it works with pictures, or <b>✏️ Practice</b> to try ${E.ROUND} problems.</li>
   <li>Problems get harder when you get them right, and easier when you miss. Stuck? <b>💡 Show me</b> explains it step by step.</li>
+  <li>Need to work it out? <b>📝 Pad</b> is scratch paper to write on. Drag a corner to make it bigger or smaller, and drag its top bar to move it.</li>
   <li>Get them right on the first try to earn ⭐. Three ⭐ and you <b>🏅 master</b> the stop!</li>
   <li>Come back each day for the <b>☀️ warm-up</b> and keep your 🔥 going.</li>
   <li>🧱 Signed in? You earn Bricks for right answers while you're learning a stop (up to 50 a day). Stops you already know, or that are far below your level, don't pay.</li>
@@ -52,7 +63,7 @@ function stop(id) {
 }
 
 // ---- 📖 a lesson ----
-function lessonStart(id) { L = { id, i: 0, ok: false }; G = null; $('start').hidden = true; if (!D().tp[id]?.l) { D().tp[id] = { ...(D().tp[id] || {}), l: 1 }; put(); } drawLesson(); }
+function lessonStart(id) { pad.close(); L = { id, i: 0, ok: false }; G = null; $('start').hidden = true; if (!D().tp[id]?.l) { D().tp[id] = { ...(D().tp[id] || {}), l: 1 }; put(); } drawLesson(); }
 function drawLesson() {
   const s = LESSONS[L.id][L.i], last = L.i === LESSONS[L.id].length - 1, t = T(L.id); L.ok = !s.try;
   $('title').textContent = `📖 ${t.e} ${t.name}`; $('hud').textContent = `${L.i + 1}/${LESSONS[L.id].length}`; $('dots').innerHTML = '';
@@ -79,7 +90,7 @@ function warm() { L = null; G = { kind: 'warm', id: 'warmup', n: 0, of: E.WARM, 
 function next() {
   if (!G) return; if (G.n >= G.of) return finish();
   G.p = G.kind === 'topic' ? E.make(G.id, G.tier) : G.kind === 'warm' ? G.list[G.n] : { ...E.make(E.CHECK[G.g], 2), pic: null };
-  G.typed = ''; G.tries = 0; G.shown = false; G.done = false; G.no = []; draw();
+  G.typed = ''; G.tries = 0; G.shown = false; G.done = false; G.no = []; pad.fresh(); draw();
 }
 const KEYS = (p) => { const k = E.keysFor(p.t); return ['7', '8', '9', '4', '5', '6', '1', '2', '3', k.includes('.') ? '.' : k.includes('-') ? '-' : k.includes('R') ? 'R' : '', '0', '⌫']; };
 function draw() {
@@ -92,7 +103,7 @@ function draw() {
       ${tap ? '' : `<div class="ans ${G.typed ? '' : 'empty'}" id="ans" aria-live="polite">${G.typed ? show(G.typed).replace('R', ' R ') : '?'}</div>`}
       <div class="how" id="how" ${G.shown ? '' : 'hidden'}>${(G.shown === 'ans' || p.how.length < 2 ? p.how : p.how.slice(0, -1)).map((h) => `<p>${show(h)}</p>`).join('')}${G.shown === 'ans' ? `<p class="answer">The answer is <b>${show(p.ans).replace('R', ' R ')}</b></p>` : ''}</div></div>
     ${tap ? `<div class="ops big">${p.ch.map((c) => `<button data-c="${c}" ${G.no?.includes(c) ? 'class="no" disabled' : ''}>${show(c)}</button>`).join('')}</div>` : `<div class="pad" id="pad">${KEYS(p).map((k) => (k ? `<button class="key ${k === '⌫' ? 'del' : ''}" data-k="${k}" aria-label="${k === '⌫' ? 'Delete' : k === '-' ? 'Minus sign' : k === 'R' ? 'Remainder' : k === '.' ? 'Point' : k}">${k === '-' ? '−' : k === 'R' ? 'R' : k}</button>` : '<span></span>')).join('')}</div>`}
-    <div class="acts">${G.kind === 'check' ? '<button class="btn" data-a="skip">🤷 I don\'t know</button>' : `<button class="btn" data-a="hint" ${G.shown ? 'disabled' : ''}>💡 Show me</button>`}${G.shown === 'ans' ? '<button class="btn go" data-a="go">▶️ Next</button>' : tap ? '' : '<button class="btn go" id="ok" data-a="ok">✅ Check</button>'}</div>`;
+    <div class="acts">${G.kind === 'check' ? '<button class="btn" data-a="skip">🤷 I don\'t know</button>' : `<button class="btn" data-a="hint" ${G.shown ? 'disabled' : ''}>💡 Show me</button>`}${G.coach ? '' : `<button class="btn padb" data-a="pad" aria-label="Scratch pad" aria-pressed="${pad.on}">📝 Pad</button>`}${G.shown === 'ans' ? '<button class="btn go" data-a="go">▶️ Next</button>' : tap ? '' : '<button class="btn go" id="ok" data-a="ok">✅ Check</button>'}</div>`;
 }
 function type(k) {
   if (!G || G.shown === 'ans' || G.wait) return; const t = G.typed;
@@ -128,6 +139,7 @@ function tapAct(b) {
   const x = b.dataset;
   if (x.a === 'hear') return say(G.p.q.replace(/<[^>]+>/g, '').replace(/−/g, ' minus ').replace(/×/g, ' times ').replace(/÷/g, ' divided by ').replace('= ?', 'equals what?'));
   if (x.k) return type(x.k); if (x.c != null) { if (b.disabled) return; const ok = E.right(G.p, x.c); b.classList.add(ok ? 'yes' : 'no'); if (!ok) (G.no ||= []).push(x.c); return answer(x.c); }
+  if (x.a === 'pad') return pad.toggle();
   if (x.a === 'ok') return answer(G.typed); if (x.a === 'go') { G.n++; return next(); }
   if (x.a === 'hint' && !G.shown) { G.shown = true; draw(); ping(880, .15); }   // a hint first means it doesn't count as right the first time
   if (x.a === 'skip') { E.checkAnswer(G, false); nextCheck(); }
@@ -141,7 +153,7 @@ $('back').onclick = () => { if (G?.coach) return coach.exit(); if (G && G.n > 0 
 
 // ---- the end of a round ----
 function finish() {
-  const g = G; G = null; tada(); confetti(g.right >= g.of - 1 ? 60 : 25);
+  const g = G; G = null; pad.close(); tada(); confetti(g.right >= g.of - 1 ? 60 : 25);
   if (g.kind === 'warm') { D().days[today()] = Math.max(D().days[today()] || 0, g.right); put(); report(g); const s = E.streak(D());
     return box(`<div class="big">☀️</div><h2>Warm-up done!</h2><p><b>${g.right} of ${g.of}</b> right on the first try</p><p class="fire">🔥 ${s} day${s > 1 ? 's' : ''} in a row</p><p><small>Come back tomorrow to keep it going!</small></p>`, [['▶️ Keep climbing', () => { const n = E.nextStop(D()); if (n) stop(n); else menu(); }, 'go'], ['🏔️ The mountain', () => menu()]]); }
   const id = g.id, st = D().tp[id]; st.r = (st.r || 0) + 1; put(); report(g);
@@ -157,7 +169,7 @@ function check() {
   $('dlg').querySelector('.grades').onclick = (e) => { const g = e.target.closest('[data-g]')?.dataset.g; if (g == null) return; $('dlg').close(); D().grade = +g; put(); L = null; G = { kind: 'check', g: +g, n: 0, of: E.CHECK_MAX, ok: {}, c: {}, right: 0, items: [] }; window.jgUsage?.start(); $('start').hidden = true; next(); };
 }
 function checkDone() {
-  const g = G, at = E.checkResult(g); G = null; tada(); D().placed = at; D().pt = Date.now(); put(); place(at); report(g);
+  const g = G, at = E.checkResult(g); G = null; pad.close(); tada(); D().placed = at; D().pt = Date.now(); put(); place(at); report(g);
   const nx = E.nextStop(D());
   box(`<div class="big">🧗</div><h2>Your spot: ${E.GRADES[at]}</h2><p>${at ? `You know the stops below ${E.CAMPS[at]}, so they're marked ✔️. You can still practice any of them.` : 'Start right at the bottom of the mountain!'}</p>${nx ? `<p>Your first stop is <b>${T(nx).e} ${esc(T(nx).name)}</b>.</p>` : ''}`,
     [...(nx ? [['▶️ Let\'s go!', () => stop(nx), 'go']] : []), ['🏔️ See the mountain', () => menu()]]);
@@ -187,7 +199,7 @@ function place(at) { if (save.user()) rpc('math_mountain_place', { p_grade: at }
 // ---- 🎓 Learn to play: one problem with the keypad, then a stop ----
 function learn() {
   coach ||= new window.JGCoach({ name: '🏔️ Math Mountain', avoid: '#qcard, #pad', onExit: () => { coach.close(); G = null; menu(); } });
-  L = null; G = { kind: 'coach', id: 'add20', n: 0, of: 1, tier: 1, run: 0, right: 0, items: [], coach: 1 }; document.body.classList.add('prac'); $('start').hidden = true;
+  pad.close(); L = null; G = { kind: 'coach', id: 'add20', n: 0, of: 1, tier: 1, run: 0, right: 0, items: [], coach: 1 }; document.body.classList.add('prac'); $('start').hidden = true;
   G.p = { t: 'add20', tier: 1, op: 'add', a: '3', b: '4', ans: '7', q: '3 + 4 = ?', how: ['Start at 4, then count on 3: 5, 6, 7.'] }; G.typed = ''; G.tries = 0; G.shown = false; draw(); tip();
 }
 function coachOK(b) {

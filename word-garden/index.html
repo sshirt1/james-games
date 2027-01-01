@@ -120,10 +120,14 @@ label.lbl{display:block;font-weight:800;margin:14px 0 8px}
 .preview.bad{color:#fff;background:rgba(224,49,49,.85);border-radius:12px;padding:4px 10px;text-shadow:none}
 .preview.plan{color:#2b1d5c;background:rgba(243,240,255,.92);border-radius:12px;padding:4px 10px;text-shadow:none;font-size:15px}
 .preview.good{color:#1f3320;background:rgba(255,255,255,.85);border-radius:12px;padding:4px 10px;text-shadow:none}
-.rack{display:flex;justify-content:center;gap:6px;padding:8px;background:rgba(80,50,20,.35);border-radius:18px;min-height:76px;touch-action:none}
+.rack{display:flex;justify-content:center;gap:6px;padding:8px;background:rgba(80,50,20,.35);border-radius:18px;min-height:76px;touch-action:none;container-type:inline-size}
 .rack .tile{width:min(58px,12vw);height:min(58px,12vw);font-size:min(36px,7.5vw);flex:none;cursor:grab}
 .rack .tile.sel{transform:translateY(-8px);box-shadow:inset 0 -3px 0 var(--wood2),0 0 0 4px var(--accent),0 8px 0 rgba(0,0,0,.2)}
+.rack .tile.lift{opacity:.25}
 .rack .gap{width:min(58px,12vw);height:min(58px,12vw);border-radius:8px;border:2px dashed rgba(255,255,255,.35);flex:none}
+/* never wider than the rack: a tile hanging over the garden would be dropped there */
+.rack .tile,.rack .gap{width:min(58px,(100cqw - 36px)/7);height:min(58px,(100cqw - 36px)/7)}
+.rack .tile{font-size:min(36px,(100cqw - 36px)/11)}
 .actions{display:grid;grid-template-columns:1fr 1fr 1fr 1.6fr;gap:6px}
 .actions .btn{min-height:60px;font-size:19px;padding:0 8px}
 .actions .btn .lbl{font-size:15px}

@@ -22,6 +22,8 @@ All lists leave out swear words, slurs and grown-up words. To let a word into Ev
 - **🤖 The computer:** 1–3 computer players, 🐣 Easy (shorter, smaller words) or 🦉 Smart (its best word). Saved on the device after every move (▶️ Keep playing). Unlimited 💡 hints.
 - **👨‍👩‍👧 Family online:** sign in with the family account (name + PIN, shared with Pinochle), pick 1–3 family members, and go first. Then everyone moves whenever they can, like a game by mail. Each player gets 3 💡 hints. An open game updates as soon as someone moves; the home page's 🔔 Your move list shows games waiting on you, and the Home Screen app can send a notification. Opening `word-garden/?g=<id>` opens that game.
 
+Players drag tiles along the rack to put them in any order, also while they wait (`moveInRack()` in `game.js`). The order is kept on the device only (`wordGarden.v1.order`, the last 40 games).
+
 Online games are rows in the shared `jg_async_games` table, saved through [`../pinochle/js/async.js`](../pinochle/js/async.js); the game's whole state (board, bag, racks, scores, moves) is the row's JSON. The rules are in [`engine.js`](engine.js), which the database never runs: each player's device makes the move and the database checks it was their turn.
 
 ## Stats

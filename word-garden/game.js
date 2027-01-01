@@ -144,6 +144,19 @@ function syncRack(force) {
   placed = []; sel = null; hintTiles.clear();
   return 0;
 }
+// The order I put my tiles in, kept on this device for each game, so it's still there when the game is opened again.
+const ORDER_KEY = 'wordGarden.v1.order';
+const orderKey = () => (G.mode === 'online' ? `${account.user?.id}.${G.row.id}` : G.state.id);
+function saveOrder() {
+  const k = orderKey(); if (!k || G.lesson) return;
+  const all = load(ORDER_KEY, []).filter((x) => x[0] !== k);
+  store(ORDER_KEY, [...all, [k, [...rack.map((t) => t.ch), ...placed.map((p) => p.base)].join('')]].slice(-40));
+}
+function restoreOrder() {
+  const left = [...rack], out = [];
+  for (const ch of load(ORDER_KEY, []).find((x) => x[0] === orderKey())?.[1] || '') { const k = left.findIndex((t) => t.ch === ch); if (k >= 0) out.push(...left.splice(k, 1)); }
+  rack = [...out, ...left];
+}
 function recall() {
   for (const p of placed) rack.push({ id: p.id, ch: p.base });
   placed = []; sel = null; hintTiles.clear();
@@ -362,7 +375,7 @@ async function openSolo(state) {
   stopWatching();
   G = { mode: 'solo', state, me: 0 };
   rack = []; placed = []; sel = null; hintTiles.clear();
-  syncRack(true);
+  syncRack(true); restoreOrder();
   lastTiles = lastMoveTiles(state);
   screen = 'play'; zoom = false;
   history.replaceState(null, '', location.pathname);
@@ -381,7 +394,7 @@ async function openOnline(id) {
   G = { mode: 'online', row, state: row.state, me: seatOf(row.state) };
   wantAvatars(row.players.map((p) => p.id));
   rack = []; placed = []; sel = null; hintTiles.clear();
-  syncRack(true);
+  syncRack(true); restoreOrder();
   const bumped = restorePlan();
   lastTiles = lastMoveTiles(G.state);
   screen = 'play'; zoom = false;
@@ -655,14 +668,21 @@ function moveTile(id, i) {
   if (!p || G.state.board[i] !== '.' || placed.some((x) => x.i === i)) return;
   p.i = i; hintTiles.delete(id); savePlan(); render();
 }
-function unplace(id) {
+function unplace(id, at = rack.length) {
   const p = placed.find((x) => x.id === id);
   if (!p) return;
   placed = placed.filter((x) => x !== p);
-  rack.push({ id: p.id, ch: p.base });
+  rack.splice(at, 0, { id: p.id, ch: p.base });
   hintTiles.delete(id);
-  savePlan();
+  savePlan(); if (at < rack.length - 1) saveOrder();
   render();
+}
+// Put a tile somewhere else in my rack: at is its place among the other tiles.
+function moveInRack(id, at) {
+  const k = rack.findIndex((r) => r.id === id);
+  if (k < 0) return;
+  rack.splice(at, 0, ...rack.splice(k, 1));
+  saveOrder(); render();
 }
 function pickBlank(done) {
   overlay(`<h2>🌈 Which letter?</h2><p style="text-align:center">The blank tile can be any letter. It’s worth 0 points.</p>
@@ -722,6 +742,7 @@ function showHelp() {
     <p>🌈 Use all 7 tiles at once for a <b>Full Bloom</b>: +${W.BINGO} points!</p>
     <p>⬜ The blank tile can be any letter, but it’s worth 0.</p>
     <p>👆 Tap a tile, then a square (or drag it). Tap a tile in the garden to take it back. The ▶️ button shows your points before you play.</p>
+    <p>↔️ Drag a tile along your rack to put your letters in any order, or tap 🔀 to mix them.</p>
     <p>🔁 Stuck? Swap tiles or skip your turn in ⋯ More. 💡 shows a good word.</p>
     <p>📌 <b>Online:</b> spot a good word while you wait? Lay your tiles out on the board and they stay there for your turn (on this device). If it still fits, just tap ▶️ Play. Nobody else sees it.</p>
     <p>🏁 When the bag is empty and someone uses their last tile, the game ends. Tiles still in your rack are taken off your score. Most points wins!</p>
@@ -862,7 +883,7 @@ async function act(a, v, el) {
       render(); return;
     }
     case 'recall': recall(); savePlan(); render(); return;
-    case 'shuffle': W.shuffle(rack); render(); return;
+    case 'shuffle': W.shuffle(rack); saveOrder(); render(); return;
     case 'play': doPlay(); return;
     case 'hint': doHint(); return;
     case 'more': showMore(); return;
@@ -918,12 +939,29 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Dragging tiles: from the rack to a square, from one square to another, or back to the rack.
+// Dragging tiles: from the rack to a square, from one square to another, back to the rack, or along the rack to change the
+// order (any time, also while someone else is moving).
+const canSort = () => G && !G.state.over;
+// Where in the rack a tile held at x, y would go (its place among the other tiles), or -1 when it isn't over the rack.
+function rackPlace(x, y, id) {
+  const r = $('#rack')?.getBoundingClientRect();
+  if (!r || x < r.left - 20 || x > r.right + 20 || y < r.top - 14 || y > r.bottom + 30) return -1;
+  return [...document.querySelectorAll('.rack [data-rid]')].filter((t) => +t.dataset.rid !== id)
+    .map((t) => t.getBoundingClientRect()).sort((a, b) => a.left - b.left).filter((b) => b.left + b.width / 2 < x).length;
+}
+// Show the space it would go in. Only the look changes (CSS order): moving the touched tile in the page would end the drag.
+function showPlace(at) {
+  const rk = $('#rack'); if (!rk) return;
+  const mine = rk.querySelector(`[data-rid="${drag.id}"]`), hole = mine || rk.querySelector('.gap');
+  mine?.classList.add('lift');
+  [...rk.children].filter((c) => c !== hole).forEach((c, i) => { c.style.order = at < 0 ? '' : i * 2 + 1; });
+  if (hole) hole.style.order = at < 0 ? '' : at * 2;
+}
 let drag = null;
 document.addEventListener('pointerdown', (e) => {
-  if (screen !== 'play' || !canPlace()) return;
+  if (screen !== 'play') return;
   const t = e.target.closest('.rack [data-rid], .sq [data-pid]');
-  if (!t) return;
+  if (!t || !(canPlace() || (t.dataset.rid && canSort()))) return;
   drag = { id: +(t.dataset.rid || t.dataset.pid), from: t.dataset.rid ? 'rack' : 'board', x: e.clientX, y: e.clientY, el: null, over: null, text: t.firstChild?.textContent || '' };
 });
 document.addEventListener('pointermove', (e) => {
@@ -940,22 +978,26 @@ document.addEventListener('pointermove', (e) => {
   drag.el.style.left = e.clientX + 'px'; drag.el.style.top = e.clientY + 'px';
   const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq[data-i]');
   if (drag.over && drag.over !== under) drag.over.classList.remove('drop');
-  drag.over = under && G.state.board[+under.dataset.i] === '.' ? under : null;
+  drag.over = under && canPlace() && G.state.board[+under.dataset.i] === '.' ? under : null;
   if (drag.over) drag.over.classList.add('drop');
+  showPlace(drag.over ? -1 : rackPlace(e.clientX, e.clientY, drag.id));
 });
 function endDrag(e) {
   if (!drag) return;
-  const d = drag; drag = null;
-  if (!d.el) return;
+  const d = drag;
+  if (!d.el) { drag = null; return; }
+  const at = d.over ? -1 : rackPlace(e.clientX, e.clientY, d.id);
+  showPlace(-1); $('.rack .lift')?.classList.remove('lift'); drag = null;
   dragged = true; setTimeout(() => { dragged = false; }, 50);
   d.el.remove();
   if (d.over) d.over.classList.remove('drop');
-  const sq = d.over, onRack = document.elementFromPoint(e.clientX, e.clientY)?.closest('#rack');
+  const sq = d.over;
   if (sq) { const i = +sq.dataset.i; if (d.from === 'rack') placeTile(d.id, i); else moveTile(d.id, i); }
-  else if (onRack && d.from === 'board') unplace(d.id);
+  else if (at >= 0 && d.from === 'rack') moveInRack(d.id, at);
+  else if (at >= 0 && canPlace()) unplace(d.id, at);
 }
 document.addEventListener('pointerup', endDrag);
-document.addEventListener('pointercancel', (e) => { if (drag?.el) drag.el.remove(); drag = null; });
+document.addEventListener('pointercancel', (e) => { if (drag?.el) { drag.el.remove(); drag.over?.classList.remove('drop'); showPlace(-1); $('.rack .lift')?.classList.remove('lift'); } drag = null; });
 
 // ───────── start
 onAvatars(() => { if (screen !== 'play' || !drag) render(); });
